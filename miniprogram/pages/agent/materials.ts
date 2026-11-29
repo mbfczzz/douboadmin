@@ -125,8 +125,10 @@ export const materialHandlers = {
         label = materialLabels(m).find((x) => x.id === id)?.label || "";
         return m.filter((x) => x.id !== id);
       });
-      if (label && !this.destroyed && this.data.session?.id === session.id)
-        this.setData({ prompt: removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频", Number(label.slice(2))) });
+      if (label && !this.destroyed && this.data.session?.id === session.id) {
+        const prompt = removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频", Number(label.slice(2)));
+        if (prompt !== this.data.prompt) this.setData({ prompt, mentionOpen: false }); // an open @ list was for the old text
+      }
     } catch (err) {
       error(err);
     }
@@ -173,8 +175,14 @@ async function replaceAttachment(page: Page, id: string) {
     const [file] = await chooseReferenceFiles(old.isImage ? "image" : "video", 1);
     const row = editorAsset(await upload(file.path));
     if (page.destroyed || page.data.session?.id !== session.id || !page.data.attached.some((m) => m.id === id)) return;
+    const was = page.data.attached.find((m) => m.id === id)?.label || "";
     await save(page, page.data.session, (m) => (old.fresh ? m.map((x) => (x.id === id ? row : x)) : [...m, row]), (a) => a.map((m) => (m.id === id ? { ...row, label: "", fresh: true } : m)));
     const label = page.data.attached.find((m) => m.id === row.id)?.label;
+    // The new file joined as the next number: the draft's @ to the old one follows it.
+    if (!old.fresh && was && label && page.data.session?.id === session.id) {
+      const prompt = (page.data.prompt || "").replace(new RegExp(`[@＠]${was}(?!\\d)`, "g"), "@" + label);
+      if (prompt !== page.data.prompt) page.setData({ prompt, mentionOpen: false });
+    }
     wx.showToast({ title: old.fresh ? `已替换${label || ""}` : `已换成${label || "新素材"}`, icon: "none" });
   } catch (err) {
     if (!cancelled(err) && !page.destroyed) error(err);

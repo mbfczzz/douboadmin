@@ -28,7 +28,7 @@
     <view wx:elif="{{!session&&projectsError}}" class="error-box" bindtap="retryProjects">{{projectsError}} · 点击重试</view>
     <view wx:elif="{{!session}}" class="starters">
       <view wx:for="{{skills}}" wx:key="id" class="starter" data-id="{{item.id}}" bindtap="newProject" hover-class="starter-pressed" aria-role="button">
-        <image wx:if="{{art[item.id]}}" class="starter-photo" src="{{art[item.id]}}" mode="aspectFill" lazy-load /><view wx:else class="source-glyph starter-glyph glyph-video"><t-icon name="{{item.icon}}" size="20" /></view>
+        <image wx:if="{{art[item.id]}}" class="starter-photo" src="{{art[item.id]}}" mode="aspectFill" /><view wx:else class="source-glyph starter-glyph glyph-video"><t-icon name="{{item.icon}}" size="20" /></view>
         <view class="starter-copy"><text class="starter-title">{{item.name}}</text><text class="starter-hint">{{item.hint}}</text></view>
         <image class="gl gl-16" src="/assets/glyphs/open-muted.png" />
       </view>
@@ -174,7 +174,7 @@
       <view class="mention-head"><text>引用素材 · 共 {{materials.length}} 个</text><view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</view></view>
       <scroll-view scroll-x enhanced show-scrollbar="{{false}}"><view class="mention-row">
         <view wx:for="{{materials}}" wx:key="id" class="attach" data-index="{{index}}" bindtap="pickMention" hover-class="icon-pressed" aria-role="button" aria-label="{{'引用'+item.label}}">
-          <image class="attach-photo" src="{{item.isImage?item.data.url:item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
+          <image class="attach-photo" src="{{item.isImage?item.data.url:item.data.thumbnailUrl}}" mode="aspectFill" />
           <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
           <text class="attach-label">{{item.label}}</text>
         </view>

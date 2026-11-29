@@ -19,7 +19,7 @@ import { remember } from "./remember";
 import { materialHandlers, materialLabels } from "./materials";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
-import { mentionHandlers } from "./mention";
+import { mentionHandlers, namedOnly } from "./mention";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -116,14 +116,16 @@ Page({
     this.stopStream();
   },
   quick(e: WechatMiniprogram.TouchEvent) {
-    this.setData({ prompt: e.currentTarget.dataset.value, focus: true, cursor: -1, mentionOpen: false });
+    const prompt = e.currentTarget.dataset.value;
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), focus: true, cursor: -1, mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
   retry(e: WechatMiniprogram.TouchEvent) {
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
-    this.setData({ prompt: e.currentTarget.dataset.prompt || "", focus: true, cursor: -1, mentionOpen: false });
+    const prompt = e.currentTarget.dataset.prompt || "";
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), focus: true, cursor: -1, mentionOpen: false });
   },
   blur() {
     this.setData({ focus: false, cursor: -1 }); // a later focus is not put back at a picked @
@@ -141,7 +143,7 @@ Page({
       return;
     }
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
-    const attached = this.data.attached as Labelled[];
+    const attached = namedOnly(this.data.attached as Labelled[], this.data.prompt); // an @-brought picture goes only while named
     // Attachments alone ask for an analysis of them.
     const submitted = this.data.prompt.trim() ? this.data.prompt : attached.length ? (attached.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
     if (!submitted) {
