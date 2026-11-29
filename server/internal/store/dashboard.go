@@ -18,6 +18,7 @@ type reportBuilder struct {
 	hours   *hourSeries // only for the "today" view
 	prev    *compareBuilder
 	points  *pointReport
+	ranks   *rankBuilder
 	period  int
 	since   time.Time
 }
@@ -39,10 +40,12 @@ func newReport(days int) *reportBuilder {
 	}
 	r.prev = newCompare(start, days)
 	r.points = newPointReport(r.prev.from, now.UTC())
+	r.ranks = newRanks(func(day string) bool { return r.days[day] != nil })
 	return r
 }
 func (r *reportBuilder) record(ns string, row core.Record) {
 	r.points.record(ns, row)
+	r.ranks.record(ns, row)
 	r.extra.record(ns, row)
 	r.traffic.record(ns, row)
 	r.hours.record(ns, row)
@@ -106,6 +109,7 @@ func (r *reportBuilder) job(j core.Job) {
 		return
 	}
 	r.jobPoints(j)
+	r.ranks.job(j)
 	d := r.days[j.CreatedAt.In(reportZone).Format("2006-01-02")]
 	r.extra.job(j)
 	r.hours.job(j)
@@ -125,6 +129,7 @@ func (r *reportBuilder) result() core.Dashboard {
 	out.Breakdown.Traffic, out.Breakdown.TrafficByClient = r.traffic.result()
 	out.Hours = r.hours.result()
 	out.Previous = r.prev.result()
+	out.Rankings = r.ranks.result()
 	for _, d := range r.days {
 		d.RevenueFen = d.PaidFen - d.RefundFen
 		out.Days = append(out.Days, *d)

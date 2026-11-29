@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"doubo/server/internal/core"
+	"encoding/json"
 	"strings"
 )
 
@@ -18,7 +19,17 @@ func (m *Memory) Dashboard(_ context.Context, days int) (core.Dashboard, error) 
 	for _, j := range m.jobs {
 		report.job(j)
 	}
-	return report.result(), nil
+	out := report.result()
+	wallets := []core.Wallet{}
+	for key, row := range m.records {
+		var w core.Wallet
+		if ns, id, _ := strings.Cut(key, ":"); ns == "wallets" && json.Unmarshal(row.Data, &w) == nil {
+			w.UserID = id
+			wallets = append(wallets, w)
+		}
+	}
+	out.Rankings.Balance = balanceLeaders(wallets)
+	return out, nil
 }
 func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error) {
 	r := newReport(days)
@@ -80,6 +91,26 @@ func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error)
 		return core.Dashboard{}, err
 	}
 	out := r.result()
+	// Balances are now, not of the period: the largest few, read directly.
+	rows, e := tx.QueryContext(ctx, "SELECT id, COALESCE(available_units,0), COALESCE(held_units,0) FROM wallets ORDER BY COALESCE(available_units,0)+COALESCE(held_units,0) DESC, id LIMIT ?", core.RankSize)
+	if e != nil {
+		return core.Dashboard{}, e
+	}
+	wallets := []core.Wallet{}
+	for rows.Next() {
+		var w core.Wallet
+		if e = rows.Scan(&w.UserID, &w.Available, &w.Held); e != nil {
+			rows.Close()
+			return core.Dashboard{}, e
+		}
+		wallets = append(wallets, w)
+	}
+	if e = rows.Err(); e != nil {
+		rows.Close()
+		return core.Dashboard{}, e
+	}
+	rows.Close()
+	out.Rankings.Balance = balanceLeaders(wallets)
 	// The scan above only covers this period; total users are all-time.
 	if e = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&out.Breakdown.TotalUsers); e != nil {
 		return core.Dashboard{}, e

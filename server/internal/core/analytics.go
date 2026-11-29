@@ -36,6 +36,8 @@ type Dashboard struct {
 	Previous *PeriodTotals `json:"previous,omitempty"`
 	// API is request volume/errors/latency from the operation log, when kept.
 	API *APIStats `json:"api,omitempty"`
+	// Rankings are the user leaderboards (用户 tab).
+	Rankings *Rankings `json:"rankings,omitempty"`
 }
 
 // PeriodTotals are the headline figures of one period.

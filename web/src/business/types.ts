@@ -1,3 +1,4 @@
+import type { Rankings } from "./rankings";
 import type { Tone } from "../components/Tag";
 import type { Traffic } from "./traffic";
 import type { PointStats } from "./point-stats";
@@ -172,6 +173,7 @@ export interface PeriodTotals {
   spentUnits?: number;
 }
 export interface Dashboard {
+  rankings?: Rankings; // business/rankings.ts
   points?: PointStats;
   breakdown?: Breakdown;
   days: Daily[];
@@ -261,7 +263,13 @@ export const kindNames: Record<string, string> = {
 };
 // How a user registered: scanning a QR code or typing its code.
 export const joinMethod = (method?: string) =>
-  method === "scan" ? "扫码登记" : method === "code" ? "输入码登记" : method === "direct" ? "普通注册" : "未记录";
+  method === "scan"
+    ? "扫码登记"
+    : method === "code"
+      ? "输入码登记"
+      : method === "direct"
+        ? "普通注册"
+        : "未记录";
 // Role names: 分公司 → 一级服务商 → 二级服务商, and their 合伙人.
 const roles: Record<string, string> = {
   visitor: "游客",

@@ -14,6 +14,9 @@ func (a *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 		days = 1 // today
 	}
 	data, e := a.Store.Dashboard(r.Context(), days)
+	if e == nil {
+		e = a.labelRanks(r.Context(), data.Rankings)
+	}
 	if e != nil {
 		dbError(w, e)
 		return

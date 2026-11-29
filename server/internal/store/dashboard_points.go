@@ -124,6 +124,7 @@ func (r *reportBuilder) jobPoints(j core.Job) {
 	}
 	p.out.SpentUnits += units
 	p.out.ChargedJobs++
+	r.ranks.spend(j.UserID, units)
 	switch j.Input.Kind {
 	case "image":
 		p.out.ImageUnits += units

@@ -1,0 +1,116 @@
+/* 工作概览 · 用户: four figures, then leaderboards in a responsive grid. */
+.rank-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  gap: 16px;
+}
+.rank-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 2px 14px 14px;
+  list-style: none;
+}
+/* rank | who | figure, then the bar and its note under who and figure. */
+.rank-list li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  row-gap: 5px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+}
+.rank-list li:hover {
+  background: var(--surface-subtle);
+}
+.rank-no {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rank-no.top {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+/* The leader stands a step above 2nd and 3rd. */
+.rank-list li:first-child .rank-no.top {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.rank-who {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+  align-items: baseline;
+}
+.rank-who b {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rank-who small {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rank-value {
+  color: var(--ink-strong);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rank-bar,
+.rank-note {
+  grid-column: 2 / -1;
+}
+.rank-bar {
+  height: 6px;
+  border-radius: 0 4px 4px 0;
+  background: var(--surface-subtle);
+}
+.rank-list li:hover .rank-bar {
+  background: var(--surface-raised);
+}
+.rank-bar i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent-hover);
+}
+.rank-note {
+  margin-top: -1px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 900px) {
+  .rank-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .rank-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rank-list {
+    padding: 2px 6px 10px;
+  }
+}

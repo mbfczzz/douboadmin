@@ -1,4 +1,4 @@
-import { BarChart3, Globe, Sparkles } from "lucide-react";
+import { BarChart3, Globe, Sparkles, Trophy } from "lucide-react";
 import type { Dashboard } from "../business/types";
 import type { PageId } from "../navigation";
 import { useRememberedState } from "../hooks/useRememberedState";
@@ -8,10 +8,12 @@ import Business from "./Business";
 import Traffic from "./Traffic";
 import ModelCost from "./ModelCost";
 import DetailList from "./DetailList";
+import Rankings from "./Rankings";
 import { HoursPanel, KindPanel } from "./Generation";
 
 const tabs = [
   ["business", "经营", BarChart3],
+  ["users", "用户排行", Trophy],
   ["creation", "创作", Sparkles],
   ["traffic", "流量", Globe],
 ] as const;
@@ -70,6 +72,27 @@ export default function OverviewTabs({
           />
         </>
       );
+    }
+    if (tab === "users") {
+      const k = data.rankings;
+      if (
+        !k ||
+        !(
+          k.spent.length ||
+          k.paid.length ||
+          k.jobs.length ||
+          k.failed.length ||
+          k.active.length ||
+          k.balance.length
+        )
+      )
+        return (
+          <Empty
+            text="暂无用户排行数据"
+            help="用户有消耗积分、充值、生成或访问后，这里会按人列出前 10 名。"
+          />
+        );
+      return <Rankings k={k} days={days} />;
     }
     if (tab === "creation") {
       if (!b || (!sum((d) => d.jobs) && !data.models.length))
