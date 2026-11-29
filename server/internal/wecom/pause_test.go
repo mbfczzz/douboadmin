@@ -67,3 +67,33 @@ func TestAnAlertWithoutAWebhookIsDropped(t *testing.T) {
 		t.Fatal("an alert went without a Webhook")
 	}
 }
+
+// Turning only generation-failure notices off follows the same boundary as
+// removing the Webhook: failures from while off stay discarded, while a new
+// id created after enabling is sent even when its timestamp is identical.
+func TestFailureNoticeToggleStartsAtEnable(t *testing.T) {
+	n, s, r, now := fixture(t)
+	ctx := context.Background()
+	off := cfg
+	off.Failures = false
+	if err := n.ScanFailures(ctx, off); err != nil {
+		t.Fatal(err)
+	}
+	fail(t, s, "u1", "off-model", "video", execution{Error: "关闭期间", ErrorCode: 5001}, *now)
+	*now = time.Now().UTC()
+	if err := n.ScanFailures(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	n.SendPending(ctx, cfg)
+	if len(r.texts()) != 0 {
+		t.Fatal("failure from while off was sent", r.texts())
+	}
+	fail(t, s, "u1", "on-model", "video", execution{Error: "开启以后", ErrorCode: 5001}, *now)
+	if err := n.ScanFailures(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	n.SendPending(ctx, cfg)
+	if texts := r.texts(); len(texts) != 1 || !strings.Contains(texts[0], "开启以后") {
+		t.Fatal("new failure after enabling was not sent", texts)
+	}
+}

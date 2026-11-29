@@ -22,6 +22,7 @@ type cursor struct {
 	Seen    map[string]time.Time `json:"seen"`    // ids read within lookBack of At
 	Pending map[string]string    `json:"pending"` // groups with merged failures: id -> window end (RFC3339)
 	Off     bool                 `json:"off"`     // no Webhook (pause.go): read again from when there is one
+	Epoch   int64                `json:"epoch"`   // incremented whenever failure notices start again
 }
 
 // group is one kind of failure being merged (wecom_groups).
@@ -35,6 +36,7 @@ type group struct {
 	Users   map[string]string `json:"users"`  // id -> 姓名 手机号, the first 10
 	LastJob string            `json:"lastJob"`
 	LastAt  time.Time         `json:"lastAt"`
+	Epoch   int64             `json:"epoch"`
 }
 
 // Failures the user caused: content refused (5002, 5009), stopped (5013),
@@ -54,8 +56,17 @@ func (n *Notifier) ScanFailures(ctx context.Context, cfg Config) error {
 	}
 	now := n.now()
 	switch {
-	case version == 0 || c.At.IsZero() || c.Off || !cfg.Failures: // nothing from before (or while off) is sent
-		c.At, c.From, c.Seen, c.Off = now, now, nil, false
+	case !cfg.Failures: // disabled: keep moving the boundary; nothing from this interval is read later
+		c.At, c.From, c.Seen, c.Pending, c.Off = now, now, nil, nil, true
+		return n.save(ctx, "wecom_state", "failures", c, version)
+	case version == 0 || c.At.IsZero(): // first start: a failure created after this call is new
+		c.At, c.From, c.Seen, c.Off, c.Epoch = now, now, nil, false, c.Epoch+1
+	case c.Off: // resume: snapshot everything already present, then only new ids are sent
+		c.At, c.From, c.Pending, c.Off, c.Epoch = now, now, nil, false, c.Epoch+1
+		c.Seen, err = n.failuresThrough(ctx, now)
+		if err != nil {
+			return err
+		}
 	case now.Sub(c.At) > time.Hour: // the robot was off: at most the last hour
 		c.At, c.From, c.Seen = now.Add(-time.Hour), now.Add(-time.Hour), nil
 	}
@@ -109,6 +120,23 @@ func (n *Notifier) readFailures(ctx context.Context, cfg Config, c *cursor) erro
 	return nil
 }
 
+// failuresThrough snapshots committed failures when notices resume. Equal
+// timestamps are disambiguated by id: existing ids belong to the off period;
+// an id committed afterwards is new and is sent.
+func (n *Notifier) failuresThrough(ctx context.Context, at time.Time) (map[string]time.Time, error) {
+	jobs, err := n.Store.FailedSince(ctx, at.Add(-lookBack), 10000)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]time.Time{}
+	for _, j := range jobs {
+		if !j.UpdatedAt.After(at) {
+			seen[j.ID] = j.UpdatedAt
+		}
+	}
+	return seen, nil
+}
+
 func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor) error {
 	if j.Input.Kind == "import" || j.Input.Uploaded() { // not a model's failure
 		return nil
@@ -125,8 +153,8 @@ func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor
 	if err != nil {
 		return err
 	}
-	if g.LastAt.Before(c.From) {
-		g = group{} // merged before a pause or a restart: never summed up
+	if g.Epoch != c.Epoch || g.LastAt.Before(c.From) {
+		g = group{Epoch: c.Epoch} // a previous on-period is never merged into this one
 	}
 	now := n.now()
 	window := time.Duration(cfg.WindowMinutes) * time.Minute
@@ -142,7 +170,7 @@ func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor
 		if err = n.enqueue(ctx, x); err != nil {
 			return err
 		}
-		g = group{Model: model, Reason: reason, Level: x.Level, Until: now.Add(window), LastJob: j.ID, LastAt: j.UpdatedAt}
+		g = group{Model: model, Reason: reason, Level: x.Level, Until: now.Add(window), LastJob: j.ID, LastAt: j.UpdatedAt, Epoch: c.Epoch}
 		delete(c.Pending, id)
 		return n.save(ctx, "wecom_groups", id, g, version)
 	}
