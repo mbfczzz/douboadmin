@@ -16,6 +16,7 @@ import (
 	"doubo/server/internal/virtualpay"
 	"doubo/server/internal/vision"
 	"doubo/server/internal/wechat"
+	"doubo/server/internal/wecom"
 	"io"
 	"net/http"
 )
@@ -65,6 +66,7 @@ type Server struct {
 	Relay      *relay.Client
 	Media      *media.Service
 	WeChat     *wechat.Client
+	WecomHTTP  wecom.HTTPDoer // 企业微信通知's robot calls (nil: the default client)
 	SMS        SMSSender
 	Store      store.Store
 	Sessions   *Sessions

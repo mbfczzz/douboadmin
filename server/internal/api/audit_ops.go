@@ -102,6 +102,7 @@ var ops = map[string]op{
 	"PUT /api/admin/platform":                             {label: "修改平台设置"},
 	"PUT /api/admin/signup":                               {label: "修改普通用户注册开关"},
 	"PUT /api/admin/integrations/{group}":                 {label: "修改服务接入配置", target: "group"},
+	"POST /api/admin/integrations/alerts/test":            {label: "发送企业微信测试消息"},
 	"PUT /api/admin/alerts/{id}/ack":                      {label: "确认告警", target: "alert"},
 	"POST /api/admin/partners": {creates: "partner", label: "创建服务商", summary: func(q, _ map[string]any) string {
 		return str(q, "name") + " · " + map[string]string{"branch": "分公司", "s1": "一级服务商", "s2": "二级服务商"}[str(q, "role")]

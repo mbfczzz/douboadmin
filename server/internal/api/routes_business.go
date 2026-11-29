@@ -25,6 +25,8 @@ func (a *Server) businessRoutes() {
 	m.HandleFunc("PUT /api/admin/platform", a.auth("admin", a.savePlatform))
 	m.HandleFunc("GET /api/admin/integrations", a.auth("admin", a.integrationSettings))
 	m.HandleFunc("PUT /api/admin/integrations/{group}", a.superAdmin(a.saveIntegrationSettings))
+	m.HandleFunc("POST /api/admin/integrations/alerts/test", a.superAdmin(a.testWecom))
+	m.HandleFunc("GET /api/admin/wecom-notices", a.auth("admin", a.operationalRecords("wecom_notices")))
 	m.HandleFunc("GET /api/admin/users/{id}/ledger", a.auth("admin", a.ledger))
 	m.HandleFunc("GET /api/admin/users/{id}/activation", a.auth("admin", a.userActivation))
 	m.HandleFunc("POST /api/admin/users/{id}/wallet", a.superAdmin(a.adjustWallet))

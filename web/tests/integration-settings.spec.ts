@@ -19,7 +19,7 @@ async function settings(page: Page) {
   await expect(
     page.getByRole("heading", { name: "服务接入配置" }),
   ).toBeVisible();
-  await expect(page.locator("details.integration")).toHaveCount(11);
+  await expect(page.locator("details.integration")).toHaveCount(12);
 }
 async function group(page: Page, name: string) {
   const card = page.locator("details.integration").filter({
@@ -264,4 +264,36 @@ test("removing the custom amount base product clears its selection and permits s
   ).values;
   expect(values.WECHAT_VIRTUAL_CUSTOM_PRODUCT_ID).toBe("");
   expect(JSON.parse(values.WECHAT_VIRTUAL_PRODUCTS)).toEqual([]);
+});
+
+test("企业微信通知 saves without a restart and its test message reports the robot's answer", async ({
+  page,
+}) => {
+  await settings(page);
+  const wecom = await group(page, "企业微信通知");
+  // A local address: nothing is sent to 企业微信 from a test.
+  await wecom
+    .getByLabel("群机器人 Webhook 地址", { exact: true })
+    .fill("http://127.0.0.1:9/robot");
+  await wecom.getByLabel("算力余额提醒线（积分）", { exact: true }).fill("100");
+  await wecom.getByLabel("算力余额严重线（积分）", { exact: true }).fill("500");
+  await wecom.getByRole("button", { name: "保存配置", exact: true }).click();
+  await confirmSubmission(page);
+  await expect(wecom.getByRole("alert")).toContainText("严重线不能高于提醒线");
+  await wecom.getByLabel("算力余额严重线（积分）", { exact: true }).fill("20");
+  await wecom.getByRole("button", { name: "保存配置", exact: true }).click();
+  await confirmSubmission(page);
+  await expect(page.getByRole("status")).toContainText("约 1 分钟内生效");
+  await expect(wecom.locator("summary")).not.toContainText("待重启");
+  await wecom
+    .getByRole("button", { name: "发送测试消息", exact: true })
+    .click();
+  await expect(wecom.getByRole("alert")).toContainText("企业微信暂时无法连接");
+  await page.setViewportSize({ width: 1440, height: 1500 });
+  await wecom.scrollIntoViewIfNeeded();
+  await wecom.screenshot({ path: "../.runtime/wecom-settings.png" });
+  await page.getByRole("button", { name: "运行监控", exact: true }).click();
+  const notices = page.locator(".monitor-notices");
+  await expect(notices.getByText("发送失败")).toBeVisible();
+  await expect(notices.getByText("企业微信暂时无法连接")).toBeVisible();
 });

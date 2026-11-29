@@ -26,6 +26,10 @@ func (m *Service) alert(ctx context.Context, kind, message string) {
 		m.lastFallback = time.Now()
 		m.mu.Unlock()
 	}
+	if m.Notify != nil { // 企业微信通知 sends it (its own queue, limit and retries)
+		m.Notify(ctx, kind, message)
+		return
+	}
 	if m.Webhook == "" {
 		return
 	}

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"doubo/server/internal/wecom"
 	"encoding/json"
 	"net/url"
 	"regexp"
@@ -126,7 +127,15 @@ func validate(g Group, v Values, production bool) error {
 		}
 	}
 	if g.ID == "alerts" && v["ALERT_WEBHOOK_URL"] != "" && !validURL(v["ALERT_WEBHOOK_URL"], true) {
-		return invalid("ALERT_WEBHOOK_URL", "告警地址须为有效的 HTTP/HTTPS URL")
+		return invalid("ALERT_WEBHOOK_URL", "Webhook 地址须为有效的 HTTP/HTTPS URL")
+	}
+	if g.ID == "alerts" {
+		if key, problem := wecom.Validate(v); key != "" {
+			return invalid(key, problem)
+		}
+		if problem := wecom.WebhookProblem(v["ALERT_WEBHOOK_URL"], production); problem != "" {
+			return invalid("ALERT_WEBHOOK_URL", problem)
+		}
 	}
 	if g.ID == "sms" {
 		if err := validateSMS(v); err != nil {

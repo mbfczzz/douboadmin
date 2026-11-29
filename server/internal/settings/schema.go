@@ -1,6 +1,8 @@
 // Package settings stores operator-managed integration credentials separately from public business rules.
 package settings
 
+import "doubo/server/internal/wecom"
+
 type Field struct {
 	Key     string   `json:"key"`
 	Label   string   `json:"label"`
@@ -108,8 +110,18 @@ var definitions = []Group{
 		{Key: "PUBLIC_BASE_URL", Label: "公网访问地址", Kind: "url", Hint: "分享链接使用此地址；虚拟支付回调路径为 /api/payments/virtual/notify。"},
 		{Key: "WEB_ORIGIN", Label: "允许的后台来源", Kind: "origins", Default: "http://localhost:5174,http://127.0.0.1:5174", Hint: "包含协议和端口，多个地址用英文逗号分隔；清空后仅允许同源访问。"},
 	}},
-	{ID: "alerts", Name: "外部告警", Hint: "选填，未配置时仍保留后台告警和错误记录。", Fields: []Field{
-		{Key: "ALERT_WEBHOOK_URL", Label: "告警 Webhook 地址", Kind: "secret"},
+	{ID: "alerts", Name: "企业微信通知", Hint: "算力余额、生成报错和运行告警发到一个企业微信群：在群里添加机器人，把它的 Webhook 地址填到这里。同类报错会合并，余额只在跨过提醒线、严重线和恢复时通知。保存后约 1 分钟内生效，无需重启。发送记录在「运行监控 → 企业微信通知」。", Fields: []Field{
+		{Key: "ALERT_WEBHOOK_URL", Label: "群机器人 Webhook 地址", Kind: "secret", Hint: "形如 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…；留空则不发送。"},
+		{Key: "ALERT_BALANCE_WARN", Label: "算力余额提醒线（积分）", Kind: "text", Default: wecom.DefaultBalanceWarn, Hint: "中转站余额低于此值时提醒；填 0 关闭。"},
+		{Key: "ALERT_BALANCE_CRITICAL", Label: "算力余额严重线（积分）", Kind: "text", Default: wecom.DefaultBalanceCritical, Hint: "低于此值时按严重通知；填 0 关闭。"},
+		{Key: "ALERT_BALANCE_REMIND_HOURS", Label: "余额偏低时重复提醒间隔（小时）", Kind: "text", Default: wecom.DefaultRemindHours, Hint: "1–168。余额一直偏低时，每隔这么久再提醒一次。"},
+		{Key: "ALERT_FAILURES", Label: "通知生成报错", Kind: "bool", Default: "true", Hint: "图片、视频、Agent 等生成失败时通知，含用户姓名、手机号、模型、时间和原因。"},
+		{Key: "ALERT_USER_FAILURES", Label: "也通知用户原因的报错", Kind: "bool", Default: "false", Hint: "内容未通过审核、用户主动停止、上传的素材不符合要求等，默认不通知。"},
+		{Key: "ALERT_FAILURE_WINDOW_MINUTES", Label: "同类报错合并时长（分钟）", Kind: "text", Default: wecom.DefaultWindowMinutes, Hint: "1–1440。同一模型的同一种报错，第一次立即通知，之后这段时间内合并成一条汇总。"},
+		{Key: "ALERT_MASK_PHONE", Label: "手机号打码", Kind: "bool", Default: "false", Hint: "开启后显示为 138****5678。"},
+		{Key: "ALERT_MENTION_LEVEL", Label: "哪些通知 @ 人", Kind: "select", Default: "critical", Options: []Option{{"critical", "仅严重通知（余额低于严重线、中转站额度不足、运行告警）"}, {"warn", "严重和提醒（另含余额低于提醒线、生成报错及汇总）"}, {"all", "全部通知（另含余额恢复）"}}},
+		{Key: "ALERT_MENTION_USERS", Label: "@ 的企业微信账号", Kind: "text", Hint: "选填，填成员的企业微信账号（UserID，在通讯录成员详情里查看）；填「所有人」则 @ 全群。多个用逗号分隔。"},
+		{Key: "ALERT_MENTION_MOBILES", Label: "@ 的手机号", Kind: "text", Hint: "选填，须是群成员在企业微信绑定的手机号；多个用逗号分隔。可与账号同时填写。"},
 	}},
 }
 

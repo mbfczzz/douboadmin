@@ -31,6 +31,8 @@ type Store interface {
 	Progress(context.Context, core.Job, int, string) error
 	Finish(context.Context, core.Job, string, string) error
 	ExpireJobs(context.Context, time.Time, int) (int, error)
+	// FailedSince lists jobs failed at or after a time, oldest first.
+	FailedSince(context.Context, time.Time, int) ([]core.Job, error)
 	Resume(context.Context, string) error
 	Dashboard(context.Context, int) (core.Dashboard, error)
 	QueueHealth(context.Context) (core.QueueHealth, error)

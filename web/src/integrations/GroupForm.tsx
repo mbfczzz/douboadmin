@@ -61,6 +61,19 @@ export default function GroupForm({
     restore();
     await reload();
   }
+  // 企业微信通知: one message to the robot as saved, to check it at once.
+  async function sendTest() {
+    setBusy(true);
+    setError("");
+    try {
+      await api("/admin/integrations/alerts/test", { method: "POST" });
+      notify("测试消息已发送，请在企业微信群里查看");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !event.currentTarget.reportValidity()) return;
@@ -88,7 +101,11 @@ export default function GroupForm({
       setValues(initial({ ...group, values }));
       setClear({});
       await reload();
-      notify("已保存，重启服务后生效");
+      notify(
+        group.id === "alerts"
+          ? "已保存，约 1 分钟内生效"
+          : "已保存，重启服务后生效",
+      );
     } catch (e) {
       setError((e as Error).message);
       if (e instanceof APIError) setErrorField(e.field || "");
@@ -146,6 +163,17 @@ export default function GroupForm({
           }}
         />
         <div className="modal-actions">
+          {group.id === "alerts" && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={busy || dirty}
+              title={dirty ? "请先保存配置" : "按已保存的配置发送一条测试消息"}
+              onClick={() => void sendTest()}
+            >
+              发送测试消息
+            </button>
+          )}
           <button
             type="button"
             className="secondary"

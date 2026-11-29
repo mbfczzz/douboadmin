@@ -1,0 +1,173 @@
+package wecom
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Notice is one message (wecom_notices): queued by whoever has something to
+// say, sent by the leader within the robot's limit, retried when it fails.
+type Notice struct {
+	Kind     string     `json:"kind"`  // failure | summary | balance | alert | test
+	Level    string     `json:"level"` // 严重 | 提醒 | 恢复 | 信息
+	Title    string     `json:"title"`
+	Body     string     `json:"body"`   // markdown lines under the title
+	Status   string     `json:"status"` // pending | sent | failed
+	QueuedAt time.Time  `json:"queuedAt"`
+	Seq      int64      `json:"seq"` // queue order (milliseconds), read oldest first
+	Attempts int        `json:"attempts"`
+	NextAt   time.Time  `json:"nextAt"`
+	SentAt   *time.Time `json:"sentAt,omitempty"`
+	Error    string     `json:"error,omitempty"`
+}
+
+// The robot takes 20 messages a minute (an @ is a message of its own).
+const perMinute = 18
+
+// A notice not sent within a day is given up (the robot was off), and sent
+// or failed notices are kept for 90 days.
+const (
+	staleAfter = 24 * time.Hour
+	keepFor    = 90 * 24 * time.Hour
+)
+
+// Retries after a failed send, then the notice is given up (status failed).
+var retryAfter = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
+
+func (n *Notifier) enqueue(ctx context.Context, x Notice) error {
+	x.Status, x.NextAt, x.QueuedAt, x.Seq = "pending", n.now(), n.now(), n.now().UnixMilli()
+	_, err := n.Store.Put(ctx, "wecom_notices", core.Record{ID: core.NewID(), Data: core.Data(x)}, 0)
+	return err
+}
+
+// Alert queues a 运行告警 (the monitor's database, failure-rate and queue
+// alerts, already one per kind per ten minutes) when the robot is set up.
+// When the queue cannot be written (the database is down: the alert that
+// matters most), it goes to the robot at once.
+func (n *Notifier) Alert(ctx context.Context, kind, message string) {
+	cfg := n.cfg.Load()
+	if cfg == nil || !cfg.Ready() {
+		return
+	}
+	x := Notice{Kind: "alert", Level: "严重", Title: "运行告警", Body: "> " + message + "\n> 类别：" + kind}
+	if n.enqueue(ctx, x) != nil {
+		users, mobiles := cfg.mentions(x.Level)
+		if Send(ctx, n.HTTP, cfg.Webhook, x.Markdown()) == nil {
+			_ = Mention(ctx, n.HTTP, cfg.Webhook, users, mobiles)
+		}
+	}
+}
+
+// Markdown is how a notice reads in the group.
+func (x Notice) Markdown() string {
+	color := map[string]string{"严重": "warning", "提醒": "warning", "恢复": "info"}[x.Level]
+	head := "## " + x.Title
+	if color != "" {
+		head = `## <font color="` + color + `">` + x.Level + `</font> · ` + x.Title
+	}
+	return head + "\n" + x.Body
+}
+
+// SendPending sends what is due, oldest first, within the robot's limit,
+// renewing the lease before each send (another process may take over a
+// slow round).
+func (n *Notifier) SendPending(ctx context.Context, cfg Config) {
+	page, err := n.Store.RecordPage(ctx, core.RecordQuery{Namespace: "wecom_notices", Status: "pending", SortField: "seq", Page: 1, Size: 100})
+	if err != nil {
+		return
+	}
+	rows := page.Items
+	sort.SliceStable(rows, func(i, j int) bool { return seqOf(rows[i]) < seqOf(rows[j]) })
+	for _, row := range rows {
+		var x Notice
+		now := n.now()
+		if json.Unmarshal(row.Data, &x) != nil || x.NextAt.After(now) {
+			continue
+		}
+		if !x.QueuedAt.IsZero() && now.Sub(x.QueuedAt) > staleAfter {
+			x.Status, x.Error = "failed", "超过 24 小时未能发出，已放弃"
+			row.Data = core.Data(x)
+			_, _ = n.Store.Put(ctx, "wecom_notices", row, row.Version)
+			continue
+		}
+		// Who is @-ed follows the settings as they are when it is sent.
+		users, mobiles := cfg.mentions(x.Level)
+		messages := 1
+		if len(users)+len(mobiles) > 0 {
+			messages = 2
+		}
+		if !n.lead(ctx) {
+			return // another process leads now
+		}
+		if !n.room(n.now(), messages) {
+			return // the rest go in the next minute
+		}
+		err := Send(ctx, n.HTTP, cfg.Webhook, x.Markdown())
+		n.sent = append(n.sent, n.now())
+		x.Attempts++
+		if err == nil {
+			sent := n.now()
+			x.Status, x.SentAt, x.Error = "sent", &sent, ""
+			// The notice is out: an @ that fails is noted, never a reason to
+			// send the notice again.
+			if messages == 2 {
+				n.sent = append(n.sent, n.now())
+				if err := Mention(ctx, n.HTTP, cfg.Webhook, users, mobiles); err != nil {
+					x.Error = "@ 提醒未发出：" + err.Error()
+				}
+			}
+		} else if x.Error = err.Error(); x.Attempts > len(retryAfter) {
+			x.Status = "failed"
+		} else {
+			x.NextAt = n.now().Add(retryAfter[x.Attempts-1])
+		}
+		row.Data = core.Data(x)
+		_, _ = n.Store.Put(ctx, "wecom_notices", row, row.Version)
+	}
+}
+
+// room: whether messages more fit the last minute's sends.
+func (n *Notifier) room(now time.Time, messages int) bool {
+	recent := n.sent[:0]
+	for _, at := range n.sent {
+		if now.Sub(at) < time.Minute {
+			recent = append(recent, at)
+		}
+	}
+	n.sent = recent
+	return len(n.sent)+messages <= perMinute
+}
+
+func seqOf(row core.Record) int64 {
+	var x struct {
+		Seq int64 `json:"seq"`
+	}
+	_ = json.Unmarshal(row.Data, &x)
+	return x.Seq
+}
+
+// Test sends a test message at once (服务接入配置 → 发送测试消息), @-ing the
+// mentions so they can be checked too, and keeps it with the notices.
+func Test(ctx context.Context, s interface {
+	Put(context.Context, string, core.Record, int64) (core.Record, error)
+}, client HTTPDoer, cfg Config, actor string) error {
+	x := Notice{Kind: "test", Level: "信息", Title: "企业微信通知测试", Body: "> 这是一条测试消息，收到说明群机器人配置正确。\n> 发送人：" + actor + "\n> 时间：" + clock(time.Now())}
+	err := Send(ctx, client, cfg.Webhook, x.Markdown())
+	if err == nil { // the @ is checked too
+		if err = Mention(ctx, client, cfg.Webhook, cfg.MentionUsers, cfg.MentionMobiles); err != nil {
+			err = fmt.Errorf("消息已发出，但 @ 提醒失败：%w", err)
+		}
+	}
+	now := time.Now().UTC()
+	x.Attempts, x.NextAt, x.QueuedAt = 1, now, now
+	if x.Status, x.SentAt = "sent", &now; err != nil && !strings.HasPrefix(err.Error(), "消息已发出") {
+		x.Status, x.SentAt, x.Error = "failed", nil, err.Error()
+	}
+	_, _ = s.Put(ctx, "wecom_notices", core.Record{ID: core.NewID(), Data: core.Data(x)}, 0)
+	return err
+}

@@ -13,9 +13,11 @@ import (
 type Service struct {
 	Store                   store.Store
 	ID, Host, Role, Webhook string
-	Started                 time.Time
-	mu                      sync.Mutex
-	lastFallback            time.Time
+	// Notify, when set, takes the alerts instead of Webhook.
+	Notify       func(ctx context.Context, kind, message string)
+	Started      time.Time
+	mu           sync.Mutex
+	lastFallback time.Time
 }
 
 func New(s store.Store, role, webhook string) *Service {

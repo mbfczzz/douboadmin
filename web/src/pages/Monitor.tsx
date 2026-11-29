@@ -12,6 +12,7 @@ import type { Health, Event } from "../monitor/types";
 import Metrics from "../monitor/Metrics";
 import HealthSummary from "../monitor/HealthSummary";
 import ApiHealth from "../monitor/ApiHealth";
+import Notices from "../monitor/Notices";
 
 export default function Monitor({ notify, navigate }: PageProps) {
   const [logPage, setLogPage] = useState(1),
@@ -107,6 +108,7 @@ export default function Monitor({ notify, navigate }: PageProps) {
           </ul>
         </section>
       </div>
+      <Notices />
     </div>
   );
 }

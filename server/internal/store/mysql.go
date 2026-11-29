@@ -44,7 +44,7 @@ func NewMySQL(dsn string) (*MySQL, error) {
 // Migrate is an explicit deployment command. Never run schema changes on API startup.
 func (m *MySQL) Migrate(ctx context.Context) error {
 	statements := []string{
-		`CREATE TABLE IF NOT EXISTS jobs (id CHAR(32) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,input JSON NOT NULL,request_hash CHAR(64) NOT NULL,status VARCHAR(16) NOT NULL,progress INT NOT NULL DEFAULT 0,result MEDIUMTEXT NOT NULL,error TEXT NOT NULL,attempts INT NOT NULL DEFAULT 0,lease_token VARCHAR(32) NOT NULL DEFAULT '',lease_until DATETIME(6) NULL,created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),KEY queue_claim(status,lease_until,created_at),KEY user_jobs(user_id,created_at)) ENGINE=InnoDB COMMENT='生成任务'`,
+		`CREATE TABLE IF NOT EXISTS jobs (id CHAR(32) PRIMARY KEY,user_id VARCHAR(64) NOT NULL,input JSON NOT NULL,request_hash CHAR(64) NOT NULL,status VARCHAR(16) NOT NULL,progress INT NOT NULL DEFAULT 0,result MEDIUMTEXT NOT NULL,error TEXT NOT NULL,attempts INT NOT NULL DEFAULT 0,lease_token VARCHAR(32) NOT NULL DEFAULT '',lease_until DATETIME(6) NULL,created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),KEY queue_claim(status,lease_until,created_at),KEY user_jobs(user_id,created_at),KEY failed_since(status,updated_at)) ENGINE=InnoDB COMMENT='生成任务'`,
 		auditTable,
 	}
 	for _, t := range Tables() {
@@ -57,6 +57,9 @@ func (m *MySQL) Migrate(ctx context.Context) error {
 	}
 	if err := m.addMissingColumns(ctx); err != nil {
 		return fmt.Errorf("update schema columns: %w", err)
+	}
+	if err := m.addFailedSinceIndex(ctx); err != nil {
+		return fmt.Errorf("add jobs failed_since index: %w", err)
 	}
 	if err := m.importLegacyRecords(ctx); err != nil {
 		return fmt.Errorf("import legacy records: %w", err)

@@ -8,6 +8,7 @@ import (
 	"doubo/server/internal/notifications"
 	"doubo/server/internal/payments"
 	"doubo/server/internal/settings"
+	"doubo/server/internal/wecom"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -29,6 +30,9 @@ func background(ctx context.Context, app *api.Server, role string, values settin
 	app.Config.CompletionReady = sender.Ready()
 	go sender.Run(ctx)
 	metrics := monitor.New(app.Store, role, values["ALERT_WEBHOOK_URL"])
+	notices := noticeSender(app, values, metrics.ID)
+	metrics.Notify = notices.Alert
+	go notices.Run(ctx)
 	secrets := values.Secrets()
 	for _, key := range []string{"RELAY_API_KEY", "WECHAT_APP_SECRET", "WECHAT_PAY_API_V3_KEY", "WECHAT_VIRTUAL_APP_KEY", "WECHAT_VIRTUAL_SANDBOX_APP_KEY", "WECHAT_VIRTUAL_TOKEN", "WECHAT_VIRTUAL_ENCODING_AES_KEY", "TIKHUB_API_KEY", "VISION_API_KEY", "ARK_VIDEO_API_KEY", "OSS_ACCESS_KEY_SECRET", "REDIS_PASSWORD", "MYSQL_DSN", "ADMIN_PASSWORD", "ALERT_WEBHOOK_URL"} {
 		if v := os.Getenv(key); v != "" {
@@ -76,4 +80,25 @@ func syncBuiltinIcons(ctx context.Context, icons *media.BuiltinIcons, kind strin
 		case <-timer.C:
 		}
 	}
+}
+
+// noticeSender is 企业微信通知: its settings read again every minute (no
+// restart), the relay's 算力余额 when the relay is set up.
+func noticeSender(app *api.Server, startup settings.Values, id string) *wecom.Notifier {
+	n := &wecom.Notifier{Store: app.Store, ID: id, Load: func(ctx context.Context) (wecom.Config, error) {
+		if app.Integrations == nil {
+			return wecom.Parse(startup), nil
+		}
+		values, err := app.Integrations.Current(ctx)
+		return wecom.Parse(values), err
+	}}
+	if app.Relay.Ready() {
+		n.Balance = func(ctx context.Context) (float64, error) {
+			ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			b, err := app.Relay.Balance(ctx)
+			return b.Balance, err
+		}
+	}
+	return n
 }

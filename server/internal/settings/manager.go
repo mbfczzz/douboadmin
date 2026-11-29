@@ -96,6 +96,13 @@ func (m *Manager) resolve(r reader) (Values, map[string]core.Record, error) {
 	return values, records, nil
 }
 
+// Current reads the settings as saved now, for the few groups applied while
+// running (企业微信通知); the versions this process started with stay.
+func (m *Manager) Current(ctx context.Context) (Values, error) {
+	values, _, err := m.snapshot(ctx)
+	return values, err
+}
+
 // LoadStartup freezes one configuration version for this API/Worker process.
 func (m *Manager) LoadStartup(ctx context.Context) (Values, error) {
 	values, records, err := m.snapshot(ctx)

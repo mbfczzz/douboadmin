@@ -26,7 +26,8 @@ func (m *Manager) states(values Values, records map[string]core.Record, producti
 		if s.Version != 0 {
 			s.Source = "database"
 		}
-		s.PendingRestart = s.Version != s.AppliedVersion
+		// 企业微信通知 is read again every minute (Current): no restart.
+		s.PendingRestart = s.Version != s.AppliedVersion && g.ID != "alerts"
 		for _, f := range g.Fields {
 			if f.Kind == "secret" {
 				s.Secrets[f.Key] = values[f.Key] != ""
