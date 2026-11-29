@@ -82,7 +82,7 @@ func syncBuiltinIcons(ctx context.Context, icons *media.BuiltinIcons, kind strin
 	}
 }
 
-// noticeSender is 企业微信通知: its settings read again every minute (no
+// noticeSender is 企业微信通知: its settings read again every 15 s (no
 // restart), the relay's 算力余额 when the relay is set up.
 func noticeSender(app *api.Server, startup settings.Values, id string) *wecom.Notifier {
 	n := &wecom.Notifier{Store: app.Store, ID: id, Load: func(ctx context.Context) (wecom.Config, error) {

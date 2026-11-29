@@ -28,6 +28,7 @@ type Notifier struct {
 // How often each part runs, and how long the leader's lease lasts.
 const (
 	tick         = 5 * time.Second
+	reloadEvery  = 15 * time.Second // a Webhook removed stops the notices this soon
 	scanEvery    = 30 * time.Second
 	balanceEvery = 10 * time.Minute
 	leaseFor     = 60 * time.Second // renewed before every send
@@ -43,6 +44,7 @@ func (n *Notifier) now() time.Time {
 func (n *Notifier) Run(ctx context.Context) {
 	var cfg Config
 	var loaded, scanned, checked, pruned time.Time
+	paused := false
 	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
@@ -51,13 +53,20 @@ func (n *Notifier) Run(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		if now := n.now(); now.Sub(loaded) >= time.Minute {
+		if now := n.now(); now.Sub(loaded) >= reloadEvery {
 			if c, err := n.Load(ctx); err == nil {
 				cfg, loaded = c, now
 				n.cfg.Store(&c)
 			}
 		}
-		if !cfg.Ready() || !n.lead(ctx) {
+		if !cfg.Ready() {
+			if !loaded.IsZero() && !paused {
+				paused = n.pause(ctx) == nil
+			}
+			continue
+		}
+		paused = false
+		if !n.lead(ctx) {
 			continue
 		}
 		if now := n.now(); now.Sub(scanned) >= scanEvery {

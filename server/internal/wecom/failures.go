@@ -21,6 +21,7 @@ type cursor struct {
 	From    time.Time            `json:"from"`    // nothing before is sent (a start, or a pause)
 	Seen    map[string]time.Time `json:"seen"`    // ids read within lookBack of At
 	Pending map[string]string    `json:"pending"` // groups with merged failures: id -> window end (RFC3339)
+	Off     bool                 `json:"off"`     // no Webhook (pause.go): read again from when there is one
 }
 
 // group is one kind of failure being merged (wecom_groups).
@@ -53,8 +54,8 @@ func (n *Notifier) ScanFailures(ctx context.Context, cfg Config) error {
 	}
 	now := n.now()
 	switch {
-	case version == 0 || c.At.IsZero() || !cfg.Failures: // nothing from before (or while off) is sent
-		c.At, c.From, c.Seen = now, now, nil
+	case version == 0 || c.At.IsZero() || c.Off || !cfg.Failures: // nothing from before (or while off) is sent
+		c.At, c.From, c.Seen, c.Off = now, now, nil, false
 	case now.Sub(c.At) > time.Hour: // the robot was off: at most the last hour
 		c.At, c.From, c.Seen = now.Add(-time.Hour), now.Add(-time.Hour), nil
 	}
@@ -123,6 +124,9 @@ func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor
 	version, err := n.state(ctx, "wecom_groups", id, &g)
 	if err != nil {
 		return err
+	}
+	if g.LastAt.Before(c.From) {
+		g = group{} // merged before a pause or a restart: never summed up
 	}
 	now := n.now()
 	window := time.Duration(cfg.WindowMinutes) * time.Minute
