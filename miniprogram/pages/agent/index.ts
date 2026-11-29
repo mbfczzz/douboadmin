@@ -117,8 +117,11 @@ Page({
   quick(e: WechatMiniprogram.TouchEvent) {
     this.setData({ prompt: e.currentTarget.dataset.value, focus: true });
   },
-  // A failed reply puts its question back in the composer to edit and resend.
+  // A failed reply puts its question back in the composer, with what it
+  // carried, to edit and resend in its place.
   retry(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
+    if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
     this.setData({ prompt: e.currentTarget.dataset.prompt || "", focus: true });
   },
   blur() {
@@ -184,23 +187,24 @@ Page({
       if (!this.destroyed) this.setData({ busy: false });
     }
   },
-  // 去编辑页精调: the plan (or reply) opens in the editor.
+  // 去编辑页精调: a plan opens in the editor. A plain reply is never taken
+  // as a prompt (an answer like "好的，我会确保…" would be generated as is);
+  // the user writes their own.
   use(e: WechatMiniprogram.TouchEvent) {
-    const m = this.data.messages[Number(e.currentTarget.dataset.index)] as ChatMessage | undefined;
-    const plan = m?.plan;
+    const plan = (this.data.messages[Number(e.currentTarget.dataset.index)] as ChatMessage | undefined)?.plan;
+    if (!plan) return;
     // The plan's materials, renumbered as the editor will number them (the
-    // project's 图片3 alone is the editor's @图片1); a plain reply takes
-    // what its question carried.
-    const sent = plan ? sentMaterials(planPrompt(plan), this.data.materials) : undefined;
+    // project's 图片3 alone is the editor's @图片1).
+    const sent = sentMaterials(planPrompt(plan), this.data.materials);
     wx.setStorageSync("edit-draft", {
-      kind: plan?.kind || "video",
+      kind: plan.kind,
       // Whole: a revised long prompt keeps its end; the editor shows its own limit.
-      prompt: sent?.prompt || m?.text || e.currentTarget.dataset.text || "",
-      ratio: plan?.ratio || "9:16",
+      prompt: sent.prompt,
+      ratio: plan.ratio,
       resolution: "",
-      duration: plan?.kind === "image" ? 0 : plan?.duration || 5,
-      assets: sent ? sent.assets.map((a) => a.id) : (this.history as Job[]).find((j) => m && j.id + "a" === m.id)?.input.assets || [],
+      duration: plan.kind === "image" ? 0 : plan.duration,
+      assets: sent.assets.map((a) => a.id),
     });
-    openPage(this, { url: "/pages/create/index?kind=" + (plan?.kind || "video") });
+    openPage(this, { url: "/pages/create/index?kind=" + plan.kind });
   },
 });

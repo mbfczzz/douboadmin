@@ -19,13 +19,18 @@ export const createSession = (skill: string) => request<SessionRow>("/agent/sess
 export const sessionDetail = (id: string) => request<SessionDetail>("/agent/sessions/" + id);
 // Each message moves the project's version on the server (its activeAt), so
 // the page's copy is often one behind: on a version conflict, read the
-// project and apply the same change once more (it is the user's own edit).
-export async function updateSession(id: string, version: number, patch: { assets?: string[]; title?: string; deleted?: boolean }): Promise<SessionRow> {
-  const put = (v: number) => request<SessionRow>("/agent/sessions/" + id, "PUT", { version: v, ...patch });
+// project and apply the same change once more. Materials changed from base
+// are applied as that change (what was added or removed) to the project's
+// current list, never as the page's whole list over another device's.
+export async function updateSession(id: string, version: number, patch: { assets?: string[]; title?: string; deleted?: boolean }, base?: string[]): Promise<SessionRow> {
+  const put = (v: number, p = patch) => request<SessionRow>("/agent/sessions/" + id, "PUT", { version: v, ...p });
   try {
     return await put(version);
   } catch (e) {
     if (!(e instanceof RequestError) || e.status !== 409) throw e;
-    return put((await sessionDetail(id)).version);
+    const fresh = await sessionDetail(id), want = patch.assets;
+    if (!want || !base) return put(fresh.version);
+    const now = fresh.data.assets.filter((a) => want.includes(a) || !base.includes(a));
+    return put(fresh.version, { ...patch, assets: [...now, ...want.filter((a) => !now.includes(a))] });
   }
 }

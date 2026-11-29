@@ -154,13 +154,14 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		return fail(err)
 	}
 	if usage.Truncated { // cut at the reply cap: say so (a cut plan shows as 方案没有完整输出)
-		text += "\n\n（回复达到长度上限，后面的内容被截断了，可以说“继续”接着写）"
+		text += truncatedNote(text)
 	}
 	if usage.Input+usage.Output == 0 { // provider omitted usage: count characters instead
 		usage = llm.Usage{Input: estimateTokens(messages), Output: len([]rune(text))}
 	}
 	usage.Input, usage.Cached, usage.Output = usage.Input+spent.Input, usage.Cached+spent.Cached, usage.Output+spent.Output
 	e.Partial = ""
+	text = markedPlan(ctx, p.Store, j, text)
 	e.Phase, e.Result, e.InputTokens, e.OutputTokens, e.CachedTokens = "succeeded", text, usage.Input, usage.Output, usage.Cached
 	if err = p.checkpoint(ctx, &row, e); err != nil {
 		return "", ErrPending // the next attempt sees "submitting" and ends the turn
@@ -255,7 +256,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 	}
 	body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": content}}}
 	if err := chatHistory(ctx, p.Store, j, body, summarize); err != nil {
-		return nil, ErrPending
+		return nil, errors.New("对话暂时中断，请重新发送") // shown to the user as the turn's failure
 	}
 	return body["messages"].([]any), nil
 }

@@ -84,6 +84,10 @@ test("plan mentions are renumbered to the materials actually sent", () => {
   assert.deepEqual(sent.assets.map((a) => a.id), ["v1", "p3"]);
   assert.equal(sent.prompt, "开场@图片1，中段@视频1，结尾@图片1特写，再看图片9");
   assert.equal(plain(sentMaterials("@图片1 和 @图片10", assets)).assets.length, 1, "图片10 is not 图片1");
+  // A mention without its @ (chat models drop it) still sends the picture.
+  const bare = plain(sentMaterials("以图片1中这位男士的脸为准，换成@图片 3 的背景，图片12 不存在", assets));
+  assert.deepEqual(bare.assets.map((a) => a.id), ["p1", "p3"]);
+  assert.equal(bare.prompt, "以@图片1中这位男士的脸为准，换成@图片2 的背景，图片12 不存在");
 });
 
 test("a waiting reply shows its seconds; a sent message keeps its attachments", () => {

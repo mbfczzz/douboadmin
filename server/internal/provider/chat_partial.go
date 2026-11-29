@@ -27,7 +27,9 @@ func (p *DirectChat) partial(ctx context.Context, id string, row *core.Record, e
 		}
 		last = time.Now()
 		e.Partial = text
-		if p.checkpoint(ctx, row, *e) != nil {
+		// Only a version conflict means another worker took the turn; any
+		// other error (a database hiccup) skips this save and writes on.
+		if err := p.checkpoint(ctx, row, *e); errors.Is(err, core.ErrConflict) {
 			return errTurnTaken
 		}
 		return nil

@@ -43,14 +43,12 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 		return err
 	}
 	if session != nil {
-		turns = foldTurns(ctx, s, session, turns, summarize)
+		turns = foldTurns(ctx, s, session, turns, summarize, names)
 		if session.Summary != "" {
 			system += "\n此前对话摘要（更早的轮次已不再提供原文）：\n" + session.Summary
 		}
 	}
-	if len(turns) > historyTurns+2 {
-		turns = turns[len(turns)-historyTurns:]
-	}
+	turns = latestTurns(turns)
 	messages := []any{map[string]string{"role": "system", "content": system}}
 	for _, old := range trimTurns(turns, keep) {
 		messages = append(messages, map[string]string{"role": "user", "content": old.Input.Prompt + attachedNote(old, names)}, map[string]string{"role": "assistant", "content": old.Result})

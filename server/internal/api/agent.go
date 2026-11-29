@@ -123,6 +123,13 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
+		if err := a.keepsSent(r.Context(), row.Owner, row.ID, s.Assets, *in.Assets); errors.Is(err, errSentMaterials) {
+			fail(w, 400, err.Error()) // not 409: the page must not retry with the same list
+			return
+		} else if err != nil {
+			dbError(w, err)
+			return
+		}
 		s.Assets = *in.Assets
 	}
 	s.Deleted = in.Deleted

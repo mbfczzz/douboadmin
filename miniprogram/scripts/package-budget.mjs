@@ -287,9 +287,9 @@ console.log(
 // keeps the original's ratio, guards swaps and offers 重新拆解; 优秀作品 keeps
 // its list after a preview: 1,157,348 B. 1126 -> 1131 KiB.
 // A breakdown not read for the network offers 重新读取: 1,158,836 B. -> 1132 KiB.
-// The Agent box follows the chat model's 提示词字数上限, not 500: 1,159,268 B. -> 1133 KiB.
-// 20,000 limits, bound swaps, 重新拆解, swap pictures sent for looks: 1,162,276 B. -> 1136 KiB.
-const budget = 1136 * 1024;
+// Agent box limit from 模型管理 (1,159,268 B, 1133 KiB); 20,000 limits, bound swaps, 重新拆解, swap looks: 1,162,276 B. -> 1136 KiB.
+// Agent materials kept right (ordered saves, edits, missing/@-less mentions, model fit, retry): 1,166,272 B. -> 1139 KiB.
+const budget = 1139 * 1024;
 if (report.referencedSourceBytes > budget)
   throw new Error(`Referenced source budget exceeded (${budget / 1024} KiB).`);
 const out = path.resolve(root, "../.runtime");

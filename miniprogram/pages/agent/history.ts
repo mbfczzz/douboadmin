@@ -99,20 +99,22 @@ export const historyHandlers = {
       if (version === this.loadVersion) this.fetching = false;
     }
   },
+  // Older turns: dropped only when the project changed meanwhile (the polls
+  // of a running reply or generation must not leave it loading for ever).
   async older(this: Page) {
     if (this.data.loadingOlder || !this.data.hasOlder || !this.data.session) return;
-    const version = this.loadVersion;
+    const id = this.data.session.id, current = () => this.data.session?.id === id;
     this.setData({ loadingOlder: true });
     try {
       const result = await jobPage(this.historyPage + 1, filter(this), SIZE);
-      if (version !== this.loadVersion) return;
+      if (!current()) return;
       this.historyPage++;
       this.history = [...this.history, ...result.items.filter((j) => !this.history.some((old) => old.id === j.id))];
       this.setData({ messages: chatMessages(this.history, this.partials), hasOlder: this.history.length < result.total });
     } catch (e) {
-      if (version === this.loadVersion) error(e);
+      if (current()) error(e);
     } finally {
-      if (version === this.loadVersion && !this.destroyed) this.setData({ loadingOlder: false });
+      if (!this.destroyed) this.setData({ loadingOlder: false });
     }
   },
 };

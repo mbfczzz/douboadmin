@@ -69,7 +69,12 @@ test("去编辑页精调 and 确认生成 carry the plan's shots and 台词 when
   assert.deepEqual(sent.assets.map((a) => a.id), ["p2"]);
   assert.match(sent.prompt, /（用@图片1）/);
   // A prompt that already walks through the shots and lines is left as it is.
-  const full = { ...plan, prompt: "0-3秒 门头，台词谁懂啊！藏在巷子里的宝藏小馆；3-6秒 店内" };
+  const full = { ...plan, prompt: "0-3秒 门头（@图片2），台词谁懂啊！藏在巷子里的宝藏小馆；3-6秒 店内" };
   assert.equal(planPrompt(full), full.prompt);
   assert.equal(planPrompt({ ...plan, shots: [] }), plan.prompt);
+  // …unless a shot's material is not in it: then the shots go along, naming it.
+  const unnamed = { ...full, shots: [{ time: "0-3秒", scene: "门头", asset: "图片1", line: "" }] };
+  assert.match(planPrompt(unnamed), /（用@图片1）/);
+  assert.equal(planPrompt({ ...unnamed, prompt: full.prompt + "，用@图片1" }), full.prompt + "，用@图片1");
+  assert.equal(planPrompt({ ...unnamed, prompt: full.prompt + "，图片10" }).includes("（用@图片1）"), true, "图片10 is not 图片1");
 });

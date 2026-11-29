@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
 const { harness } = require("./harness.cjs");
 
 // What chat models write in Markdown reads as plain lines in the chat.
@@ -27,16 +28,18 @@ test("while streaming, only a plan block waits for its card; other code shows", 
   assert.equal(plan.text, "好的：");
 });
 
-test("带到创作 carries a plan's materials, or what a plain reply's question carried", () => {
+test("去编辑页精调 carries a plan's materials; a plain reply is never taken as a prompt", () => {
   const page = h.page("agent");
   h.wx.navigateTo = () => {};
   const { materialLabels } = h.service("../pages/agent/materials");
   const materials = materialLabels([{ id: "p1", isImage: true, data: { type: "image/png" } }, { id: "p2", isImage: true, data: { type: "image/png" } }, { id: "v1", isImage: false, data: { type: "video/mp4" } }]);
   const plan = { kind: "video", title: "t", duration: 10, ratio: "9:16", prompt: "开场@图片2", shots: [{ time: "0-3秒", scene: "推门", asset: "视频1", line: "" }] };
   page.history = [{ id: "c1", status: "succeeded", input: { kind: "chat", prompt: "分析", assets: ["p1"] } }];
-  page.setData({ materials, messages: [{ id: "c1a", role: "assistant", text: "这是一张图" }, { id: "c2a", role: "assistant", plan, latest: true }] });
+  page.setData({ materials, messages: [{ id: "c1a", role: "assistant", text: "好的，我会确保成片没有字幕" }, { id: "c2a", role: "assistant", plan, latest: true }] });
+  h.wx.removeStorageSync("edit-draft");
   page.use({ currentTarget: { dataset: { index: 0 } } });
-  assert.deepEqual(JSON.parse(JSON.stringify(h.wx.getStorageSync("edit-draft").assets)), ["p1"]);
+  assert.equal(h.wx.getStorageSync("edit-draft"), undefined, "a plain reply became a prompt");
+  assert.doesNotMatch(fs.readFileSync("pages/agent/index.wxml", "utf8"), /带到创作/);
   page.use({ currentTarget: { dataset: { index: 1 } } });
   // What the prompt and its shots mention, renumbered as the editor numbers it;
   // a short prompt carries the shots along (planPrompt).
@@ -46,13 +49,13 @@ test("带到创作 carries a plan's materials, or what a plain reply's question 
   page.onUnload();
 });
 
-test("带到创作 carries a long revised prompt whole; the editor shows its own limit", () => {
+test("去编辑页精调 carries a long revised plan whole; the editor shows its own limit", () => {
   const h = harness();
   const page = h.page("agent");
   h.wx.navigateTo = () => {};
   const long = "改写后的提示词".repeat(500); // 3,500 characters
   page.history = [];
-  page.setData({ materials: [], messages: [{ id: "c1a", role: "assistant", text: long }] });
+  page.setData({ materials: [], messages: [{ id: "c1a", role: "assistant", latest: true, plan: { kind: "video", title: "t", duration: 15, ratio: "9:16", prompt: long, shots: [] } }] });
   page.use({ currentTarget: { dataset: { index: 0 } } });
   assert.equal(h.wx.getStorageSync("edit-draft").prompt, long);
   page.onUnload();

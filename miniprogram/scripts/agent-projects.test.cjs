@@ -48,7 +48,24 @@ test("a plan generates on the first model taking its materials, sending only the
   assert.equal(input.duration, 10); // 12 s snaps to the nearest supported length
   assert.equal(input.sessionId, "s1");
   assert.equal(plain(planInput({ ...PLAN, prompt: "纯文字", shots: [] }, models, materials, "s1")).model, "t2v");
-  assert.throws(() => planInput(PLAN, [models[0]], materials, "s1"), /暂无支持这些素材的模型/);
+  assert.throws(() => planInput(PLAN, [models[0]], materials, "s1"), /暂无支持这些素材的模型：此模型不支持参考图片/);
+});
+
+test("确认生成 never quietly loses a material: missing ones stop it, too many pass over a model", () => {
+  const h = harness();
+  const { planInput, planModels } = h.service("../pages/agent/plan");
+  // The plan names @图片3, the project has two pictures: nothing is generated.
+  assert.throws(() => planInput({ ...PLAN, prompt: "开场@图片3，结尾@图片2", shots: [] }, models, materials, "s1"), /方案用到的图片3不在本项目素材里/);
+  // A plain 图片2 (the @ dropped) is still sent; a plain unknown number is just words.
+  const bare = plain(planInput({ ...PLAN, prompt: "以图片2中的店为准，图片9 只是举例", shots: [] }, models, materials, "s1"));
+  assert.deepEqual(bare.assets, ["p2"]);
+  assert.equal(bare.prompt, "以@图片1中的店为准，图片9 只是举例");
+  // Three pictures named; a model taking two is passed over for one taking more.
+  const pics = [1, 2, 3].map((n) => ({ id: "q" + n, isImage: true, data: { type: "image/png", url: "/q" + n, size: 1000 } }));
+  const two = { ...models[1], id: "two", referenceRules: { omni_ref: { image: { maxCount: 2, maxSizeMB: 30 } } } };
+  const plan3 = { ...PLAN, prompt: "@图片1 @图片2 @图片3", shots: [] };
+  assert.deepEqual(planModels(plan3, [two, models[1]], pics).map((m) => m.id), ["omni"]);
+  assert.throws(() => planInput(plan3, [two], pics, "s1"), /此模型最多支持 2 个参考图片/);
 });
 
 test("确认生成 asks for the points once and adds the generation to the project", async () => {
@@ -131,7 +148,7 @@ test("the newest plan shows its points on 确认生成, quoted once per plan and
   await page.priceLatest();
   assert.deepEqual(plain(page.data.planPrice), { id: "new", text: "35 积分" });
   assert.equal(quotes, 1, "the same plan and materials are not quoted twice");
-  page.setData({ materials: materials.slice(0, 1) });
+  page.setData({ materials: materials.filter((m) => m.id !== "v1") }); // 图片2 is still there
   await page.priceLatest();
   assert.equal(quotes, 2, "changing the materials quotes again (it can change the model)");
   page.setData({ messages: [{ id: "x", role: "assistant", plan: PLAN, latest: true }] });

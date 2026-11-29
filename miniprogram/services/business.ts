@@ -45,7 +45,8 @@ export async function confirmBudget(input: Input, quietPerToken = false): Promis
       `可用积分不足，需 ${points(q.units)}，当前 ${points(q.availableUnits)}`,
     );
   }
-  if (q.perToken && quietPerToken) return { ...input, expectedCostUnits: q.units };
+  // An Agent message: the composer shows the price, so no dialog per message.
+  if (quietPerToken) return { ...input, expectedCostUnits: q.units };
   if (q.perToken) {
     const ok = await ask({
       title: "本次最多使用",

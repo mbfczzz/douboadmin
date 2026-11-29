@@ -5,9 +5,13 @@ import { skills, sessions, createSession, sessionDetail, updateSession } from ".
 import type { Skill, SessionRow, SessionDetail } from "../../services/agent";
 import type { ChatMessage } from "../../services/types";
 import { editorAsset } from "../../utils/editor-assets";
-import { materialData } from "./materials";
+import { materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
+
+// A draft's unsent attachments leave its project when the user moves on
+// (awaited: once the page shows another project, its list is not this one's).
+const drop = (page: unknown) => dropDraft(page as Parameters<typeof dropDraft>[0]);
 
 // The Agent's 创作项目: which one is open (remembered per account), the
 // project sheet, starting one from a skill, and deleting one.
@@ -72,6 +76,7 @@ export const sessionHandlers = {
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {
+    await drop(this);
     remember("new");
     await this.showSession("");
     this.setData({ messages: [], prompt: "", projectsOpen: false });
@@ -96,6 +101,7 @@ export const sessionHandlers = {
   },
   async switchProject(this: Page, e: WechatMiniprogram.TouchEvent) {
     this.setData({ projectsOpen: false });
+    if (e.currentTarget.dataset.id !== this.data.session?.id) await drop(this);
     try {
       await this.showSession(e.currentTarget.dataset.id);
       await this.load(true);
@@ -109,6 +115,7 @@ export const sessionHandlers = {
     const skill = this.data.skills.find((s) => s.id === e.currentTarget.dataset.id);
     if (!skill) return;
     this.setData({ projectsOpen: false });
+    await drop(this);
     try {
       const row = await createSession(skill.id);
       if (this.destroyed) return;

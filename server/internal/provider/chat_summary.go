@@ -19,7 +19,9 @@ const keepAfterFold = 4
 const summarySystem = "你负责为创作助手压缩对话记录。把已有摘要和新增对话合并成一份不超过 300 字的中文摘要：" +
 	"保留用户确定的需求、风格、时长比例、素材用法、已出方案的标题与关键参数、被否定的方向和尚未解决的问题；不写客套话，不编造。只输出摘要正文。"
 
-func foldTurns(ctx context.Context, s store.Store, session *sessionRow, turns []core.Job, summarize Summarizer) []core.Job {
+// names: the materials' project names, so a folded question keeps what it
+// carried (图片3) in the summary.
+func foldTurns(ctx context.Context, s store.Store, session *sessionRow, turns []core.Job, summarize Summarizer, names map[string]string) []core.Job {
 	after := turns[:0:0]
 	for _, t := range turns {
 		if t.CreatedAt.UnixNano() > session.SummaryUntil {
@@ -33,8 +35,21 @@ func foldTurns(ctx context.Context, s store.Store, session *sessionRow, turns []
 	if summarize == nil || len(after) <= keepAfterFold || len(after) <= historyTurns+2 && size <= historyRunes {
 		return after
 	}
-	fold, rest := after[:len(after)-keepAfterFold], after[len(after)-keepAfterFold:]
-	text, err := summarize(ctx, summaryInput(session.Summary, trim(fold, 2000, 0)))
+	// The newest plan is never folded: a summary keeps only its title, and a
+	// revision must change only what was asked (the rest stays as it was).
+	cut := len(after) - keepAfterFold
+	if p := newestPlan(after); p >= 0 && p < cut {
+		cut = p
+	}
+	if cut <= 0 {
+		return after
+	}
+	fold, rest := after[:cut], after[cut:]
+	told := trim(fold, 2000, 0)
+	for i := range told {
+		told[i].Input.Prompt += attachedNote(told[i], names)
+	}
+	text, err := summarize(ctx, summaryInput(session.Summary, told))
 	if err != nil || strings.TrimSpace(text) == "" {
 		slog.Warn("chat summary failed", "session", session.row.ID, "error", err)
 		return after // sent as before; trimmed to the latest turns

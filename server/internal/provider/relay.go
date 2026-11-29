@@ -66,6 +66,9 @@ func (p *Relay) checkpoint(ctx context.Context, row *core.Record, e Execution) e
 	return err
 }
 
+// relayChatLimit: how long a reply may stay pending at the relay.
+const relayChatLimit = 20 * time.Minute
+
 func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
 		return "", &core.JobTimeout{Kind: j.Input.Kind}
@@ -93,6 +96,9 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		if _, ark := core.ArkVideo(m.Key); ark { // generated at 火山方舟, never the relay
 			return "", fmt.Errorf("火山方舟视频生成尚未配置")
 		}
+		if j.Input.Kind == "chat" && stopAsked(ctx, p.Store, j.ID) { // stopped before it was sent
+			return "", errors.New("已停止回复")
+		}
 		assets, err := p.Assets(ctx, j)
 		if err != nil {
 			return "", err
@@ -102,6 +108,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", err
 		}
 		if j.Input.Kind == "chat" {
+			nameAttachments(ctx, p.Store, j, body)
 			if err = p.chatHistory(ctx, j, body); err != nil {
 				return "", ErrPending
 			}
@@ -161,6 +168,18 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		}
 		if e.TaskID == "" {
 			return "", ErrUncertain
+		}
+		// A reply at the relay ends when the user stops it, or after the time a
+		// chat turn has (its hold is released either way).
+		if j.Input.Kind == "chat" && (stopAsked(ctx, p.Store, j.ID) || time.Since(e.StartedAt) > relayChatLimit) {
+			e.Phase, e.Error = "failed", "回复超时，请重新发送"
+			if stopAsked(ctx, p.Store, j.ID) {
+				e.Error = "已停止回复"
+			}
+			if save := p.checkpoint(ctx, &row, e); save != nil {
+				return "", ErrPending
+			}
+			return "", errors.New(e.Error)
 		}
 		if core.JobTimeLimit(j.Input.Kind) == 0 && time.Since(e.StartedAt) > time.Hour {
 			return "", fmt.Errorf("上游任务超过一小时，请联系管理员核实后继续查询")
@@ -256,6 +275,8 @@ func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execut
 			return "", ErrRetryLater
 		}
 		e.Result = result
+	} else {
+		e.Result = markedPlan(ctx, p.Store, j, e.Result)
 	}
 	e.Phase, e.Note = "succeeded", ""
 	if p.checkpoint(ctx, row, e) != nil {

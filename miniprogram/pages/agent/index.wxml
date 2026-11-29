@@ -69,7 +69,7 @@
           </view>
           <view class="gen-copy">
             <view class="gen-head"><text class="gen-title">{{item.gen.kind==='image'?'图片':'视频'}}{{item.gen.count>1?' · '+item.gen.count+' 张':''}}</text><text class="gen-state {{item.gen.status}}">{{item.gen.status==='succeeded'?'已生成':item.gen.status==='failed'?'生成失败':item.gen.status==='queued'?'排队中':'生成中'}}</text></view>
-            <text class="gen-note">{{item.gen.status==='failed'?(item.gen.error||'生成失败')+'；点开可重新生成':item.gen.status==='succeeded'?'点击查看、保存或分享':item.gen.status==='queued'?'排队中，可以先继续聊':'进度 '+item.gen.progress+'%，可以先继续聊'}}</text>
+            <text class="gen-note">{{item.gen.status==='failed'?(item.gen.error||'生成失败')+'；点开查看原因':item.gen.status==='succeeded'?'点击查看、保存或分享':item.gen.status==='queued'?'排队中，可以先继续聊':'进度 '+item.gen.progress+'%，可以先继续聊'}}</text>
           </view>
           <image class="gl gl-16" src="/assets/glyphs/open-muted.png" />
         </view>
@@ -78,7 +78,7 @@
           <view wx:if="{{item.pending&&!item.streaming}}" class="typing-row"><view class="typing" aria-label="正在回复"><view /><view /><view /></view><text class="typing-note">{{item.text}}</text></view>
           <view wx:elif="{{item.failed}}" class="reply-failed">
             <t-icon name="error-circle" size="16" /><text>{{item.text}}</text>
-            <text class="retry" data-prompt="{{item.prompt}}" bindtap="retry" aria-role="button">重新编辑 ›</text>
+            <text class="retry" data-id="{{item.id}}" data-prompt="{{item.prompt}}" bindtap="retry" aria-role="button">重新编辑 ›</text>
           </view>
           <block wx:else>
             <view wx:if="{{item.text}}" class="reply {{item.streaming&&!item.planning?'is-streaming':''}}">
@@ -98,7 +98,7 @@
             </view>
             <view wx:if="{{item.broken}}" class="plan-broken">
               <t-icon name="error-circle" size="14" /><text>方案没有完整输出</text>
-              <text class="broken-retry" data-value="请把方案完整地重新输出一遍" bindtap="quick" aria-role="button">重新整理 ›</text>
+              <text class="broken-retry" data-value="方案没有完整输出，请精简后把完整方案重新输出一遍" bindtap="quick" aria-role="button">重新整理 ›</text>
             </view>
             <view wx:if="{{item.plan&&!item.latest&&!expanded[item.id]}}" class="plan-old-row" data-id="{{item.id}}" bindtap="togglePlan" hover-class="starter-pressed" aria-role="button" aria-label="{{'展开第'+item.version+'版方案'}}">
               <image wx:if="{{art[session.data.skill]}}" class="old-thumb" src="{{art[session.data.skill]}}" mode="aspectFill" />
@@ -128,7 +128,6 @@
             </view>
             <view wx:if="{{!item.streaming}}" class="reply-actions">
               <view wx:if="{{item.copy&&(item.latest||!item.plan||item.text)}}" class="reply-icon" data-text="{{item.copy}}" bindtap="copy" hover-class="icon-pressed" aria-role="button" aria-label="复制"><image class="gl gl-18" src="/assets/glyphs/copy-muted.png" /></view>
-              <view wx:if="{{!item.plan&&!item.broken}}" class="use-script" data-index="{{index}}" data-text="{{item.text}}" bindtap="use" hover-class="starter-pressed" aria-role="button"><image class="gl gl-16" src="/assets/glyphs/video.png" /><text>带到创作</text></view>
             </view>
             <scroll-view wx:if="{{index===messages.length-1&&!busy&&!item.streaming&&item.plan}}" scroll-x class="follow-ups">
               <view class="follow-row">
@@ -173,7 +172,7 @@
     <view class="composer-row">
       <textarea auto-height maxlength="{{limit}}" focus="{{focus}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" placeholder-class="composer-placeholder" value="{{prompt}}" bindinput="input" bindblur="blur" cursor-spacing="24" show-confirm-bar="{{false}}" />
       <text wx:if="{{prompt.length>limit*0.8&&!(current||priceHint)}}" class="composer-count {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
-      <view wx:if="{{replying&&!busy&&!prompt&&!attached.length}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
+      <view wx:if="{{replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
       <view wx:else class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送">
         <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading?'dark':'muted'}}.png" />
       </view>

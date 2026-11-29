@@ -46,10 +46,10 @@ function parsePlan(body: string): PlanView | undefined {
   } catch {
     return undefined;
   }
-  const prompt = str(v?.prompt, 4000);
+  const prompt = str(v?.prompt, 20000); // core.MaxPlanPromptChars
   if (!prompt) return undefined;
-  const shots: Shot[] = (Array.isArray(v.shots) ? v.shots : []).slice(0, 8).map((s: Record<string, unknown>) => ({
-    time: str(s?.time, 12), scene: str(s?.scene, 200), asset: assetName(s?.asset), line: str(s?.line, 120),
+  const shots: Shot[] = (Array.isArray(v.shots) ? v.shots : []).slice(0, 12).map((s: Record<string, unknown>) => ({
+    time: str(s?.time, 12), scene: str(s?.scene, 400), asset: assetName(s?.asset), line: str(s?.line, 300),
   })).filter((s) => s.scene || s.line);
   const kind = v.kind === "image" || v.kind === "图片" ? "image" : "video";
   const duration = Math.min(60, Math.max(1, parseInt(str(v.duration, 8), 10) || 15));

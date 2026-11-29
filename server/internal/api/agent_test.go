@@ -85,3 +85,40 @@ func TestAgentProjectsBelongToTheirOwnerAndScopeJobs(t *testing.T) {
 		t.Fatal("deleted project still usable")
 	}
 }
+
+// Materials a message or a generation used keep their place (plans and
+// messages name them by number); only the unsent tail may change.
+func TestUsedMaterialsKeepTheirPlace(t *testing.T) {
+	a, one, _ := setup(t)
+	for _, id := range []string{"p1", "p2", "p3"} {
+		_, _ = a.Store.Put(t.Context(), "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"type": "image/png", "key": "k/" + id})}, 0)
+	}
+	w := call(a, "POST", "/api/agent/sessions", one, "", map[string]string{"skill": "general"})
+	var s struct {
+		ID      string `json:"id"`
+		Version int64  `json:"version"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &s)
+	put := func(assets ...string) int {
+		w := call(a, "PUT", "/api/agent/sessions/"+s.ID, one, "", map[string]any{"version": s.Version, "assets": assets})
+		if w.Code == 200 {
+			var row struct{ Version int64 }
+			_ = json.Unmarshal(w.Body.Bytes(), &row)
+			s.Version = row.Version
+		}
+		return w.Code
+	}
+	if put("p1", "p2", "p3") != 200 {
+		t.Fatal("adding materials failed")
+	}
+	// p2 went with a message.
+	_, _ = a.Store.CreateJob(t.Context(), core.NewJob("user-a", "sent-turn", core.JobInput{Kind: "chat", SessionID: s.ID, Assets: []string{"p2"}}))
+	for _, bad := range [][]string{{"p1", "p3"}, {"p2", "p1", "p3"}, {"p1"}} {
+		if code := put(bad...); code != 400 {
+			t.Fatal("a used material moved", bad, code)
+		}
+	}
+	if put("p1", "p2") != 200 || put("p1", "p2", "p3") != 200 {
+		t.Fatal("the unsent tail could not change")
+	}
+}

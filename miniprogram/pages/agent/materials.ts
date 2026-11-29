@@ -1,5 +1,5 @@
 import { chooseReferenceFiles, upload, cancelled, error } from "../../utils/api";
-import { createSession, updateSession } from "../../services/agent";
+import { createSession, updateSession, sessionDetail } from "../../services/agent";
 import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
@@ -38,15 +38,36 @@ export function materialData(list: Material[]) {
   return { materials, thumbs, files };
 }
 
-// Saves the project's materials; attached is the draft's attachments after
-// the save (set only once it succeeded, with their labels).
-async function save(page: Page, s: SessionDetail, materials: Material[], attached: Labelled[]) {
-  const row = await updateSession(s.id, s.version, { assets: materials.map((m) => m.id) });
-  if (page.destroyed || page.data.session?.id !== s.id) return; // switched project meanwhile
-  const data = materialData(materials);
-  const labelled = attached.map((a) => ({ ...data.materials.find((m) => m.id === a.id)!, fresh: a.fresh })).filter((m) => m.id);
-  page.setData({ session: { ...page.data.session!, version: row.version, data: row.data }, ...data, attached: labelled });
-  void page.priceLatest?.(); // a material can change which model the plan uses
+// Saves the project's materials, one change after another: each change is
+// applied to the list as the page has it when its turn comes (taps in quick
+// succession), and the draft's attachments are relabelled as they are when
+// the save returns (an 编辑 meanwhile is kept), edit applied to them.
+type Saving = { saving?: Promise<unknown> };
+function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[], edit: (a: Labelled[]) => Labelled[] = (a) => a) {
+  const run = async () => {
+    if (page.data.session?.id !== s.id) return; // switched before its turn: another project's list
+    const base = page.data.materials, materials = change(base);
+    const row = await updateSession(s.id, page.data.session?.version ?? s.version, { assets: materials.map((m) => m.id) }, base.map((m) => m.id));
+    // Merged with another device's change: number from the project's list as saved.
+    let list = materials;
+    if (row.data.assets.join() !== materials.map((m) => m.id).join()) {
+      const known = new Map(materials.map((m) => [m.id, m]));
+      list = (await sessionDetail(s.id)).assets.map((a) => known.get(a.id) || editorAsset(a));
+    }
+    if (page.destroyed || page.data.session?.id !== s.id) return; // switched project meanwhile
+    const data = materialData(list);
+    const attached: Labelled[] = [];
+    for (const a of edit(page.data.attached)) {
+      const m = data.materials.find((x) => x.id === a.id);
+      if (m) attached.push({ ...m, fresh: a.fresh });
+    }
+    page.setData({ session: { ...page.data.session!, version: row.version, data: row.data }, ...data, attached });
+    void page.priceLatest?.(); // a material can change which model the plan uses
+  };
+  const self = page as unknown as Saving;
+  const next = (self.saving || Promise.resolve()).catch(() => undefined).then(run);
+  self.saving = next;
+  return next;
 }
 
 export const materialHandlers = {
@@ -65,11 +86,20 @@ export const materialHandlers = {
         void this.load?.(true);
       }
       const session = this.data.session!; // the project the files are for, even if the user switches
+      // Each file on its own: one failing keeps the ones already uploaded.
       const added: Material[] = [];
-      for (const file of files) added.push(editorAsset(await upload(file.path)));
-      if (this.destroyed || this.data.session?.id !== session.id) return;
-      const attached = [...this.data.attached, ...added.map((m) => ({ ...m, label: "", fresh: true }))];
-      await save(this, this.data.session!, [...this.data.materials, ...added], attached);
+      let failed = 0;
+      for (const file of files) {
+        try {
+          added.push(editorAsset(await upload(file.path)));
+        } catch {
+          failed++;
+        }
+      }
+      if (this.destroyed) return;
+      if (this.data.session?.id !== session.id) return error(new Error("已切换项目，刚才的素材没有加入，请重新添加"));
+      if (added.length) await save(this, session, (m) => [...m, ...added], (a) => [...a, ...added.map((m) => ({ ...m, label: "", fresh: true }))]);
+      if (failed) error(new Error(`${failed} 个素材上传失败，请重新添加`));
     } catch (err) {
       if (!cancelled(err) && !this.destroyed) error(err);
     } finally {
@@ -86,7 +116,7 @@ export const materialHandlers = {
     this.setData({ attached });
     if (!gone?.fresh || !this.data.session) return;
     try {
-      await save(this, this.data.session, this.data.materials.filter((m) => m.id !== id), attached);
+      await save(this, this.data.session, (m) => m.filter((x) => x.id !== id));
     } catch (err) {
       error(err);
     }
@@ -114,7 +144,7 @@ export async function dropDraft(page: Page) {
   const fresh = page.data.attached.filter((m) => m.fresh);
   if (!fresh.length || !page.data.session) return;
   try {
-    await save(page, page.data.session, page.data.materials.filter((m) => !fresh.some((f) => f.id === m.id)), page.data.attached.filter((m) => !m.fresh));
+    await save(page, page.data.session, (m) => m.filter((x) => !fresh.some((f) => f.id === x.id)));
   } catch {
     // they stay in the project; nothing else is affected
   }
@@ -133,9 +163,7 @@ async function replaceAttachment(page: Page, id: string) {
     const [file] = await chooseReferenceFiles(old.isImage ? "image" : "video", 1);
     const row = editorAsset(await upload(file.path));
     if (page.destroyed || page.data.session?.id !== session.id || !page.data.attached.some((m) => m.id === id)) return;
-    const materials = old.fresh ? page.data.materials.map((m) => (m.id === id ? row : m)) : [...page.data.materials, row];
-    const attached = page.data.attached.map((m) => (m.id === id ? { ...row, label: "", fresh: true } : m));
-    await save(page, page.data.session, materials, attached);
+    await save(page, page.data.session, (m) => (old.fresh ? m.map((x) => (x.id === id ? row : x)) : [...m, row]), (a) => a.map((m) => (m.id === id ? { ...row, label: "", fresh: true } : m)));
     const label = page.data.attached.find((m) => m.id === row.id)?.label;
     wx.showToast({ title: old.fresh ? `已替换${label || ""}` : `已换成${label || "新素材"}`, icon: "none" });
   } catch (err) {

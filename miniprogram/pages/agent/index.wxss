@@ -192,17 +192,6 @@
   border-radius: 50%;
   color: var(--ui-muted);
 }
-.use-script {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--ui-radius-pill);
-  font-size: 13px;
-  color: var(--ui-text);
-  background: var(--ui-surface);
-}
 /* Composer: one rounded field that grows, with the send key inside. */
 .composer {
   position: relative;
