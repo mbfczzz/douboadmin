@@ -73,7 +73,7 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 			seen[t.Category] = true
 		}
 	}
-	sort.Strings(categories[1:])
+	core.SortCategories(categories[1:]) // 推荐 stays first
 	completion := ""
 	if a.Config.CompletionReady {
 		completion = a.Config.CompletionTemplateID

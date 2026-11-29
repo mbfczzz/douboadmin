@@ -5,7 +5,6 @@ import (
 	"doubo/server/internal/store"
 	"encoding/json"
 	"net/http"
-	"sort"
 	"strings"
 )
 
@@ -24,7 +23,7 @@ func (a *Server) templateCategories(w http.ResponseWriter, r *http.Request) {
 			categories = append(categories, t.Category)
 		}
 	}
-	sort.Strings(categories)
+	core.SortCategories(categories)
 	reply(w, 200, categories)
 }
 
