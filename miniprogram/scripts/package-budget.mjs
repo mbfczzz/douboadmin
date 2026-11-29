@@ -288,8 +288,8 @@ console.log(
 // its list after a preview: 1,157,348 B. 1126 -> 1131 KiB.
 // A breakdown not read for the network offers 重新读取: 1,158,836 B. -> 1132 KiB.
 // Agent box limit from 模型管理 (1,159,268 B, 1133 KiB); 20,000 limits, bound swaps, 重新拆解, swap looks: 1,162,276 B. -> 1136 KiB.
-// Agent materials kept right (ordered saves, mentions, model fit, retry): 1,166,272 B. -> 1139 KiB; plan resolution/length/ratio kept or nearest, said and asked: 1,170,192 B. -> 1143 KiB.
-const budget = 1143 * 1024;
+// Agent materials kept right (ordered saves, mentions, model fit, retry): 1,166,272 B. -> 1139 KiB; plan resolution/length/ratio kept or nearest, said and asked: 1,170,192 B. -> 1143 KiB; Agent @ 引用 (pictures follow their @, renumbered on removal): 1,176,138 B. -> 1149 KiB.
+const budget = 1149 * 1024;
 if (report.referencedSourceBytes > budget)
   throw new Error(`Referenced source budget exceeded (${budget / 1024} KiB).`);
 const out = path.resolve(root, "../.runtime");

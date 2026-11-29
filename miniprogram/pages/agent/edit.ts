@@ -24,11 +24,11 @@ export const editHandlers = {
     const assets = job.input.assets || [];
     // Its pictures and videos come back too, in the order it sent them.
     const attached = assets.map((a) => this.data.materials.find((m) => m.id === a)).filter((m): m is Labelled => !!m);
-    this.setData({ prompt: job.input.prompt, attached, editing: id, focus: true });
+    this.setData({ prompt: job.input.prompt, attached, editing: id, focus: true, cursor: -1, mentionOpen: false });
     if (attached.length < assets.length) error(new Error(`有 ${assets.length - attached.length} 个附件已从项目移除，需要的话请重新上传`));
   },
   cancelEdit(this: Page) {
     void dropDraft(this);
-    this.setData({ editing: "", prompt: "", attached: [] });
+    this.setData({ editing: "", prompt: "", attached: [], mentionOpen: false });
   },
 };

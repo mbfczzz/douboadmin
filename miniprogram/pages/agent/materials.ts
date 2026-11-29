@@ -4,15 +4,17 @@ import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
+import { removeMention } from "../create/mentions";
 
 // Pictures and videos are attached to the message being written and go
 // with that message only. Each upload is also kept on the project, numbered
 // per type (图片3, 视频1), so plans can still say @图片3 and generate with it.
 type Material = ReturnType<typeof editorAsset>;
-// fresh: uploaded for the message being written (not yet named by any plan).
-export type Labelled = Material & { label: string; fresh?: boolean };
+// fresh: uploaded for the message being written (not yet named by any plan);
+// mentioned: brought along by an @ pick (mention.ts).
+export type Labelled = Material & { label: string; fresh?: boolean; mentioned?: boolean };
 type Page = {
-  data: { session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean; skills: unknown[] };
+  data: { session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean; skills: unknown[]; prompt?: string };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
   priceLatest?(): Promise<void>;
@@ -59,7 +61,7 @@ function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[
     const attached: Labelled[] = [];
     for (const a of edit(page.data.attached)) {
       const m = data.materials.find((x) => x.id === a.id);
-      if (m) attached.push({ ...m, fresh: a.fresh });
+      if (m) attached.push({ ...m, fresh: a.fresh, mentioned: a.mentioned });
     }
     page.setData({ session: { ...page.data.session!, version: row.version, data: row.data }, ...data, attached });
     void page.priceLatest?.(); // a material can change which model the plan uses
@@ -114,9 +116,17 @@ export const materialHandlers = {
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
     this.setData({ attached });
-    if (!gone?.fresh || !this.data.session) return;
+    const session = this.data.session;
+    if (!gone?.fresh || !session) return;
     try {
-      await save(this, this.data.session, (m) => m.filter((x) => x.id !== id));
+      // Later ones of its kind move up a number: so do their @ in the draft.
+      let label = "";
+      await save(this, session, (m) => {
+        label = materialLabels(m).find((x) => x.id === id)?.label || "";
+        return m.filter((x) => x.id !== id);
+      });
+      if (label && !this.destroyed && this.data.session?.id === session.id)
+        this.setData({ prompt: removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频", Number(label.slice(2))) });
     } catch (err) {
       error(err);
     }

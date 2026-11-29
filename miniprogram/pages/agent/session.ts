@@ -33,7 +33,7 @@ const skillHints = (skills: Skill[], id?: string) => {
 };
 
 type Page = {
-  data: { session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean; prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean }[]; messages: ChatMessage[] };
+  data: { session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean; prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean; mentioned?: boolean }[]; messages: ChatMessage[] };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
   load(force?: boolean): Promise<void>;
@@ -62,7 +62,7 @@ export const sessionHandlers = {
     await this.showSession(id || "");
   },
   async showSession(this: Page, id: string) {
-    if (!id) return this.setData({ session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints([]) });
+    if (!id) return this.setData({ session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", mentionOpen: false, ...skillHints([]) });
     const detail = await sessionDetail(id);
     if (this.destroyed) return;
     remember(id);
@@ -71,15 +71,15 @@ export const sessionHandlers = {
     const data = materialData(detail.assets.map((a) => shown.get(a.id) || editorAsset(a)));
     // A draft (its attachments, an edit) stays only within its own project.
     const same = this.data.session?.id === detail.id;
-    const attached = same ? this.data.attached.flatMap((a) => data.materials.filter((m) => m.id === a.id).map((m) => ({ ...m, fresh: a.fresh }))) : [];
-    this.setData({ session: detail, ...skillHints(this.data.skills, detail.data.skill), ...data, attached, ...(same ? {} : { editing: "" }) });
+    const attached = same ? this.data.attached.flatMap((a) => data.materials.filter((m) => m.id === a.id).map((m) => ({ ...m, fresh: a.fresh, mentioned: a.mentioned }))) : [];
+    this.setData({ session: detail, ...skillHints(this.data.skills, detail.data.skill), ...data, attached, ...(same ? {} : { editing: "", mentionOpen: false }) });
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {
     await drop(this);
     remember("new");
     await this.showSession("");
-    this.setData({ messages: [], prompt: "", projectsOpen: false });
+    this.setData({ messages: [], prompt: "", projectsOpen: false, mentionOpen: false });
     await this.load(true);
   },
   // A first load that failed: the picker offers to try again.
@@ -121,7 +121,7 @@ export const sessionHandlers = {
       if (this.destroyed) return;
       remember(row.id);
       // A new project starts with an empty draft (no attachments or edit from the last one).
-      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, focus: true });
+      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, focus: true, cursor: -1, mentionOpen: false });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();

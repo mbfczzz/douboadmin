@@ -170,8 +170,18 @@
       </view>
       <view wx:if="{{uploading}}" class="attach attach-busy"><t-loading size="16px" /></view>
     </view>
+    <view wx:if="{{mentionOpen}}" class="mention-strip">
+      <view class="mention-head"><text>引用素材 · 共 {{materials.length}} 个</text><view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</view></view>
+      <scroll-view scroll-x enhanced show-scrollbar="{{false}}"><view class="mention-row">
+        <view wx:for="{{materials}}" wx:key="id" class="attach" data-index="{{index}}" bindtap="pickMention" hover-class="icon-pressed" aria-role="button" aria-label="{{'引用'+item.label}}">
+          <image class="attach-photo" src="{{item.isImage?item.data.url:item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
+          <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
+          <text class="attach-label">{{item.label}}</text>
+        </view>
+      </view></scroll-view>
+    </view>
     <view class="composer-row">
-      <textarea auto-height maxlength="{{limit}}" focus="{{focus}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" placeholder-class="composer-placeholder" value="{{prompt}}" bindinput="input" bindblur="blur" cursor-spacing="24" show-confirm-bar="{{false}}" />
+      <textarea auto-height maxlength="{{limit}}" focus="{{focus}}" cursor="{{cursor}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" placeholder-class="composer-placeholder" value="{{prompt}}" bindinput="input" bindblur="blur" cursor-spacing="24" show-confirm-bar="{{false}}" />
       <text wx:if="{{prompt.length>limit*0.8&&!(current||priceHint)}}" class="composer-count {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
       <view wx:if="{{replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
       <view wx:else class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送">

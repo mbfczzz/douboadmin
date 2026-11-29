@@ -19,6 +19,7 @@ import { remember } from "./remember";
 import { materialHandlers, materialLabels } from "./materials";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
+import { mentionHandlers } from "./mention";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -31,6 +32,7 @@ Page({
   ...sessionHandlers,
   ...materialHandlers,
   ...generateHandlers,
+  ...mentionHandlers,
   data: {
     navBottom: 68,
     models: [] as ChatModel[], // chat models to talk to (DeepSeek / 豆包)
@@ -59,6 +61,8 @@ Page({
     hasOlder: false,
     loadingOlder: false,
     focus: false,
+    cursor: -1, // where the composer's caret goes on focus (after a picked @图片N)
+    mentionOpen: false, // "@" typed: the project's materials to reference
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
     followUps: [] as string[], // a skill's own revisions for video plans (session.ts)
@@ -111,21 +115,18 @@ Page({
     clearInterval(this.timer);
     this.stopStream();
   },
-  input(e: WechatMiniprogram.Input) {
-    this.setData({ prompt: e.detail.value });
-  },
   quick(e: WechatMiniprogram.TouchEvent) {
-    this.setData({ prompt: e.currentTarget.dataset.value, focus: true });
+    this.setData({ prompt: e.currentTarget.dataset.value, focus: true, cursor: -1, mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
   retry(e: WechatMiniprogram.TouchEvent) {
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
-    this.setData({ prompt: e.currentTarget.dataset.prompt || "", focus: true });
+    this.setData({ prompt: e.currentTarget.dataset.prompt || "", focus: true, cursor: -1, mentionOpen: false });
   },
   blur() {
-    this.setData({ focus: false });
+    this.setData({ focus: false, cursor: -1 }); // a later focus is not put back at a picked @
   },
   copy(e: WechatMiniprogram.TouchEvent) {
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
@@ -159,9 +160,11 @@ Page({
         await this.load(true); // adopt the new project before its first turn shows
       }
       // This message's attachments only. Pictures need a model that reads
-      // them; videos are watched by 视频理解 for any model.
-      if (attached.some((m) => m.isImage) && !(model.referenceTypes || []).includes("image")) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
-      const assets = attached.map((m) => m.id);
+      // them; videos are watched by 视频理解 for any model. A picture an @
+      // brought along is left out for one that does not (its name is enough).
+      const sees = (model.referenceTypes || []).includes("image");
+      const assets = attached.filter((m) => sees || !m.mentioned).map((m) => m.id);
+      if (!sees && attached.some((m) => m.isImage && !m.mentioned)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
       const job = await submitInput(
         { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: this.data.session!.id, ...(this.data.editing ? { revises: this.data.editing } : {}) },
         "agent",
@@ -175,7 +178,7 @@ Page({
         bottom: "m" + job.id + "a",
         replying: true,
       });
-      if (this.data.prompt === submitted || !this.data.prompt.trim()) this.setData({ prompt: "" });
+      if (this.data.prompt === submitted || !this.data.prompt.trim()) this.setData({ prompt: "", cursor: -1, mentionOpen: false });
       this.setData({ attached: [], editing: "" }); // the next message starts without them
       await this.load(true);
       this.poll();
