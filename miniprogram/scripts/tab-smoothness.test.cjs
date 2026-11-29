@@ -15,7 +15,7 @@ test("featured works repaint a filter seen this session before the network answe
   let release;
   service.featuredPage = () => new Promise((done) => { release = done; });
   c.choose({ currentTarget: { dataset: { kind: "" } } });
-  assert.equal(c.data.works[0].id, "all", "cached list shown while loading");
+  assert.equal(c.data.works[0].id, "video", "cached list shown while loading (全部 is videos)");
   release({ items: [work("fresh")], total: 1 });
   await new Promise(setImmediate);
   assert.equal(c.data.works[0].id, "fresh");

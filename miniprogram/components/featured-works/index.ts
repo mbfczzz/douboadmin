@@ -56,7 +56,7 @@ Component({
       this.setData({ opening: "" });
     },
     viewKey() {
-      return `featured:${this.data.kind}:${this.data.page}`;
+      return `featured:${this.data.kind || "video"}:${this.data.page}`; // 全部 = videos
     },
     refresh() {
       this.setData({ page: 1 });
@@ -69,7 +69,7 @@ Component({
       const seen = readView<{ items: FeaturedWork[]; total: number }>(key, 10 * 60 * 1000);
       this.setData({ loading: true, loadError: "", ...(seen && !this.data.works.length ? { works: seen.items, total: seen.total } : {}) });
       try {
-        const result = await featuredPage(this.data.page, this.data.kind);
+        const result = await featuredPage(this.data.page, this.data.kind || "video");
         if (!s.visible || version !== s.revision) return;
         const last = Math.max(1, Math.ceil(result.total / 20));
         if (this.data.page > last) { this.setData({ page: last, works: [] }); void this.load(); return; }

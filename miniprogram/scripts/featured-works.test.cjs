@@ -75,7 +75,7 @@ test("featured works display mixed media, filters and paginates without login", 
   assert.equal(page.data.works[1].kind, "video");
   page.next();
   await new Promise(setImmediate);
-  assert.deepEqual(calls.at(-1), [2, ""]);
+  assert.deepEqual(calls.at(-1), [2, "video"], "全部 asks for videos only");
   page.choose({ currentTarget: { dataset: { kind: "image" } } });
   await new Promise(setImmediate);
   assert.deepEqual(calls.at(-1), [1, "image"]);
