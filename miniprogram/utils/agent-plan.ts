@@ -12,7 +12,7 @@ const fences = /```(plan|json)?\s*\n?([\s\S]*?)```/g;
 const str = (v: unknown, n: number) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, n) : "");
 const RATIOS: Record<string, string> = { 竖屏: "9:16", 竖版: "9:16", 横屏: "16:9", 横版: "16:9", 方形: "1:1", 正方形: "1:1" };
 
-export const planMeta = (p: Plan) => [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio].filter(Boolean).join(" · ");
+export const planMeta = (p: Plan) => [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution].filter(Boolean).join(" · ");
 
 // What 复制 copies: the plan as plain lines, not JSON.
 export function planText(p: Plan) {
@@ -24,6 +24,11 @@ export function planText(p: Plan) {
 const assetName = (v: unknown) => {
   const m = /(图片|视频)\s*(\d+)/.exec(str(v, 40));
   return m ? m[1] + m[2] : "";
+};
+// "1080P" / "1080" → 1080p, "2k" → 2K; anything else is the model's default.
+const resolutionOf = (v: unknown) => {
+  const m = /^(\d{3,4})\s*p?$|^(\d)\s*k$/i.exec(str(v, 8));
+  return m ? (m[1] ? m[1] + "p" : m[2] + "K") : "";
 };
 const ratioOf = (v: unknown) => {
   const s = str(v, 8).replace("：", ":");
@@ -39,6 +44,14 @@ export function planAsks(plan: Plan): string[] {
   return [plan.duration > 10 ? "缩短到 10 秒" : "加长到 15 秒", "换一个开场", wide ? "改成竖屏" : "改成横屏"];
 }
 
+// The video model is told the timeline (0-3秒 … 15-18秒), so a timeline from
+// 0 decides the length over a duration the model left unchanged.
+const span = /(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至到]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)/gi;
+function timeline(text: string) {
+  const spans = Array.from(text.matchAll(span), (m) => [Number(m[1]), Number(m[2])]);
+  return spans.length > 1 && spans.some(([from]) => from === 0) ? Math.ceil(Math.max(...spans.map(([, to]) => to))) : 0;
+}
+
 function parsePlan(body: string): PlanView | undefined {
   let v: Record<string, unknown>;
   try {
@@ -52,8 +65,9 @@ function parsePlan(body: string): PlanView | undefined {
     time: str(s?.time, 12), scene: str(s?.scene, 400), asset: assetName(s?.asset), line: str(s?.line, 300),
   })).filter((s) => s.scene || s.line);
   const kind = v.kind === "image" || v.kind === "图片" ? "image" : "video";
-  const duration = Math.min(60, Math.max(1, parseInt(str(v.duration, 8), 10) || 15));
-  const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), prompt, shots };
+  const said = timeline([prompt, ...shots.map((s) => s.time)].join("\n")) || parseInt(str(v.duration, 8), 10) || 15;
+  const duration = Math.min(60, Math.max(1, said));
+  const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), resolution: resolutionOf(v.resolution), prompt, shots };
   return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || "", asks: planAsks(plan) };
 }
 

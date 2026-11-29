@@ -32,6 +32,26 @@ export function modelChoices(models: Model[], kind: string): ModelChoice[] {
 
 // Used before the server's limit is known (core.DefaultPromptChars: 20000 for image, video and chat).
 export const defaultPromptChars = (_kind: string) => 20000;
+// The ratio nearest a shape (9:16 when unknown): a landscape original is not
+// cropped to portrait, nor a 3:4 plan made 16:9.
+export function nearestRatio(ratios: string[], shape?: { width: number; height: number }) {
+  const fixed = ratios.filter((r) => /^\d+:\d+$/.test(r));
+  if (!fixed.length) return "9:16";
+  const want = shape?.width && shape.height ? shape.width / shape.height : 9 / 16;
+  const gap = (r: string) => {
+    const [w, h] = r.split(":").map(Number);
+    // A tie (3:4 between 1:1 and 9:16) keeps the orientation.
+    return Math.abs(Math.log(w / h / want)) + (Math.sign(w - h) === Math.sign(want - 1) ? 0 : 1e-6);
+  };
+  return fixed.reduce((best, r) => (gap(r) < gap(best) ? r : best));
+}
+// A ratio the model lacks becomes its nearest, else its first.
+function closeRatio(ratios: string[], ratio: string) {
+  const [width, height] = ratio.split(":").map(Number);
+  const near = width && height ? nearestRatio(ratios, { width, height }) : "";
+  return ratios.includes(near) ? near : ratios[0] || "";
+}
+
 const matching = (values: string[], value = "") => values.find((v) => v.toLowerCase() === value.toLowerCase());
 const highest = (values: string[], order: string[]) => order.map((key) => matching(values, key)).find(Boolean) || values[0] || "";
 
@@ -81,9 +101,7 @@ export function modelSettings(
     modelName: model.label,
     ...resolutionSettings(model, current),
     ratios: model.ratios,
-    ratio: model.ratios.includes(current.ratio)
-      ? current.ratio
-      : model.ratios[0] || "",
+    ratio: model.ratios.includes(current.ratio) ? current.ratio : closeRatio(model.ratios, current.ratio),
   };
 }
 

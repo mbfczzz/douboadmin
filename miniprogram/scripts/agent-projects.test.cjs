@@ -84,13 +84,26 @@ test("确认生成 asks for the points once and adds the generation to the proje
     return ok({ items: [], total: 0 });
   };
   page.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] }, materials });
-  page.setData({ messages: [{ id: "a", role: "assistant", plan: PLAN, latest: false }, { id: "b", role: "assistant", plan: PLAN, latest: true }] });
+  const fits = { ...PLAN, duration: 10, resolution: "720p" }; // all the model makes
+  page.setData({ messages: [{ id: "a", role: "assistant", plan: fits, latest: false }, { id: "b", role: "assistant", plan: fits, latest: true }] });
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
   assert.equal(sent.length, 0, "a revised plan cannot generate");
   await page.generatePlan({ currentTarget: { dataset: { index: 1 } } });
   assert.equal(modals, 1);
   assert.equal(sent[0].sessionId, "s1");
   assert.equal(sent[0].expectedCostUnits, 3500);
+  assert.deepEqual([sent[0].resolution, sent[0].duration, sent[0].ratio], ["720p", 10, "9:16"]);
+  // What the model lacks is asked first; declined, nothing is sent.
+  const asked = [];
+  let agree = false;
+  h.wx.showModal = async (o) => (asked.push(o.content), { confirm: agree || !o.content.includes("所选模型") });
+  page.setData({ messages: [{ id: "c", role: "assistant", plan: { ...PLAN, duration: 18, ratio: "3:4", resolution: "1080p" }, latest: true }] });
+  await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
+  assert.match(asked[0], /^所选模型不支持 1080p、18 秒、3:4 画幅，将改用 720p、15 秒、9:16 画幅/);
+  assert.equal(sent.length, 1, "declined: not sent");
+  agree = true;
+  await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
+  assert.deepEqual([sent[1].resolution, sent[1].duration, sent[1].ratio], ["720p", 15, "9:16"]);
   page.onUnload();
 });
 
@@ -127,34 +140,6 @@ test("attachments go with their message only; pictures need a model that sees th
   page.setData({ prompt: "再写个开场" });
   await page.send();
   assert.deepEqual(plain(sent[2].assets), [], "nothing attached, nothing sent");
-  page.onUnload();
-});
-
-test("the newest plan shows its points on 确认生成, quoted once per plan and materials", async () => {
-  const h = harness();
-  await h.api.signIn();
-  const page = h.page("agent");
-  let quotes = 0;
-  h.wx.request = (o) => {
-    const path = o.url.split("/api")[1];
-    const ok = (data) => o.success({ statusCode: 200, data });
-    if (path === "/config") return ok({ models });
-    if (path === "/jobs/quote") return quotes++, ok({ units: 3500, billingEnabled: true });
-    return ok({ items: [], total: 0 });
-  };
-  page.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] }, materials });
-  page.setData({ messages: [{ id: "old", role: "assistant", plan: PLAN, latest: false }, { id: "new", role: "assistant", plan: PLAN, latest: true }] });
-  await page.priceLatest();
-  await page.priceLatest();
-  assert.deepEqual(plain(page.data.planPrice), { id: "new", text: "35 积分" });
-  assert.equal(quotes, 1, "the same plan and materials are not quoted twice");
-  page.setData({ materials: materials.filter((m) => m.id !== "v1") }); // 图片2 is still there
-  await page.priceLatest();
-  assert.equal(quotes, 2, "changing the materials quotes again (it can change the model)");
-  page.setData({ messages: [{ id: "x", role: "assistant", plan: PLAN, latest: true }] });
-  h.wx.request = (o) => (o.url.endsWith("/config") ? o.success({ statusCode: 200, data: { models: [] } }) : o.fail({ errMsg: "x" }));
-  await page.priceLatest();
-  assert.deepEqual(plain(page.data.planPrice), { id: "x", text: "" }, "no fitting model: the price hides");
   page.onUnload();
 });
 

@@ -3,7 +3,7 @@ import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
 import { readBreakdown } from "../../services/hot-breakdown";
 import { remakeBrief, remakeHandoff, remakeOriginal } from "../../services/hot-import";
-import { modelChoices, modelSettings } from "../create/models";
+import { modelChoices, modelSettings, nearestRatio } from "../create/models";
 import { referenceError, creationMode, referenceSettings } from "../create/references";
 import type { Job, Row, Asset, Model } from "../../services/types";
 import type { Breakdown } from "../../services/hot-breakdown";
@@ -48,19 +48,7 @@ function pictureSwaps(job: Job, rows: SwapRow[], assets: AssetView[]) {
 
 type Shape = { width: number; height: number };
 const STANDARD_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16"];
-
-// The ratio nearest the original's shape, so a landscape original is not
-// cropped to portrait (9:16 until the video has loaded).
-export function nearestRatio(ratios: string[], shape?: Shape) {
-  const fixed = ratios.filter((r) => /^\d+:\d+$/.test(r));
-  if (!fixed.length) return "9:16";
-  const want = shape?.width && shape.height ? shape.width / shape.height : 9 / 16;
-  const gap = (r: string) => {
-    const [w, h] = r.split(":").map(Number);
-    return Math.abs(Math.log(w / h / want));
-  };
-  return fixed.reduce((best, r) => (gap(r) < gap(best) ? r : best));
-}
+export { nearestRatio };
 
 // The video models that can take the original video (the 生成同款 choices).
 const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row<Asset>;

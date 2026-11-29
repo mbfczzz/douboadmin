@@ -243,6 +243,12 @@ test("the ratio nearest the original's shape, else nearest 9:16; an uploaded rem
   assert.equal(nearestRatio(["16:9", "1:1"], { width: 1440, height: 1080 }), "16:9");
   assert.equal(nearestRatio(["16:9", "3:4", "adaptive"]), "3:4");
   assert.equal(nearestRatio(["adaptive"]), "9:16");
+  // Switching to a model without the chosen ratio keeps the nearest one, not its first.
+  const { modelSettings } = h.service("../pages/create/models");
+  const pick = (ratios, ratio) => modelSettings({ id: "m", kind: "video", ratios, resolutions: [], durations: [5] }, { resolution: "", ratio }).ratio;
+  assert.equal(pick(["16:9", "1:1", "9:16"], "3:4"), "9:16");
+  assert.equal(pick(["16:9", "adaptive"], ""), "16:9", "nothing chosen yet: the model's first");
+  assert.equal(pick(["adaptive"], "9:16"), "adaptive");
   const page = h.page("task-detail");
   page.setData({ job: { id: "j", status: "failed", input: { purpose: "remake", sourceId: "uasset1" } } });
   page.remakeAgain();

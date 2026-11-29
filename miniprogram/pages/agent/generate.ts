@@ -1,8 +1,9 @@
 import { error, submitInput, openTask, request } from "../../utils/api";
 import { points } from "../../services/business";
+import { ask } from "../../services/dialog";
 import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
-import { planInput, planModels } from "./plan";
+import { planChanges, planInput, planModels } from "./plan";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import type { ChatMessage } from "../../services/types";
 import type { SessionDetail } from "../../services/agent";
@@ -12,7 +13,7 @@ import type { Row, Asset } from "../../services/types";
 // the price confirmed once (the usual dialog), then the generation joins
 // the conversation as its own card.
 type Page = {
-  data: { messages: ChatMessage[]; session: SessionDetail | null; materials: Row<Asset>[]; generating: boolean; planPrice: { id: string; text: string }; expanded: Record<string, boolean>; planModel: string };
+  data: { messages: ChatMessage[]; session: SessionDetail | null; materials: Row<Asset>[]; generating: boolean; planPrice: { id: string; text: string; note?: string }; expanded: Record<string, boolean>; planModel: string };
   destroyed: boolean;
   priceKey?: string;
   setData(data: Record<string, unknown>): void;
@@ -34,7 +35,7 @@ export const generateHandlers = {
     const key = message.id + ":" + this.data.materials.map((m) => m.id).join(",") + ":" + this.data.planModel;
     if (this.priceKey === key) return;
     this.priceKey = key;
-    let text = "", failed = false;
+    let text = "", note = "", failed = false;
     try {
       const config = await loadConfig();
       // The models that fit this plan; the pick stays while it fits, else
@@ -44,14 +45,16 @@ export const generateHandlers = {
       if (this.destroyed || this.priceKey !== key) return;
       this.setData({ planModels: pickerItems(fits), planModel: model });
       this.priceKey = key.slice(0, key.lastIndexOf(":") + 1) + model;
-      const q = await request<Quote>("/jobs/quote", "POST", planInput(message.plan, config.models, this.data.materials, session.id, model));
+      const input = planInput(message.plan, config.models, this.data.materials, session.id, model);
+      note = planChanges(message.plan, input);
+      const q = await request<Quote>("/jobs/quote", "POST", input);
       text = !q.billingEnabled || !q.units ? "不扣积分" : points(q.units) + " 积分";
     } catch {
       text = ""; // no model fits, or a preview account: the dialog still says it
       failed = true;
     }
     if (!this.destroyed && (this.priceKey || "").startsWith(message.id + ":")) {
-      this.setData({ planPrice: { id: message.id, text } });
+      this.setData({ planPrice: { id: message.id, text, note } });
       if (failed) this.priceKey = ""; // a network failure is tried again next time
     }
   },
@@ -63,7 +66,12 @@ export const generateHandlers = {
     this.setData({ generating: true });
     try {
       const config = await loadConfig();
-      const job = await submitInput(planInput(message.plan, config.models, this.data.materials, session.id, this.data.planModel), "agent-gen");
+      const input = planInput(message.plan, config.models, this.data.materials, session.id, this.data.planModel);
+      // Not as planned: the user agrees first (or picks another model).
+      const changes = planChanges(message.plan, input);
+      if (changes && !(await ask({ title: "参数将调整", content: changes + "。也可以取消后在方案卡片上换一个模型。", confirmText: "继续生成" }))) return;
+      if (this.destroyed) return;
+      const job = await submitInput(input, "agent-gen");
       rememberRows([job]);
       if (this.destroyed) return;
       await this.load(true);

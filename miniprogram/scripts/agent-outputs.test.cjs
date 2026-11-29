@@ -39,6 +39,26 @@ test("trailing commas and Chinese values are understood", () => {
   assert.equal(splitReply("```plan\n" + plan({ duration: "十五秒" }) + "\n```").plan.duration, 15);
 });
 
+test("a timeline from 0 decides the length over a stale duration", () => {
+  const shots = ["0-3秒", "3-7秒", "7-12秒", "12-15秒", "15-18秒"].map((time) => ({ time, scene: "镜头", asset: "", line: "" }));
+  const r = splitReply("```plan\n" + plan({ duration: 30, shots }) + "\n```").plan;
+  assert.equal(r.duration, 18);
+  assert.equal(r.meta, "视频 · 18 秒 · 9:16");
+  // Only in the prompt, with other dashes and units.
+  assert.equal(splitReply("```plan\n" + plan({ duration: 15, shots: [], prompt: "0~4s 开场；4–10s 特写" }) + "\n```").plan.duration, 10);
+  // One segment, or none from 0, is not a timeline.
+  assert.equal(splitReply("```plan\n" + plan({ duration: 15 }) + "\n```").plan.duration, 15);
+  assert.equal(splitReply("```plan\n" + plan({ duration: 15, shots: [], prompt: "停顿1-2秒，再3-4秒" }) + "\n```").plan.duration, 15);
+});
+
+test("a plan's resolution is read loosely and shown with its length and ratio", () => {
+  const read = (resolution) => splitReply("```plan\n" + plan({ resolution }) + "\n```").plan;
+  assert.equal(read("1080P").resolution, "1080p");
+  assert.equal(read("2k").resolution, "2K");
+  assert.equal(read("720").meta, "视频 · 15 秒 · 9:16 · 720p");
+  assert.equal(read("高清").resolution, "", "unknown: the model's default, no note");
+});
+
 test("a reply cut off inside its plan, or with unreadable JSON, reports a broken plan", () => {
   const cut = splitReply("好的，方案：\n```plan\n{\"kind\":\"video\",\"title\":\"春日");
   assert.deepEqual(plain(cut), { text: "好的，方案：", broken: true });

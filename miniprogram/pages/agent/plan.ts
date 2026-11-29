@@ -64,11 +64,35 @@ export function planInput(plan: Plan, models: Model[], assets: Row<Asset>[], ses
   const model = fits.find((m) => m.id === chosen) || fits[0];
   const all = modelChoices(models, plan.kind);
   if (!model) throw new Error(all.length ? "暂无支持这些素材的模型：" + (referenceError(all[0], used, true) || "请减少素材引用后再试") : "暂无可用的生成模型");
-  const s = modelSettings(model, { resolution: "", ratio: plan.ratio, duration: plan.kind === "video" ? plan.duration : 0, assets: used });
+  const want = plan.resolution || "";
+  const s = modelSettings(model, { model: model.id, resolutionChosen: !!want, resolution: want, ratio: plan.ratio, duration: plan.kind === "video" ? plan.duration : 0, assets: used });
+  const resolution = want && !same(s.resolution, want) ? nearestResolution(s.resolutions, want) || s.resolution : s.resolution;
   // Cut to the model's limit, the last shots and lines would be lost unseen.
   if (sent.prompt.length > s.maxPromptChars) throw new Error(`方案有 ${sent.prompt.length} 字，超过 ${model.name} 的 ${s.maxPromptChars} 字上限，请让 Agent 精简方案或换个模型`);
   return {
-    kind: plan.kind, model: model.id, resolution: s.resolution, ratio: s.ratio, duration: plan.kind === "video" ? s.duration : 0,
+    kind: plan.kind, model: model.id, resolution, ratio: s.ratio, duration: plan.kind === "video" ? s.duration : 0,
     quality: s.quality, mode: creationMode(model, used), prompt: sent.prompt, assets: used.map((a) => a.id), sessionId: session,
   } as Input;
+}
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+// 480p…1080p and 2K/4K by their height (1K ≈ 720p), so 1080p sits between
+// 720p and 2K; an image model's 1K…4K compare the same way.
+const height = (r: string) => {
+  const m = /^(\d+)\s*([pk])$/i.exec(r);
+  return m ? Number(m[1]) * (same(m[2], "k") ? 720 : 1) : 0;
+};
+function nearestResolution(options: string[], want: string) {
+  const known = options.filter(height), gap = (r: string) => Math.abs(Math.log(height(r) / height(want)));
+  return height(want) && known.length ? known.reduce((best, r) => (gap(r) < gap(best) ? r : best)) : "";
+}
+
+// What the model makes differently from the plan (a resolution, length or
+// ratio it lacks becomes its nearest): said on the card and asked on 确认生成.
+export function planChanges(plan: Plan, input: Input) {
+  const was: string[] = [], now: string[] = [];
+  if (plan.resolution && input.resolution && !same(input.resolution, plan.resolution)) was.push(plan.resolution), now.push(input.resolution.replace(/k$/, "K"));
+  if (input.duration && input.duration !== plan.duration) was.push(plan.duration + " 秒"), now.push(input.duration + " 秒");
+  if (input.ratio && input.ratio !== plan.ratio) was.push(plan.ratio + " 画幅"), now.push(/^\d+:\d+$/.test(input.ratio) ? input.ratio + " 画幅" : "自适应画幅");
+  return was.length ? `所选模型不支持 ${was.join("、")}，将改用 ${now.join("、")}` : "";
 }

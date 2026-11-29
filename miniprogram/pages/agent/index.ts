@@ -198,10 +198,11 @@ Page({
     const sent = sentMaterials(planPrompt(plan), this.data.materials);
     wx.setStorageSync("edit-draft", {
       kind: plan.kind,
+      model: this.data.planModel, // the card's pick: its lengths and ratios
       // Whole: a revised long prompt keeps its end; the editor shows its own limit.
       prompt: sent.prompt,
       ratio: plan.ratio,
-      resolution: "",
+      resolution: plan.resolution || "",
       duration: plan.kind === "image" ? 0 : plan.duration,
       assets: sent.assets.map((a) => a.id),
     });

@@ -36,6 +36,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 			return err
 		}
 		system, names = sessionSystem(ctx, s, j, session.AgentSession)
+		system += videoLengths(ctx, s)
 		keep = 4000 // the last plan must reach the model whole
 	}
 	turns, err := recentTurns(ctx, s, j)

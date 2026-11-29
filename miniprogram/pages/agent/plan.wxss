@@ -94,6 +94,12 @@
 .plan-model {
   margin-top: 12px;
 }
+.plan-note {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ui-warning);
+}
 .plan-actions {
   display: flex;
   align-items: center;
