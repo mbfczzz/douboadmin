@@ -3,6 +3,7 @@ package core
 import (
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // TemplateCategoryOrder is the order of 模板's category tabs (after 推荐), as
@@ -19,8 +20,7 @@ func SortCategories(categories []string) {
 		rank[c] = i + 1
 	}
 	sort.SliceStable(categories, func(i, j int) bool {
-		// A space typed around a name does not move it out of its place.
-		a, b := rank[strings.TrimSpace(categories[i])], rank[strings.TrimSpace(categories[j])]
+		a, b := rank[categoryKey(categories[i])], rank[categoryKey(categories[j])]
 		switch {
 		case a != 0 && b != 0:
 			return a < b
@@ -29,4 +29,15 @@ func SortCategories(categories []string) {
 		}
 		return categories[i] < categories[j]
 	})
+}
+
+// categoryKey: a name without spaces or invisible characters (a zero-width
+// space pasted from a document), so "餐饮 美食" still finds its place.
+func categoryKey(name string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, name)
 }
