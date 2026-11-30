@@ -36,7 +36,7 @@ export async function confirmBudget(input: Input, quietPerToken = false): Promis
     sufficient: boolean;
     availableUnits: number;
     perSecond?: boolean;
-    perToken?: boolean; // units is the most a chat turn can cost
+    perToken?: boolean; // 按量: units is the most it can cost (chat, 火山方舟 Seedance / Seedream)
     referenceUnits?: number;
   }>("/jobs/quote", "POST", input);
   if (!q.billingEnabled || !q.units) return { ...input, expectedCostUnits: 0 };
@@ -53,7 +53,7 @@ export async function confirmBudget(input: Input, quietPerToken = false): Promis
       amount: points(q.units),
       unit: "积分",
       rows: [
-        { label: "计费方式", value: "按量 · 按实际 token 扣除" },
+        { label: "计费方式", value: input.kind === "image" ? "按量 · 按实际生成张数扣除" : "按量 · 按实际 token 扣除" },
         { label: "当前可用", value: `${points(q.availableUnits)} 积分` },
       ],
       content: "完成后按实际用量扣除，多余积分退回；失败全部退回",

@@ -21,7 +21,7 @@ type Page = {
   poll(): void;
 };
 
-type Quote = { units: number; billingEnabled: boolean };
+type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 
 export const generateHandlers = {
   // The newest plan's points, shown on its 确认生成 before the tap; quoted
@@ -48,7 +48,8 @@ export const generateHandlers = {
       const input = planInput(message.plan, config.models, this.data.materials, session.id, model);
       note = planChanges(message.plan, input);
       const q = await request<Quote>("/jobs/quote", "POST", input);
-      text = !q.billingEnabled || !q.units ? "不扣积分" : points(q.units) + " 积分";
+      // 按量 (火山方舟 models): the most it can cost, settled on what is made.
+      text = !q.billingEnabled || !q.units ? "不扣积分" : (q.perToken ? "最多 " : "") + points(q.units) + " 积分";
     } catch {
       text = ""; // no model fits, or a preview account: the dialog still says it
       failed = true;

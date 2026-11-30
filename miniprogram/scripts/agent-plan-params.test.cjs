@@ -38,6 +38,11 @@ test("the newest plan shows its points on 确认生成, quoted once per plan and
   page.setData({ materials: materials.filter((m) => m.id !== "v1") }); // 图片2 is still there
   await page.priceLatest();
   assert.equal(quotes, 2, "changing the materials quotes again (it can change the model)");
+  // 按量 (火山方舟 Seedance / Seedream): the card says it is the most.
+  h.wx.request = (o) => o.success({ statusCode: 200, data: o.url.endsWith("/config") ? { models } : { units: 570, billingEnabled: true, perToken: true } });
+  page.setData({ messages: [{ id: "ark", role: "assistant", plan: PLAN, latest: true }] });
+  await page.priceLatest();
+  assert.equal(page.data.planPrice.text, "最多 5.70 积分");
   page.setData({ messages: [{ id: "x", role: "assistant", plan: PLAN, latest: true }] });
   h.wx.request = (o) => (o.url.endsWith("/config") ? o.success({ statusCode: 200, data: { models: [] } }) : o.fail({ errMsg: "x" }));
   await page.priceLatest();

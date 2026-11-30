@@ -4,5 +4,6 @@ export const clientCapabilityHeaders = {
   "X-Doubo-Capabilities": [
     "visitor-browse-v1",
     "video-token-pricing-v1",
+    "image-usage-pricing-v1",
   ].join(","),
 };
