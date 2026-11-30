@@ -1,96 +1,124 @@
 {
   "schemaVersion": 2,
-  "createdAt": "2026-11-09T04:28:37.166Z",
-  "revision": "0d6d5b9ea06bb5ebc892ed983919ec6615f708a2",
-  "reason": "Anti-crowding layout pass: card fallback for wide tables, one-line provider/model actions, feedback list dark styles, health banner, date-range filter, tag ellipsis, dialog spacing",
-  "initialJSGzipBytes": 78067,
-  "initialCSSGzipBytes": 9203,
-  "totalJSGzipBytes": 158218,
-  "totalCSSGzipBytes": 19053,
+  "createdAt": "2026-11-30T14:13:17.069Z",
+  "revision": "f4c87ea34632e4703828ba7914b4ee8aaf374f37",
+  "reason": "Reviewed intentional overview analytics and partner share-code UI growth; hard limits remain satisfied",
+  "initialJSGzipBytes": 80817,
+  "initialCSSGzipBytes": 9194,
+  "totalJSGzipBytes": 217463,
+  "totalCSSGzipBytes": 27707,
   "entries": {
     "chunk:partner-business": {
-      "jsGzipBytes": 31686,
-      "cssGzipBytes": 3167
+      "jsGzipBytes": 38761,
+      "cssGzipBytes": 5523
     },
     "src/Workspace.tsx": {
-      "jsGzipBytes": 14664,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 14450,
+      "cssGzipBytes": 1701
+    },
+    "src/adminAccounts/LinkUser.tsx": {
+      "jsGzipBytes": 15386,
+      "cssGzipBytes": 1701
     },
     "src/business/PaymentRecords.tsx": {
-      "jsGzipBytes": 16993,
-      "cssGzipBytes": 1786
+      "jsGzipBytes": 17351,
+      "cssGzipBytes": 2382
+    },
+    "src/business/UserIdentity.tsx": {
+      "jsGzipBytes": 16147,
+      "cssGzipBytes": 1701
     },
     "src/business/VirtualEvents.tsx": {
-      "jsGzipBytes": 16846,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 17178,
+      "cssGzipBytes": 2228
     },
     "src/components/CommandPalette.tsx": {
-      "jsGzipBytes": 15692,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 15483,
+      "cssGzipBytes": 1701
+    },
+    "src/generation/GenerationDetail.tsx": {
+      "jsGzipBytes": 22195,
+      "cssGzipBytes": 4149
     },
     "src/overview/Details.tsx": {
-      "jsGzipBytes": 15144,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 15041,
+      "cssGzipBytes": 1701
     },
     "src/pages/AdminAccounts.tsx": {
-      "jsGzipBytes": 18628,
-      "cssGzipBytes": 1274
+      "jsGzipBytes": 20375,
+      "cssGzipBytes": 1876
     },
     "src/pages/Feedback.tsx": {
-      "jsGzipBytes": 15292,
-      "cssGzipBytes": 1370
+      "jsGzipBytes": 16100,
+      "cssGzipBytes": 1972
     },
     "src/pages/Jobs.tsx": {
-      "jsGzipBytes": 14664,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 21717,
+      "cssGzipBytes": 3023
+    },
+    "src/pages/Logs.tsx": {
+      "jsGzipBytes": 24700,
+      "cssGzipBytes": 3785
     },
     "src/pages/Models.tsx": {
-      "jsGzipBytes": 23299,
-      "cssGzipBytes": 2773
+      "jsGzipBytes": 30624,
+      "cssGzipBytes": 3845
     },
     "src/pages/Monitor.tsx": {
-      "jsGzipBytes": 18271,
-      "cssGzipBytes": 1698
+      "jsGzipBytes": 20461,
+      "cssGzipBytes": 2487
     },
     "src/pages/Orders.tsx": {
-      "jsGzipBytes": 16946,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 17380,
+      "cssGzipBytes": 2228
+    },
+    "src/pages/Outfits.tsx": {
+      "jsGzipBytes": 20777,
+      "cssGzipBytes": 1816
     },
     "src/pages/Overview.tsx": {
-      "jsGzipBytes": 19418,
-      "cssGzipBytes": 2402
+      "jsGzipBytes": 24259,
+      "cssGzipBytes": 4682
     },
     "src/pages/Payments.tsx": {
-      "jsGzipBytes": 16312,
-      "cssGzipBytes": 1099
-    },
-    "src/pages/Reviews.tsx": {
-      "jsGzipBytes": 15998,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 16535,
+      "cssGzipBytes": 1701
     },
     "src/pages/Roles.tsx": {
-      "jsGzipBytes": 17088,
-      "cssGzipBytes": 1331
+      "jsGzipBytes": 17308,
+      "cssGzipBytes": 1933
     },
     "src/pages/Settings.tsx": {
-      "jsGzipBytes": 18772,
-      "cssGzipBytes": 2158
+      "jsGzipBytes": 19182,
+      "cssGzipBytes": 2760
     },
     "src/pages/Templates.tsx": {
-      "jsGzipBytes": 20000,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 23918,
+      "cssGzipBytes": 1816
     },
     "src/pages/Users.tsx": {
-      "jsGzipBytes": 19290,
-      "cssGzipBytes": 1957
+      "jsGzipBytes": 22610,
+      "cssGzipBytes": 2912
     },
     "src/pages/Works.tsx": {
-      "jsGzipBytes": 16066,
-      "cssGzipBytes": 1099
+      "jsGzipBytes": 18741,
+      "cssGzipBytes": 1870
     },
-    "src/partners/Codes.tsx": {
-      "jsGzipBytes": 31686,
-      "cssGzipBytes": 3167
+    "src/partners/ShareCode.tsx": {
+      "jsGzipBytes": 38761,
+      "cssGzipBytes": 5523
+    },
+    "src/users/Registrations.tsx": {
+      "jsGzipBytes": 19778,
+      "cssGzipBytes": 1816
+    },
+    "src/users/UserActivity.tsx": {
+      "jsGzipBytes": 20156,
+      "cssGzipBytes": 4232
+    },
+    "src/users/UserModels.tsx": {
+      "jsGzipBytes": 18363,
+      "cssGzipBytes": 3259
     }
   }
 }
