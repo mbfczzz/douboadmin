@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(env, stored = new Map(), version = "0.1.1") {
+function fixture(env, stored = new Map(), productionCandidate = false) {
   const calls = [], timers = [], exports = {};
   const code = ts.transpileModule(
     fs.readFileSync("services/trial-debug.ts", "utf8"),
@@ -18,10 +18,10 @@ function fixture(env, stored = new Map(), version = "0.1.1") {
     clearTimeout() {},
     require: (id) => {
       if (id !== "../config") throw new Error("unexpected import " + id);
-      return { productionConnected: () => env === "release" || /^1\./.test(version) };
+      return { productionConnected: () => productionCandidate || env === "release" };
     },
     wx: {
-      getAccountInfoSync: () => ({ miniProgram: { envVersion: env, version } }),
+      getAccountInfoSync: () => ({ miniProgram: { envVersion: env } }),
       setEnableDebug: (options) => calls.push(options),
       getStorageSync: (key) => (stored.has(key) ? stored.get(key) : ""),
       setStorageSync: (key, value) => stored.set(key, value),
@@ -76,7 +76,7 @@ test("release clears automatic and manual debug state", async () => {
 
 test("production candidate trial always disables persisted debug", async () => {
   const storage = new Map([["debug-console", true], ["trial-debug-default", false]]);
-  const f = fixture("trial", storage, "1.0.7");
+  const f = fixture("trial", storage, true);
   await f.initializeDebug();
   assert.deepEqual(f.calls.map((call) => call.enableDebug), [false]);
   assert.equal(f.debugEnabled(), false);
@@ -85,9 +85,9 @@ test("production candidate trial always disables persisted debug", async () => {
   assert.equal(sent, true);
 });
 
-test("1.x review state uses production behavior even outside trial", async () => {
+test("production candidate uses production behavior even outside trial", async () => {
   const storage = new Map([["debug-console", true]]);
-  const f = fixture("develop", storage, "1.0.7");
+  const f = fixture("develop", storage, true);
   await f.initializeDebug();
   assert.deepEqual(f.calls.map((call) => call.enableDebug), [false]);
   assert.equal(f.debugEnabled(), false);

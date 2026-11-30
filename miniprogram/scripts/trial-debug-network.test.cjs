@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const { harness } = require("./harness.cjs");
 
 test("configuration, login, access and uploads wait for the same trial debug callback", async () => {
-  const h = harness(), debug = [], sent = [];
+  const h = harness({ productionCandidate: false }), debug = [], sent = [];
   h.wx.getAccountInfoSync = () => ({ miniProgram: { envVersion: "trial" } });
   h.wx.setEnableDebug = options => debug.push(options);
   h.storage.set("douboSession", { token: "test-session", userId: "one", expiresAt: Date.now() + 60000 });

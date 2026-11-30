@@ -44,7 +44,10 @@ function harness(timers = {}) {
     file = path.resolve(file);
     if (cache.has(file)) return cache.get(file);
     const module = { exports: {} };
-    const compiled = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    let source = fs.readFileSync(file, "utf8");
+    if (timers.productionCandidate === false && file.endsWith(path.join("miniprogram", "config.ts")))
+      source = source.replace("const PRODUCTION_CANDIDATE = true", "const PRODUCTION_CANDIDATE = false");
+    const compiled = ts.transpileModule(source, {
       reportDiagnostics: true,
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,

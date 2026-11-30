@@ -1,9 +1,13 @@
+// Committed builds fail closed to production. A 0.x test upload temporarily
+// switches this constant to false, uploads from the main project, then restores it.
+const PRODUCTION_CANDIDATE = true;
+
 export function productionConnected() {
   try {
-    const info = wx.getAccountInfoSync().miniProgram;
-    return info.envVersion === "release" || /^1\./.test(info.version || "");
+    return PRODUCTION_CANDIDATE ||
+      wx.getAccountInfoSync().miniProgram.envVersion === "release";
   } catch {
-    return false;
+    return PRODUCTION_CANDIDATE;
   }
 }
 
