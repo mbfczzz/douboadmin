@@ -10,7 +10,7 @@ import (
 // the operators set it; a category not listed comes after these, by name.
 var TemplateCategoryOrder = []string{
 	"餐饮美食", "美容美发", "养生头疗", "减肥塑形", "私密养护", "娱乐休闲", "生鲜水果", "旅游景区",
-	"鞋服箱包", "医药健康", "母婴", "家装", "食品", "商超", "黄金珠宝", "物业", "教育培训", "宠物", "汽车", "婚庆",
+	"鞋服箱包", "医药健康", "酒店", "母婴", "家装", "食品", "商超", "黄金珠宝", "物业", "教育培训", "宠物", "汽车", "婚庆",
 }
 
 // SortCategories puts categories in TemplateCategoryOrder.

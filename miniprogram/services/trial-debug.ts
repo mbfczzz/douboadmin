@@ -1,12 +1,18 @@
-// Trial builds default to debug on every cold launch, before network requests.
-// Release/develop keep the existing manual five-tap switch in Settings.
+import { productionConnected } from "../config";
+
+// 0.x test trials enable debug before requests. 1.x review candidates and
+// releases force it off; develop keeps the hidden five-tap Settings switch.
 const KEY = "debug-console";
 const AUTO = "trial-debug-default";
 let ready: Promise<void> | undefined;
 
+function environment() {
+  try { return wx.getAccountInfoSync().miniProgram.envVersion; }
+  catch { return undefined; }
+}
+
 function isTrial() {
-  try { return wx.getAccountInfoSync().miniProgram.envVersion === "trial"; }
-  catch { return false; }
+  return environment() === "trial" && !productionConnected();
 }
 
 export function debugEnabled() {
@@ -21,12 +27,14 @@ export function setDebug(on: boolean) {
   catch { /* unsupported on this base library */ }
 }
 
-// An automatic trial preference must not keep the console on in release.
+// Release and production candidates always turn the console off. Develop may
+// keep the hidden five-tap preference; automatic trial state never leaks out.
 export function clearLegacyDebug() {
   if (isTrial()) return;
   try {
     const automatic = wx.getStorageSync(AUTO) === true;
-    if (!automatic && wx.getStorageSync(KEY) !== "") return;
+    const forceOff = productionConnected();
+    if (!forceOff && !automatic && wx.getStorageSync(KEY) !== "") return;
     wx.setStorageSync(KEY, false);
     wx.setStorageSync(AUTO, false);
     wx.setEnableDebug({ enableDebug: false });

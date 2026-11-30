@@ -1,9 +1,12 @@
-function released() {
+export function productionConnected() {
   try {
-    return wx.getAccountInfoSync().miniProgram.envVersion === "release";
+    const info = wx.getAccountInfoSync().miniProgram;
+    return info.envVersion === "release" || /^1\./.test(info.version || "");
   } catch {
     return false;
   }
 }
 
-export const API_BASE = released() ? "https://mbygkj.com" : "http://106.15.92.153:8088";
+export const API_BASE = productionConnected()
+  ? "https://mbygkj.com"
+  : "http://106.15.92.153:8088";

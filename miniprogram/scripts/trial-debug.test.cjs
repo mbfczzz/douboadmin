@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const ts = require("typescript");
 
-function fixture(env, stored = new Map()) {
+function fixture(env, stored = new Map(), version = "0.1.1") {
   const calls = [], timers = [], exports = {};
   const code = ts.transpileModule(
     fs.readFileSync("services/trial-debug.ts", "utf8"),
@@ -16,8 +16,12 @@ function fixture(env, stored = new Map()) {
     Error,
     setTimeout: (callback) => (timers.push(callback), timers.length),
     clearTimeout() {},
+    require: (id) => {
+      if (id !== "../config") throw new Error("unexpected import " + id);
+      return { productionConnected: () => env === "release" || /^1\./.test(version) };
+    },
     wx: {
-      getAccountInfoSync: () => ({ miniProgram: { envVersion: env } }),
+      getAccountInfoSync: () => ({ miniProgram: { envVersion: env, version } }),
       setEnableDebug: (options) => calls.push(options),
       getStorageSync: (key) => (stored.has(key) ? stored.get(key) : ""),
       setStorageSync: (key, value) => stored.set(key, value),
@@ -55,7 +59,7 @@ test("release, develop and unknown environments never auto-enable", async () => 
   }
 });
 
-test("automatic trial state is cleared on release, manual state is kept", async () => {
+test("release clears automatic and manual debug state", async () => {
   const storage = new Map();
   const trial = fixture("trial", storage), pending = trial.initializeDebug();
   trial.calls[0].success();
@@ -66,7 +70,27 @@ test("automatic trial state is cleared on release, manual state is kept", async 
   release.setDebug(true);
   const next = fixture("release", storage);
   await next.initializeDebug();
-  assert.equal(next.calls.length, 0);
+  assert.deepEqual(next.calls.map((call) => call.enableDebug), [false]);
+  assert.equal(next.debugEnabled(), false);
+});
+
+test("production candidate trial always disables persisted debug", async () => {
+  const storage = new Map([["debug-console", true], ["trial-debug-default", false]]);
+  const f = fixture("trial", storage, "1.0.7");
+  await f.initializeDebug();
+  assert.deepEqual(f.calls.map((call) => call.enableDebug), [false]);
+  assert.equal(f.debugEnabled(), false);
+  let sent = false;
+  await f.trialDebug(async () => { sent = true; });
+  assert.equal(sent, true);
+});
+
+test("1.x review state uses production behavior even outside trial", async () => {
+  const storage = new Map([["debug-console", true]]);
+  const f = fixture("develop", storage, "1.0.7");
+  await f.initializeDebug();
+  assert.deepEqual(f.calls.map((call) => call.enableDebug), [false]);
+  assert.equal(f.debugEnabled(), false);
 });
 
 test("failed or timed-out enable sends no request and permits retry", async () => {
