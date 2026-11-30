@@ -12,6 +12,7 @@ import Pagination from "../components/Pagination";
 import TemplateCard from "../components/TemplateCard";
 import TemplateEditor from "../components/TemplateEditor";
 import TemplateImport from "../components/TemplateImport";
+import TemplateCategoryOrder from "../components/TemplateCategoryOrder";
 import { newId } from "../id";
 import { ask } from "../confirm/ask";
 
@@ -120,6 +121,7 @@ export default function Templates({ notify }: PageProps) {
         loading={resource.loading}
         onRefresh={resource.reload}
       >
+        <TemplateCategoryOrder onSaved={() => void categories.reload()} />
         <TemplateImport
           notify={notify}
           onSaved={() => void resource.reload()}

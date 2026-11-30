@@ -83,7 +83,7 @@ const imageMB, videoMB, audioMB = 30, 200, 15
 func (s Spec) Label() string { return s.Name + " 官方" }
 
 // ModelID is the 模型管理 row of a fixed model.
-func ModelID(id string) string { return "arkvideo-" + id }
+func ModelID(id string) string { return core.ArkVideoModelPrefix + id }
 
 // Capabilities are the fixed, official fields; Apply sets them on a row.
 func (s Spec) Apply(m *core.Model) {

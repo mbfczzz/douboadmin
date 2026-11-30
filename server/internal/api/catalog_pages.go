@@ -9,21 +9,15 @@ import (
 )
 
 func (a *Server) templateCategories(w http.ResponseWriter, r *http.Request) {
-	rows, e := store.AllRecords(r.Context(), a.Store, "templates", "")
+	categories, e := a.templateCategoryNames(r.Context())
 	if e != nil {
 		dbError(w, e)
 		return
 	}
-	seen := map[string]bool{}
-	categories := []string{}
-	for _, row := range rows {
-		var t core.Template
-		if json.Unmarshal(row.Data, &t) == nil && t.Kind == "video" && !t.Deleted && t.Category != "" && !seen[t.Category] {
-			seen[t.Category] = true
-			categories = append(categories, t.Category)
-		}
+	if e = a.sortTemplateCategories(r.Context(), categories); e != nil {
+		dbError(w, e)
+		return
 	}
-	core.SortCategories(categories)
 	reply(w, 200, categories)
 }
 

@@ -63,6 +63,16 @@ func TestUsersSeeOnlyActionableFailures(t *testing.T) {
 	if timeout.Error != (&core.JobTimeout{Kind: "video"}).Error() {
 		t.Fatal(timeout.Error)
 	}
+	officialTimeout := core.Job{Status: "failed", Error: (&core.JobTimeout{Kind: "video", Model: "arkvideo-official"}).Error()}
+	publicFailure(&officialTimeout, false)
+	if officialTimeout.Error != (&core.JobTimeout{Kind: "video", Model: "arkvideo-official"}).Error() {
+		t.Fatal(officialTimeout.Error)
+	}
+	legacyTimeout := core.Job{Status: "failed", Error: "视频任务超过 1 小时仍未返回可用结果，已超时失败"}
+	publicFailure(&legacyTimeout, false)
+	if legacyTimeout.Error != "视频任务超过 1 小时仍未返回可用结果，已超时失败" {
+		t.Fatal(legacyTimeout.Error)
+	}
 	note := core.Job{Status: "failed", Error: "生成未完成，积分已退回，可重新提交创作"}
 	publicFailure(&note, false)
 	if note.Error != "生成未完成，积分已退回，可重新提交创作" {

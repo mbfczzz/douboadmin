@@ -39,7 +39,7 @@ func (p *ArkImage) Route(ctx context.Context, j core.Job) (bool, error) {
 
 func (p *ArkImage) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
 	}
 	row, err := p.Store.Get(ctx, "executions", j.ID)
 	if errors.Is(err, core.ErrNotFound) {
@@ -79,7 +79,7 @@ func (p *ArkImage) submit(ctx context.Context, j core.Job) (string, error) {
 		timeout = min(timeout, time.Until(deadline)-saveRoom)
 	}
 	if timeout < callFloor {
-		return "", &core.JobTimeout{Kind: j.Input.Kind}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
 	}
 	refs, err := p.Assets(ctx, j)
 	if err != nil {

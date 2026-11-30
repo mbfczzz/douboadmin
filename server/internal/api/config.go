@@ -75,7 +75,10 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 			seen[t.Category] = true
 		}
 	}
-	core.SortCategories(categories[1:]) // 推荐 stays first
+	if err = a.sortTemplateCategories(r.Context(), categories[1:]); err != nil {
+		dbError(w, err)
+		return
+	} // 推荐 stays first
 	completion := ""
 	if a.Config.CompletionReady {
 		completion = a.Config.CompletionTemplateID

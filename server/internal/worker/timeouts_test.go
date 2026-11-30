@@ -123,9 +123,15 @@ func TestRoundLimitNeverExtendsTheTaskDeadline(t *testing.T) {
 		t.Fatal("expired task got another execution window")
 	}
 	j.Input.Kind = "video"
-	j.CreatedAt = now.Add(-time.Hour + time.Second)
+	j.Input.Model = "relay-video"
+	j.CreatedAt = now.Add(-30*time.Minute + time.Second)
 	if roundLimit(j, now) != time.Second {
 		t.Fatal("video round exceeded deadline")
+	}
+	j.Input.Model = "arkvideo-doubao-seedance-2-0-260128"
+	j.CreatedAt = now.Add(-time.Hour + time.Second)
+	if roundLimit(j, now) != time.Second {
+		t.Fatal("official ark video round exceeded deadline")
 	}
 }
 

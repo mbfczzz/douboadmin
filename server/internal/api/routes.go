@@ -84,6 +84,8 @@ func (a *Server) routes() {
 	m.HandleFunc("GET /api/admin/overview", a.auth("admin", a.overview))
 	m.HandleFunc("GET /api/admin/templates", a.auth("admin", a.templates))
 	m.HandleFunc("GET /api/admin/templates/categories", a.auth("admin", a.templateCategories))
+	m.HandleFunc("GET /api/admin/templates/categories/order", a.auth("admin", a.templateCategoryOrderView))
+	m.HandleFunc("PUT /api/admin/templates/categories/order", a.auth("admin", a.saveTemplateCategoryOrder))
 	m.HandleFunc("POST /api/admin/templates/import-preview", a.superAdmin(a.templateImport))
 	m.HandleFunc("POST /api/admin/templates/import", a.superAdmin(a.templateImport))
 	m.HandleFunc("POST /api/admin/assets", a.auth("admin", a.upload))

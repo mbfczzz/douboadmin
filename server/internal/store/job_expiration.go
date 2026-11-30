@@ -15,7 +15,7 @@ func (t *memoryTransaction) ExpireJob(j core.Job, now time.Time) error {
 	if !ok || (stored.Status != "queued" && stored.Status != "running") || !core.JobExpired(stored, now) {
 		return core.ErrConflict
 	}
-	stored.Status, stored.Progress, stored.Result, stored.Error = "failed", 100, "", (&core.JobTimeout{Kind: stored.Input.Kind}).Error()
+	stored.Status, stored.Progress, stored.Result, stored.Error = "failed", 100, "", (&core.JobTimeout{Kind: stored.Input.Kind, Model: stored.Input.Model}).Error()
 	stored.LeaseToken, stored.LeaseUntil, stored.UpdatedAt = "", time.Time{}, time.Now().UTC()
 	t.jobs[j.ID] = stored
 	return nil
@@ -25,7 +25,7 @@ func (t *mysqlTransaction) ExpireJob(j core.Job, now time.Time) error {
 	if !core.JobExpired(j, now) {
 		return core.ErrConflict
 	}
-	return affected(t.tx.ExecContext(t.ctx, `UPDATE jobs SET status='failed',progress=100,result='',error=?,lease_token='',lease_until=NULL,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND created_at=? AND status IN ('queued','running')`, (&core.JobTimeout{Kind: j.Input.Kind}).Error(), j.ID, j.CreatedAt))
+	return affected(t.tx.ExecContext(t.ctx, `UPDATE jobs SET status='failed',progress=100,result='',error=?,lease_token='',lease_until=NULL,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND created_at=? AND status IN ('queued','running')`, (&core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}).Error(), j.ID, j.CreatedAt))
 }
 
 func expireFundedJob(ctx context.Context, s Store, id string, now time.Time) error {
@@ -47,7 +47,7 @@ func expireFundedJob(ctx context.Context, s Store, id string, now time.Time) err
 		if err = tx.ExpireJob(j, now); err != nil {
 			return err
 		}
-		failure := (&core.JobTimeout{Kind: j.Input.Kind}).Error()
+		failure := (&core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}).Error()
 		row, err := tx.Get("executions", id)
 		if err == nil {
 			row, err = tx.Lock("executions", core.Record{ID: id})
@@ -106,7 +106,8 @@ func (m *MySQL) ExpireJobs(ctx context.Context, now time.Time, limit int) (int, 
 	if limit < 1 || limit > 1000 {
 		return 0, fmt.Errorf("invalid expiration batch size")
 	}
-	rows, err := m.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE status IN ('queued','running') AND ((input->>'$.kind'='image' AND created_at<=?) OR (input->>'$.kind' IN ('video','mix') AND created_at<=?)) ORDER BY created_at,id LIMIT ?`, now.Add(-10*time.Minute), now.Add(-time.Hour), limit)
+	arkModels := core.ArkVideoModelPrefix + "%"
+	rows, err := m.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE status IN ('queued','running') AND ((input->>'$.kind'='image' AND created_at<=?) OR (input->>'$.kind'='mix' AND created_at<=?) OR (input->>'$.kind'='video' AND COALESCE(input->>'$.model','') NOT LIKE ? AND created_at<=?) OR (input->>'$.kind'='video' AND input->>'$.model' LIKE ? AND created_at<=?)) ORDER BY created_at,id LIMIT ?`, now.Add(-10*time.Minute), now.Add(-30*time.Minute), arkModels, now.Add(-30*time.Minute), arkModels, now.Add(-time.Hour), limit)
 	if err != nil {
 		return 0, err
 	}

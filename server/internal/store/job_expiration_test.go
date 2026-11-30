@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func expirationFixture(t *testing.T, kind, phase string, elapsed time.Duration) (*Memory, core.Job) {
+func expirationFixture(t *testing.T, kind, phase string, elapsed time.Duration, model ...string) (*Memory, core.Job) {
 	t.Helper()
 	s := NewMemory()
 	if err := s.Atomic(t.Context(), func(tx Transaction) error {
@@ -19,6 +19,9 @@ func expirationFixture(t *testing.T, kind, phase string, elapsed time.Duration) 
 		t.Fatal(err)
 	}
 	j := core.NewJob("user", core.NewID(), core.JobInput{Kind: kind, Prompt: "timeout test"})
+	if len(model) > 0 {
+		j.Input.Model = model[0]
+	}
 	j.CreatedAt = time.Now().UTC().Add(-elapsed)
 	j.UpdatedAt = j.CreatedAt
 	j.CostUnits = 200
@@ -88,11 +91,27 @@ func TestExpirationLeavesSuccessfulAndNotYetExpiredJobsUntouched(t *testing.T) {
 		kind   string
 		age    time.Duration
 		expire bool
-	}{{"image", 9 * time.Minute, false}, {"image", 11 * time.Minute, true}, {"video", 11 * time.Minute, false}, {"video", 61 * time.Minute, true}, {"mix", 61 * time.Minute, true}, {"chat", 2 * time.Hour, false}} {
+	}{{"image", 9 * time.Minute, false}, {"image", 11 * time.Minute, true}, {"video", 29 * time.Minute, false}, {"video", 31 * time.Minute, true}, {"mix", 31 * time.Minute, true}, {"chat", 2 * time.Hour, false}} {
 		s, j := expirationFixture(t, tt.kind, "polling", tt.age)
 		n, err := s.ExpireJobs(t.Context(), time.Now(), 100)
 		if err != nil || (n == 1) != tt.expire {
 			t.Fatal(tt, n, err)
+		}
+		if !tt.expire {
+			stored, _ := s.Job(t.Context(), j.ID)
+			if stored.Status != "running" {
+				t.Fatal(stored)
+			}
+		}
+	}
+	for _, tt := range []struct {
+		age    time.Duration
+		expire bool
+	}{{31 * time.Minute, false}, {61 * time.Minute, true}} {
+		s, j := expirationFixture(t, "video", "polling", tt.age, "arkvideo-doubao-seedance-2-0-260128")
+		n, err := s.ExpireJobs(t.Context(), time.Now(), 100)
+		if err != nil || (n == 1) != tt.expire {
+			t.Fatal("official ark boundary", tt, n, err)
 		}
 		if !tt.expire {
 			stored, _ := s.Job(t.Context(), j.ID)

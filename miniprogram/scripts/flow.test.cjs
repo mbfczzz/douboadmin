@@ -64,14 +64,11 @@ test("the template feed and category navigation come from the API", async () => 
     page = h.page("templates");
   const config = await (await fetch(origin + "/api/config")).json();
   const response = await fetch(origin + "/api/templates");
-  if (config.activationRequired) {
-    assert.equal(response.status, 401);
-    await page.load();
-    await page.loadCategories();
-    assert.equal(page.data.items.length, 0);
-    assert.equal(page.data.categories.length, 0);
-    return;
-  }
+  assert.equal(
+    response.status,
+    200,
+    "visitors may browse published templates before activation",
+  );
   const rows = await response.json();
   await page.load();
   await page.loadCategories();

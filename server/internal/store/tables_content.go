@@ -18,6 +18,9 @@ func init() {
 			c("requiredImages", Int), c("published", Bool), c("deleted", Bool), c("sort", Int),
 			c("imageSlots", JSON), c("selectableModels", JSON), c("inputHint", Text),
 		}},
+		Table{Name: "template_category_order", Comment: "创作模板分类标签顺序；id = global", Cols: []Col{
+			c("items", JSON),
+		}},
 		Table{Name: "outfits", Comment: "AI试衣服装库", Cols: []Col{
 			c("title", Short), c("category", Key), c("description", Text), c("imageAssetId", Key),
 			c("imageKey", Text), c("imageType", Short), c("imageSize", Int),

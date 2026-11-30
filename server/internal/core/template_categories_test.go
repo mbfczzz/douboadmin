@@ -24,3 +24,12 @@ func TestCategoriesFollowTheOperatorsOrder(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCategoriesFollowACustomOrderAndAppendNewNames(t *testing.T) {
+	got := []string{"后来新增", "餐饮 美食", "婚庆", "美容美发"}
+	SortCategoriesBy(got, []string{"婚庆", "餐饮美食", "美容美发"})
+	want := []string{"婚庆", "餐饮 美食", "美容美发", "后来新增"}
+	if !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+}

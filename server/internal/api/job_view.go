@@ -115,7 +115,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 				j.Retryable = e.ErrorRetryable
 			}
 			// An error hint must not hide the refund outcome shown above.
-			if e.ErrorCause != "" && !verifiedRefund && j.Error != (&core.JobTimeout{Kind: j.Input.Kind}).Error() {
+			if e.ErrorCause != "" && !verifiedRefund && !core.IsJobTimeoutMessage(j.Error) {
 				if m, lookup := a.model(ctx, j.Input.Model); lookup == nil {
 					before := j.Error
 					j.Error = m.Settings.ErrorMessage(e.ErrorCause, j.Error)

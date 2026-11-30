@@ -9,10 +9,11 @@ func TestGenerationTimeoutBoundariesUseCreationTime(t *testing.T) {
 	now := time.Now().UTC()
 	for _, tt := range []struct {
 		kind  string
+		model string
 		limit time.Duration
-	}{{"image", 10 * time.Minute}, {"video", time.Hour}, {"mix", time.Hour}, {"chat", 0}, {"audio", 0}, {"import", 0}} {
-		j := Job{CreatedAt: now, Input: JobInput{Kind: tt.kind}}
-		if JobTimeLimit(tt.kind) != tt.limit {
+	}{{"image", "", 10 * time.Minute}, {"video", "relay-video", 30 * time.Minute}, {"mix", "relay-video", 30 * time.Minute}, {"video", "arkvideo-doubao-seedance-2-0-260128", time.Hour}, {"chat", "", 0}, {"audio", "", 0}, {"import", "", 0}} {
+		j := Job{CreatedAt: now, Input: JobInput{Kind: tt.kind, Model: tt.model}}
+		if JobTimeLimitFor(j.Input) != tt.limit {
 			t.Fatal(tt)
 		}
 		if tt.limit == 0 {
@@ -31,5 +32,45 @@ func TestGenerationTimeoutBoundariesUseCreationTime(t *testing.T) {
 	}
 	if JobExpired(Job{Input: JobInput{Kind: "image"}}, now) {
 		t.Fatal("zero creation time expired")
+	}
+}
+
+func TestTimeoutMessagesMatchTheEffectiveDeadline(t *testing.T) {
+	if got := (&JobTimeout{Kind: "video", Model: "relay-video"}).Error(); got != "视频任务超过 30 分钟仍未返回可用结果，已超时失败" {
+		t.Fatal(got)
+	}
+	if got := (&JobTimeout{Kind: "video", Model: "arkvideo-doubao-seedance-2-0-260128"}).Error(); got != "火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败" {
+		t.Fatal(got)
+	}
+}
+
+func TestOfficialArkVideoModelIdentificationIsExact(t *testing.T) {
+	for id, want := range map[string]bool{
+		"arkvideo-doubao-seedance-2-0-260128": true,
+		"arkvideo-":                           false,
+		"ARKVIDEO-doubao":                     false,
+		"relay-arkvideo-doubao":               false,
+		"":                                    false,
+	} {
+		if got := IsArkVideoModelID(id); got != want {
+			t.Fatalf("IsArkVideoModelID(%q) = %v, want %v", id, got, want)
+		}
+	}
+}
+
+func TestTimeoutMessageRecognitionIncludesHistoricalFailures(t *testing.T) {
+	for _, message := range []string{
+		"图片任务超过 10 分钟仍未返回可用结果，已超时失败",
+		"视频任务超过 30 分钟仍未返回可用结果，已超时失败",
+		"火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败",
+		"视频任务超过 1 小时仍未返回可用结果，已超时失败",
+		"视频任务超过 1 小时仍未返回可用结果，已超时失败；补充说明",
+	} {
+		if !IsJobTimeoutMessage(message) {
+			t.Fatal(message)
+		}
+	}
+	if IsJobTimeoutMessage("系统异常，生成失败") {
+		t.Fatal("unrelated failure recognized as timeout")
 	}
 }

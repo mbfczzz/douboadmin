@@ -11,6 +11,15 @@ import (
 // relay catalog sync never lists, changes or hides them.
 const ArkVideoPrefix = "arkvideo:"
 
+// ArkVideoModelPrefix marks the database id of the fixed official video
+// models. Job inputs store this id (not the provider key above), so deadline
+// and SQL expiry checks use the same exported prefix.
+const ArkVideoModelPrefix = "arkvideo-"
+
+func IsArkVideoModelID(id string) bool {
+	return strings.HasPrefix(id, ArkVideoModelPrefix) && len(id) > len(ArkVideoModelPrefix)
+}
+
 // ArkVideo reports a fixed 火山方舟 video model and its Ark model id.
 func ArkVideo(key string) (string, bool) {
 	id, ok := strings.CutPrefix(key, ArkVideoPrefix)

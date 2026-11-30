@@ -13,14 +13,30 @@ var TemplateCategoryOrder = []string{
 	"鞋服箱包", "医药健康", "酒店", "母婴", "家装", "食品", "商超", "黄金珠宝", "物业", "教育培训", "宠物", "汽车", "婚庆",
 }
 
-// SortCategories puts categories in TemplateCategoryOrder.
+// SortCategories puts categories in the default operator order.
 func SortCategories(categories []string) {
-	rank := map[string]int{}
-	for i, c := range TemplateCategoryOrder {
-		rank[c] = i + 1
+	SortCategoriesBy(categories, TemplateCategoryOrder)
+}
+
+// SortCategoriesBy puts listed categories first, in the supplied order. Exact
+// names win; normalized names keep pasted spaces and invisible characters from
+// changing a tab's position. Unlisted names follow alphabetically.
+func SortCategoriesBy(categories, order []string) {
+	exact, normalized := map[string]int{}, map[string]int{}
+	for i, c := range order {
+		exact[c] = i + 1
+		if key := categoryKey(c); normalized[key] == 0 {
+			normalized[key] = i + 1
+		}
+	}
+	rank := func(name string) int {
+		if n := exact[name]; n != 0 {
+			return n
+		}
+		return normalized[categoryKey(name)]
 	}
 	sort.SliceStable(categories, func(i, j int) bool {
-		a, b := rank[categoryKey(categories[i])], rank[categoryKey(categories[j])]
+		a, b := rank(categories[i]), rank(categories[j])
 		switch {
 		case a != 0 && b != 0:
 			return a < b

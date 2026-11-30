@@ -78,6 +78,7 @@ var ops = map[string]op{
 	"PUT /api/admin/error-rules/{id}":                     {label: "修改错误归档"},
 	"DELETE /api/admin/error-rules/{id}":                  {label: "删除错误归档"},
 	"PUT /api/admin/templates/{id}":                       {label: "保存模板", target: "template"},
+	"PUT /api/admin/templates/categories/order":           {label: "调整模板分类排序", target: "template_category"},
 	"DELETE /api/admin/templates/{id}":                    {label: "删除模板", target: "template"},
 	"POST /api/admin/outfits/defaults":                    {label: "生成默认服装"},
 	"PUT /api/admin/outfits/{id}":                         {label: "保存试衣服装", target: "outfit"},
