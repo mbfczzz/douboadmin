@@ -26,11 +26,14 @@ func registeredProfile(nickname string) map[string]string {
 
 func TestWechatIdentityAloneCannotUseBusinessEndpoints(t *testing.T) {
 	a, user, admin := activationFixture(t)
-	for _, path := range []string{"/api/templates", "/api/hot/discovery", "/api/jobs", "/api/wallet", "/api/me", "/api/shares/123"} {
+	for _, path := range []string{"/api/hot/discovery", "/api/jobs", "/api/wallet", "/api/me", "/api/shares/123"} {
 		w := call(a, "GET", path, user, "", nil)
 		if w.Code != 403 || !strings.Contains(w.Body.String(), "ACTIVATION_REQUIRED") {
 			t.Fatalf("ungated endpoint %s: %d %s", path, w.Code, w.Body.String())
 		}
+	}
+	if w := call(a, "GET", "/api/templates", "", "", nil); w.Code != 200 {
+		t.Fatal("anonymous catalog unavailable", w.Code, w.Body.String())
 	}
 	for _, token := range []string{"", user} {
 		w := call(a, "GET", "/api/config", token, "", nil)
@@ -81,7 +84,7 @@ func TestWechatIdentityAloneCannotUseBusinessEndpoints(t *testing.T) {
 	if w = call(a, "PUT", "/api/admin/memberships/user-a", admin, "", map[string]any{"status": "disabled", "reason": "测试停用", "version": row.Version}); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w = call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 {
+	if w = call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 {
 		t.Fatal("cached session bypassed revocation")
 	}
 	if w = call(a, "POST", "/api/auth/logout", user, "", nil); w.Code != 200 {

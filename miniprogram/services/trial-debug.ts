@@ -1,7 +1,5 @@
 import { productionConnected } from "../config";
 
-// Explicit test trials enable debug before requests. Production candidates
-// and releases force it off; test development keeps the hidden five-tap switch.
 const KEY = "debug-console";
 const AUTO = "trial-debug-default";
 let ready: Promise<void> | undefined;

@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const app = require("../app.json");
 const { harness } = require("./harness.cjs");
 
 const preview = {
@@ -16,6 +17,93 @@ const denial = {
     access: preview,
   },
 };
+
+test("first launch opens the public template catalog without login", async () => {
+  assert.equal(app.pages[0], "pages/templates/index");
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  await h.service("access").enforceAccess("pages/templates/index");
+  assert.deepEqual(moves, []);
+  assert.equal(h.api.hasSession(), false);
+});
+
+test("a retained unapproved session still opens the public template catalog", async () => {
+  const h = harness(), moves = [];
+  await h.api.signIn();
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  h.wx.request = (o) => o.success({ statusCode: 200, data: { active: false, canBrowse: false, status: "pending" } });
+  await h.service("access").enforceAccess("pages/templates/index");
+  assert.deepEqual(moves, []);
+});
+
+test("the App cold-start path never opens login or activation", async () => {
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  h.app().onShow({ path: "pages/templates/index", query: {}, scene: 1001 });
+  await Promise.resolve();
+  assert.deepEqual(moves, []);
+  assert.deepEqual(h.nav, []);
+});
+
+test("App resume corrects a restored signed-out activation page", () => {
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  h.app().onShow({ path: "pages/activate/index", query: {}, scene: 1001 });
+  assert.deepEqual(moves, ["/pages/templates/index"]);
+});
+
+test("an invite launch keeps the signed-out activation flow", () => {
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  h.app().onShow({ path: "pages/activate/index", query: { scene: "ABCD2345" }, scene: 1011 });
+  assert.deepEqual(moves, []);
+});
+
+test("App resume leaves a stale signed-out login page for the catalog", () => {
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  h.app().onShow({ path: "pages/login/index", query: {}, scene: 1001 });
+  assert.deepEqual(moves, ["/pages/templates/index"]);
+});
+
+test("an active user-initiated login flow is never redirected", async () => {
+  const h = harness(), moves = [];
+  h.wx.reLaunch = (o) => moves.push(o.url);
+  const login = h.api.login("generate");
+  h.app().onShow({ path: "pages/login/index", query: { purpose: "generate" }, scene: 1001 });
+  assert.deepEqual(moves, []);
+  h.api.cancelLogin();
+  await assert.rejects(login, h.api.AuthCancelledError);
+});
+
+test("explicit SMS login and deleted-account registration stay available", () => {
+  for (const setup of [
+    (h) => ({ path: "pages/login/index", query: { sms: "1" }, scene: 1001 }),
+    (h) => (h.storage.set("account-deleted", true), { path: "pages/activate/index", query: {}, scene: 1001 }),
+  ]) {
+    const h = harness(), moves = [];
+    h.wx.reLaunch = (o) => moves.push(o.url);
+    h.app().onShow(setup(h));
+    assert.deepEqual(moves, []);
+  }
+});
+
+test("template first paint uses only public requests and leaves login user-initiated", async () => {
+  const h = harness(), paths = [];
+  h.wx.request = (o) => {
+    const path = new URL(o.url).pathname;
+    paths.push(path);
+    o.success({ statusCode: 200, data: path === "/api/config" ? { categories: ["推荐"], models: [] } : { items: [], total: 0 } });
+  };
+  const page = h.page("templates");
+  page.onLoad();
+  page.onShow();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(h.nav, []);
+  assert.ok(paths.includes("/api/config"));
+  assert.ok(paths.includes("/api/templates"));
+  assert.ok(paths.every((path) => !path.includes("/auth/")));
+});
 
 test("pending visitors are sent directly to featured works", async () => {
   const h = harness();

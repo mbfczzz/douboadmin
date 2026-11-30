@@ -1,8 +1,6 @@
 import { request, media, error } from "../../utils/api";
 
-// The 服装 and 收藏 tabs of AI试衣: the clothing library a page at a time
-// (by category and order), 随机一个, and favourites kept on the phone
-// (ids only; 收藏 reads those outfits again so pictures stay signed).
+// Public clothing library; favourites stay as ids on this phone.
 export type Outfit = { id: string; title: string; category: string; description: string; image: string };
 type Category = { name: string; count: number; image?: string };
 type Reply = { items: Outfit[]; total: number };
@@ -17,6 +15,7 @@ const SIZE = 20;
 export const FRESH_MS = 10 * 60 * 1000;
 const FAVORITES = "tryon-favorites";
 const MAX_FAVORITES = 100;
+const browse = <T>(path: string) => request<T>(path, "GET", undefined, undefined, false);
 
 export type GalleryPage = {
   data: {
@@ -46,7 +45,7 @@ function saveFavorites(page: GalleryPage, ids: string[]) {
 
 export async function loadCategories(page: GalleryPage) {
   try {
-    const list = (await request<Category[]>("/outfits/categories")).map((c) => ({ ...c, image: c.image ? media(c.image) : "" }));
+    const list = (await browse<Category[]>("/outfits/categories")).map((c) => ({ ...c, image: c.image ? media(c.image) : "" }));
     if (!page.destroyed) page.setData({ categories: list, allCount: list.reduce((n, c) => n + c.count, 0) });
   } catch {
     // the chips are a filter; 全部 still lists everything
@@ -62,7 +61,7 @@ export async function loadOutfits(page: GalleryPage, more = false) {
   page.setData(more ? { galleryLoading: true } : { galleryLoading: true, galleryError: "", outfits: [], total: 0 });
   try {
     const q = `/outfits?page=${next}&size=${SIZE}&sort=${d.sort}&category=${encodeURIComponent(d.category)}`;
-    const r = await request<Reply>(q);
+    const r = await browse<Reply>(q);
     if (revision !== page.galleryRevision || page.destroyed) return;
     page.galleryPage = next;
     if (!more) page.galleryAt = Date.now();
@@ -86,7 +85,7 @@ export async function loadFavorites(page: GalleryPage) {
   const revision = ++page.favoritesRevision;
   page.setData({ favoritesLoading: true });
   try {
-    const r = await request<Reply>(`/outfits?page=1&size=${MAX_FAVORITES}&ids=${ids.map(encodeURIComponent).join(",")}`);
+    const r = await browse<Reply>(`/outfits?page=1&size=${MAX_FAVORITES}&ids=${ids.map(encodeURIComponent).join(",")}`);
     if (page.destroyed || revision !== page.favoritesRevision) return;
     const byId = new Map(r.items.map((o) => [o.id, shown(o)]));
     const kept = ids.filter((id) => byId.has(id));
@@ -108,7 +107,7 @@ export async function refreshPictures(page: GalleryPage) {
   try {
     const fresh = new Map<string, string>();
     for (let p = 1; (p - 1) * 100 < d.outfits.length; p++) {
-      const r = await request<Reply>(`/outfits?page=${p}&size=100&sort=${d.sort}&category=${encodeURIComponent(d.category)}`);
+      const r = await browse<Reply>(`/outfits?page=${p}&size=100&sort=${d.sort}&category=${encodeURIComponent(d.category)}`);
       for (const o of r.items) fresh.set(o.id, shown(o).image);
     }
     if (revision !== page.galleryRevision || page.destroyed) return;
@@ -142,7 +141,7 @@ export async function randomOutfit(page: GalleryPage) {
   if (page.data.randomBusy) return;
   page.setData({ randomBusy: true });
   try {
-    const o = await request<Outfit>(`/outfits/random?category=${encodeURIComponent(page.data.category)}`);
+    const o = await browse<Outfit>(`/outfits/random?category=${encodeURIComponent(page.data.category)}`);
     if (!page.destroyed) page.setData({ preview: shown(o) });
   } catch (e) {
     if (!page.destroyed) error(e);

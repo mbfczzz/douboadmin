@@ -59,7 +59,7 @@ func TestRegistrationComesBeforeActivation(t *testing.T) {
 	if v := accessOf(t, a, user); !v.ProfileRequired || v.Active {
 		t.Fatal("unregistered access", v)
 	}
-	w := call(a, "GET", "/api/templates", user, "", nil)
+	w := call(a, "GET", "/api/wallet", user, "", nil)
 	if w.Code != 403 || !strings.Contains(w.Body.String(), `"profileRequired":true`) {
 		t.Fatal("business endpoint before registration", w.Code, w.Body.String())
 	}
@@ -97,7 +97,7 @@ func TestRegistrationComesBeforeActivation(t *testing.T) {
 		t.Fatal(string(row.Data))
 	}
 	// Registered users still need a provider's code and the platform's approval.
-	if w = call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 {
+	if w = call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 {
 		t.Fatal("registered user without a provider", w.Code, w.Body.String())
 	}
 	joinPartner(t, a, newBranch(t, a, "reg"), "user-new")

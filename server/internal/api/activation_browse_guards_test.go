@@ -54,7 +54,7 @@ func TestPreviewRetainsPrivateRecordOwnershipChecks(t *testing.T) {
 	}
 }
 
-func TestBlockedAccountsDoNotGainPreviewAccess(t *testing.T) {
+func TestBlockedAccountsDoNotGainPrivateAccess(t *testing.T) {
 	for _, state := range []string{"unregistered", "incomplete", "disabled", "rejected"} {
 		t.Run(state, func(t *testing.T) {
 			a, user, _ := awaitingBrowser(t, "member")
@@ -82,8 +82,11 @@ func TestBlockedAccountsDoNotGainPreviewAccess(t *testing.T) {
 			case "rejected":
 				decide(t, a, "user-a", false, "资料不符")
 			}
-			if w := call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 {
-				t.Fatal("blocked user gained preview", state, w.Code)
+			if w := call(a, "GET", "/api/templates", user, "", nil); w.Code != 200 {
+				t.Fatal("public catalog was blocked", state, w.Code)
+			}
+			if w := call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 {
+				t.Fatal("blocked user gained private access", state, w.Code)
 			}
 			var catalog struct{ Models []core.Model }
 			w := call(a, "GET", "/api/config", user, "", nil)

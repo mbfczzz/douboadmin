@@ -41,7 +41,7 @@ func TestExistingNameWithoutPhoneStillRequiresRegistration(t *testing.T) {
 	if !v.ProfileRequired || v.PhoneVerificationRequired || v.Name != "已填姓名" {
 		t.Fatal("missing phone skipped the form", v)
 	}
-	if w := call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 || !strings.Contains(w.Body.String(), errBasicProfileRequired) {
+	if w := call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 || !strings.Contains(w.Body.String(), errBasicProfileRequired) {
 		t.Fatal("unconfigured SMS produced the wrong registration prompt", w.Code, w.Body.String())
 	}
 	w := call(a, "POST", "/api/access/join", user, "", map[string]string{"code": "ABCD2345", "method": "scan"})

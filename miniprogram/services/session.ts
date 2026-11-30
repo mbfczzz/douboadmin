@@ -11,6 +11,7 @@ import type { Session, LoginResponse, PendingLogin, LoginExchange } from "./sess
 let pendingLogin: PendingLogin | undefined;
 let exchange: LoginExchange | undefined;
 let authGeneration = 0;
+export const loginPending = () => !!pendingLogin;
 function storedSession() {
   return wx.getStorageSync("douboSession") as Session | undefined;
 }

@@ -1,7 +1,7 @@
 {
   "pages": [
-    "pages/activate/index",
     "pages/templates/index",
+    "pages/activate/index",
     "pages/mix/index",
     "pages/studio/index",
     "pages/create/index",

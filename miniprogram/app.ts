@@ -1,13 +1,18 @@
 import { initializeDebug } from "./services/trial-debug";
 import { loadConfig } from "./utils/config-cache";
-import { captureInvite } from "./services/invitation";
+import { captureInvite, pendingInvite } from "./services/invitation";
 import { enforceAccess } from "./services/access";
+import { loginPending, sessionToken } from "./services/session";
 import { pauseVisit, resumeVisit } from "./services/analytics";
 App({
   onShow(options) {
     captureInvite(options.query);
     resumeVisit(options.scene);
-    void enforceAccess(options.path || "pages/activate/index");
+    const path = options.path || "pages/templates/index";
+    const staleAuth = (path === "pages/activate/index" || path === "pages/login/index" && !loginPending() && options.query?.sms !== "1") && !pendingInvite();
+    if (staleAuth && !sessionToken() && !wx.getStorageSync("account-deleted"))
+      wx.reLaunch({ url: "/pages/templates/index" });
+    else void enforceAccess(path);
   },
   onHide: pauseVisit,
   onLaunch() {

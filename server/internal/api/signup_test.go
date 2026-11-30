@@ -27,7 +27,7 @@ func TestOpenSignupCreatesSourceLessVisitorUntilApproval(t *testing.T) {
 	if _, err := a.Store.Get(t.Context(), "direct_access", "user-a"); !errors.Is(err, core.ErrNotFound) {
 		t.Fatal("closed signup wrote a direct grant", err)
 	}
-	if w = call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 {
+	if w = call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 {
 		t.Fatal("closed signup allowed business access", w.Code, w.Body.String())
 	}
 	w = call(a, "PUT", "/api/admin/signup", admin, "", map[string]any{"version": 0, "openSignup": true})
@@ -52,7 +52,7 @@ func TestOpenSignupCreatesSourceLessVisitorUntilApproval(t *testing.T) {
 	if json.Unmarshal(registration.Data, &reg) != nil || reg.Role != core.RoleVisitor || reg.CodeKind != "direct" || reg.Code != "" || reg.PartnerID != core.RootPartner {
 		t.Fatal("ordinary visitor registration invalid", reg)
 	}
-	if w = call(a, "GET", "/api/templates", user, "", nil); w.Code != 200 {
+	if w = call(a, "GET", "/api/wallet", user, "", nil); w.Code != 200 {
 		t.Fatal("visitor could not browse templates", w.Code, w.Body.String())
 	}
 	if w = call(a, "GET", "/api/featured-works", user, "", nil); w.Code != 200 {

@@ -33,7 +33,7 @@ func TestMembershipDisableUnbindAndRegisterAgain(t *testing.T) {
 	if status, body := change(admin, "disabled"); status != 200 {
 		t.Fatal(status, body)
 	}
-	if w := call(a, "GET", "/api/templates", user, "", nil); w.Code != 403 {
+	if w := call(a, "GET", "/api/wallet", user, "", nil); w.Code != 403 {
 		t.Fatal("disabled member kept access", w.Code)
 	}
 	if status, body := joinHTTP(a, user, providerCode(t, a, "GET", other, "member", admin).Code); status != 400 {

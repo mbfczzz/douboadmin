@@ -47,7 +47,7 @@ func TestOutfitLibraryAdminAndUser(t *testing.T) {
 		Items []outfitView `json:"items"`
 		Total int          `json:"total"`
 	}
-	_ = json.Unmarshal(call(a, "GET", "/api/outfits?page=1&category=春季", one, "", nil).Body.Bytes(), &page)
+	_ = json.Unmarshal(call(a, "GET", "/api/outfits?page=1&category=春季", "", "", nil).Body.Bytes(), &page)
 	if page.Total != 2 || page.Items[0].ID != "o0" || page.Items[0].Image != "/media/uploads/a/pic.jpg" || page.Items[0].Description == "" {
 		t.Fatalf("%+v", page)
 	}
@@ -56,7 +56,7 @@ func TestOutfitLibraryAdminAndUser(t *testing.T) {
 		t.Fatalf("favourites: %+v", page)
 	}
 	var cats []outfitCategory
-	_ = json.Unmarshal(call(a, "GET", "/api/outfits/categories", one, "", nil).Body.Bytes(), &cats)
+	_ = json.Unmarshal(call(a, "GET", "/api/outfits/categories", "", "", nil).Body.Bytes(), &cats)
 	if len(cats) != 2 || cats[0].Count+cats[1].Count != 3 {
 		t.Fatalf("drafts counted: %+v", cats)
 	}
