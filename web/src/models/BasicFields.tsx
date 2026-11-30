@@ -1,7 +1,12 @@
 import { Plus, Trash2 } from "lucide-react";
 import { Card, Field, NumberField, Section } from "./fields";
 import { brands, brandURL } from "./brands";
-import { modelKinds, type ModelDraft } from "./settings";
+import {
+  modelKinds,
+  modelSource,
+  officialModel,
+  type ModelDraft,
+} from "./settings";
 import { useBrandAssets } from "../hooks/useBrandAssets";
 
 export default function BasicFields({
@@ -31,9 +36,16 @@ export default function BasicFields({
         <Field
           label="模型 ID"
           span={2}
-          hint="来自上游模型目录，仅供识别，不可编辑"
+          hint={
+            officialModel(m)
+              ? "火山方舟官方模型 ID，仅供识别，不可编辑"
+              : "来自上游模型目录，仅供识别，不可编辑"
+          }
         >
           <input aria-label="模型 ID" value={m.key} readOnly />
+        </Field>
+        <Field label="来源" span={2}>
+          <input aria-label="来源" value={modelSource(m)} readOnly />
         </Field>
         <Field label="类型">
           <select aria-label="类型" value={m.kind} disabled>

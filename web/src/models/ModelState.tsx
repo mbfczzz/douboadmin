@@ -1,5 +1,5 @@
 import type { Model } from "../api";
-import { supportedModel } from "./settings";
+import { officialModel, supportedModel } from "./settings";
 
 // Publish switch plus the state label shown in the model table.
 export default function ModelState({
@@ -29,8 +29,8 @@ export default function ModelState({
         {model.settings?.availabilityStatus === "maintenance"
           ? "维护中"
           : !model.available
-            ? model.key.startsWith("arkvideo:")
-              ? "未配置火山方舟 Key" // fixed Seedance models: not the relay's
+            ? officialModel(model)
+              ? "未配置火山方舟 Key" // fixed Seedance / Seedream models: not the relay's
               : "上游不可用"
             : !supportedModel(model)
               ? "未开放创作"

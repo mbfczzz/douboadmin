@@ -161,7 +161,12 @@ export default function Models({ notify }: PageProps) {
                 }}
               />
             )}
-            <button className="secondary" onClick={sync} disabled={!!busy}>
+            <button
+              className="secondary"
+              onClick={sync}
+              disabled={!!busy}
+              title="从中转站同步模型目录；火山方舟官方模型不受影响"
+            >
               <RefreshCw size={15} className={busy === "sync" ? "spin" : ""} />
               {busy === "sync" ? "同步中…" : "同步上游"}
             </button>

@@ -46,7 +46,7 @@ export const groupMeta: Record<
   },
   seedance: {
     icon: Clapperboard,
-    desc: "Seedance 视频模型直连火山方舟",
+    desc: "Seedance 视频、Seedream 图片直连火山方舟",
     capability: "seedance",
   },
   notifications: {

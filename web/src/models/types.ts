@@ -23,6 +23,8 @@ export interface ModelSettings {
   referenceVideoPricePercent?: number;
   // 火山方舟 Seedance: points per million video tokens by output resolution.
   videoTokenPrices?: Record<string, { plain: number; withVideo: number }>;
+  // 火山方舟 Seedream: points per input (reference) picture.
+  refImagePrice?: number;
   priceMatrix?: Record<string, Record<string, number>>;
   pricePerRequestByResolution?: Record<string, number>;
   tokenInputPrice?: number;

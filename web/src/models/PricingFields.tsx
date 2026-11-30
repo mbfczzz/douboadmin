@@ -1,6 +1,7 @@
 import { Card } from "./fields";
 import PriceMatrix from "./PriceMatrix";
 import ReferenceBilling from "./ReferenceBilling";
+import RefImagePrice from "./RefImagePrice";
 import { effectiveModel, qualityLabels, type SettingsProps } from "./settings";
 import { imageResolutions, videoResolutions } from "./parameter-options";
 import TokenPricing from "./TokenPricing";
@@ -23,6 +24,7 @@ export default function PricingFields({ model: m, onChange }: SettingsProps) {
   if (m.key.startsWith("arkvideo:"))
     return <VideoTokenPricing model={m} onChange={onChange} />;
   if (m.kind !== "image" && !video) return null;
+  const ark = m.key.startsWith("arkimage:"); // 火山方舟 Seedream: every cell priced, settled on pictures made
   const perRequest = video && s.videoBillingMode === "per_request";
   // 参考视频计费 prices by duration, so a 按次 model shows that table too.
   const referenceTable = video && !!s.referenceVideoBillingEnabled;
@@ -70,11 +72,13 @@ export default function PricingFields({ model: m, onChange }: SettingsProps) {
     </>
   );
   return (
-    <Card title={title}>
-      <p className="config-hint">
-        对应档位填写了价格时优先使用该价格；留空则每次生成消耗 {m.points}{" "}
-        积分（基础信息中的消耗积分）。填写 0 表示免费。
-      </p>
+    <Card title={ark ? "积分定价（每张 × 清晰度，按量后付费）" : title}>
+      {!ark && (
+        <p className="config-hint">
+          对应档位填写了价格时优先使用该价格；留空则每次生成消耗 {m.points}{" "}
+          积分（基础信息中的消耗积分）。填写 0 表示免费。
+        </p>
+      )}
       {perRequest ? (
         <div
           className="config-matrix"
@@ -119,15 +123,18 @@ export default function PricingFields({ model: m, onChange }: SettingsProps) {
         matrix
       )}
       <ReferenceBilling model={m} onChange={onChange} />
+      <RefImagePrice model={m} onChange={onChange} />
       {perRequest && referenceTable && (
         <>
           <p className="config-subtitle">参考视频计费（时长 × 清晰度）</p>
           {matrix}
         </>
       )}
-      <p className="config-hint">
-        清空已填价格并保存后，该档位恢复使用基础信息中的消耗积分。
-      </p>
+      {!ark && (
+        <p className="config-hint">
+          清空已填价格并保存后，该档位恢复使用基础信息中的消耗积分。
+        </p>
+      )}
     </Card>
   );
 }

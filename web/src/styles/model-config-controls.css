@@ -154,6 +154,11 @@
   background: var(--info-soft);
   color: var(--info);
 }
+/* Fixed 火山方舟 rows: set by the system, not an operator badge. */
+.model-display-badges .official {
+  background: var(--success-soft);
+  color: var(--success);
+}
 /* A free-form icon value never needs the full 4-column row. */
 .config-brands + input {
   max-width: 640px;

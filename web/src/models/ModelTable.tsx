@@ -1,7 +1,7 @@
 import type { Model, Row } from "../api";
 import { ModelIcon } from "./brands";
 import ModelState from "./ModelState";
-import { modelKinds } from "./settings";
+import { modelKinds, officialModel } from "./settings";
 import { modelSections, sectionsFor, type ModelSection } from "./sections";
 
 export default function ModelTable({
@@ -49,6 +49,14 @@ export default function ModelTable({
                   <div>
                     <b>{r.data.name}</b>
                     <div className="model-display-badges">
+                      {officialModel(r.data) && (
+                        <small
+                          className="official"
+                          title="直连火山方舟官方接口，不随同步上游变化"
+                        >
+                          火山方舟官方
+                        </small>
+                      )}
                       {r.data.settings?.badges?.map((b, i) => (
                         <small className={b.tone} key={i}>
                           {b.text}

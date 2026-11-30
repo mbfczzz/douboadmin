@@ -28,9 +28,10 @@ compiled = compiled.replace(
   '"./parameter-options"',
   JSON.stringify(optionsURL),
 );
-const { modelDraft, rebaseDraft, effectiveModel } = await import(
-  `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
-);
+const { modelDraft, rebaseDraft, effectiveModel, officialModel, modelSource } =
+  await import(
+    `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
+  );
 const model = {
   id: "m",
   name: "test",
@@ -112,4 +113,24 @@ test("legacy null capability arrays normalize without reopening hidden selection
   }
   assert.deepEqual(draft.settings.resolutions, []);
   assert.deepEqual(draft.settings.qualities, []);
+});
+
+test("the fixed 火山方舟 rows are marked official and say sync leaves them alone", () => {
+  for (const key of [
+    "arkvideo:doubao-seedance-2-0-260128",
+    "arkimage:doubao-seedream-5-5-261028",
+  ]) {
+    assert.equal(officialModel({ key }), true, key);
+    assert.match(modelSource({ key }), /火山方舟官方直连，不随同步上游变化/);
+  }
+  for (const key of [
+    "doubao-seedream-5-5",
+    "seedance-2.5-flash",
+    "ark:doubao-seed-2-1-lite",
+    "arkimage",
+  ]) {
+    assert.equal(officialModel({ key }), false, key);
+  }
+  assert.match(modelSource({ key: "deepseek:deepseek-chat" }), /对话模型直连/);
+  assert.match(modelSource({ key: "doubao-seedream-5-5" }), /中转站模型目录/);
 });
