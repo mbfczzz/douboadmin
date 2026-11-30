@@ -10,6 +10,8 @@ const (
 	capabilityHeader          = "X-Doubo-Capabilities"
 	capabilityVisitorBrowse   = "visitor-browse-v1"
 	capabilityVideoTokenPrice = "video-token-pricing-v1"
+	// Seedream 按量: the confirmation says 按实际生成张数, plan cards say 最多.
+	capabilityImageUsagePrice = "image-usage-pricing-v1"
 )
 
 func clientCapability(r *http.Request, capability string) bool {
@@ -27,6 +29,9 @@ func clientCapability(r *http.Request, capability string) bool {
 func clientSupportsModel(r *http.Request, model core.Model) bool {
 	if _, ark := core.ArkVideo(model.Key); ark && !clientCapability(r, capabilityVideoTokenPrice) {
 		return false
+	}
+	if _, ark := core.ArkImage(model.Key); ark && !clientCapability(r, capabilityImageUsagePrice) {
+		return false // an older build would word its 按量 price as tokens
 	}
 	// Reference-video pricing is server-side: every client confirms the total
 	// returned by /jobs/quote, so it is safe to keep these models visible.

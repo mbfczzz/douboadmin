@@ -36,7 +36,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if direct && in.Kind != "chat" {
 		return fmt.Errorf("请选择豆播创作中已上架的模型")
 	}
-	if _, ark := core.ArkVideo(m.Key); ark {
+	if core.ArkDirect(m.Key) { // Seedance / Seedream at 火山方舟, with its own key
 		if !a.ArkVideo.Ready() {
 			return errNotReady
 		}
@@ -141,8 +141,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	}
 	// The relay's declared counts apply only where 模型管理 sets none: a
 	// count set there is the limit (validateModelReferences, as the
-	// mini-program is told by publicReferenceRules).
-	if in.Kind == "image" && m.Settings.MaxRefImages == 0 && schema.EditImages.Max > 0 && len(in.Assets) > schema.EditImages.Max {
+	// mini-program is told by publicReferenceRules). 方舟's own limit for a
+	// direct model always applies.
+	if in.Kind == "image" && (m.Settings.MaxRefImages == 0 || core.ArkDirect(m.Key)) && schema.EditImages.Max > 0 && len(in.Assets) > schema.EditImages.Max {
 		return fmt.Errorf("参考图片超过模型数量限制")
 	}
 	if supported := schema.ResolutionByMode[mode]; m.Kind != "image" && m.Kind != "video" && len(m.Settings.Resolutions) == 0 && len(supported) > 0 && !slices.Contains(supported, in.Resolution) {

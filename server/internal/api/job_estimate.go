@@ -78,8 +78,8 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		}
 		units += referenceUnits
 	}
-	// perSecond: video priced by duration (按秒); perToken: 火山方舟 Seedance,
-	// units is the most it can cost (按量); otherwise a flat 按次 price.
-	_, perToken := core.ArkVideo(m.Key)
+	// perSecond: video priced by duration (按秒); perToken: 火山方舟 Seedance /
+	// Seedream, units is the most it can cost (按量); otherwise a flat 按次 price.
+	perToken := core.ArkDirect(m.Key)
 	reply(w, 200, map[string]any{"units": units, "billingEnabled": settings.BillingEnabled, "perSecond": perSecond, "perToken": perToken, "referenceUnits": referenceUnits})
 }

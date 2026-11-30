@@ -17,6 +17,24 @@ func ArkVideo(key string) (string, bool) {
 	return id, ok && id != ""
 }
 
+// ArkImagePrefix marks the fixed Seedream models generated directly at 火山方舟
+// (key "arkimage:<model id>"), the second exception, under the same rules.
+const ArkImagePrefix = "arkimage:"
+
+// ArkImage reports a fixed 火山方舟 image model and its Ark model id.
+func ArkImage(key string) (string, bool) {
+	id, ok := strings.CutPrefix(key, ArkImagePrefix)
+	return id, ok && id != ""
+}
+
+// ArkDirect: a fixed 火山方舟 model (Seedance video or Seedream image), made
+// with the 火山方舟 key and never listed, changed or called by the relay.
+func ArkDirect(key string) bool {
+	_, video := ArkVideo(key)
+	_, image := ArkImage(key)
+	return video || image
+}
+
 // VideoTokenPrice is 火山方舟's price for one output resolution, in points
 // per million video tokens (元/百万 token × 10): without and with an input
 // (reference) video.

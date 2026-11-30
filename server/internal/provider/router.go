@@ -10,8 +10,10 @@ type Router struct {
 	AI     Provider
 	Import Provider
 	Chat   *DirectChat // DeepSeek / 豆包 called directly; nil when not set up
-	// Seedance at 火山方舟 (the fixed arkvideo: models); nil when not set up.
+	// Seedance and Seedream at 火山方舟 (the fixed arkvideo: / arkimage:
+	// models); nil when not set up.
 	ArkVideo *ArkVideo
+	ArkImage *ArkImage
 }
 
 func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
@@ -28,6 +30,11 @@ func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
 		return "", ErrPending
 	} else if ark {
 		return p.ArkVideo.Generate(ctx, j)
+	}
+	if ark, err := p.ArkImage.Route(ctx, j); err != nil {
+		return "", ErrPending
+	} else if ark {
+		return p.ArkImage.Generate(ctx, j)
 	}
 	if p.Chat.Handles(ctx, j) {
 		return p.Chat.Generate(ctx, j)

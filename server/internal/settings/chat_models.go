@@ -45,13 +45,15 @@ func ArkChatModels(value string) ([]string, error) {
 	}
 	for _, id := range models {
 		if IsMediaGenerationModel(id) {
-			return nil, errors.New("豆包对话模型不能填写 Seedance 或 multi- 视频生成接入点")
+			return nil, errors.New("豆包对话模型不能填写 Seedance、Seedream 或 multi- 生成接入点")
 		}
 	}
 	return models, nil
 }
 
+// IsMediaGenerationModel: a Seedance / Seedream (视频、图片生成) model or
+// endpoint, never configured as a chat or 视频理解 model.
 func IsMediaGenerationModel(id string) bool {
 	id = strings.ToLower(strings.TrimSpace(id))
-	return strings.Contains(id, "seedance") || strings.HasPrefix(id, "multi-")
+	return strings.Contains(id, "seedance") || strings.Contains(id, "seedream") || strings.HasPrefix(id, "multi-")
 }

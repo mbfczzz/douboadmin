@@ -40,6 +40,7 @@ func init() {
 			c("estimatedCostMicros", Int), c("result", Long), c("error", Text), c("errorCause", Text), c("note", Text),
 			c("errorCode", Int), c("errorType", Key), c("errorAction", Text), c("upstreamCode", Short), c("upstreamType", Short), c("errorRetryable", Bool), c("errorEditable", Bool),
 			c("inputTokens", Int), c("outputTokens", Int), c("cachedTokens", Int), c("partial", Long),
+			c("images", Int), c("inputImages", Int),
 		}},
 		Table{Name: "video_notes", Comment: "对话中视频的观看结果（视频理解模型整理）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("model", Short), c("status", Key), c("note", Long), c("error", Text), c("startedAt", Time), c("at", Time),
@@ -56,7 +57,7 @@ func init() {
 		Table{Name: "job_billing", Comment: "生成任务计费（预留/结算/退回）；id = 任务 id", Owner: "用户", Cols: []Col{
 			c("units", Int), c("state", Key), c("estimatedCostMicros", Int),
 			c("usedUnits", Int), c("reservedUnits", Int), c("inputTokens", Int), c("outputTokens", Int),
-			c("cachedTokens", Int), c("peak", Bool), c("videoTokens", Int),
+			c("cachedTokens", Int), c("peak", Bool), c("videoTokens", Int), c("images", Int), c("inputImages", Int),
 		}},
 		Table{Name: "work_meta", Comment: "作品标题与删除标记；id = 任务 id", Owner: "用户", Cols: []Col{
 			c("featured", Bool), c("featuredAt", Time),

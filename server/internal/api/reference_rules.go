@@ -59,6 +59,9 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 			// stay fixed by their mode.
 			if count > 0 && (mode == "i2i" || mode == "omni_ref") {
 				rule.MaxCount = min(int(count), 20)
+				if m.Kind == "image" && core.ArkDirect(m.Key) && schema.EditImages.Max > 0 {
+					rule.MaxCount = min(rule.MaxCount, schema.EditImages.Max) // 方舟's own limit is real
+				}
 			}
 			if size > 0 {
 				rule.MaxSizeMB = math.Min(rule.MaxSizeMB, size)

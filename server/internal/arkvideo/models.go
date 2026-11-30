@@ -12,7 +12,7 @@ import (
 // "Seedance 2.0 官方" etc. Their official capabilities are restored every
 // time; the operator's name, order, shelf
 // state and settings (prices included) are kept. A deleted row stays deleted.
-// They are usable only once the 火山方舟视频生成 key is set (ready).
+// They are usable only once the 火山方舟官方生成 key is set (ready).
 func Ensure(ctx context.Context, s store.Store, ready bool) error {
 	for i, spec := range Models {
 		id := ModelID(spec.ID)

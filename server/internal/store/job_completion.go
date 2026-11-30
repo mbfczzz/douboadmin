@@ -40,6 +40,9 @@ func completeJobAccounting(tx Transaction, j core.Job, failure string) error {
 		if bill.VideoTokens > 0 {
 			entry.Note = fmt.Sprintf("视频按用量扣除 %s 积分（%d 视频 token）", core.FormatPoints(used), bill.VideoTokens)
 		}
+		if bill.Images > 0 {
+			entry.Note = fmt.Sprintf("图片按用量扣除 %s 积分（生成 %d 张，参考图 %d 张）", core.FormatPoints(used), bill.Images, bill.InputImages)
+		}
 		if bill.CachedTokens > 0 || bill.Peak {
 			extra := []string{}
 			if bill.CachedTokens > 0 {

@@ -87,7 +87,7 @@ func validate(g Group, v Values, production bool) error {
 		}
 	}
 	if g.ID == "vision" && IsMediaGenerationModel(v["VISION_MODEL"]) {
-		return invalid("VISION_MODEL", "视频理解不能使用 Seedance 或 multi- 视频生成接入点")
+		return invalid("VISION_MODEL", "视频理解不能使用 Seedance、Seedream 或 multi- 生成接入点")
 	}
 	if g.ID == "wechat" && v["WECHAT_APP_ID"] != "" && !appIDPattern.MatchString(v["WECHAT_APP_ID"]) {
 		return invalid("WECHAT_APP_ID", "请填写有效的小程序 AppID")

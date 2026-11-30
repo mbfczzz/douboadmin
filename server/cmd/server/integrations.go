@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"doubo/server/internal/api"
+	"doubo/server/internal/arkimage"
 	"doubo/server/internal/arkvideo"
 	"doubo/server/internal/hotvideo"
 	"doubo/server/internal/llm"
@@ -57,8 +58,12 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	if err := arkvideo.Ensure(ctx, app.Store, app.ArkVideo.Ready()); err != nil {
 		slog.Warn("火山方舟视频模型登记失败", "error", err)
 	}
+	if err := arkimage.Ensure(ctx, app.Store, app.ArkVideo.Ready()); err != nil {
+		slog.Warn("火山方舟图片模型登记失败", "error", err)
+	}
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
-	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chatModels(ctx, app, values), ArkVideo: seedance}, nil
+	seedream := &provider.ArkImage{ArkVideo: seedance} // the same key, records and saving
+	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chatModels(ctx, app, values), ArkVideo: seedance, ArkImage: seedream}, nil
 }
 
 // chatModels sets up DeepSeek / 豆包 (服务接入配置 → 对话模型) and lists their

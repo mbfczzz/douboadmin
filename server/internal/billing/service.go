@@ -51,6 +51,10 @@ func QuoteDetail(model core.Model, input core.JobInput) (int64, bool, error) {
 		units, err := ArkVideoHold(model, input, nil) // the API adds reference videos (api/wallet.go)
 		return units, false, err
 	}
+	if _, ark := core.ArkImage(model.Key); ark && input.Kind == "image" {
+		units, err := ArkImageHold(model, input) // settled on the pictures 方舟 reports
+		return units, false, err
+	}
 	if input.Kind == "chat" && model.Settings.TokenPriced() {
 		units, err := tokenHold(model, input) // the most this turn can cost; settled on usage
 		return units, false, err

@@ -147,7 +147,8 @@ func (a *Server) priceInput(r *http.Request, in core.JobInput) (p jobPrice, err 
 	if p.Units, p.PerSecond, err = billing.QuoteDetail(m, in); err != nil {
 		return p, err
 	}
-	p.PerToken = in.Kind == "chat" && m.Settings.TokenPriced()
+	_, arkImage := core.ArkImage(m.Key)
+	p.PerToken = in.Kind == "chat" && m.Settings.TokenPriced() || arkImage // 按量: units is the most it can cost
 	_, ark := core.ArkVideo(m.Key)
 	switch {
 	case !p.Enabled || in.Kind != "video": // free generation never reads the reference videos

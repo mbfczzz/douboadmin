@@ -38,20 +38,31 @@ func (p *ArkVideo) Route(ctx context.Context, j core.Job) (bool, error) {
 	if p == nil || j.Input.Kind != "video" {
 		return false, nil
 	}
+	return p.routes(ctx, j, core.ArkVideo)
+}
+
+// routes: the job's model (as submitted, else as it is now) is one of ours.
+func (p *ArkVideo) routes(ctx context.Context, j core.Job, ours func(string) (string, bool)) (bool, error) {
 	if row, err := p.Store.Get(ctx, "executions", j.ID); err == nil {
 		var e Execution
 		if json.Unmarshal(row.Data, &e) == nil && e.ModelKey != "" {
-			_, ok := core.ArkVideo(e.ModelKey)
+			_, ok := ours(e.ModelKey)
 			return ok, nil
 		}
 	} else if !errors.Is(err, core.ErrNotFound) {
 		return false, err
 	}
-	m, err := p.model(ctx, j)
-	if err != nil {
-		return false, err
+	row, err := p.Store.Get(ctx, "models", j.Input.Model)
+	if errors.Is(err, core.ErrNotFound) {
+		return false, nil // the usual path says the model is gone, at once
+	} else if err != nil {
+		return false, err // a passing read error: try again later
 	}
-	_, ok := core.ArkVideo(m.Key)
+	var m core.Model
+	if json.Unmarshal(row.Data, &m) != nil {
+		return false, nil
+	}
+	_, ok := ours(m.Key)
 	return ok, nil
 }
 
@@ -124,7 +135,7 @@ func (p *ArkVideo) Generate(ctx context.Context, j core.Job) (string, error) {
 
 func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	if !p.Client.Ready() {
-		return "", fmt.Errorf("火山方舟视频生成尚未配置")
+		return "", fmt.Errorf("火山方舟官方生成尚未配置")
 	}
 	m, err := p.model(ctx, j)
 	modelID, ok := core.ArkVideo(m.Key)

@@ -43,6 +43,9 @@ type ModelSettings struct {
 	// VideoTokenPrices: 火山方舟 Seedance (arkvideo:) is billed on the video
 	// tokens it reports; points per million tokens by output resolution.
 	VideoTokenPrices map[string]VideoTokenPrice `json:"videoTokenPrices,omitempty"`
+	// RefImagePrice: 火山方舟 Seedream (arkimage:) also charges each input
+	// (reference) picture; points per picture on top of the per-image price.
+	RefImagePrice *float64 `json:"refImagePrice,omitempty"`
 	// 按量计费 for chat: points per 1,000 input / output tokens.
 	TokenInputPrice  float64 `json:"tokenInputPrice,omitempty"`
 	TokenOutputPrice float64 `json:"tokenOutputPrice,omitempty"`
@@ -85,15 +88,16 @@ func (m Model) Effective() Model {
 	m.Settings.Modes = s.Modes
 	beforeModes := len(m.Modes)
 	m.Modes = selection(m.Modes, s.Modes)
-	official := m // 火山方舟 Seedance takes only its own values: narrowed, never widened
+	official := m // 火山方舟 Seedance / Seedream take only their own values: narrowed, never widened
 	m.Resolutions = parameterSelection(m.Resolutions, s.Resolutions)
 	m.Ratios = parameterSelection(m.Ratios, s.Ratios)
 	m.Qualities = parameterSelection(m.Qualities, s.Qualities)
 	m.Durations = parameterSelection(m.Durations, s.Durations)
-	if _, ark := ArkVideo(m.Key); ark {
+	if ArkDirect(m.Key) {
 		m.Resolutions = selection(official.Resolutions, s.Resolutions)
 		m.Ratios = selection(official.Ratios, s.Ratios)
 		m.Durations = selection(official.Durations, s.Durations)
+		m.Qualities = selection(official.Qualities, s.Qualities) // none: a quality would change nothing
 	}
 	m = m.fixedParameters()
 	if beforeModes > 0 && len(m.Modes) == 0 {

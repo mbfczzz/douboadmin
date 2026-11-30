@@ -56,6 +56,10 @@ type Execution struct {
 	CachedTokens int `json:"cachedTokens,omitempty"`
 	// Partial is a direct chat reply so far, while it is being written.
 	Partial string `json:"partial,omitempty"`
+	// Pictures 火山方舟 Seedream reported made and read (settled on these;
+	// InputImages -1: not reported).
+	Images      int `json:"images,omitempty"`
+	InputImages int `json:"inputImages,omitempty"`
 }
 
 func (p *Relay) checkpoint(ctx context.Context, row *core.Record, e Execution) error {
@@ -93,8 +97,8 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		if _, _, direct := core.DirectChat(m.Key); direct {
 			return "", fmt.Errorf("生成模型配置无效")
 		}
-		if _, ark := core.ArkVideo(m.Key); ark { // generated at 火山方舟, never the relay
-			return "", fmt.Errorf("火山方舟视频生成尚未配置")
+		if core.ArkDirect(m.Key) { // generated at 火山方舟, never the relay
+			return "", fmt.Errorf("火山方舟官方生成尚未配置")
 		}
 		if j.Input.Kind == "chat" && stopAsked(ctx, p.Store, j.ID) { // stopped before it was sent
 			return "", errors.New("已停止回复")

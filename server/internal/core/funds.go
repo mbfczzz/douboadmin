@@ -45,6 +45,10 @@ type JobBilling struct {
 	Peak          bool   `json:"peak,omitempty"`         // charged at peak-hour prices
 	// VideoTokens: 火山方舟 Seedance's reported video tokens (usage.completion_tokens).
 	VideoTokens int64 `json:"videoTokens,omitempty"`
+	// Images / InputImages: 火山方舟 Seedream's reported pictures made and
+	// read (usage.generated_images / input_images).
+	Images      int `json:"images,omitempty"`
+	InputImages int `json:"inputImages,omitempty"`
 }
 type Order struct {
 	Virtual       *VirtualOrder         `json:"virtual,omitempty"`

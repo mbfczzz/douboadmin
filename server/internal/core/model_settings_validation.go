@@ -142,6 +142,9 @@ func (s ModelSettings) Validate(m Model) error {
 	if err := s.validateVideoTokenPrices(m); err != nil {
 		return err
 	}
+	if err := s.validateArkImagePrices(m); err != nil {
+		return err
+	}
 	if len(s.ErrorHints) > 20 {
 		return fmt.Errorf("最多设置 20 条错误提示映射")
 	}
@@ -152,6 +155,37 @@ func (s ModelSettings) Validate(m Model) error {
 	}
 	if !slices.Contains([]string{"", "normal", "maintenance"}, s.AvailabilityStatus) {
 		return fmt.Errorf("运行状态无效")
+	}
+	return nil
+}
+
+// validateArkImagePrices: 火山方舟 Seedream is priced per picture, above 0,
+// for each resolution it offers (an empty cell would fall back to the base
+// points, 0) plus each input picture (0 allowed); only it has a
+// reference-picture price.
+func (s ModelSettings) validateArkImagePrices(m Model) error {
+	_, ark := ArkImage(m.Key)
+	if s.RefImagePrice != nil && (!validRate(*s.RefImagePrice) || *s.RefImagePrice > 100000) {
+		return fmt.Errorf("参考图单价应为 0–100000 积分")
+	}
+	if !ark {
+		if s.RefImagePrice != nil {
+			return fmt.Errorf("只有火山方舟直连的图片模型单独按参考图计费")
+		}
+		return nil
+	}
+	if s.HideResolution {
+		return fmt.Errorf("火山方舟图片模型按清晰度计费，不能隐藏清晰度")
+	}
+	if s.RefImagePrice == nil {
+		return fmt.Errorf("请填写每张参考图积分")
+	}
+	e := m
+	e.Settings = s
+	for _, res := range e.Effective().Resolutions {
+		if p, ok := s.PriceMatrix["default"][res]; !ok || !(p > 0) {
+			return fmt.Errorf("请填写 %s 的单张积分（大于 0）", strings.ToUpper(res))
+		}
 	}
 	return nil
 }

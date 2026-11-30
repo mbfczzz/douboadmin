@@ -11,8 +11,9 @@ import (
 	"time"
 )
 
-// Client calls 火山方舟's 视频生成 API with the key from
-// 服务接入配置 → 火山方舟视频生成 (not the 对话模型 / 视频理解 keys).
+// Client calls 火山方舟's generation APIs (Seedance 视频生成, and Seedream
+// 图片生成 through Post) with the key from 服务接入配置 → 火山方舟官方生成 (not
+// the 对话模型 / 视频理解 keys).
 type Client struct {
 	BaseURL, Key string
 	HTTP         *http.Client
@@ -65,7 +66,17 @@ func (c *Client) Get(ctx context.Context, id string) (Task, error) {
 	return task, err
 }
 
+// Post sends one request that may take longer than a minute (图片生成
+// answers only once the picture is made).
+func (c *Client) Post(ctx context.Context, path string, body, out any, timeout time.Duration) error {
+	return c.call(ctx, "POST", path, body, out, timeout)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.call(ctx, method, path, body, out, time.Minute)
+}
+
+func (c *Client) call(ctx context.Context, method, path string, body any, out any, timeout time.Duration) error {
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)
@@ -82,7 +93,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	r.Header.Set("Content-Type", "application/json")
 	client := c.HTTP
 	if client == nil {
-		client = &http.Client{Timeout: time.Minute}
+		client = &http.Client{Timeout: timeout}
 	}
 	res, err := client.Do(r)
 	if err != nil {
