@@ -1,11 +1,12 @@
 import { error } from "../../utils/api";
 import { readView, writeView } from "../../utils/view-cache";
-import { featuredPage, featuredDetail } from "../../services/featured-works";
+import { featuredPage, featuredDetail, FEATURED_BATCH } from "../../services/featured-works";
 import type { FeaturedWork } from "../../services/featured-works";
 import { openPage, resetNavigation } from "../../utils/navigation";
 import { API_BASE } from "../../config";
 
 type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number } };
+type Feed = { items: FeaturedWork[]; total: number };
 
 // A list shown within this long is shown again as it was (covers are signed
 // for 15 minutes): coming back from a picture preview hides and shows the
@@ -18,7 +19,8 @@ Component({
   options: { addGlobalClass: true },
   properties: { active: { type: Boolean, value: false } },
   data: {
-    works: [] as FeaturedWork[], total: 0, page: 1, kind: "", loading: true, loadError: "",
+    // page: the last batch shown; hasMore: scrolling near the end loads the next.
+    works: [] as FeaturedWork[], total: 0, page: 1, hasMore: false, kind: "", loading: true, loadingMore: false, moreError: "", loadError: "",
     detail: null as FeaturedWork | null, opening: "",
     filters: [{ key: "", text: "全部" }, { key: "image", text: "图片" }, { key: "video", text: "视频" }],
   },
@@ -52,7 +54,7 @@ Component({
       s.visible = true;
       // (A load cut short by the hide, e.g. a pull-down refresh, runs again.)
       if (s.loaded?.key === this.viewKey() && Date.now() - s.loaded.at < FRESH && !this.data.loading && !this.data.loadError) return;
-      void this.load();
+      void this.load(s.loaded?.key === this.viewKey());
     },
     // Late answers are dropped; a picture popup stays for the return, a video
     // does not.
@@ -61,42 +63,63 @@ Component({
       s.visible = false;
       s.revision++;
       s.detailRevision++;
-      this.setData({ opening: "" });
+      this.setData({ opening: "", loadingMore: false }); // a batch on its way is dropped
     },
     viewKey() {
-      return `featured:${this.data.kind || "video"}:${this.data.page}`; // 全部 = videos
+      return `featured:${this.data.kind || "video"}`; // 全部 = videos
     },
     refresh() {
-      this.setData({ page: 1 });
       return this.load();
     },
-    async load() {
+    // The first batch; seen this session (covers are signed for 15 min), it
+    // shows at once while a fresh one loads. `keep` refreshes as many as are
+    // shown (signatures run out, a work was withdrawn), so the list does not
+    // shrink under the reader; a pull-down or a new filter starts over.
+    async load(keep = false) {
       const s = this.self(), version = ++s.revision;
-      // Seen this session (covers are signed for 15 min): show it at once.
       const key = this.viewKey();
-      const seen = readView<{ items: FeaturedWork[]; total: number }>(key, 10 * 60 * 1000);
-      this.setData({ loading: true, loadError: "", ...(seen && !this.data.works.length ? { works: seen.items, total: seen.total } : {}) });
+      const seen = readView<Feed>(key, 10 * 60 * 1000);
+      const batches = keep ? Math.min(10, Math.max(1, Math.ceil(this.data.works.length / FEATURED_BATCH))) : 1;
+      this.setData({ loading: true, loadingMore: false, moreError: "", loadError: "", ...(seen && !this.data.works.length ? this.feed(seen, 1) : {}) });
       try {
-        const result = await featuredPage(this.data.page, this.data.kind || "video");
+        const result = await featuredPage(1, this.data.kind || "video", batches * FEATURED_BATCH);
         if (!s.visible || version !== s.revision) return;
-        const last = Math.max(1, Math.ceil(result.total / 20));
-        if (this.data.page > last) { this.setData({ page: last, works: [] }); void this.load(); return; }
-        this.setData({ works: result.items, total: result.total });
+        this.setData(this.feed(result, batches, result.items.length, batches * FEATURED_BATCH));
         s.loaded = { key, at: Date.now() };
-        writeView(key, { items: result.items, total: result.total }, false);
+        writeView(key, { items: result.items.slice(0, FEATURED_BATCH), total: result.total }, false); // the first batch
       } catch (e) {
-        if (s.visible && version === s.revision) this.setData({ works: [], total: 0, loadError: (e as Error).message });
+        if (s.visible && version === s.revision) this.setData({ works: [], total: 0, hasMore: false, loadError: (e as Error).message });
       } finally {
         if (s.visible && version === s.revision) { this.setData({ loading: false }); wx.stopPullDownRefresh(); }
       }
     },
+    // The next batch, when the page scrolls near the end (pages/templates
+    // onReachBottom). A reload or a hide drops an answer still on its way.
+    async more() {
+      const s = this.self(), version = s.revision, next = this.data.page + 1;
+      if (!s.visible || this.data.loading || this.data.loadingMore || !this.data.hasMore) return;
+      this.setData({ loadingMore: true, moreError: "" });
+      try {
+        const result = await featuredPage(next, this.data.kind || "video");
+        if (!s.visible || version !== s.revision) return;
+        // A work featured meanwhile shifts the pages: never show one twice.
+        const seen = new Set(this.data.works.map((w: FeaturedWork) => w.id));
+        this.setData(this.feed({ items: [...this.data.works, ...result.items.filter((w) => !seen.has(w.id))], total: result.total }, next, result.items.length));
+      } catch (e) {
+        if (s.visible && version === s.revision) this.setData({ moreError: (e as Error).message });
+      } finally {
+        if (version === s.revision) this.setData({ loadingMore: false });
+      }
+    },
+    // page: batches of ten now shown; more if the last answer was full.
+    feed(f: Feed, page: number, fetched = f.items.length, asked = FEATURED_BATCH) {
+      return { works: f.items, total: f.total, page, hasMore: fetched >= asked && f.items.length < f.total };
+    },
     choose(e: WechatMiniprogram.TouchEvent) {
       this.close();
-      this.setData({ kind: e.currentTarget.dataset.kind, page: 1, works: [] });
+      this.setData({ kind: e.currentTarget.dataset.kind, page: 1, works: [], hasMore: false });
       void this.load();
     },
-    previous() { if (!this.data.loading && this.data.page > 1) { this.close(); this.setData({ page: this.data.page - 1, works: [] }); void this.load(); } },
-    next() { if (!this.data.loading && this.data.page * 20 < this.data.total) { this.close(); this.setData({ page: this.data.page + 1, works: [] }); void this.load(); } },
     async open(e: WechatMiniprogram.TouchEvent) {
       const s = this.self(), id = e.currentTarget.dataset.id, version = ++s.detailRevision;
       if (this.data.works.find((item: FeaturedWork) => item.id === id)?.kind === "video") {
@@ -108,7 +131,7 @@ Component({
         const detail = await featuredDetail(id);
         if (s.visible && version === s.detailRevision) this.setData({ detail });
       } catch (e) {
-        if (s.visible && version === s.detailRevision) { error(e); void this.load(); }
+        if (s.visible && version === s.detailRevision) { error(e); void this.load(true); }
       } finally {
         if (s.visible && version === s.detailRevision) this.setData({ opening: "" });
       }
@@ -126,7 +149,7 @@ Component({
         const urls = fresh.results || [];
         if (urls[e.detail.index]) wx.previewImage({ urls, current: urls[e.detail.index] });
       } catch (e) {
-        if (s.visible && version === s.detailRevision) { this.close(); error(e); void this.load(); }
+        if (s.visible && version === s.detailRevision) { this.close(); error(e); void this.load(true); }
       }
     },
     hold() {},

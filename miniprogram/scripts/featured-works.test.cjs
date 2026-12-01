@@ -8,14 +8,6 @@ const featured = (h) => { const c = h.component("components/featured-works"); c.
 const work = (id = "image") => ({ id, title: "优秀作品", kind: id === "video" ? "video" : "image", result: "https://fixture.test/1.png",
   results: id === "video" ? [] : [1, 2, 3, 4].map((n) => `https://fixture.test/${n}.png`), createdAt: "2026-11-15T00:00:00Z" });
 
-test("featured pagination uses the shared compact horizontal layout", () => {
-  const styles = fs.readFileSync("components/featured-works/index.wxss", "utf8");
-  const template = fs.readFileSync("components/featured-works/index.wxml", "utf8");
-  assert.match(styles, /@import "\.\.\/\.\.\/styles\/job-pagination\.wxss"/);
-  assert.match(template, /class="job-pagination"/);
-  assert.match(template, /第 \{\{page\}\} 页 · 共 \{\{total\}\} 个/);
-});
-
 test("featured videos use the approved short-video plugin", async () => {
   const template = fs.readFileSync("components/featured-works/index.wxml", "utf8");
   const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
@@ -79,16 +71,14 @@ test("leaving the page keeps a picture popup", async () => {
   assert.equal(page.data.detail.id, "image");
 });
 
-test("featured works display mixed media, filters and paginates without login", async () => {
+test("featured works display mixed media and filter without login", async () => {
   const h = harness(), service = h.service("featured-works"), page = featured(h);
   const calls = [];
   service.featuredPage = async (number, kind) => { calls.push([number, kind]); return { items: [work(), work("video")], total: 25 }; };
   await page.load();
   assert.equal(page.data.works.length, 2);
   assert.equal(page.data.works[1].kind, "video");
-  page.next();
-  await new Promise(setImmediate);
-  assert.deepEqual(calls.at(-1), [2, "video"], "全部 asks for videos only");
+  assert.deepEqual(calls.at(-1), [1, "video"], "全部 asks for videos only");
   page.choose({ currentTarget: { dataset: { kind: "image" } } });
   await new Promise(setImmediate);
   assert.deepEqual(calls.at(-1), [1, "image"]);
@@ -150,20 +140,6 @@ test("my common functions open the 优秀 tab, not a new page", () => {
   assert.equal(h.nav.length, 0);
   assert.equal(switches[0].url, "/pages/templates/index");
   assert.equal(h.service("../utils/featured-mode").featuredOn(), true);
-});
-
-test("page changes clear the previous page cards while the next page is loading", async () => {
-  const h = harness(), service = h.service("featured-works"), page = featured(h);
-  service.featuredPage = async () => ({ items: [work()], total: 25 });
-  await page.load();
-  let release;
-  service.featuredPage = () => new Promise((resolve) => { release = resolve; });
-  page.next();
-  assert.equal(page.data.page, 2);
-  assert.equal(page.data.works.length, 0);
-  release({ items: [work("video")], total: 25 });
-  await new Promise(setImmediate);
-  assert.equal(page.data.works[0].id, "video");
 });
 
 test("coming back from a preview shows the list and popup as they were, without reloading", async () => {

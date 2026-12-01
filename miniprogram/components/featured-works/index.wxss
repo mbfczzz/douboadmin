@@ -1,5 +1,3 @@
-@import "../../styles/job-pagination.wxss";
-
 .featured-page { padding: 16px 20px calc(32px + var(--ui-tabbar-height, 70px) + env(safe-area-inset-bottom)); }
 .featured-filters { display: flex; gap: 24px; margin-bottom: 20px; }
 .featured-tab { padding: 8px 0; color: var(--ui-muted); font-size: 15px; }
@@ -11,7 +9,8 @@
 .featured-video { display: flex; height: 100%; align-items: center; justify-content: center; flex-direction: column; gap: 10px; color: var(--ui-muted); font-size: 12px; }
 .featured-badge { position: absolute; right: 8px; bottom: 8px; padding: 3px 6px; border-radius: 6px; background: #0009; color: #fff; font-size: 11px; }
 .featured-title { display: block; margin-top: 8px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.featured-page .job-pagination { margin-top: 12px; padding-bottom: 0; }
+/* The list's end, as under the templates (上滑加载更多 / 已经到底了). */
+.featured-page .end { margin-top: 16px; padding: 8px 0 4px; text-align: center; color: var(--ui-muted); font-size: 12px; }
 .featured-preview { background: var(--ui-surface); padding: 20px 16px calc(20px + env(safe-area-inset-bottom)); }
 .featured-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .featured-preview-head > text { flex: 1; min-width: 0; overflow-wrap: anywhere; }

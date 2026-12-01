@@ -17,8 +17,10 @@ export function featuredView(work: FeaturedWork): FeaturedWork {
     thumbnailUrl: work.thumbnailUrl ? media(work.thumbnailUrl) : "",
     results: work.kind === "image" ? resultImages(work) : [] };
 }
-export async function featuredPage(page: number, kind: string) {
-  const result = await request<FeaturedPage>(`/featured-works?page=${page}&size=20&kind=${encodeURIComponent(kind)}`, "GET", undefined, undefined, false);
+// 10 a time (as the templates): the next ten load on scrolling near the end.
+export const FEATURED_BATCH = 10;
+export async function featuredPage(page: number, kind: string, size = FEATURED_BATCH) {
+  const result = await request<FeaturedPage>(`/featured-works?page=${page}&size=${size}&kind=${encodeURIComponent(kind)}`, "GET", undefined, undefined, false);
   return { ...result, items: result.items.map(featuredView) };
 }
 export async function featuredDetail(id: string) {

@@ -155,9 +155,11 @@ Page({
   more() {
     if (this.data.hasMore) void this.load(true, true);
   },
-  // Scrolling to the bottom loads the next page; there is no "more" button.
+  // Scrolling to the bottom loads the next page (templates, or 优秀作品's
+  // next ten); there is no "more" button.
   onReachBottom() {
-    if (!this.data.featured) this.more();
+    if (this.data.featured) void this.selectComponent("#featured")?.more();
+    else this.more();
   },
   choose(e: WechatMiniprogram.TouchEvent) {
     clearTimeout(this.searchTimer);
