@@ -1,34 +1,47 @@
 {
   "pages": [
     "pages/templates/index",
-    "pages/activate/index",
-    "pages/mix/index",
     "pages/studio/index",
-    "pages/create/index",
     "pages/agent/index",
     "pages/mine/index",
-    "pages/template-detail/index",
-    "pages/tasks/index",
-    "pages/task-detail/index",
-    "pages/library/index",
-    "pages/upload-preview/index",
-    "pages/login/index",
-    "pages/works/index",
-    "pages/featured-works/index",
-    "pages/wallet/index",
-    "pages/orders/index",
-    "pages/notifications/index",
-    "pages/preferences/index",
-    "pages/profile/index",
-    "pages/share/index",
-    "pages/shared-work/index",
-    "pages/hot-videos/index",
-    "pages/hot-detail/index",
-    "pages/provider/index",
-    "pages/remake/index",
-    "pages/extract/index",
-    "pages/feature/index",
-    "pages/tryon/index"
+    "pages/featured-works/index"
+  ],
+  "subpackages": [
+    {
+      "root": "package-video",
+      "independent": true,
+      "pages": ["pages/player/index"],
+      "plugins": {
+        "shortVideo": {
+          "version": "1.0.0",
+          "provider": "wxe82e33c7a0ea2129"
+        }
+      }
+    },
+    { "root": "pages/activate", "pages": ["index"] },
+    { "root": "pages/mix", "pages": ["index"] },
+    { "root": "pages/create", "pages": ["index"] },
+    { "root": "pages/template-detail", "pages": ["index"] },
+    { "root": "pages/tasks", "pages": ["index"] },
+    { "root": "pages/task-detail", "pages": ["index"] },
+    { "root": "pages/library", "pages": ["index"] },
+    { "root": "pages/upload-preview", "pages": ["index"] },
+    { "root": "pages/login", "pages": ["index"] },
+    { "root": "pages/works", "pages": ["index"] },
+    { "root": "pages/wallet", "pages": ["index"] },
+    { "root": "pages/orders", "pages": ["index"] },
+    { "root": "pages/notifications", "pages": ["index"] },
+    { "root": "pages/preferences", "pages": ["index"] },
+    { "root": "pages/profile", "pages": ["index"] },
+    { "root": "pages/share", "pages": ["index"] },
+    { "root": "pages/shared-work", "pages": ["index"] },
+    { "root": "pages/hot-videos", "pages": ["index"] },
+    { "root": "pages/hot-detail", "pages": ["index"] },
+    { "root": "pages/provider", "pages": ["index"] },
+    { "root": "pages/remake", "pages": ["index"] },
+    { "root": "pages/extract", "pages": ["index"] },
+    { "root": "pages/feature", "pages": ["index"] },
+    { "root": "pages/tryon", "pages": ["index"] }
   ],
   "window": {
     "navigationStyle": "custom",

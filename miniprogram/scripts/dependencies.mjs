@@ -114,7 +114,8 @@ export function collectDependencies(root) {
   walk(appFile);
   walk(path.join(root, "app.ts"));
   walk(path.join(root, "app.wxss"));
-  for (const page of app.pages) component(appFile, "/" + page);
+  const pages = [...app.pages, ...(app.subpackages || []).flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
+  for (const page of pages) component(appFile, "/" + page);
   component(appFile, "/custom-tab-bar/index");
   return {
     files: [...files],

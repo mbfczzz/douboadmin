@@ -46,7 +46,7 @@
         <block wx:if="{{purchaseMode==='custom'}}">
           <text class="biz-label">充值金额（元）</text>
           <input class="biz-input" type="digit" maxlength="10" value="{{amount}}" disabled="{{busy||pendingOrderId}}" bindinput="input" placeholder="输入充值金额" aria-label="自定义充值金额" />
-          <view wx:if="{{customStep}}" class="custom-estimate"><image class="custom-photo" src="/assets/photos/tier-3.jpg" mode="aspectFill" aria-hidden="true" /><view class="custom-copy"><text class="custom-points">{{estimated}}</text><text class="biz-small">预计获得积分 · 按 {{customStep}} 元递增</text></view></view>
+          <view wx:if="{{customStep}}" class="custom-estimate"><image class="custom-photo" src="/pages/wallet/assets/tier-3.jpg" mode="aspectFill" aria-hidden="true" /><view class="custom-copy"><text class="custom-points">{{estimated}}</text><text class="biz-small">预计获得积分 · 按 {{customStep}} 元递增</text></view></view>
           <text wx:if="{{checkoutError}}" class="checkout-error">{{checkoutError}}</text>
         </block>
         <view wx:else class="virtual-products {{products.length===1?'single':products.length===2||products.length===4?'pair':''}}">

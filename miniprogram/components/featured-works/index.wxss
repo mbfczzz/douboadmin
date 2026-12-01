@@ -1,5 +1,4 @@
 @import "../../styles/job-pagination.wxss";
-@import "../../styles/viewer.wxss";
 
 .featured-page { padding: 16px 20px calc(32px + var(--ui-tabbar-height, 70px) + env(safe-area-inset-bottom)); }
 .featured-filters { display: flex; gap: 24px; margin-bottom: 20px; }
@@ -18,7 +17,3 @@
 .featured-preview-head > text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .featured-preview-head > view { padding: 8px; }
 .featured-preview-body { max-height: 65vh; }
-.featured-viewer .viewer-top { padding-right: 110px; }
-.featured-viewer text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.featured-viewer video { flex: 1; width: 100%; margin-bottom: env(safe-area-inset-bottom); }
-.featured-viewer .error-box { margin: 16px; }

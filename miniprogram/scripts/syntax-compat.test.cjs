@@ -45,7 +45,8 @@ test("styles avoid inset/aspect-ratio and target buttons as button.class", () =>
 // default container is white, which flashed on every tab switch.
 test("every page's container is the dark theme colour", () => {
   const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
-  for (const page of new Set(app.pages)) {
+  const pages = [...app.pages, ...(app.subpackages || []).flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
+  for (const page of new Set(pages)) {
     const config = JSON.parse(fs.readFileSync(page + ".json", "utf8"));
     assert.equal(config.backgroundColorContent, "#0f0f11ff", page);
     assert.equal(config.backgroundColor, "#0f0f11", page);

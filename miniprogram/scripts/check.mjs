@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 const root = process.cwd();
 const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+const pages = [...app.pages, ...(app.subpackages || []).flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
 const errors = [];
 function readWxml(file, seen = new Set()) {
   const full = path.resolve(file);
@@ -31,7 +32,7 @@ function spreadMembers(page, source, name) {
         for (const m of d.initializer.properties) if (m.name) names.push(m.name.getText(mod));
   return names;
 }
-for (const p of app.pages) {
+for (const p of pages) {
   for (const ext of [".ts", ".json", ".wxml", ".wxss"])
     if (!fs.existsSync(p + ext)) errors.push(`Missing ${p + ext}`);
   if (!fs.existsSync(p + ".ts") || !fs.existsSync(p + ".wxml")) continue;
@@ -112,12 +113,13 @@ for (const p of app.pages) {
 }
 const declarations = [
   app.usingComponents,
-  ...app.pages.map(
+  ...pages.map(
     (p) =>
       JSON.parse(fs.readFileSync(p + ".json", "utf8")).usingComponents || {},
   ),
 ];
 for (const [name, loc] of declarations.flatMap((c) => Object.entries(c))) {
+  if (loc.startsWith("plugin://")) continue;
   const target = loc.startsWith("tdesign-miniprogram/")
     ? "node_modules/tdesign-miniprogram/miniprogram_dist/" +
       loc.replace("tdesign-miniprogram/", "")
@@ -167,5 +169,5 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(
-  `Validated ${app.pages.length} native pages, event handlers, icons, JSON files and TDesign component paths.`,
+  `Validated ${pages.length} native pages, event handlers, icons, JSON files and TDesign component paths.`,
 );

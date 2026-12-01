@@ -2,6 +2,8 @@ import { error } from "../../utils/api";
 import { readView, writeView } from "../../utils/view-cache";
 import { featuredPage, featuredDetail } from "../../services/featured-works";
 import type { FeaturedWork } from "../../services/featured-works";
+import { openPage } from "../../utils/navigation";
+import { API_BASE } from "../../config";
 
 type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number } };
 
@@ -17,7 +19,7 @@ Component({
   properties: { active: { type: Boolean, value: false } },
   data: {
     works: [] as FeaturedWork[], total: 0, page: 1, kind: "", loading: true, loadError: "",
-    detail: null as FeaturedWork | null, opening: "", videoError: "",
+    detail: null as FeaturedWork | null, opening: "",
     filters: [{ key: "", text: "全部" }, { key: "image", text: "图片" }, { key: "video", text: "视频" }],
   },
   observers: {
@@ -52,7 +54,6 @@ Component({
       s.visible = false;
       s.revision++;
       s.detailRevision++;
-      if (this.data.detail?.kind === "video") this.setData({ detail: null });
       this.setData({ opening: "" });
     },
     viewKey() {
@@ -91,7 +92,11 @@ Component({
     next() { if (!this.data.loading && this.data.page * 20 < this.data.total) { this.close(); this.setData({ page: this.data.page + 1, works: [] }); void this.load(); } },
     async open(e: WechatMiniprogram.TouchEvent) {
       const s = this.self(), id = e.currentTarget.dataset.id, version = ++s.detailRevision;
-      this.setData({ opening: id, detail: null, videoError: "" });
+      if (this.data.works.find((item: FeaturedWork) => item.id === id)?.kind === "video") {
+        openPage(this, { url: "/package-video/pages/player/index?id=" + encodeURIComponent(id) + "&api=" + encodeURIComponent(API_BASE) });
+        return;
+      }
+      this.setData({ opening: id, detail: null });
       try {
         const detail = await featuredDetail(id);
         if (s.visible && version === s.detailRevision) this.setData({ detail });
@@ -117,7 +122,6 @@ Component({
         if (s.visible && version === s.detailRevision) { this.close(); error(e); void this.load(); }
       }
     },
-    videoFailed() { this.setData({ videoError: "视频暂时无法播放，点击重试" }); },
     hold() {},
   },
 });

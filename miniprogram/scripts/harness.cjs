@@ -103,13 +103,14 @@ function harness(timers = {}) {
       ...capturedPage,
       data: JSON.parse(JSON.stringify(capturedPage.data)),
       selectComponent: () => null, // no child components render here
-      setData(v) {
+      setData(v, done) {
         for (const [k, value] of Object.entries(v)) {
           const keys = k.match(/[^.[\]]+/g);
           let at = this.data;
           for (const key of keys.slice(0, -1)) at = at[key];
           at[keys[keys.length - 1]] = value;
         }
+        done?.();
       },
     };
   }
@@ -128,8 +129,9 @@ function harness(timers = {}) {
       pageLifetimes: capturedComponent.pageLifetimes || {},
       lifetimes: capturedComponent.lifetimes || {},
       data: JSON.parse(JSON.stringify(capturedComponent.data)),
-      setData(v) {
+      setData(v, done) {
         Object.assign(this.data, v);
+        done?.();
       },
     };
   }

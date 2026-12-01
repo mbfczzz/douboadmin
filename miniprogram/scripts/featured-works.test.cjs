@@ -16,50 +16,48 @@ test("featured pagination uses the shared compact horizontal layout", () => {
   assert.match(template, /第 \{\{page\}\} 页 · 共 \{\{total\}\} 个/);
 });
 
-test("featured videos play full screen in the app's own video player", async () => {
+test("featured videos use the approved short-video plugin", async () => {
   const template = fs.readFileSync("components/featured-works/index.wxml", "utf8");
-  const styles = fs.readFileSync("components/featured-works/index.wxss", "utf8");
-  assert.match(template, /<view wx:if="\{\{detail\.kind==='video'\}\}" class="viewer featured-viewer"[^]*<video src="\{\{detail\.result\}\}"[^>]*binderror="videoFailed"/);
-  assert.match(template, /<t-popup wx:elif="\{\{detail\}\}"/);
-  assert.match(styles, /@import "\.\.\/\.\.\/styles\/viewer\.wxss";/);
-  assert.match(fs.readFileSync("styles/viewer.wxss", "utf8"), /\.viewer \{[^}]*position: fixed;[^}]*z-index: 12000;[^}]*background: #000;/);
-  assert.match(styles, /\.featured-viewer video \{ flex: 1; width: 100%;/);
-  const h = harness(), service = h.service("featured-works"), page = featured(h);
-  let native = false;
-  h.wx.previewMedia = () => { native = true; };
-  service.featuredDetail = async () => work("video");
+  const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+  const pack = app.subpackages.find((item) => item.root === "package-video");
+  const player = JSON.parse(fs.readFileSync("package-video/pages/player/index.json", "utf8"));
+  assert.deepEqual(pack.plugins.shortVideo, { version: "1.0.0", provider: "wxe82e33c7a0ea2129" });
+  assert.equal(player.usingComponents["short-player"], "plugin://shortVideo/short-player");
+  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<short-player[^>]*src="\{\{work\.result\}\}"/);
+  assert.doesNotMatch(template, /<video\b/);
+  assert.match(template, /<t-popup wx:if="\{\{detail\}\}"/);
+  const h = harness(), page = featured(h);
+  page.setData({ works: [work("video")] });
   await page.open({ currentTarget: { dataset: { id: "video" } } });
-  assert.equal(native, false);
-  assert.equal(page.data.detail.result, work("video").result);
-  page.close();
+  assert.match(h.nav.at(-1).url, /^\/package-video\/pages\/player\/index\?id=video&api=https%3A%2F%2Fmbygkj\.com$/);
   assert.equal(page.data.detail, null);
   // It plays alone: the 模板 view's hero preview stops under 优秀.
   assert.match(fs.readFileSync("pages/templates/index.wxml", "utf8"), /<video wx:if="\{\{heroPlay&&!featured&&hero\.data\.preview\}\}"/);
 });
 
-test("a failed featured video says so and loads the work again", async () => {
-  const h = harness(), service = h.service("featured-works"), page = featured(h);
-  let calls = 0;
-  service.featuredDetail = async () => { calls++; return { ...work("video"), result: `https://fixture.test/${calls}.mp4` }; };
-  await page.open({ currentTarget: { dataset: { id: "video" } } });
-  page.videoFailed();
-  assert.match(page.data.videoError, /无法播放/);
-  assert.match(fs.readFileSync("components/featured-works/index.wxml", "utf8"), /class="error-box" data-id="\{\{detail\.id\}\}" bindtap="open"/);
-  page.open({ currentTarget: { dataset: { id: "video" } } });
+test("the plugin player validates its API, refreshes signed URLs and follows page lifecycle", async () => {
+  const h = harness(), page = h.page("../package-video/pages/player"), calls = [], actions = [];
+  page.selectComponent = () => ({ play: () => actions.push("play"), pause: () => actions.push("pause"), stop: () => actions.push("stop") });
+  h.wx.setNavigationBarTitle = () => {};
+  h.wx.request = (o) => { calls.push(o.url); o.success({ statusCode: 200, data: { ...work("video"), result: "/media/result.mp4" } }); };
+  page.onLoad({ id: "a".repeat(32), api: encodeURIComponent("https://mbygkj.com") });
+  await page.load();
+  assert.equal(calls[0], "https://mbygkj.com/api/featured-works/" + "a".repeat(32));
+  assert.equal(page.data.work.result, "https://mbygkj.com/media/result.mp4");
+  assert.deepEqual(actions, ["play"]);
+  page.onHide(); page.onShow();
+  assert.deepEqual(actions, ["play", "pause", "play"]);
+  page.loadedAt -= 11 * 60 * 1000;
+  page.onShow();
   await new Promise(setImmediate);
-  assert.equal(calls, 2);
-  assert.equal(page.data.detail.result, "https://fixture.test/2.mp4");
-  assert.equal(page.data.videoError, "");
+  assert.equal(calls.length, 2);
+  page.onUnload();
+  assert.deepEqual(actions, ["play", "pause", "play", "play", "stop"]);
 });
 
-test("leaving the page stops a playing video but keeps a picture popup", async () => {
+test("leaving the page keeps a picture popup", async () => {
   const h = harness(), service = h.service("featured-works"), page = featured(h);
   service.featuredPage = async () => ({ items: [], total: 0 });
-  service.featuredDetail = async () => work("video");
-  await page.open({ currentTarget: { dataset: { id: "video" } } });
-  page.hide();
-  assert.equal(page.data.detail, null);
-  page.self().visible = true;
   service.featuredDetail = async () => work();
   await page.open({ currentTarget: { dataset: { id: "image" } } });
   page.hide();

@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "优秀视频作品",
+  "navigationBarTextStyle": "white",
+  "navigationBarBackgroundColor": "#000000",
+  "backgroundColorContent": "#0f0f11ff",
+  "backgroundColor": "#0f0f11",
+  "usingComponents": {
+    "short-player": "plugin://shortVideo/short-player"
+  }
+}

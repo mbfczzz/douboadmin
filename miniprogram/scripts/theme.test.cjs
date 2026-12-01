@@ -30,7 +30,8 @@ test("mini-program dark palette matches native chrome", () => {
   assert.equal(app.window.backgroundTextStyle, "light");
   assert.equal(app.tabBar.backgroundColor, mini["--ui-tabbar"]);
   assert.equal(app.tabBar.selectedColor, mini["--ui-nav"]);
-  for (const route of app.pages) {
+  const pages = [...app.pages, ...(app.subpackages || []).flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
+  for (const route of pages) {
     const config = JSON.parse(read(route + ".json"));
     for (const key of ["backgroundColor", "backgroundColorTop", "backgroundColorBottom"])
       if (config[key]) assert.equal(config[key], mini["--ui-bg"], route + ": " + key);

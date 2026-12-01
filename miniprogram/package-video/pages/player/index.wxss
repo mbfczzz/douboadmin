@@ -1,0 +1,4 @@
+page { background: #000; color: #fff; }
+.player-page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; background: #000; }
+.short-player { flex: 1; width: 100%; }
+.loading, .error-box { align-self: center; width: calc(100% - 32px); margin: 16px; text-align: center; }
