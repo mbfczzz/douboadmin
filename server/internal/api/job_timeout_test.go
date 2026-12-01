@@ -13,7 +13,7 @@ func TestExpiredTasksDisappearFromRunningListAndHaveExplicitFailureMessage(t *te
 	for _, tt := range []struct {
 		kind string
 		age  time.Duration
-	}{{"image", 11 * time.Minute}, {"video", 31 * time.Minute}} {
+	}{{"image", 11 * time.Minute}, {"video", 41 * time.Minute}} {
 		j := core.NewJob("user-a", "timeout-"+tt.kind, core.JobInput{Kind: tt.kind, Model: "demo-image", Prompt: "test"})
 		j.CreatedAt = time.Now().Add(-tt.age)
 		j.UpdatedAt = j.CreatedAt
