@@ -65,7 +65,7 @@ export function request<T>(
             }
             const blocked = accountFailure(meta, res.statusCode);
             if (blocked) { reject(blocked); return; }
-            if ((auth || sentToken) && res.statusCode === 401) {
+            if (auth && res.statusCode === 401) {
               if (storedToken() === sentToken) clearSession();
               if (wx.getStorageSync("activation-required"))
                 activationRedirect();
@@ -73,6 +73,7 @@ export function request<T>(
               return;
             }
             if (
+              auth &&
               res.statusCode === 403 &&
               meta?.code === "ACTIVATION_REQUIRED" &&
               !meta.access?.canBrowse
@@ -82,6 +83,7 @@ export function request<T>(
               return;
             }
             if (
+              auth &&
               res.statusCode === 401 &&
               !sentToken &&
               wx.getStorageSync("activation-required")

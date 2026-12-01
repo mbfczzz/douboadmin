@@ -93,7 +93,7 @@ export function accessStatus(): Promise<AccessStatus> {
 }
 export async function enforceAccess(path: string) {
   if (["pages/activate/index", "pages/login/index"].includes(path)) return;
-  if (!sessionToken() || path === "pages/templates/index") return;
+  if (!sessionToken() || /^pages\/(templates|studio|agent|mine)\/index$/.test(path)) return;
   try {
     if (!(await canEnter())) activationRedirect();
   } catch (e) {

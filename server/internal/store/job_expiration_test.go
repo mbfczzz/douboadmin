@@ -91,7 +91,7 @@ func TestExpirationLeavesSuccessfulAndNotYetExpiredJobsUntouched(t *testing.T) {
 		kind   string
 		age    time.Duration
 		expire bool
-	}{{"image", 9 * time.Minute, false}, {"image", 11 * time.Minute, true}, {"video", 29 * time.Minute, false}, {"video", 31 * time.Minute, true}, {"mix", 31 * time.Minute, true}, {"chat", 2 * time.Hour, false}} {
+	}{{"image", 9 * time.Minute, false}, {"image", 11 * time.Minute, true}, {"video", 39 * time.Minute, false}, {"video", 41 * time.Minute, true}, {"mix", 41 * time.Minute, true}, {"chat", 2 * time.Hour, false}} {
 		s, j := expirationFixture(t, tt.kind, "polling", tt.age)
 		n, err := s.ExpireJobs(t.Context(), time.Now(), 100)
 		if err != nil || (n == 1) != tt.expire {

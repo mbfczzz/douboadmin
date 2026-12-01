@@ -124,7 +124,7 @@ func TestRoundLimitNeverExtendsTheTaskDeadline(t *testing.T) {
 	}
 	j.Input.Kind = "video"
 	j.Input.Model = "relay-video"
-	j.CreatedAt = now.Add(-30*time.Minute + time.Second)
+	j.CreatedAt = now.Add(-40*time.Minute + time.Second)
 	if roundLimit(j, now) != time.Second {
 		t.Fatal("video round exceeded deadline")
 	}

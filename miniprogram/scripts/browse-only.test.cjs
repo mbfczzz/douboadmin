@@ -27,14 +27,16 @@ test("first launch opens the public template catalog without login", async () =>
   assert.equal(h.api.hasSession(), false);
 });
 
-test("a retained unapproved session still opens the public template catalog", async () => {
-  const h = harness(), moves = [];
-  await h.api.signIn();
-  h.wx.reLaunch = (o) => moves.push(o.url);
-  h.wx.request = (o) => o.success({ statusCode: 200, data: { active: false, canBrowse: false, status: "pending" } });
-  await h.service("access").enforceAccess("pages/templates/index");
-  assert.deepEqual(moves, []);
-});
+for (const path of ["templates", "studio", "agent", "mine"]) {
+  test(`a retained unapproved session can browse the ${path} tab`, async () => {
+    const h = harness(), moves = [];
+    await h.api.signIn();
+    h.wx.reLaunch = (o) => moves.push(o.url);
+    h.wx.request = (o) => o.success({ statusCode: 200, data: { active: false, canBrowse: false, status: "pending" } });
+    await h.service("access").enforceAccess(`pages/${path}/index`);
+    assert.deepEqual(moves, []);
+  });
+}
 
 test("the App cold-start path never opens login or activation", async () => {
   const h = harness(), moves = [];
@@ -104,6 +106,18 @@ test("template first paint uses only public requests and leaves login user-initi
   assert.ok(paths.includes("/api/templates"));
   assert.ok(paths.every((path) => !path.includes("/auth/")));
 });
+
+for (const statusCode of [401, 403]) {
+  test(`a public read returning ${statusCode} never redirects to authorization`, async () => {
+    const h = harness(), moves = [];
+    await h.api.signIn();
+    h.wx.reLaunch = (o) => moves.push(o.url);
+    h.wx.request = (o) => o.success({ statusCode, data: { code: "ACTIVATION_REQUIRED", error: "请先开通", access: { active: false } } });
+    await assert.rejects(h.api.request("/hot/discovery?words=0", "GET", undefined, undefined, false));
+    assert.deepEqual(moves, []);
+    assert.equal(h.api.hasSession(), true);
+  });
+}
 
 test("pending visitors are sent directly to featured works", async () => {
   const h = harness();

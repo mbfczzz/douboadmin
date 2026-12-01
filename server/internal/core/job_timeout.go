@@ -7,8 +7,9 @@ import (
 
 const (
 	imageTimeoutMessage       = "图片任务超过 10 分钟仍未返回可用结果，已超时失败"
-	videoTimeoutMessage       = "视频任务超过 30 分钟仍未返回可用结果，已超时失败"
+	videoTimeoutMessage       = "视频任务超过 40 分钟仍未返回可用结果，已超时失败"
 	arkVideoTimeoutMessage    = "火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败"
+	legacy30VideoTimeout      = "视频任务超过 30 分钟仍未返回可用结果，已超时失败"
 	legacyVideoTimeoutMessage = "视频任务超过 1 小时仍未返回可用结果，已超时失败"
 )
 
@@ -17,7 +18,7 @@ func JobTimeLimit(kind string) time.Duration {
 	case "image":
 		return 10 * time.Minute
 	case "video", "mix":
-		return 30 * time.Minute
+		return 40 * time.Minute
 	default:
 		return 0
 	}
@@ -66,7 +67,7 @@ func (e *JobTimeout) Error() string {
 // deployments, so reading historical failed jobs never rewrites it as an
 // unknown system error.
 func IsJobTimeoutMessage(message string) bool {
-	for _, prefix := range []string{imageTimeoutMessage, videoTimeoutMessage, arkVideoTimeoutMessage, legacyVideoTimeoutMessage} {
+	for _, prefix := range []string{imageTimeoutMessage, videoTimeoutMessage, arkVideoTimeoutMessage, legacy30VideoTimeout, legacyVideoTimeoutMessage} {
 		if strings.HasPrefix(message, prefix) {
 			return true
 		}

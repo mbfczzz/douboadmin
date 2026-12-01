@@ -107,7 +107,7 @@ func (m *MySQL) ExpireJobs(ctx context.Context, now time.Time, limit int) (int, 
 		return 0, fmt.Errorf("invalid expiration batch size")
 	}
 	arkModels := core.ArkVideoModelPrefix + "%"
-	rows, err := m.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE status IN ('queued','running') AND ((input->>'$.kind'='image' AND created_at<=?) OR (input->>'$.kind'='mix' AND created_at<=?) OR (input->>'$.kind'='video' AND COALESCE(input->>'$.model','') NOT LIKE ? AND created_at<=?) OR (input->>'$.kind'='video' AND input->>'$.model' LIKE ? AND created_at<=?)) ORDER BY created_at,id LIMIT ?`, now.Add(-10*time.Minute), now.Add(-30*time.Minute), arkModels, now.Add(-30*time.Minute), arkModels, now.Add(-time.Hour), limit)
+	rows, err := m.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE status IN ('queued','running') AND ((input->>'$.kind'='image' AND created_at<=?) OR (input->>'$.kind'='mix' AND created_at<=?) OR (input->>'$.kind'='video' AND COALESCE(input->>'$.model','') NOT LIKE ? AND created_at<=?) OR (input->>'$.kind'='video' AND input->>'$.model' LIKE ? AND created_at<=?)) ORDER BY created_at,id LIMIT ?`, now.Add(-10*time.Minute), now.Add(-40*time.Minute), arkModels, now.Add(-40*time.Minute), arkModels, now.Add(-time.Hour), limit)
 	if err != nil {
 		return 0, err
 	}
