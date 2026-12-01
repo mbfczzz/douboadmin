@@ -115,3 +115,22 @@ test("pages show videos as covers that open the player", () => {
   // The home page's featured template shows its cover; tapping opens the template.
   assert.match(read("pages/templates/index.wxml"), /bindtap="detail" hover-class="card-pressed">\n\s*<image class="hero-media" mode="aspectFill" src="\{\{hero\.data\.cover\}\}" \/>/);
 });
+
+// TEMPORARY: 开发版/体验版 try the player in three layouts (the drag test).
+test("only test builds offer the layout switch, which cycles three layouts", () => {
+  const build = (envVersion) => {
+    const h = harness(), page = h.page("../package-video/pages/player");
+    h.wx.getAccountInfoSync = () => ({ miniProgram: { envVersion } });
+    page.onLoad({ id: "a".repeat(32), api: encodeURIComponent("https://mbygkj.com") });
+    return page;
+  };
+  assert.equal(build("release").data.trial, false);
+  const page = build("trial");
+  assert.equal(page.data.trial, true);
+  const seen = [];
+  for (let i = 0; i < 3; i++) { page.switchLayout(); seen.push([page.data.layout, page.data.layoutName]); }
+  assert.deepEqual(seen, [[1, "上移·无transform"], [2, "铺满"], [0, "上移"]]);
+  const wxml = fs.readFileSync("package-video/pages/player/index.wxml", "utf8");
+  assert.match(wxml, /class="player-box layout-\{\{layout\}\}"/);
+  assert.match(wxml, /<view wx:if="\{\{trial&&work\}\}" class="layout-switch" bindtap="switchLayout">/);
+});
