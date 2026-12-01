@@ -6,6 +6,7 @@ interface Work {
   kind: string;
   result: string;
   results?: string[];
+  thumbnailUrl?: string; // a video's first frame
   prompt?: string;
 }
 Page({

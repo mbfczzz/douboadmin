@@ -43,15 +43,10 @@ test('video templates still submit video generation with required reference imag
   assert.deepEqual(Array.from(sent.assets), ['reference-image']);
 });
 
-test("template detail plays its preview inline only when autoplay is on", () => {
-  const h = harness();
-  h.storage.set("autoplay-preference", true);
-  const page = h.page("template-detail");
-  page.onLoad({ id: "t1" });
-  assert.equal(page.data.autoplay, true);
-  const quiet = harness().page("template-detail");
-  quiet.onLoad({ id: "t1" });
-  assert.equal(quiet.data.autoplay, false);
+test("template detail shows its preview as a cover that opens the player", () => {
+  const wxml = require("node:fs").readFileSync("pages/template-detail/index.wxml", "utf8");
+  assert.match(wxml, /<video-cover wx:if="\{\{template\.data\.preview\}\}" class="hero-video"[^>]*fit="aspectFill" \/>/);
+  assert.doesNotMatch(wxml, /<video[\s/>]/);
 });
 
 test("the bottom button uploads until the photos are in, then generates", () => {

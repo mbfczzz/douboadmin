@@ -11,8 +11,10 @@ import {
 } from "../../utils/api";
 import type { Row, Config } from "../../services/types";
 import type { Preferences } from "../../services/business";
+import { passwordState, passwordHandlers, loadPasswordState } from "./password";
 Page({
   data: {
+    ...passwordState,
     row: null as Row<Preferences> | null,
     needsLogin: false,
     loadError: "",
@@ -20,6 +22,8 @@ Page({
     completionTemplateId: "",
     version: "",
   },
+  ...passwordHandlers,
+  smsTimer: 0,
   revision: 0,
   actionRevision: 0,
   destroyed: false,
@@ -65,6 +69,7 @@ Page({
     void this.load();
   },
   onUnload() {
+    clearInterval(this.smsTimer);
     this.revision++;
     this.actionRevision++;
     this.destroyed = true;
@@ -85,18 +90,19 @@ Page({
       return;
     }
     try {
-      const [row, c] = await Promise.all([
+      const [row, c, password] = await Promise.all([
         request<Row<Preferences>>("/preferences"),
         loadConfig(),
+        loadPasswordState(),
       ]);
       if (revision !== this.revision) return;
       wx.setStorageSync("analytics-consent", row.data.analytics);
-      wx.setStorageSync("autoplay-preference", row.data.autoplay);
       this.setData({
         row,
         needsLogin: false,
         loadError: "",
         completionTemplateId: c.completionTemplateId || "",
+        ...password,
       });
     } catch (e) {
       if (revision === this.revision) {
@@ -128,7 +134,6 @@ Page({
       if (revision !== this.actionRevision) return;
       this.setData({ row });
       wx.setStorageSync("analytics-consent", row.data.analytics);
-      wx.setStorageSync("autoplay-preference", row.data.autoplay);
     } catch (e) {
       if (revision !== this.actionRevision) return;
       error(e);
@@ -170,7 +175,6 @@ Page({
     try {
       await logout();
       wx.removeStorageSync("analytics-consent");
-      wx.removeStorageSync("autoplay-preference");
       wx.reLaunch({ url: "/pages/templates/index" });
     } catch (e) {
       if (!this.destroyed) error(e);

@@ -9,12 +9,12 @@
       ><result-gallery
         wx:if="{{job.input.kind==='image'}}"
         images="{{job.results}}"
-        bind:preview="preview" /><video
+        bind:preview="preview" /><video-cover
         wx:else
         class="biz-preview share-preview"
         src="{{job.result}}"
-        object-fit="contain"
-        controls /></view
+        cover="{{job.thumbnailUrl}}"
+        title="{{title}}" /></view
     ><view
       wx:if="{{job.deleted}}"
       class="biz-error"

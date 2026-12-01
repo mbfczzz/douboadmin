@@ -1,0 +1,281 @@
+# 小程序引用源码预算记录
+
+`miniprogram/scripts/package-budget.mjs` 按引用依赖图统计小程序源码（统一 LF 字节数），超过预算则构建失败。预算只为有意的增长上调：每次上调写明原因、实测字节数和「旧 -> 新 KiB」，按时间追加在下面。这不是可以随意贴近的上限；微信最终上传包另在开发者工具里检查。
+
+```text
+512 KiB at launch. Raised to 544 KiB in Nov 2026 for intentional growth:
+SMS two-step registration (536.8 KB at that commit), then scan
+registration with the provider centre, 推广码 and profile identity
+(548.3 KB). Not a ceiling to drift up to: the WeChat upload package is
+still checked separately in the developer tools.
+Reviewed feature increment: awaiting-approval browsing, +139 source bytes
+after consolidating response parsing. See docs/miniprogram-browse-budget.md.
+Explicit feature allowance: native @ reference selection and preview,
+measured +2.6 KiB with no new SDK components. See the feature budget note.
+Reviewed UI v4 feature increment: real recent-work previews, responsive SKU
+selection, richer order states and editor actions. See docs/miniprogram-ui-v4-budget.md.
+Phone authorization login adds a shared grant handler and native entry points;
+see docs/wechat-phone-login.md for the measured feature delta.
+UI review fixes (video covers, empty states, menu layout): +2,462 bytes,
+see docs/miniprogram-ui-review-fixes.md.
+Jimeng UI alignment: typography, navigation, upload and payment states.
+Closeout estimate: 579,421 bytes; see docs/miniprogram-ui-closeout.md.
+Activation entry: segmented invite code (8 cells, auto dash, paste) and a
+tappable scan viewfinder (+8,203 bytes); then illustrated empty, logged-out
+and waiting states: real template covers (components/showcase) or a quiet
+theme icon, with text links:
+590,294 bytes in total. The product owner chose visuals over package size;
+see docs/miniprogram-invite-code-budget.md. Templates page masonry cards,
+text category tabs, scroll loading, a featured (optionally playing) template
+and a pinned search/category header: 597,729 bytes. Mix form always shown,
+with choice tiles, sliders and a pinned start bar: 600,907 bytes. Create page
+parameters in a sheet, an inspiration strip of
+template covers and a task-queue link: 604,851 bytes. Create sub-sheets:
+upload source tiles, an @ thumbnail picker and an in-page reference viewer
+(components/media-viewer) replacing native action sheet/preview, shared source
+tiles on the template upload sheet and a darkroom photo-confirm page: 615,495 bytes.
+Themed confirm dialog (components/ui-dialog) replacing every native white
+wx.showModal, with a native fallback: 622,389 bytes. Agent page: starter
+cards, flowing replies with copy/use actions, typing dots and a pill
+composer: 625,747 bytes. Then a centred empty state, shot-labelled script
+replies, follow-up chips and a failed-reply state: 629,535 bytes. Mine page:
+side-by-side header, slim points row, 3-column cover wall: 632,432 bytes.
+Then a blurred latest-cover backdrop, letter avatar, unread badge and a
+shimmering generating tile: 635,179 bytes. Role card under the points and a
+single row of recent covers: 635,748 bytes. Template detail: immersive hero
+with chips and favorite, square upload slots, a compact price/pill bar:
+637,199 bytes. Then a bottom button that uploads until ready, a 更多同款灵感
+strip, a settling cover and a light haptic on favorite: 638,294 bytes.
+Sub-pages: result icon actions, favorites cover wall, live queue tiles, text
+sort tabs, notice tone icons, segmented purchase switch, quiet sign-out:
+645,050 bytes. 我的 sub-pages: centred-avatar profile list, compact order
+cards, help accordion with inline feedback, wallet wash, provider glyph:
+649,160 bytes. QA pass: live progress stage for queued/running work, pending
+payment card, consistent logged-out states: 651,457 bytes. Wallet and
+orders detail: price per 100 points, what the balance buys (live quotes),
+best-value packages, ledger days and balances, order steps, payment window
+and expandable details: 663,974 bytes. More 我的 detail: task progress and
+counters, notices by day, settings help/privacy/version, collection counts,
+provider stat tiles: 669,493 bytes. Detail pass: grouped thousands in
+points, pull-to-refresh, list skeletons, pill pager, long-press unfavorite,
+time-only rows under day headings, settings icons: 674,740 bytes. Imagery
+from real covers on finance pages (package fans, order thumbnails, balance
+fan, "能做什么" tiles) and work thumbnails on notices: 680,985 bytes. Audit sweep: last old-style
+buttons and bare empty states replaced: 681,519 bytes.
+HTTPS brand loading and OSS QR downloads: measured 684,191 B, no new SDK.
+Explicit 1 KiB feature allowance; see docs/oss-image-delivery.md.
+Mini-code scene handoff and automatic post-login registration: +2,398 B.
+Explicit feature increment, see docs/miniprogram-invite-entry.md.
+Share-card rendering and native PNG export reuse one renderer with the web.
+Explicit feature allowance, see docs/invite-poster.md.
+Device compatibility: button.<class> selectors over WeChat's default 184px
+button and disabled colours, own login buttons, no inset/aspect-ratio for
+older iOS WebViews: 685,278 bytes. Task queue cards with each task's own
+reference image, a create tile and an inspiration strip: 689,235 bytes.
+Counters that filter the queue, elapsed time, all-done line: 692,735 bytes.
+Combined with the trial invite-code and share-card work above: 701,892 B.
+Share card restyled after WeChat's own mini-program code material (white
+sheet, round code, scan line, code pill), on the page and the saved
+image; finally the plain white card WeChat itself uses: 701,488 B.
+Responsiveness: shared /config cache, last-seen page data for instant
+paint, list→detail handoff, stable image URLs while polling, model menu
+geometry, opt-in debug console: 712,604 B (+11,116). Review fixes (URL
+issue times, cached agent/favorites views, quote throttling): 716,720 B.
+Layout skeletons instead of full-page spinners, bounded URL table: 719,639 B.
+Simulated user journey fixes (price kept while re-quoting, agent bubble
+skeleton, neutral loading text): 720,555 B.
+Dark page container on every page (no white frame on tab switch): 722,264 B.
+Account lifecycle and owner-bound form submission: 725,322 bytes.
+Final cross-session guards add 688 bytes, exceeding 708 KiB by 330 bytes.
+Reviewed feature allowance and measurements: docs/account-lifecycle.md.
+Flat colours instead of decorative cyan-violet gradients; optional
+generated photo slots (utils/ui-art.ts, empty until published): 727,568 B.
+Codex photographs on upload sources, mix styles, login/activation and the
+wallet card, loaded from the API or OSS (media/ui-art, not in the package),
+each with a flat fallback: 732,639 B (+5,071). Limit 712 -> 716 KiB for
+this reviewed increment; see docs/miniprogram-invite-code-budget.md.
+Codex art on 我的 (photo thumbnails for avatar, points, 服务商中心 and the
+empty works row; bold glyphs for the six common entries) and the tab bar,
+bundled in assets/ (images are not counted here; see the budget note for
+their bytes): 734,356 B. Limit 716 -> 720 KiB.
+Same principle on every page: empty and signed-out states get bundled
+photos, content icons (actions, rows, mix features, upload slots, Agent)
+use the generated glyph set; system controls stay TDesign. Dead t-icon
+styles removed: 738,465 B. Limit 720 -> 724 KiB.
+我的 subpages get a themed backdrop photo (components/page-backdrop,
+pictures in media/ui-art via /config): 741,585 B, over the 724 KiB line.
+Limit 724 -> 728 KiB for this reviewed increment.
+Multi-image results: shared native gallery, per-image/all-image saving and
+shared-work previews and cache/lifecycle guards, +7,557 source bytes without new vendors.
+Intentional feature allowance 728 -> 736 KiB; see docs/multi-image-results.md.
+Visible-page running-task counter: +2,493 source bytes, no new dependencies.
+Reviewed 736 -> 740 KiB feature allowance; see docs/create-task-count.md.
+Featured works: a native mixed-media gallery and safe preview, +9,016 bytes.
+Explicit 740 -> 752 KiB feature allowance; see docs/featured-works.md.
+@ 引用图片 popover redesign (count in the heading, labelled rows with a
+clear 引用 action, no truncated names): 771,304 B (+1,302 over 770,002).
+任务详情 prompt card (length, copy, long prompts fold to five lines):
+773,461 B (+2,157). 任务详情 as cards (参考素材 named 图片N like the
+prompt's @图片N with tap-to-preview, 生成信息 rows with billing state):
+775,505 B (+2,044). Explicit 752 -> 758 KiB allowance for the three.
+优秀 as a view of the 模板 tab page (components/featured-works, tab
+routing in utils/tab-transition, redirect at the old page) so it opens
+like the other tabs: 779,853 B (+3,669). 758 -> 762 KiB.
+FlowLight recipe import: explicit image roles/optional slots, model and
+resolution selection, ownership/refresh guards. +10,959 source bytes,
+780,282 -> 791,241 B, with no new SDK/runtime dependency.
+Reviewed feature allowance 762 -> 774 KiB. See docs/flowlight-template-import.md.
+Template recipe model/resolution: native white <picker> replaced by the
+app's dark bottom sheet (rows + one shared option list), no new component:
+791,241 -> 793,140 B (+1,899). 774 -> 776 KiB.
+Points confirm dialog details panel (计费方式 / 当前可用 / 确认后剩余) in the
+shared ui-dialog, plus template card and round queue button since 776:
+794,859 B. 776 -> 778 KiB.
+Smoothness pass: cached models on 视频/图片 switch, 优秀 cache + skeleton,
+per-view scroll, template search, showcase tap guard, instant task detail
+after submit, notifications/share/shared-work/provider/settings keep their
+content on return, double-back guards. 802,248 B. 778 -> 784 KiB.
+@ mentions for videos, the 已引用 thumbnail row (WXS, no extra setData),
+video covers in the reference strip with full-screen play: 805,519 B.
+784 -> 787 KiB.
+@ references as inline chips (thumbnail + label) in the create box
+(keyboard closed) and the task-detail prompt; one shared WXS module:
+808,645 B. 787 -> 790 KiB.
+Device-safe @ parsing in WXS (string scan, no RegExp) and full-width ＠
+from Chinese keyboards: 809,378 B. 790 -> 791 KiB.
+The create box becomes a WeChat <editor> (components/prompt-editor) so
+@图片N / @视频N show as inline thumbnails while typing; the prompt text is
+unchanged (utils/prompt-delta converts both ways): 814,241 B. 791 -> 796 KiB.
+登录页“使用其他手机号”改为手机号 + 短信验证码登录（pages/login/sms.ts），
+不再用微信身份直接登回原账号: 819,591 B. 796 -> 801 KiB.
+SMS form polish: +86 prefix, send-button states, focus on the code field,
+login enabled only when complete: 820,546 B. 801 -> 802 KiB.
+创作 becomes an entry page (pages/studio: four feature cards, shortcut
+tiles, hot-video feed with 做同款) plus the UI-only 一键复刻 page
+(pages/remake); its pictures load from OSS (ui-art), not the package:
+838,003 B (with the no-video state). 802 -> 819 KiB.
+创作 feature grid (Codex icons from OSS): 剧情带货 / 探店视频 / AI证件照 as
+editor presets with AI写剧本 (pages/create/feature.ts), 文案提取 from a
+Douyin share link (pages/extract), and the interface-first pages for
+数字人, 视频唱歌, 图文成片, 漫画推文, 视频去字幕, 视频二创 drawn from one
+config (pages/feature); narrow-phone fixes and the 证件照 photo check:
+864,618 B. 819 -> 845 KiB.
+一键复刻 reads a pasted link, saves the watermark-free original and opens
+the editor's 一键复刻 preset (services/hot-import.ts): 869,562 B. 845 -> 850 KiB.
+一键复刻 writes a shot-by-shot description from the original (title, caption,
+length) with the chat model, and the remake page shows the original's
+length with a note past 15 s, closest supported length: 873,459 B. 850 -> 853 KiB.
+一键复刻 after Clipcat: the video model's breakdown (services/hot-breakdown.ts),
+the user's own product / person pictures (pages/remake/pictures.ts) and a
+breakdown-driven brief (pages/create/remake-brief.ts): 881,199 B. 853 -> 861 KiB.
+一键复刻 as a queued task: the remake page submits it, the task page shows
+its stages and 去复刻 (pages/task-detail/remake.ts): 882,689 B. 861 -> 863 KiB.
+生成同款 straight from the task page: model and length picked for the
+reference video, description built from the breakdown, one points
+confirmation (pages/task-detail/remake.ts): 887,029 B. 863 -> 867 KiB.
+剧情带货 / 探店 presets: 热门案例 from the hot feed, a picture entry and 清空
+(pages/create/feature-cases.ts): 891,513 B. 867 -> 871 KiB.
+Feature pages after the reference screenshots: picture-style cards (OSS
+art), text examples, 清空, two-column option tiles and switches; 证件照
+sizes: 898,106 B. 871 -> 878 KiB.
+Interface-first feature pages do their real part: uploads into the user's
+materials with progress and thumbnails, option sheets, and required-input
+checks before 即将开放 (pages/feature/actions.ts): 904,380 B. 878 -> 884 KiB.
+DeepSeek / 豆包 on the Agent: model chips, the 按量 per-turn price above
+the composer (pages/agent/models.ts) and the 按量 confirm wording: 909,645 B.
+884 -> 889 KiB.
+Agent 创作项目: project bar and sheet, materials, the 创作方案 card and
+generation cards, project-scoped history (pages/agent/*, services/agent.ts,
+utils/agent-plan.ts): 936,004 B. 889 -> 915 KiB.
+Agent review: plan text for 复制, per-skill guidance in an empty project,
+keeping signed material links across visits: 937,175 B. 915 -> 916 KiB.
+Agent colour pass: skill photos on the project bar, sheet and empty
+project, plan covers and shot thumbnails from the project's materials,
+highlighted add buttons: 942,173 B. 916 -> 921 KiB.
+Agent polish: plan versions with old ones collapsed, the points on
+确认生成, per-skill examples and follow-ups, generation status chips,
+正在写方案 hint: 947,762 B. 921 -> 926 KiB.
+Agent user pass: projects named after their first plan, confirm before
+removing a material, several pictures per pick, long-press preview, a
+note when the chat model cannot see pictures: 951,470 B. 926 -> 930 KiB.
+Agent output handling: ```json and repeated plan blocks, cut-off or
+malformed plans flagged with 重新整理, Chinese plan values, Markdown-free
+prose, mentions renumbered to the materials sent, richer generation
+cards: 955,739 B. 930 -> 934 KiB.
+Agent: earlier plans open and can be used (用这一版生成); short screens
+fold the materials strip into one line: 958,405 B. 934 -> 937 KiB.
+Agent: 新建 back to the skill picker beside 切换, empty project list hint:
+959,678 B. 937 -> 938 KiB.
+Loading page for slow first loads (components/page-loading) on eight
+detail pages and hot video search, slow-network line on list skeletons:
+962,454 B. 938 -> 940 KiB.
+Loading on the remaining slow waits: 授权开通, 登录, 分享作品, 文案提取,
+优秀作品, the Agent picker (with retry; skills listed before sign-in):
+964,151 B. 940 -> 942 KiB.
+Faster Agent replies: only named pictures are sent, 1.5 s checks while
+a reply is coming, waiting seconds shown: 965,950 B. 942 -> 944 KiB.
+Raises from 944 KiB on (Agent streaming, 一键复刻, AI试衣, Codex art,
+功能使用, feature examples …) are listed one by one, each with its
+reason and measured size, in docs/miniprogram-invite-code-budget.md.
+Latest: payment safety review — logout keeps the per-user pending lock,
+one purchase per session, signed orders are not reported as submitted, a
+waiting order is re-checked, server-side expiry (services/payment.ts,
+pages/wallet/checkout.ts): 1,120,074 B. 1091 -> 1094 KiB.
+Release compliance: public user agreement / privacy policy rendered from
+server data, real customer-service and complaint actions, and legal links
+on login, activation and settings pages; the mini-program filing number is
+shown in settings and legal contacts: 1,127,249 B. 1094 -> 1101 KiB.
+Reviewed ordinary-signup path: the activation page exposes the server
+switch and a session-safe direct-registration action while preserving
+invite priority: 1,128,318 B. 1101 -> 1102 KiB. See
+docs/open-signup-budget.md.
+Production review routing then removed the legacy automatic trial-debug
+gate: trial/review and release use HTTPS production, development stays on
+test. Combined size: 1,127,163 B. 1102 -> 1101 KiB.
+Privacy review correction: shared unchecked consent control, readable legal
+links, and hard guards for WeChat phone, fallback WeChat and SMS login:
+1,130,936 B. 1101 -> 1105 KiB. See docs/privacy-consent-budget.md.
+Legal review availability: complete service agreement, privacy policy and
+support contacts are bundled as an offline fallback, so a transient API
+failure cannot render a blank legal page: 1,138,567 B. 1105 -> 1112 KiB.
+See docs/legal-offline-budget.md.
+Consent alignment: anonymous visit IDs, device platform and feature-click
+beacons now stay off until the user enables detailed statistics:
+1,138,864 B. 1112 -> 1113 KiB. See docs/privacy-consent-budget.md.
+Public shared works add a visible AI-generated label and complaint entry:
+after legal pages stop making runtime requests, 1,139,124 B, still within
+the reviewed 1113 KiB ceiling.
+Visitor admission keeps every page readable while write/paid operations
+fail closed on the server: 1,139,269 B, still within 1113 KiB. See
+docs/visitor-access.md.
+Test experience builds again isolate the HTTP test API and gate their first
+requests on automatic trial debugging: 1,140,339 B. 1113 -> 1114 KiB. See
+docs/trial-debug.md.
+Activation polish groups consent and login in one compact surface, scales
+the brand hero and adapts short/narrow phones: 1,141,829 B. 1114 -> 1116 KiB.
+Activation UI pass: a small custom consent check and tall-phone spacing:
+1,143,104 B. 1116 -> 1117 KiB.
+替换 for references: swap a picture in place so @图片N keeps pointing at
+it (create page, its viewer and ×, template slots, Agent attachments):
+1,149,730 B. 1117 -> 1123 KiB.
+Virtual-payment recovery: issued orders no longer show an unusable pay
+countdown, and an explicitly confirmed unpaid order can release the local
+checkout lock while remaining queryable: 1,151,143 B. 1123 -> 1125 KiB.
+Legacy-release capability negotiation keeps visitor browsing and new video
+billing models away from clients that cannot render them: 1,152,471 B.
+1125 -> 1126 KiB.
+生成同款 takes its description and the original's size from the server,
+keeps the original's ratio, guards swaps and offers 重新拆解; 优秀作品 keeps
+its list after a preview: 1,157,348 B. 1126 -> 1131 KiB.
+A breakdown not read for the network offers 重新读取: 1,158,836 B. -> 1132 KiB.
+Agent box limit from 模型管理 (1,159,268 B, 1133 KiB); 20,000 limits, bound swaps, 重新拆解, swap looks: 1,162,276 B. -> 1136 KiB.
+Agent materials kept right (ordered saves, mentions, model fit, retry): 1,166,272 B. -> 1139 KiB
+plan resolution/length/ratio kept or nearest, said and asked: 1,170,192 B. -> 1143 KiB
+Agent @ 引用: 1,177,737 B. -> 1151 KiB
+approved short-video player, API validation and signed-URL refresh: 1,181,850 B. -> 1155 KiB
+时长 asked when the prompt says another length: 1,184,810 B. -> 1158 KiB
+shared creation modules in the main package, subpackage preloads, player back bar, nav titles kept clear of the capsule: 1,186,276 B. -> 1159 KiB
+账号密码登录 and 设置 › 登录密码, 修改 by SMS code (微信审核): 1,196,937 B. -> 1169 KiB.
+every video on the approved plugin's page (微信审核: video-cover, playVideo, player hand-over): 1,200,565 B. -> 1173 KiB.
+优秀作品 ten at a time, the next ten on scrolling: 1,202,434 B. -> 1175 KiB.
+```

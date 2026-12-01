@@ -7,9 +7,12 @@
 | --- | --- | --- |
 | GET | /config | 已上架且可用的真实模型、参数、参考素材类型、模板分类和登录能力 |
 | POST | /auth/wechat | `{code}`，服务端向微信换取身份，返回业务会话 |
+| POST | /auth/password/login | `{phone, password, source, wechatCode}` 账号密码登录，只登录已验证该手机号并设置过密码的账号，见 [password-login.md](password-login.md) |
 | POST | /auth/logout | 撤销当前会话 |
 | GET / POST | /access、/access/join | 查询使用授权 / 用服务商分享码加入；微信登录本身不授予业务权限 |
 | GET / PUT | /me | 当前用户资料、作品统计 / 版本化更新 |
+| GET / PUT | /me/password | 是否已设置登录密码 `{set, phone}` / `{password, code}` 设置，修改时 `code` 为手机验证码 |
+| POST | /me/password/code | 向本人已验证手机号发送修改密码验证码 |
 | GET | /templates | 已发布视频模板，支持 `category`、`q`（用户端只匹配标题、简介、分类，不匹配私有提示词；小程序输入停顿 0.4 秒自动搜索，搜索时跨全部分类）；`kind=video`，其他类型返回空列表 |
 | GET | /templates/{id} | 已发布模板详情及新签名封面 URL |
 | POST | /assets | multipart `file`，本人素材；头像最多 5 MB |

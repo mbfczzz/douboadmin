@@ -5,6 +5,7 @@ import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
 import { removeMention } from "../../utils/mention-text";
+import { playVideo } from "../../utils/play-video";
 
 // Pictures and videos are attached to the message being written and go
 // with that message only. Each upload is also kept on the project, numbered
@@ -146,7 +147,7 @@ export const materialHandlers = {
     const m = this.data.materials.find((x) => x.id === e.currentTarget.dataset.id);
     if (!m) return;
     if (m.isImage) wx.previewImage({ urls: [m.data.url], current: m.data.url });
-    else wx.previewMedia({ sources: [{ url: m.data.url, type: "video", poster: m.data.thumbnailUrl || "" }] });
+    else playVideo(this, m.data.url, m.label);
   },
 };
 

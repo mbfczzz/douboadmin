@@ -33,7 +33,6 @@ export function clearSession() {
   wx.removeStorageSync("douboSession");
   wx.removeStorageSync("token");
   wx.removeStorageSync("analytics-consent");
-  wx.removeStorageSync("autoplay-preference");
 }
 export function completeLogin() {
   const p = pendingLogin;
@@ -80,12 +79,14 @@ export function login(purpose: LoginPurpose = "default"): Promise<void> {
   });
   return promise;
 }
-// "使用其他手机号": the SMS code for another phone's account.
+// "使用其他手机号": the SMS code for another phone's account; 密码登录: the
+// password the account set in 设置.
 export type SmsLogin = { phone: string; code: string; challenge: string };
+export type PasswordLogin = { phone: string; password: string };
 export function sendPhoneCode(phone: string) {
   return publicRequest<{ challenge: string; resendIn: number }>("/auth/phone/code", "POST", { phone, source: "miniprogram" });
 }
-export async function signIn(mode: "wechat" | "demo" | "phone" = "wechat", phoneCode?: string, sms?: SmsLogin) {
+export async function signIn(mode: "wechat" | "demo" | "phone" | "password" = "wechat", phoneCode?: string, sms?: SmsLogin | PasswordLogin) {
   const generation = authGeneration;
   if (exchange?.generation === generation) {
     if (exchange.mode !== mode || exchange.phoneCode !== phoneCode) throw new Error("请等待当前登录完成");
@@ -95,12 +96,12 @@ export async function signIn(mode: "wechat" | "demo" | "phone" = "wechat", phone
   attempt.promise = (async () => {
     let body: object;
     let endpoint = "/auth/wechat";
-    if (mode === "phone") {
+    if (mode === "phone" || mode === "password") {
       // The WeChat code lets the session pay with WeChat; login works without it.
       const wechat = await wx.login({ timeout: 10000 }).catch(() => undefined);
       if (generation !== authGeneration) throw new AuthCancelledError();
       body = { ...sms, source: "miniprogram", ...(wechat?.code ? { wechatCode: wechat.code } : {}) };
-      endpoint = "/auth/phone/login";
+      endpoint = mode === "phone" ? "/auth/phone/login" : "/auth/password/login";
     } else if (mode === "wechat") {
       let result: WechatMiniprogram.LoginSuccessCallbackResult;
       try {

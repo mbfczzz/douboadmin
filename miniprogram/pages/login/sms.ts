@@ -1,5 +1,6 @@
 import { sendPhoneCode, signIn, error, AuthCancelledError } from "../../utils/api";
 import { requireLegalConsent } from "../../services/legal-consent";
+import { countdown } from "../../utils/sms-countdown";
 
 // "使用其他手机号": sign in another phone's account with an SMS code, instead
 // of the account this WeChat is already linked to.
@@ -12,24 +13,15 @@ type Page = {
 };
 const validPhone = (p: string) => /^1\d{10}$/.test(p);
 
-function countdown(page: Page, seconds: number) {
-  clearInterval(page.smsTimer);
-  page.setData({ smsWait: seconds });
-  page.smsTimer = setInterval(() => {
-    const left = page.data.smsWait - 1;
-    if (page.destroyed || left <= 0) clearInterval(page.smsTimer);
-    if (!page.destroyed) page.setData({ smsWait: Math.max(0, left) });
-  }, 1000) as unknown as number;
-}
-
 export const smsState = { smsOpen: false, smsPhone: "", smsCode: "", smsChallenge: "", smsWait: 0, smsCodeFocus: false };
 
 export const smsHandlers = {
   otherPhone(this: Page) {
-    this.setData({ smsOpen: true });
+    this.setData({ smsOpen: true, passwordOpen: false });
   },
+  // Back to 手机号授权 / 微信登录 from either form.
   closeSms(this: Page) {
-    this.setData({ smsOpen: false });
+    this.setData({ smsOpen: false, passwordOpen: false });
   },
   smsPhoneInput(this: Page, e: WechatMiniprogram.Input) {
     this.setData({ smsPhone: e.detail.value.trim() });

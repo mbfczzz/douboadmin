@@ -3,7 +3,7 @@
   <view wx:if="{{loadError}}" class="biz-error" bindtap="load">{{loadError}} · 点击重试</view>
   <page-loading wx:if="{{(loading&&!video)||busy}}" show text="{{busy?'正在开始复刻…':'正在读取抖音视频…'}}" />
   <view wx:elif="{{video}}" class="biz-card remake-source">
-    <video wx:if="{{video.url}}" class="biz-preview" src="{{video.url}}" poster="{{video.cover}}" controls />
+    <video-cover wx:if="{{video.url}}" class="biz-preview" src="{{video.url}}" cover="{{video.cover}}" title="{{video.title}}" />
     <image wx:else class="biz-image" src="{{video.cover}}" mode="aspectFill" />
     <text class="biz-heading remake-title">{{video.title}}</text>
     <view class="remake-meta">

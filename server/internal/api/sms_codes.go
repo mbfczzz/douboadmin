@@ -124,27 +124,36 @@ func (a *Server) sendSMSCode(w http.ResponseWriter, r *http.Request) {
 	if !a.allowAll(w, r, "发送过于频繁，请 60 秒后再试", limit{"sms-ip:" + clientIP(r), 10}, limit{"sms-user:" + user, 1}, limit{"sms-phone:" + phone, 1}) {
 		return
 	}
-	ctx, today := r.Context(), time.Now().In(reportZone).Format("2006-01-02")
-	if taken, e := a.phoneTaken(ctx, phone, user); e != nil {
+	if taken, e := a.phoneTaken(r.Context(), phone, user); e != nil {
 		dbError(w, e)
 		return
 	} else if taken {
 		fail(w, 400, errPhoneTaken)
 		return
 	}
+	if out, ok := a.sendUserCode(w, r, user, phone); ok {
+		reply(w, 200, out)
+	}
+}
+
+// sendUserCode texts user a fresh code for phone (registration, or 修改密码
+// to the verified phone) within the daily caps; callers check the phone and
+// the per-minute limits. A code proves the user holds phone right now.
+func (a *Server) sendUserCode(w http.ResponseWriter, r *http.Request, user, phone string) (map[string]any, bool) {
+	ctx, today := r.Context(), time.Now().In(reportZone).Format("2006-01-02")
 	row, c, e := a.smsCode(ctx, user)
 	if e != nil && !errors.Is(e, core.ErrNotFound) {
 		dbError(w, e)
-		return
+		return nil, false
 	}
 	prow, p, e := recordOf[smsDay](ctx, a.Store, "sms_phones", phone)
 	if e != nil && !errors.Is(e, core.ErrNotFound) {
 		dbError(w, e)
-		return
+		return nil, false
 	}
 	if c.smsDay.full(today) || p.full(today) {
 		fail(w, 429, "今日验证码发送次数已达上限，请明天再试")
-		return
+		return nil, false
 	}
 	n, _ := rand.Int(rand.Reader, big.NewInt(1000000))
 	code := fmt.Sprintf("%06d", n.Int64())
@@ -161,7 +170,7 @@ func (a *Server) sendSMSCode(w http.ResponseWriter, r *http.Request) {
 			slog.Warn("sms send failed", "error", e.Error())
 			fail(w, 502, "短信发送失败，请稍后重试")
 		}
-		return // the previous code, if any, stays valid
+		return nil, false // the previous code, if any, stays valid
 	}
 	c.Phone, c.Digest, c.ExpiresAt, c.Attempts = phone, smsDigest(user, phone, code), time.Now().Add(smsTTL), 0
 	c.Sent++
@@ -175,12 +184,12 @@ func (a *Server) sendSMSCode(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(e, core.ErrConflict) {
 		fail(w, 429, "发送过于频繁，请 60 秒后再试")
-		return
+		return nil, false
 	} else if e != nil {
 		dbError(w, e)
-		return
+		return nil, false
 	}
-	reply(w, 200, out)
+	return out, true
 }
 
 // recordOf reads one JSON record; a missing record yields the zero value.

@@ -39,7 +39,6 @@ Page({
     favoriteBusy: false,
     sourceOpen: false,
     uploadExample: "", // how a product photo should look (showArt)
-    autoplay: false, // follows the 自动播放 preference, as on the templates page
     sources: [
       { label: "相册", icon: "image", hint: "已有的商品照", tone: "image", image: "" },
       { label: "拍照", icon: "camera", hint: "现在就拍一张", tone: "video", image: "" },
@@ -67,7 +66,6 @@ Page({
     const known = recallRow<Row<Template>>(o.id);
     if (known?.data.kind === "video")
       this.setData({ template: known, loading: false, fixedCount: ["i2v", "keyframe"].includes(known.data.mode) });
-    this.setData({ autoplay: wx.getStorageSync("autoplay-preference") === true });
   },
   onShow() {
     this.visible = true;

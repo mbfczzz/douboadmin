@@ -9,7 +9,7 @@
       wx:if="{{work.kind==='image'}}"
       images="{{work.results}}"
       bind:preview="preview"
-    /><video wx:else class="biz-preview" src="{{work.result}}" controls /><view
+    /><video-cover wx:else class="biz-preview" src="{{work.result}}" cover="{{work.thumbnailUrl}}" title="{{work.title}}" /><view
       wx:if="{{work.prompt}}"
       class="biz-note"
       ><template is="prompt-text" data="{{parts:refs.segments(work.prompt,[])}}" /></view

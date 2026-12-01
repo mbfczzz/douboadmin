@@ -79,6 +79,25 @@ func (s *Sessions) create(ctx context.Context, v Identity) (string, error) {
 	s.local[tokenKey(token)] = v
 	return token, nil
 }
+
+// update rewrites a live session in place, keeping its expiry; a session
+// already gone stays gone.
+func (s *Sessions) update(ctx context.Context, t string, v Identity) error {
+	if s.Redis != nil {
+		b, _ := json.Marshal(v)
+		err := s.Redis.SetArgs(ctx, tokenKey(t), b, redis.SetArgs{Mode: "XX", KeepTTL: true}).Err()
+		if errors.Is(err, redis.Nil) {
+			return nil
+		}
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.local[tokenKey(t)]; ok {
+		s.local[tokenKey(t)] = v
+	}
+	return nil
+}
 func (s *Sessions) Get(ctx context.Context, t string) (Identity, error) {
 	var v Identity
 	if s.Redis != nil {

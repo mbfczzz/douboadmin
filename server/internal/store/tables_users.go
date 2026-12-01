@@ -25,6 +25,9 @@ func init() {
 		Table{Name: "phone_owners", Comment: "手机号归属，保证一个号码只属于一个用户；id = 手机号", Cols: []Col{
 			c("user", Key),
 		}},
+		Table{Name: "user_passwords", Comment: "手机号+密码登录的密码（bcrypt 摘要）；id = 用户 id", Owner: "用户", Cols: []Col{
+			c("hash", Short), c("changedAt", Time),
+		}},
 		Table{Name: "sms_codes", Comment: "短信验证码（摘要）与每日发送计数；id = 用户 id", Owner: "用户", Cols: []Col{
 			c("phone", Key), c("digest", Key), c("expiresAt", Time), c("attempts", Int), c("day", Key), c("sent", Int),
 		}},

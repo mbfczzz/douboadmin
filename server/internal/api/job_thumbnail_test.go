@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
+	"encoding/json"
 	"fmt"
 	"io"
 	"testing"
@@ -70,5 +71,31 @@ func TestImportJobThumbnailIsAVideoSnapshot(t *testing.T) {
 	a.presentJob(context.WithValue(t.Context(), identityKey, Identity{Role: "user", ID: "user-a"}), &j)
 	if j.ThumbnailURL == "" || j.ResultAssetID != "original" {
 		t.Fatalf("%+v", j)
+	}
+}
+
+// A shared video carries its first frame: the page shows it as the cover
+// that opens the player.
+func TestSharedVideoCarriesItsCover(t *testing.T) {
+	a, user, _ := setup(t)
+	ctx := t.Context()
+	a.Media = &media.Service{Store: a.Store, Objects: &thumbnailObjects{}}
+	_, _ = a.Store.Put(ctx, "users", core.Record{ID: "user-a", Data: core.Data(map[string]any{"disabled": false})}, 0)
+	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "clip", Owner: "user-a", Data: core.Data(media.Asset{Key: "results/clip.mp4", Type: "video/mp4"})}, 0)
+	j := core.NewJob("user-a", "video-share", core.JobInput{Kind: "video", Model: "demo-image"})
+	_, _ = a.Store.CreateJob(ctx, j)
+	claimed, _ := a.Store.Claim(ctx)
+	if e := a.Store.Finish(ctx, claimed, "asset:clip", ""); e != nil {
+		t.Fatal(e)
+	}
+	w := call(a, "POST", "/api/shares", user, "", map[string]any{"jobId": j.ID, "title": "视频作品"})
+	var share struct{ Token string }
+	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &share) != nil {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	var work struct{ Result, ThumbnailURL string }
+	w = call(a, "GET", "/api/shares/"+share.Token, "", "", nil)
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &work) != nil || work.Result != "https://fixture.test/original" || work.ThumbnailURL != "https://fixture.test/signed-small" {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }

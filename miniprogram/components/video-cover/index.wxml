@@ -1,0 +1,4 @@
+<view class="video-cover" bindtap="play" hover-class="video-cover-pressed" aria-role="button" aria-label="{{'播放'+(title||'视频')}}">
+  <image wx:if="{{cover}}" class="cover" src="{{cover}}" mode="{{fit}}" bindload="loaded" />
+  <view class="play"><t-icon name="play-circle" size="48" /><text wx:if="{{!cover}}">点击播放视频</text></view>
+</view>

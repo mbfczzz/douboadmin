@@ -5,12 +5,12 @@
   ><page-loading show="{{loading&&!video}}" text="正在读取视频详情…"></page-loading
   ><block wx:if="{{video}}"
     ><view class="biz-card"
-      ><video
+      ><video-cover
         wx:if="{{video.url}}"
         class="biz-preview"
         src="{{video.url}}"
-        poster="{{video.cover}}"
-        controls
+        cover="{{video.cover}}"
+        title="{{video.title}}"
       /><image
         wx:else
         class="biz-image"

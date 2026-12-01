@@ -32,6 +32,7 @@ func TestDeleteIncludesUniqueCurrentUsersAndRevokesAllClientSessions(t *testing.
 	phone, _ := p["phone"].(string)
 	a.Store.Put(t.Context(), "phone_owners", core.Record{ID: phone, Data: core.Data(phoneOwner{User: "user-a"})}, 0)
 	wallet, _ := a.Store.Put(t.Context(), "wallets", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(core.Wallet{UserID: "user-a", Available: 777})}, 0)
+	a.Store.Put(t.Context(), "user_passwords", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(userPassword{Hash: "$2a$10$fixture"})}, 0)
 	preview := deletionPreview(t, a, super, branch)
 	if preview.Users != 2 {
 		t.Fatal("users must be deduplicated and exclude old registrations", preview)
@@ -56,6 +57,9 @@ func TestDeleteIncludesUniqueCurrentUsersAndRevokesAllClientSessions(t *testing.
 		if data["archived"] == true {
 			t.Fatal("unrelated user deleted", user)
 		}
+	}
+	if _, pw, _ := recordOf[userPassword](t.Context(), a.Store, "user_passwords", "user-a"); pw.Hash != "" {
+		t.Fatal("a deleted user's password was kept")
 	}
 	_, reservation, _ := recordOf[phoneOwner](t.Context(), a.Store, "phone_owners", phone)
 	if reservation.User != "" {

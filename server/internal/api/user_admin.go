@@ -111,6 +111,9 @@ func (a *Server) archiveUser(w http.ResponseWriter, r *http.Request) {
 		if _, _, e := store.LockWallet(tx, row.ID); e != nil {
 			return e
 		}
+		if e := store.ClearPassword(tx, row.ID); e != nil {
+			return e
+		}
 		var e error
 		row, e = putUniqueUser(tx, row, input.Version)
 		if e != nil {

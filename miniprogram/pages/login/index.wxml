@@ -22,6 +22,12 @@
       </view>
       <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||!legalAgreed||smsPhone.length!==11||smsCode.length!==6||!smsChallenge}}" bindtap="smsLogin">登录</button>
     </view>
+    <view wx:elif="{{passwordOpen}}" class="sms-form">
+      <view class="sms-box"><text class="sms-prefix">+86</text><input class="sms-input" type="number" maxlength="11" placeholder="请输入手机号" placeholder-class="sms-placeholder" value="{{smsPhone}}" bindinput="smsPhoneInput" /></view>
+      <view class="sms-box"><input class="sms-input" password maxlength="32" placeholder="请输入密码" placeholder-class="sms-placeholder" value="{{password}}" bindinput="passwordInput" bindconfirm="passwordLogin" /></view>
+      <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||!legalAgreed||smsPhone.length!==11||!password}}" bindtap="passwordLogin">登录</button>
+      <text class="login-explain">首次请用手机号授权或验证码登录，之后可在「我的 › 设置」中设置或修改密码。</text>
+    </view>
     <block wx:else>
     <button wx:if="{{phoneReady&&legalAgreed}}" class="phone-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{!wechatReady||busy||returning}}">手机号授权登录</button>
     <button wx:elif="{{phoneReady}}" class="phone-login" disabled="{{!wechatReady||busy||returning}}" bindtap="needConsent">手机号授权登录</button>
@@ -44,7 +50,10 @@
     </button>
     </block>
   </block>
-  <button wx:if="{{wechatReady&&!loading&&!loadError}}" class="text-button phone-alternative" disabled="{{busy||returning}}" bindtap="{{smsOpen?'closeSms':'otherPhone'}}">{{smsOpen?'返回微信登录':'使用其他手机号'}}</button>
+  <view wx:if="{{!loading&&!loadError}}" class="login-alternatives">
+    <button wx:if="{{wechatReady}}" class="text-button" disabled="{{busy||returning}}" bindtap="{{smsOpen?'closeSms':'otherPhone'}}">{{smsOpen?'返回微信登录':'使用其他手机号'}}</button>
+    <button class="text-button" disabled="{{busy||returning}}" bindtap="{{passwordOpen?'closeSms':'openPassword'}}">{{passwordOpen?'返回微信登录':'账号密码登录'}}</button>
+  </view>
   <button class="text-button browse" disabled="{{busy||returning}}" bindtap="back">
     {{activationRequired?'返回授权页':backLabel}}
   </button>

@@ -3,6 +3,7 @@ import { pickMention, appendMention, cancelMention } from "./mentions";
 import { openReferencePreview, closeViewer } from "./reference-preview";
 import { positionMention } from "./mention-position";
 import { replaceReference, removeOrReplace } from "./replace";
+import { playVideo } from "../../utils/play-video";
 
 type Editor = VisibleEditor & ReferenceEditor & { removeAsset(id: string): void };
 type Tap = WechatMiniprogram.TouchEvent;
@@ -23,10 +24,10 @@ export const referenceHandlers = {
     this.setData({ keyboardHeight: Math.max(0, e.detail.height) });
     if (this.data.mentionOpen) positionMention(this);
   },
-  // Images open the in-page viewer (引用 / 替换 / 删除); videos play full screen.
+  // Images open the in-page viewer (引用 / 替换 / 删除); videos play on the plugin's page.
   previewReference(this: Editor, e: Tap) {
     const asset = this.data.assets.find((a) => a.id === e.currentTarget.dataset.id);
-    if (asset?.isVideo) wx.previewMedia({ sources: [{ url: asset.data.url, type: "video", poster: asset.data.thumbnailUrl || undefined }], fail() {} });
+    if (asset?.isVideo) playVideo(this, asset.data.url, "参考视频");
     else void openReferencePreview(this, e.currentTarget.dataset.id);
   },
   pickMention(this: Editor, e: Tap) {

@@ -158,6 +158,10 @@ func (a *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "手机号已通过短信验证，不能在此修改")
 			return
 		}
+		if identity(r).PasswordVersion != "" {
+			fail(w, 403, passwordSessionPhone)
+			return
+		}
 		if value != "" && !validPhone.MatchString(value) {
 			fail(w, 400, "请填写有效手机号")
 			return

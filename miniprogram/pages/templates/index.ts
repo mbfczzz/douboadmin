@@ -20,7 +20,6 @@ Page({
     total: 0,
     page: 1,
     hero: null as Card | null,
-    heroPlay: false, // the featured preview plays only while the page shows
     stickyTop: 0,
     hasMore: false,
     columns: [] as ReturnType<typeof layout>["columns"],
@@ -46,7 +45,7 @@ Page({
     clearTimeout(this.searchTimer);
     this.visible = false;
     stopTaskCount(this);
-    this.setData({ heroPlay: false, shown: false, loading: false });
+    this.setData({ shown: false, loading: false });
     this.loadVersion++;
     this.fetching = false;
   },
@@ -56,8 +55,7 @@ Page({
   },
   onShow() {
     this.visible = true;
-    // The muted preview follows 作品预览自动播放 (off by default).
-    this.setData({ heroPlay: wx.getStorageSync("autoplay-preference") === true, shown: true });
+    this.setData({ shown: true });
     this.applyTabView();
   },
   // 模板 or 优秀: the tab bar sets the view, this page shows it in place.
@@ -157,9 +155,11 @@ Page({
   more() {
     if (this.data.hasMore) void this.load(true, true);
   },
-  // Scrolling to the bottom loads the next page; there is no "more" button.
+  // Scrolling to the bottom loads the next page (templates, or 优秀作品's
+  // next ten); there is no "more" button.
   onReachBottom() {
-    if (!this.data.featured) this.more();
+    if (this.data.featured) void this.selectComponent("#featured")?.more();
+    else this.more();
   },
   choose(e: WechatMiniprogram.TouchEvent) {
     clearTimeout(this.searchTimer);

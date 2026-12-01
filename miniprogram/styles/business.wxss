@@ -190,8 +190,11 @@ button.biz-secondary {
   flex: 1;
   min-width: 0;
 }
+/* A video's cover (components/video-cover), as tall as a <video> was. */
 .biz-preview {
+  display: block;
   width: 100%;
+  height: 225px;
   border-radius: 10px;
   background: var(--ui-field);
 }
