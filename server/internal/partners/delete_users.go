@@ -114,6 +114,9 @@ func archiveDeletionUser(tx store.Transaction, item deletionRow, reason, actor s
 			return e
 		}
 	}
+	if e := store.ClearPassword(tx, item.row.ID); e != nil {
+		return e
+	}
 	item.data["disabled"], item.data["archived"], item.data["statusReason"] = true, true, reason
 	item.row.Data = core.Data(item.data)
 	if _, e := tx.Put("users", item.row, item.row.Version); e != nil {

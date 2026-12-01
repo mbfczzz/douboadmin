@@ -16,6 +16,7 @@ import { canEnter, activationRedirect } from "../../services/access";
 import { supportsPhoneLogin, authorizedPhoneCode } from "../../services/phone-login";
 import { showArt } from "../../utils/ui-art";
 import { smsState, smsHandlers } from "./sms";
+import { passwordState, passwordHandlers } from "./password";
 import {
   legalConsent,
   legalConsentState,
@@ -38,11 +39,13 @@ Page({
     returning: false,
     activationRequired: false,
     ...smsState,
+    ...passwordState,
   },
   legalConsent,
   needConsent,
   privacy: openPrivacy,
   ...smsHandlers,
+  ...passwordHandlers,
   smsTimer: 0,
   completed: false,
   destroyed: false,

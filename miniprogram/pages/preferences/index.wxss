@@ -51,3 +51,43 @@
   align-items: center;
   gap: 12px;
 }
+/* 登录密码: the form opens under its row. */
+.password-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 16px;
+}
+.password-form .biz-note {
+  margin-top: 0;
+}
+.password-form button.biz-action {
+  margin-top: 4px;
+}
+.password-form + .general-row {
+  border-top: 1px solid var(--ui-border);
+}
+/* 修改密码: the code texted to the verified phone, beside its send button. */
+.password-code {
+  display: flex;
+  gap: 10px;
+}
+.password-code .biz-input {
+  flex: 1;
+  min-width: 0;
+}
+button.code-send {
+  flex: none;
+  width: 112px;
+  height: 52px;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--ui-radius-control);
+  font-size: 14px;
+  line-height: 52px;
+  color: var(--ui-brand);
+  background: var(--ui-field);
+}
+button.code-send[disabled] {
+  color: var(--ui-muted);
+}

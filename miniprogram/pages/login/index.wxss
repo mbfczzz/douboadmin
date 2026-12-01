@@ -162,3 +162,15 @@ button.sms-send[disabled] {
 .sms-form button.phone-login {
   margin-top: 8px;
 }
+/* 使用其他手机号 · 账号密码登录: the other ways in, side by side. */
+.login-alternatives {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+.login-alternatives button.text-button {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 4px;
+}

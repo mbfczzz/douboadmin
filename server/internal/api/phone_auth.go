@@ -157,25 +157,31 @@ func (a *Server) phoneLogin(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, problem)
 		return
 	}
-	// Mini-program "使用其他手机号": the session also carries this WeChat
-	// OpenID (WeChat Pay needs it) without relinking the WeChat identity,
-	// which stays with the account it already belongs to.
+	a.userLogin(w, r, Identity{ID: user}, v.Source, v.WechatCode, "phone", isNew)
+}
+
+// userLogin starts session s (its ID, and a password sign-in's version) of a
+// phone or password sign-in. From the mini-program it also carries this
+// WeChat OpenID (WeChat Pay needs it) without relinking the WeChat identity,
+// which stays with the account it already belongs to.
+func (a *Server) userLogin(w http.ResponseWriter, r *http.Request, s Identity, source, wechatCode, provider string, isNew bool) {
 	openID := ""
-	if v.WechatCode != "" && v.Source == "miniprogram" {
-		if openID, e = a.WeChat.Exchange(r.Context(), v.WechatCode); e != nil {
+	if wechatCode != "" && source == "miniprogram" {
+		var e error
+		if openID, e = a.WeChat.Exchange(r.Context(), wechatCode); e != nil {
 			openID = ""
 		}
 	}
-	session := Identity{ID: user, Account: user, Role: "user", Expires: time.Now().Add(24 * time.Hour)}
+	s.Account, s.Role, s.Expires = s.ID, "user", time.Now().Add(24*time.Hour)
 	if openID != "" {
-		session.WeChatOpenID, session.WeChatAppID = openID, a.Config.WeChatAppID
+		s.WeChatOpenID, s.WeChatAppID = openID, a.Config.WeChatAppID
 	}
-	token, e := a.Sessions.create(r.Context(), session)
+	token, e := a.Sessions.create(r.Context(), s)
 	if e != nil {
 		dbError(w, e)
 		return
 	}
-	reply(w, 200, map[string]any{"token": token, "userId": user, "expiresIn": 86400, "provider": "phone", "isNewUser": isNew, "source": v.Source, "activationRequired": a.Config.RequireActivation})
+	reply(w, 200, map[string]any{"token": token, "userId": s.ID, "expiresIn": 86400, "provider": provider, "isNewUser": isNew, "source": source, "activationRequired": a.Config.RequireActivation})
 }
 
 func (a *Server) phoneCandidate(ctx context.Context, phone string) (string, error) {

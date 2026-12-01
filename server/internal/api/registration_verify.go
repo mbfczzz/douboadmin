@@ -38,6 +38,14 @@ func (a *Server) register(w http.ResponseWriter, r *http.Request) {
 	if !a.allowAll(w, r, "验证过于频繁，请稍后再试", limit{"sms-verify:" + user, 10}) {
 		return
 	}
+	if keeps, e := a.keepsPhone(r.Context(), identity(r), phone); e != nil || !keeps {
+		if e != nil {
+			dbError(w, e)
+		} else {
+			fail(w, 403, passwordSessionPhone)
+		}
+		return
+	}
 	if a.textRisky(r, wechat.SceneProfile, name) {
 		fail(w, 400, unsafeText)
 		return

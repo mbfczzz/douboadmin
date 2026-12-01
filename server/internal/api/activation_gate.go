@@ -18,7 +18,8 @@ func tokenFrom(r *http.Request) string {
 
 // The registration and activation steps themselves stay reachable.
 var activationSteps = map[string]bool{"/api/access": true, "/api/access/sms": true, "/api/access/profile": true,
-	"/api/access/direct": true, "/api/access/join": true, "/api/auth/logout": true}
+	"/api/access/direct": true, "/api/access/join": true, "/api/auth/logout": true,
+	"/api/me/password": true, "/api/me/password/code": true}
 
 func activationExempt(path string) bool { return activationSteps[path] }
 func (a *Server) allowActivation(w http.ResponseWriter, r *http.Request, user string, registered bool) (bool, bool) {
@@ -88,6 +89,9 @@ func (a *Server) fullConfig(r *http.Request) (bool, error) {
 	}
 	if id.Role != "user" {
 		return false, nil
+	}
+	if current, e := a.passwordSessionCurrent(r.Context(), id); e != nil || !current {
+		return false, e
 	}
 	flags, e := a.userState(r.Context(), id.ID)
 	if e != nil {

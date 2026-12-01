@@ -61,3 +61,46 @@ func TestSharedRedisSessionsAndAtomicLimit(t *testing.T) {
 		t.Fatal("quota did not expire", e)
 	}
 }
+
+// update keeps a session's expiry and never brings back one already gone.
+func TestSessionUpdateKeepsExpiryInRedis(t *testing.T) {
+	mr := miniredis.RunT(t)
+	r := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer r.Close()
+	s, ctx := NewSessions(r), context.Background()
+	token, _ := s.create(ctx, Identity{ID: "u", Role: "user", Expires: time.Now().Add(24 * time.Hour), PasswordVersion: "v1"})
+	mr.FastForward(time.Hour)
+	if e := s.update(ctx, token, Identity{ID: "u", Role: "user", Expires: time.Now().Add(23 * time.Hour), PasswordVersion: "v2"}); e != nil {
+		t.Fatal(e)
+	}
+	if v, e := s.Get(ctx, token); e != nil || v.PasswordVersion != "v2" || mr.TTL(tokenKey(token)) != 23*time.Hour {
+		t.Fatal(v, e, mr.TTL(tokenKey(token)))
+	}
+	if e := s.update(ctx, "gone", Identity{ID: "u"}); e != nil || mr.Exists(tokenKey("gone")) {
+		t.Fatal("a missing session was created", e)
+	}
+}
+
+// Password tries count in Redis too: a window from the first try, cleared on demand.
+func TestAttemptsCountWithinAWindowInRedis(t *testing.T) {
+	mr := miniredis.RunT(t)
+	r := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	defer r.Close()
+	s, ctx := NewSessions(r), context.Background()
+	for want := 1; want <= 3; want++ {
+		n, left, e := s.attempt(ctx, "password:13800138000", 15*time.Minute)
+		if e != nil || n != want || left <= 14*time.Minute || left > 15*time.Minute {
+			t.Fatal(n, left, e)
+		}
+	}
+	mr.FastForward(15 * time.Minute)
+	if n, _, _ := s.attempt(ctx, "password:13800138000", 15*time.Minute); n != 1 {
+		t.Fatal("a new window after the old one ends", n)
+	}
+	if e := s.clearAttempts(ctx, "password:13800138000"); e != nil {
+		t.Fatal(e)
+	}
+	if n, _, _ := s.attempt(ctx, "password:13800138000", 15*time.Minute); n != 1 {
+		t.Fatal("cleared", n)
+	}
+}

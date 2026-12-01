@@ -126,6 +126,13 @@ func (a *Server) auth(role string, h http.HandlerFunc) http.HandlerFunc {
 				}
 				return
 			}
+			if current, e := a.passwordSessionCurrent(r.Context(), v); e != nil {
+				dbError(w, e)
+				return
+			} else if !current {
+				fail(w, 401, "密码已修改，请重新登录")
+				return
+			}
 			allowed, browsing := a.allowActivation(w, r, v.ID, flags.Registered)
 			if !allowed {
 				return

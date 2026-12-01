@@ -39,6 +39,7 @@ func (a *Server) routes() {
 	m.HandleFunc("POST /api/auth/wechat", a.login)
 	m.HandleFunc("POST /api/auth/phone/code", a.sendPhoneLoginCode)
 	m.HandleFunc("POST /api/auth/phone/login", a.phoneLogin)
+	m.HandleFunc("POST /api/auth/password/login", a.passwordLogin)
 	m.HandleFunc("POST /api/admin/login", a.adminLogin)
 	m.HandleFunc("GET /api/admin/me", a.auth("admin", a.adminMe))
 	m.HandleFunc("PUT /api/admin/me/password", a.auth("admin", a.changeOwnPassword))
@@ -61,6 +62,9 @@ func (a *Server) routes() {
 	m.HandleFunc("GET /api/me/identity", a.auth("user", a.myIdentity))
 	m.HandleFunc("GET /api/me/role", a.auth("user", a.myIdentity))
 	m.HandleFunc("PUT /api/me", a.auth("user", a.updateMe))
+	m.HandleFunc("GET /api/me/password", a.auth("user", a.passwordState))
+	m.HandleFunc("PUT /api/me/password", a.auth("user", a.setPassword))
+	m.HandleFunc("POST /api/me/password/code", a.auth("user", a.sendPasswordCode))
 	m.HandleFunc("GET /api/agent/skills", a.agentSkills) // static product data, shown before sign-in
 	m.HandleFunc("GET /api/agent/sessions", a.auth("user", a.agentSessions))
 	m.HandleFunc("POST /api/agent/sessions", a.auth("user", a.createAgentSession))
