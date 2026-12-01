@@ -44,7 +44,7 @@
         /><view wx:if="{{passwordSet}}" class="password-code"
           ><input class="biz-input" type="number" maxlength="6" placeholder="短信验证码" value="{{passwordCode}}" bindinput="passwordCodeInput"
           /><button class="code-send" disabled="{{smsWait>0||passwordBusy}}" bindtap="sendPasswordCode">{{smsWait>0?smsWait+' 秒后重发':'获取验证码'}}</button></view
-        ><text class="biz-note">{{passwordSet?'修改密码需验证手机号，验证码将发送至 '+passwordPhone+'。':'设置后，可在登录页选择「账号密码登录」，用已验证的手机号和此密码登录。'}}</text
+        ><text class="biz-note">{{passwordSet?'修改密码需验证手机号，验证码将发送至 '+passwordPhone+'。':'设置后，可在登录页的「其他登录方式」里选「密码登录」，用已验证的手机号和此密码登录。'}}</text
         ><button class="biz-action" loading="{{passwordBusy}}" disabled="{{passwordBusy||!newPassword||!passwordAgain||(passwordSet&&passwordCode.length!==6)}}" bindtap="savePassword">{{passwordSet?'修改密码':'保存密码'}}</button></view
       ></block
       ><view class="general-row" bindtap="help" hover-class="row-pressed"><art-icon name="icHelp" size="28" fallback-size="20" glyph="/assets/glyphs/help-muted.png" /><text>帮助与反馈</text><t-icon name="chevron-right" size="18" /></view
