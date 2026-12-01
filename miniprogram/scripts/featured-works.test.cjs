@@ -24,12 +24,13 @@ test("featured videos use the approved short-video plugin", async () => {
   assert.deepEqual(pack.plugins.shortVideo, { version: "1.0.0", provider: "wxe82e33c7a0ea2129" });
   assert.equal(player.usingComponents["short-player"], "plugin://shortVideo/short-player");
   assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<short-player[^>]*src="\{\{work\.result\}\}"/);
-  // The system bar (back, title) above; the plugin's controls in a box kept
-  // clear of the phone's bottom edge, even if it pins them with fixed.
+  // The system bar (back, title) above; the plugin, which sizes itself to the
+  // window height, in a box that tall (nothing cut off, fixed parts held)
+  // ending above the home indicator.
   assert.equal(player.navigationStyle, "default");
   const css = fs.readFileSync("package-video/pages/player/index.wxss", "utf8");
-  assert.match(css, /\.player-page \{[^}]*padding-bottom: calc\(env\(safe-area-inset-bottom\) \+ 16px\)/);
-  assert.match(css, /\.player-box \{[^}]*overflow: hidden;[^}]*transform: translateZ\(0\)/);
+  assert.match(css, /\.player-box \{[^}]*bottom: calc\(env\(safe-area-inset-bottom\) \+ 12px\);[^}]*height: 100vh;[^}]*transform: translateZ\(0\)/);
+  assert.doesNotMatch(css, /\{[^}]*overflow: hidden/, "no rule clips the player: its progress bar was cut off");
   assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box"><short-player id="short-player"/);
   assert.doesNotMatch(template, /<video\b/);
   assert.match(template, /<t-popup wx:if="\{\{detail\}\}"/);
@@ -38,8 +39,14 @@ test("featured videos use the approved short-video plugin", async () => {
   await page.open({ currentTarget: { dataset: { id: "video" } } });
   assert.match(h.nav.at(-1).url, /^\/package-video\/pages\/player\/index\?id=video&api=https%3A%2F%2Fmbygkj\.com$/);
   assert.equal(page.data.detail, null);
-  // It plays alone: the 模板 view's hero preview stops under 优秀.
-  assert.match(fs.readFileSync("pages/templates/index.wxml", "utf8"), /<video wx:if="\{\{heroPlay&&!featured&&hero\.data\.preview\}\}"/);
+  // Back from the player, a video opens again (only one push while leaving).
+  await page.open({ currentTarget: { dataset: { id: "video" } } });
+  assert.equal(h.nav.length, 1, "a double tap opens one player");
+  page.pageLifetimes.show.call(page);
+  await page.open({ currentTarget: { dataset: { id: "video" } } });
+  assert.equal(h.nav.length, 2, "the second visit opens");
+  // It plays alone: the 模板 view shows its featured template as a cover.
+  assert.doesNotMatch(fs.readFileSync("pages/templates/index.wxml", "utf8"), /<video[\s/>]/);
 });
 
 test("the plugin player validates its API, refreshes signed URLs and follows page lifecycle", async () => {
@@ -48,6 +55,7 @@ test("the plugin player validates its API, refreshes signed URLs and follows pag
   h.wx.setNavigationBarTitle = () => {};
   h.wx.request = (o) => { calls.push(o.url); o.success({ statusCode: 200, data: { ...work("video"), result: "/media/result.mp4" } }); };
   page.onLoad({ id: "a".repeat(32), api: encodeURIComponent("https://mbygkj.com") });
+  assert.equal(page.data.canRetry, true, "a featured work can be fetched again");
   await page.load();
   assert.equal(calls[0], "https://mbygkj.com/api/featured-works/" + "a".repeat(32));
   assert.equal(page.data.work.result, "https://mbygkj.com/media/result.mp4");

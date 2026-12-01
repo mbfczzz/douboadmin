@@ -75,10 +75,10 @@
   background: var(--ui-field);
 }
 .result image,
-.result video {
+.result-video {
   width: 100%;
 }
-.result video {
+.result-video {
   height: 60vh;
   max-height: 520px;
 }

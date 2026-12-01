@@ -276,4 +276,5 @@ approved short-video player, API validation and signed-URL refresh: 1,181,850 B.
 时长 asked when the prompt says another length: 1,184,810 B. -> 1158 KiB
 shared creation modules in the main package, subpackage preloads, player back bar, nav titles kept clear of the capsule: 1,186,276 B. -> 1159 KiB
 账号密码登录 and 设置 › 登录密码, 修改 by SMS code (微信审核): 1,196,937 B. -> 1169 KiB.
+every video on the approved plugin's page (微信审核: video-cover, playVideo, player hand-over): 1,200,565 B. -> 1173 KiB.
 ```

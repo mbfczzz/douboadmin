@@ -35,15 +35,10 @@ test("the first template is featured only under the first category without a sea
   assert.equal(layout(rows.slice(0, 2), true).hero, null);
 });
 
-test("the featured preview plays only with autoplay on and stops when hidden", () => {
+test("the featured template shows its cover, never a playing preview", () => {
   const h = harness(),
     page = h.page("templates");
   h.api.request = async () => ({ items: [], total: 0 });
   page.onShow();
-  assert.equal(page.data.heroPlay, false);
-  h.storage.set("autoplay-preference", true);
-  page.onShow();
-  assert.equal(page.data.heroPlay, true);
-  page.onHide();
-  assert.equal(page.data.heroPlay, false);
+  assert.doesNotMatch(require("node:fs").readFileSync("pages/templates/index.wxml", "utf8"), /<video[\s/>]/);
 });

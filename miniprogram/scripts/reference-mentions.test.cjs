@@ -160,11 +160,11 @@ test("the referenced row lists mentioned images and videos once each", () => {
   assert.equal(any([{ id: "voice", data: {} }]), false, "audio alone offers nothing to @");
 });
 
-test("tapping a referenced video plays it full screen with its cover", () => {
+test("tapping a referenced video plays it on the plugin's page", () => {
   const h = harness(), page = h.page("create");
   let shown;
-  h.wx.previewMedia = (o) => { shown = o; };
+  h.wx.navigateTo = (o) => o.success({ eventChannel: { emit: (_, v) => { shown = { url: o.url, ...v }; } } });
   page.setData({ assets: [{ id: "clip", isImage: false, isVideo: true, data: { type: "video/mp4", url: "https://fixture.test/c.mp4", thumbnailUrl: "https://fixture.test/c.jpg" } }] });
   page.previewReference({ currentTarget: { dataset: { id: "clip" } } });
-  assert.deepEqual({ ...shown.sources[0] }, { url: "https://fixture.test/c.mp4", type: "video", poster: "https://fixture.test/c.jpg" });
+  assert.deepEqual(shown, { url: "/package-video/pages/player/index", src: "https://fixture.test/c.mp4", title: "参考视频" });
 });

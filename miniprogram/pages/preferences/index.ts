@@ -97,7 +97,6 @@ Page({
       ]);
       if (revision !== this.revision) return;
       wx.setStorageSync("analytics-consent", row.data.analytics);
-      wx.setStorageSync("autoplay-preference", row.data.autoplay);
       this.setData({
         row,
         needsLogin: false,
@@ -135,7 +134,6 @@ Page({
       if (revision !== this.actionRevision) return;
       this.setData({ row });
       wx.setStorageSync("analytics-consent", row.data.analytics);
-      wx.setStorageSync("autoplay-preference", row.data.autoplay);
     } catch (e) {
       if (revision !== this.actionRevision) return;
       error(e);
@@ -177,7 +175,6 @@ Page({
     try {
       await logout();
       wx.removeStorageSync("analytics-consent");
-      wx.removeStorageSync("autoplay-preference");
       wx.reLaunch({ url: "/pages/templates/index" });
     } catch (e) {
       if (!this.destroyed) error(e);

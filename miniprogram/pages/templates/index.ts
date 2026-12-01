@@ -20,7 +20,6 @@ Page({
     total: 0,
     page: 1,
     hero: null as Card | null,
-    heroPlay: false, // the featured preview plays only while the page shows
     stickyTop: 0,
     hasMore: false,
     columns: [] as ReturnType<typeof layout>["columns"],
@@ -46,7 +45,7 @@ Page({
     clearTimeout(this.searchTimer);
     this.visible = false;
     stopTaskCount(this);
-    this.setData({ heroPlay: false, shown: false, loading: false });
+    this.setData({ shown: false, loading: false });
     this.loadVersion++;
     this.fetching = false;
   },
@@ -56,8 +55,7 @@ Page({
   },
   onShow() {
     this.visible = true;
-    // The muted preview follows 作品预览自动播放 (off by default).
-    this.setData({ heroPlay: wx.getStorageSync("autoplay-preference") === true, shown: true });
+    this.setData({ shown: true });
     this.applyTabView();
   },
   // 模板 or 优秀: the tab bar sets the view, this page shows it in place.

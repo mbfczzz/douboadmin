@@ -16,6 +16,7 @@ type sharedWork struct {
 	Kind      string    `json:"kind"`
 	Result    string    `json:"result"`
 	Results   []string  `json:"results,omitempty"`
+	Cover     string    `json:"thumbnailUrl,omitempty"` // a video's first frame
 	Prompt    string    `json:"prompt,omitempty"`
 	ExpiresAt time.Time `json:"expiresAt"`
 }
@@ -76,6 +77,7 @@ func (a *Server) createShare(w http.ResponseWriter, r *http.Request) {
 }
 func (a *Server) shared(r *http.Request) (sharedWork, error) {
 	var out sharedWork
+	cover := ""
 	token := r.PathValue("token")
 	if len(token) != 32 {
 		return out, core.ErrNotFound
@@ -107,15 +109,19 @@ func (a *Server) shared(r *http.Request) (sharedWork, error) {
 			j.Result = j.Results[0]
 		}
 	} else if a.Media != nil && j.Result != "" {
-		j.Result, e = a.Media.URL(r.Context(), j.Result)
-		if e != nil {
+		ref, kind := j.Result, j.Input.Kind
+		if j.Result, e = a.Media.URL(r.Context(), ref); e != nil {
 			return out, e
 		}
+		if kind == "import" { // an imported (or 一键复刻) original is a video
+			kind = "video"
+		}
+		cover, _ = a.Media.Thumbnail(r.Context(), ref, kind) // shown as the video's cover; optional
 	}
 	if j.Result == "" {
 		return out, fmt.Errorf("作品结果暂不可用")
 	}
-	out = sharedWork{Title: share.Title, Kind: j.Input.Kind, Result: j.Result, Results: j.Results, ExpiresAt: share.ExpiresAt}
+	out = sharedWork{Title: share.Title, Kind: j.Input.Kind, Result: j.Result, Results: j.Results, Cover: cover, ExpiresAt: share.ExpiresAt}
 	if share.ShowPrompt {
 		out.Prompt = j.Input.Prompt
 	}

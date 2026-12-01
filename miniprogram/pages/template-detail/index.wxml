@@ -10,7 +10,7 @@
   </view>
   <view wx:elif="{{template}}" class="content-reveal">
     <view class="hero">
-      <video wx:if="{{template.data.preview}}" src="{{template.data.preview}}" poster="{{template.data.cover}}" controls="{{!autoplay}}" autoplay="{{autoplay}}" loop muted="{{autoplay}}" object-fit="cover" />
+      <video-cover wx:if="{{template.data.preview}}" class="hero-video" src="{{template.data.preview}}" cover="{{template.data.cover}}" title="{{template.data.title}}" fit="aspectFill" />
       <image wx:else src="{{template.data.cover}}" mode="aspectFill" bindtap="preview" />
       <view class="hero-shade" />
       <view class="hero-fav {{favorite?'on':''}}" catchtap="favorite" aria-role="button" aria-label="{{favorite?'取消收藏':'收藏'}}"><image class="gl gl-22" src="/assets/glyphs/{{favorite?'heart-filled-pink':'favorites'}}.png" /></view>

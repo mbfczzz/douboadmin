@@ -57,7 +57,7 @@ test("create: the prompt box is the thumbnail editor, fed and read as plain text
 test("task detail: tapping a video chip plays it, an image chip opens the gallery", () => {
   const h = harness(), page = h.page("task-detail");
   const played = [], shown = [];
-  h.wx.previewMedia = (o) => played.push(o.sources[0].url);
+  h.wx.navigateTo = (o) => o.success({ eventChannel: { emit: (_, v) => played.push(v.src) } });
   h.wx.previewImage = (o) => shown.push(o.current);
   page.setData({ assets: [{ ...image(1), data: { url: "https://fixture.test/1" } }, { ...video(1), isImage: false }] });
   page.previewChip({ currentTarget: { dataset: { id: "vid1" } } });

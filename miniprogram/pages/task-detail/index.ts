@@ -1,6 +1,7 @@
 import { keepImages, recallRow, rememberRows } from "../../utils/view-cache";
 import { saveResults, previewResults } from "./results";
 import { ask } from "../../services/dialog";
+import { playVideo } from "../../utils/play-video";
 import {
   request,
   error,
@@ -42,7 +43,6 @@ Page({
     signingIn: false,
     assetError: "",
     loadingAssets: false,
-    autoplay: false,
     promptOpen: false, // long prompts start folded to five lines
   },
   id: "",
@@ -65,7 +65,6 @@ Page({
   },
   onShow() {
     this.visible = true;
-    this.setData({ autoplay: !!wx.getStorageSync("autoplay-preference") });
     enterPage(this);
     void this.load();
     this.startPolling();
@@ -206,7 +205,7 @@ Page({
   previewChip(e: WechatMiniprogram.TouchEvent) {
     const assets: ReturnType<typeof assetViews> = this.data.assets;
     const a = assets.find((x) => x.id === e.currentTarget.dataset.id);
-    if (a?.isVideo) wx.previewMedia({ sources: [{ url: a.data.url, type: "video", poster: a.data.thumbnailUrl || undefined }], fail() {} });
+    if (a?.isVideo) playVideo(this, a.data.url, a.label);
     else if (a) this.previewAsset({ currentTarget: { dataset: { url: a.data.url } } } as unknown as WechatMiniprogram.TouchEvent);
   },
   togglePrompt() {

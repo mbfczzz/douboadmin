@@ -60,14 +60,13 @@
         bind:preview="preview"
         bind:save="save"
       />
-      <video
+      <video-cover
         wx:else
+        class="result-video"
         src="{{job.result}}"
-        controls
-        autoplay="{{autoplay}}"
-        show-center-play-btn
-        object-fit="contain"
-        bindloadedmetadata="videoShape"
+        cover="{{job.thumbnailUrl}}"
+        title="{{job.shortTitle||'我的作品'}}"
+        bind:shape="videoShape"
       />
     </view>
     <view wx:if="{{job.status==='succeeded'&&!job.deleted&&job.input.purpose==='remake'&&swapLoaded}}" class="swap-list">

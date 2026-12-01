@@ -1,0 +1,7 @@
+/* Sized by the page, through the class it puts on the tag (.biz-preview
+   gives the 225px of the <video> it replaces). */
+:host { display: block; position: relative; overflow: hidden; background: #000; }
+.video-cover { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+.cover { display: block; width: 100%; height: 100%; }
+.play { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #fff; font-size: 12px; text-shadow: 0 1px 4px #0009; }
+.video-cover-pressed { opacity: 0.8; }

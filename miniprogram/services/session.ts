@@ -33,7 +33,6 @@ export function clearSession() {
   wx.removeStorageSync("douboSession");
   wx.removeStorageSync("token");
   wx.removeStorageSync("analytics-consent");
-  wx.removeStorageSync("autoplay-preference");
 }
 export function completeLogin() {
   const p = pendingLogin;

@@ -1,21 +1,44 @@
 type Work = { id: string; title: string; kind: string; result: string };
+type Handed = { src?: string; title?: string };
 const FRESH = 10 * 60 * 1000;
 function base(raw: string) {
   try { raw = decodeURIComponent(raw); } catch { return ""; }
   return ["https://mbygkj.com", "http://106.15.92.153:8088"].includes(raw) ? raw : "";
 }
 
+// Every video of the mini-program plays here, on the approved plugin: a
+// featured work by id (fetched, refreshed after 10 minutes), any other one
+// handed over by the page that opened this one (utils/play-video.ts).
 Page({
-  data: { work: null as Work | null, loading: true, loadError: "" },
+  data: { work: null as Work | null, loading: true, loadError: "", canRetry: false },
   id: "",
   api: "",
   loadedAt: 0,
   revision: 0,
-  onLoad(query: Record<string, string>) { this.id = query.id || ""; this.api = base(query.api || ""); },
-  onShow() { if (!this.data.work || Date.now() - this.loadedAt > FRESH) void this.load(); else this.play(); },
+  waitTimer: 0,
+  onLoad(query: Record<string, string>) {
+    this.id = query.id || ""; this.api = base(query.api || "");
+    // Only a featured work can be fetched again; a handed-over video cannot.
+    if (this.id) { this.setData({ canRetry: true }); return; }
+    this.getOpenerEventChannel?.()?.on?.("video", (v: Handed) => this.show(v));
+    // Nothing handed over (say, opened from a link): say so instead of waiting.
+    this.waitTimer = setTimeout(() => { if (!this.data.work) this.setData({ loading: false, loadError: "视频地址无效，请返回重试" }); }, 3000) as unknown as number;
+  },
+  onShow() {
+    if (!this.id) { if (this.data.work) this.play(); return; }
+    if (!this.data.work || Date.now() - this.loadedAt > FRESH) void this.load(); else this.play();
+  },
   onHide() { (this.selectComponent("#short-player") as unknown as { pause?: () => void })?.pause?.(); },
-  onUnload() { this.revision++; (this.selectComponent("#short-player") as unknown as { stop?: () => void })?.stop?.(); },
+  onUnload() { this.revision++; clearTimeout(this.waitTimer); (this.selectComponent("#short-player") as unknown as { stop?: () => void })?.stop?.(); },
+  retry() { if (this.id) void this.load(); },
   play() { (this.selectComponent("#short-player") as unknown as { play?: () => void })?.play?.(); },
+  show(v: Handed) {
+    clearTimeout(this.waitTimer);
+    if (!v || typeof v.src !== "string" || !/^https?:\/\//.test(v.src)) { this.setData({ loading: false, loadError: "视频地址无效，请返回重试" }); return; }
+    const title = typeof v.title === "string" && v.title ? v.title : "视频";
+    wx.setNavigationBarTitle({ title });
+    this.setData({ work: { id: "", title, kind: "video", result: v.src }, loading: false, loadError: "" }, () => this.play());
+  },
   async load() {
     const revision = ++this.revision;
     this.setData({ loading: true, loadError: "" });

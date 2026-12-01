@@ -2,7 +2,7 @@ import { error } from "../../utils/api";
 import { readView, writeView } from "../../utils/view-cache";
 import { featuredPage, featuredDetail } from "../../services/featured-works";
 import type { FeaturedWork } from "../../services/featured-works";
-import { openPage } from "../../utils/navigation";
+import { openPage, resetNavigation } from "../../utils/navigation";
 import { API_BASE } from "../../config";
 
 type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number } };
@@ -31,6 +31,13 @@ Component({
   lifetimes: {
     detached() {
       this.hide();
+    },
+  },
+  // Back from the player: a video opens again (openPage holds this component
+  // until its page shows).
+  pageLifetimes: {
+    show() {
+      resetNavigation(this);
     },
   },
   methods: {

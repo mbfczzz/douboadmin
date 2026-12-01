@@ -2,6 +2,7 @@
   "backgroundColorContent": "#0f0f11ff",
   "backgroundColor": "#0f0f11",
   "usingComponents": {
+    "video-cover": "/components/video-cover/index",
     "t-popup": "tdesign-miniprogram/popup/popup",
     "showcase": "/components/showcase/index"
   }

@@ -3,6 +3,7 @@
   "backgroundColor": "#0f0f11",
   "usingComponents": {
     "result-gallery": "/components/result-gallery/index",
+    "video-cover": "/components/video-cover/index",
     "points-balance": "/components/points-balance/index",
     "model-picker": "/components/model-picker/index",
     "t-loading": "tdesign-miniprogram/loading/loading"

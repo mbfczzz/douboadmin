@@ -15,14 +15,6 @@
           data-field="inAppNotifications"
           bindchange="change" /></view
       ><view class="biz-row"
-        ><view class="pref-label"><art-icon name="icPlay" size="28" fallback-size="20" glyph="/assets/glyphs/play-muted.png" /><text>作品预览自动播放</text></view
-        ><switch
-          checked="{{row.data.autoplay}}"
-          disabled="{{busy}}"
-          color="#00c8dc"
-          data-field="autoplay"
-          bindchange="change" /></view
-      ><view class="biz-row"
         ><view class="pref-label"><art-icon name="icStats" size="28" fallback-size="20" glyph="/assets/glyphs/stats-muted.png" /><text>详细使用统计</text></view
         ><switch
           checked="{{row.data.analytics}}"

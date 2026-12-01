@@ -128,7 +128,7 @@ function harness(timers = {}) {
       ...capturedComponent.methods,
       pageLifetimes: capturedComponent.pageLifetimes || {},
       lifetimes: capturedComponent.lifetimes || {},
-      data: JSON.parse(JSON.stringify(capturedComponent.data)),
+      data: JSON.parse(JSON.stringify(capturedComponent.data || {})),
       setData(v, done) {
         Object.assign(this.data, v);
         done?.();
