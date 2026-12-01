@@ -8,8 +8,8 @@ import { ID_OPTIONS, idPrompt, loadIdCases, applyIdCase } from "./id-photo";
 import type { Option } from "./id-photo";
 import { REMAKE_SOURCE_KEY } from "../../services/hot-import";
 import type { RemakeSource } from "../../services/hot-import";
-import { defaultPromptChars } from "./models";
-import { referenceSettings } from "./references";
+import { defaultPromptChars } from "../../services/creation/models";
+import { referenceSettings } from "../../services/creation/references";
 import type { Model } from "../../services/types";
 import type { VisibleEditor } from "./editor-types";
 

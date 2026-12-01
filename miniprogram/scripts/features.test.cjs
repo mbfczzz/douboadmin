@@ -134,7 +134,7 @@ test("without a chat model the remake description is skipped quietly", async () 
 
 test("an unsupported length takes the closest the model offers", () => {
   const h = harness();
-  const { modelSettings } = h.service("../pages/create/models");
+  const { modelSettings } = h.service("../services/creation/models");
   const model = { id: "m", kind: "video", durations: [5, 10, 15], resolutions: [], ratios: [] };
   const pick = (duration) => modelSettings(model, { resolution: "", ratio: "9:16", duration }).duration;
   assert.equal(pick(23), 15);

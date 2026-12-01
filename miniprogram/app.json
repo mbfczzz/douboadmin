@@ -43,6 +43,13 @@
     { "root": "pages/feature", "pages": ["index"] },
     { "root": "pages/tryon", "pages": ["index"] }
   ],
+  "preloadRule": {
+    "pages/templates/index": { "network": "all", "packages": ["pages/template-detail", "pages/create"] },
+    "pages/studio/index": { "network": "all", "packages": ["pages/create", "pages/task-detail"] },
+    "pages/agent/index": { "network": "all", "packages": ["pages/task-detail", "pages/create"] },
+    "pages/mine/index": { "network": "all", "packages": ["pages/tasks", "pages/works", "pages/wallet"] },
+    "pages/create/index": { "network": "all", "packages": ["pages/task-detail"] }
+  },
   "window": {
     "navigationStyle": "custom",
     "navigationBarTextStyle": "white",

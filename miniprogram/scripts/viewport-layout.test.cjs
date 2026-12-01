@@ -136,3 +136,18 @@ test("measuring before the models load still opens the menu at the right height"
   assert.equal(f.page.data.modelMenuHeight, 4 * 56 + 14); // not clamped to 44
   assert.equal(f.page.data.modelMenuUp, false);
 });
+
+// A long title on a narrow phone ends in … between the back button and the
+// capsule instead of running under them (豆播AI用户服务协议 at 320px).
+test("the nav title is kept clear of the capsule on both sides", () => {
+  const fs = require("node:fs");
+  const h = harness();
+  h.wx.getWindowInfo = () => ({ windowWidth: 320, statusBarHeight: 20 });
+  h.wx.getMenuButtonBoundingClientRect = () => ({ left: 226, top: 24, height: 32 });
+  const nav = h.component("components/nav-bar");
+  nav.measure();
+  const room = 320 - nav.data.actionsRight * 2;
+  assert.ok(room > 0 && room < 182, `title room ${room}px on 320px`);
+  assert.match(fs.readFileSync("components/nav-bar/index.wxml", "utf8"), /class="nav-title" style="max-width:calc\(100% - \{\{actionsRight\*2\}\}px\)"/);
+  assert.match(fs.readFileSync("components/nav-bar/index.wxss", "utf8"), /\.nav-title \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+});

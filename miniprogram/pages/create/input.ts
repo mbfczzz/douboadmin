@@ -1,7 +1,7 @@
 import type { Input, Model } from "../../services/types";
 import type { EstimateInput } from "../../services/estimate";
 import type { creationData } from "./state";
-import { creationMode } from "./references";
+import { creationMode } from "../../services/creation/references";
 
 export function pricingInput(data: typeof creationData): EstimateInput {
   return {

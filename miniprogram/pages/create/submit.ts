@@ -1,6 +1,6 @@
 import { rememberRows } from "../../utils/view-cache";
 import { error, isNavigating, openTask, submitInput } from "../../utils/api";
-import { referenceError, selectedModel } from "./references";
+import { referenceError, selectedModel } from "../../services/creation/references";
 import { creationInput } from "./input";
 import { featureProblem } from "./feature";
 import { referenceClip, lengthProblem } from "../../services/reference-clip";

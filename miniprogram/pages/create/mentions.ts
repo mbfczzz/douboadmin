@@ -1,5 +1,8 @@
 import type { VisibleEditor } from "./editor-types";
 import { positionMention } from "./mention-position";
+import { clearMentions, removeMention } from "../../utils/mention-text";
+
+export { clearMentions };
 
 // Typing "@" opens a caret-adjacent picker of the uploaded images and videos;
 // picking one inserts "@图片N " / "@视频N " at the cursor (numbered per kind,
@@ -67,18 +70,6 @@ export function appendMention(page: VisibleEditor, label: string) {
   const base = page.data.prompt;
   const text = base + (base && !/\s$/.test(base) ? " @" : "@");
   return insertMention(page, text, text.length, label);
-}
-
-export function clearMentions(text: string) {
-  return text.replace(/[@＠](图片|视频)\d+/g, "");
-}
-
-// Numbers follow each kind's current order in the attachment strip.
-export function removeMention(text: string, kind: "图片" | "视频", number: number) {
-  return text.replace(new RegExp(`[@＠]${kind}(\\d+)(?!\\d)`, "g"), (token, raw) => {
-    const index = Number(raw);
-    return index === number ? "" : index > number ? `@${kind}${index - 1}` : token;
-  });
 }
 
 // The prompt without the removed reference's mention; later ones of the same

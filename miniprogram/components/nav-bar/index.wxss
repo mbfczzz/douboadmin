@@ -20,6 +20,13 @@
   justify-content: center;
   font-weight: 500;
 }
+/* Centered between the back button and the WeChat capsule: a long title
+   (豆播AI用户服务协议 on a 320–360px phone) ends in … instead of under them. */
+.nav-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .back {
   position: absolute;
   left: 10px;

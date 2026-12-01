@@ -1,7 +1,7 @@
 import { request, upload, media, error, cancelled, chooseMediaFile, submitInput } from "../../utils/api";
 import { loadConfig } from "../../utils/config-cache";
-import { modelChoices, modelSettings } from "../create/models";
-import { referenceSettings, creationMode } from "../create/references";
+import { modelChoices, modelSettings } from "../../services/creation/models";
+import { referenceSettings, creationMode } from "../../services/creation/references";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import type { Asset, Row, Config } from "../../services/types";
 

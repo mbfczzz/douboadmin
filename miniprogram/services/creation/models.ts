@@ -2,7 +2,7 @@ import type { Model, Row, Asset } from "../../services/types";
 import { media } from "../../services/media";
 import { referenceSettings, creationMode } from "./references";
 
-import type { ModelChoice } from "./editor-types";
+import type { ModelChoice } from "../../pages/create/editor-types";
 
 export function modelChoices(models: Model[], kind: string): ModelChoice[] {
   return models

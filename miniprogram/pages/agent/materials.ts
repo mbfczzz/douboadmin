@@ -4,7 +4,7 @@ import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
-import { removeMention } from "../create/mentions";
+import { removeMention } from "../../utils/mention-text";
 
 // Pictures and videos are attached to the message being written and go
 // with that message only. Each upload is also kept on the project, numbered

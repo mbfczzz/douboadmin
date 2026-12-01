@@ -2,7 +2,7 @@ import { editorAsset } from "../../utils/editor-assets";
 import { cancelled, chooseReferenceFile, error, upload } from "../../utils/api";
 import type { Row, Asset } from "../../services/types";
 import type { ReferenceEditor } from "./editor-types";
-import { referenceError, selectedModel } from "./references";
+import { referenceError, selectedModel } from "../../services/creation/references";
 
 type Editor = ReferenceEditor & { removeAsset(id: string): void };
 

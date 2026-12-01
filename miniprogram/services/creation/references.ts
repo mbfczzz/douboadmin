@@ -119,7 +119,7 @@ export function referenceError(
   return "";
 }
 
-import type { ReferenceEditor as Editor } from "./editor-types";
+import type { ReferenceEditor as Editor } from "../../pages/create/editor-types";
 export function selectedModel(page: Editor) {
   return page.data.availableModels.find((m) => m.id === page.data.model);
 }

@@ -3,7 +3,7 @@
     <view wx:if="{{back}}" class="back" bindtap="goBack" aria-label="返回">
       <t-icon name="chevron-left" size="24" />
     </view>
-    <text>{{title}}</text>
+    <text class="nav-title" style="max-width:calc(100% - {{actionsRight*2}}px)">{{title}}</text>
     <view class="nav-actions" style="right:{{actionsRight}}px">
       <slot name="actions" />
     </view>
