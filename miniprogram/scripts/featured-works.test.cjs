@@ -24,6 +24,13 @@ test("featured videos use the approved short-video plugin", async () => {
   assert.deepEqual(pack.plugins.shortVideo, { version: "1.0.0", provider: "wxe82e33c7a0ea2129" });
   assert.equal(player.usingComponents["short-player"], "plugin://shortVideo/short-player");
   assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<short-player[^>]*src="\{\{work\.result\}\}"/);
+  // The system bar (back, title) above; the plugin's controls in a box kept
+  // clear of the phone's bottom edge, even if it pins them with fixed.
+  assert.equal(player.navigationStyle, "default");
+  const css = fs.readFileSync("package-video/pages/player/index.wxss", "utf8");
+  assert.match(css, /\.player-page \{[^}]*padding-bottom: calc\(env\(safe-area-inset-bottom\) \+ 16px\)/);
+  assert.match(css, /\.player-box \{[^}]*overflow: hidden;[^}]*transform: translateZ\(0\)/);
+  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box"><short-player id="short-player"/);
   assert.doesNotMatch(template, /<video\b/);
   assert.match(template, /<t-popup wx:if="\{\{detail\}\}"/);
   const h = harness(), page = featured(h);

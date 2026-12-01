@@ -1,5 +1,5 @@
 <view class="player-page">
   <view wx:if="{{loading}}" class="loading">正在打开视频…</view>
   <view wx:elif="{{loadError}}" class="error-box" bindtap="load">{{loadError}} · 点击重试</view>
-  <short-player wx:elif="{{work}}" id="short-player" class="short-player" src="{{work.result}}" />
+  <view wx:elif="{{work}}" class="player-box"><short-player id="short-player" class="short-player" src="{{work.result}}" /></view>
 </view>

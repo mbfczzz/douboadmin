@@ -1,5 +1,9 @@
 page { background: #000; color: #fff; }
-/* The system bar above (back and the work's title); the home indicator below. */
-.player-page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; padding-bottom: env(safe-area-inset-bottom); background: #000; }
-.short-player { flex: 1; width: 100%; }
+/* Below the system bar (back and the work's title), and clear of the phone's
+   bottom edge: the home indicator, plus room for gesture bars that report none. */
+.player-page { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; padding-bottom: calc(env(safe-area-inset-bottom) + 16px); background: #000; }
+/* The plugin's controls stay in this box even if it pins them with
+   position: fixed (a transformed box contains fixed children). */
+.player-box { position: relative; flex: 1; min-width: 0; overflow: hidden; transform: translateZ(0); }
+.short-player { display: block; width: 100%; height: 100%; }
 .loading, .error-box { align-self: center; width: calc(100% - 32px); margin: 16px; text-align: center; }
