@@ -143,7 +143,7 @@ func (a *Server) cutClip(ctx context.Context, user, id, key string, seconds int)
 
 // fetchOriginal copies the stored video to path (at most the upload limit).
 func (a *Server) fetchOriginal(ctx context.Context, key, path string) (string, error) {
-	url, err := a.Objects.URL(ctx, key)
+	url, err := a.directURL(ctx, key)
 	if err != nil {
 		return "", err
 	}

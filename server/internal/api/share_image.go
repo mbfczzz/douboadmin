@@ -13,7 +13,14 @@ import (
 	qrcode "github.com/skip2/go-qrcode"
 )
 
+// shareQR is a code's QR picture as users open it (from the CDN when set).
 func (a *Server) shareQR(ctx context.Context, code string) (string, error) {
+	return a.qrURL(ctx, code, false)
+}
+
+// qrURL stores the code's QR picture once and signs it; direct: for the
+// server's own download (OSS itself, not the CDN).
+func (a *Server) qrURL(ctx context.Context, code string, direct bool) (string, error) {
 	version := a.Config.WeChatCodeVersion
 	if version == "" {
 		version = "trial"
@@ -38,7 +45,7 @@ func (a *Server) shareQR(ctx context.Context, code string) (string, error) {
 				return "", errors.New("小程序码存储暂不可用")
 			}
 			if exists {
-				return a.signedQR(ctx, key)
+				return a.signedQR(ctx, key, direct)
 			}
 		}
 		png, err = a.WeChat.MiniCode(ctx, code, version)
@@ -70,11 +77,15 @@ func (a *Server) shareQR(ctx context.Context, code string) (string, error) {
 	if err != nil {
 		return "", errors.New("二维码上传失败，请稍后重试")
 	}
-	return a.signedQR(ctx, key)
+	return a.signedQR(ctx, key, direct)
 }
 
-func (a *Server) signedQR(ctx context.Context, key string) (string, error) {
-	url, err := a.Objects.URL(ctx, key)
+func (a *Server) signedQR(ctx context.Context, key string, direct bool) (string, error) {
+	sign := a.Objects.URL
+	if direct {
+		sign = a.directURL
+	}
+	url, err := sign(ctx, key)
 	if err != nil || !strings.HasPrefix(url, "https://") {
 		return "", errors.New("二维码链接生成失败，请稍后重试")
 	}

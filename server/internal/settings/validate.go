@@ -98,6 +98,11 @@ func validate(g Group, v Values, production bool) error {
 			return invalid("OSS_REGION", "地域请填写 cn-shanghai 这样的 Region ID，不能填写 Endpoint、访问域名或内网地址")
 		}
 	}
+	if g.ID == "oss" {
+		if err := cdnProblem(v); err != nil {
+			return err
+		}
+	}
 	if g.ID == "virtual" {
 		cfg, err := v.Virtual()
 		if err != nil {

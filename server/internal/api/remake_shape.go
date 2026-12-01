@@ -31,7 +31,7 @@ func (a *Server) remakeShape(ctx context.Context, result string) (int, int) {
 	defer cancel()
 	var file io.ReadSeeker
 	if a.Objects != nil {
-		url, err := a.Objects.URL(read, asset.Key)
+		url, err := a.directURL(read, asset.Key)
 		if err != nil {
 			return 0, 0
 		}

@@ -20,3 +20,28 @@ func TestOSSRegionIsAnIDRatherThanAnEndpoint(t *testing.T) {
 		}
 	}
 }
+
+// The CDN in front of OSS: a bare domain and a key, both or neither.
+func TestCDNDomainAndKeyGoTogether(t *testing.T) {
+	g, _ := group("oss")
+	for _, v := range []Values{{}, {"OSS_CDN_DOMAIN": "cdn.mbygkj.com", "OSS_CDN_AUTH_KEY": "Abc123456789"}, {"OSS_CDN_DOMAIN": "test.cdn.mbygkj.com", "OSS_CDN_AUTH_KEY": "k9k9k9"}} {
+		if err := validate(g, v, false); err != nil {
+			t.Fatal(v, err)
+		}
+	}
+	for _, c := range []struct {
+		field string
+		v     Values
+	}{
+		{"OSS_CDN_DOMAIN", Values{"OSS_CDN_DOMAIN": "cdn.mbygkj.com"}},
+		{"OSS_CDN_DOMAIN", Values{"OSS_CDN_AUTH_KEY": "Abc123456789"}},
+		{"OSS_CDN_DOMAIN", Values{"OSS_CDN_DOMAIN": "https://cdn.mbygkj.com", "OSS_CDN_AUTH_KEY": "Abc123456789"}},
+		{"OSS_CDN_DOMAIN", Values{"OSS_CDN_DOMAIN": "cdn.mbygkj.com/media", "OSS_CDN_AUTH_KEY": "Abc123456789"}},
+		{"OSS_CDN_AUTH_KEY", Values{"OSS_CDN_DOMAIN": "cdn.mbygkj.com", "OSS_CDN_AUTH_KEY": "has-dash-key"}},
+	} {
+		var invalid *ValidationError
+		if err := validate(g, c.v, false); !errors.As(err, &invalid) || invalid.Field != c.field {
+			t.Fatal(c.v, err)
+		}
+	}
+}

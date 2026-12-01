@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"sync"
 	"time"
-
-	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss"
 )
 
 // Display images (template covers) are resized by OSS before download and
@@ -37,10 +35,12 @@ func (o *OSS) ImageURL(ctx context.Context, key string, width int) (string, erro
 	}
 	// Original format kept (PNG covers keep their transparency).
 	process := fmt.Sprintf("image/resize,m_lfit,w_%d,limit_1/auto-orient,1/quality,q_82", width)
-	r, err := o.client.Presign(ctx, &oss.GetObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key), Process: oss.Ptr(process)}, func(p *oss.PresignOptions) { p.Expires = imageURLLife })
-	if err != nil {
+	u, err := "", error(nil)
+	if o.cdn != nil { // valid for the CDN's 有效时长 (3600 s), longer than the reuse
+		u = o.cdn.sign(key, process)
+	} else if u, err = o.presign(ctx, key, process, imageURLLife); err != nil {
 		return "", err
 	}
-	imageURLs.Store(id, signedURL{r.URL, time.Now().Add(imageURLLife)})
-	return r.URL, nil
+	imageURLs.Store(id, signedURL{u, time.Now().Add(imageURLLife)})
+	return u, nil
 }

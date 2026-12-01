@@ -32,7 +32,8 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 		app.Virtual = &virtualpay.Service{Client: &virtualpay.Client{Config: virtualpay.Config{Env: 0}}, Store: app.Store, Billing: app.Billing}
 	}
 	if values["OSS_REGION"] != "" && values["OSS_BUCKET"] != "" && values["OSS_ACCESS_KEY_ID"] != "" && values["OSS_ACCESS_KEY_SECRET"] != "" {
-		objects := objectstore.New(values["OSS_REGION"], values["OSS_BUCKET"], values["OSS_ACCESS_KEY_ID"], values["OSS_ACCESS_KEY_SECRET"])
+		objects := objectstore.New(values["OSS_REGION"], values["OSS_BUCKET"], values["OSS_ACCESS_KEY_ID"], values["OSS_ACCESS_KEY_SECRET"]).
+			WithCDN(values["OSS_CDN_DOMAIN"], values["OSS_CDN_AUTH_KEY"]) // user-facing links from the CDN, when set
 		app.Objects = objects
 		app.Media.Objects = objects
 		app.Media.ModelIcons = media.NewModelIcons(filepath.Join(app.Media.Dir, "model-icons"), objects)

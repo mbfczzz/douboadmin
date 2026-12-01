@@ -46,6 +46,18 @@ type Objects interface {
 	Put(context.Context, string, io.Reader, string) error
 	URL(context.Context, string) (string, error)
 }
+
+// directURL is a stored file for the server's own download: OSS itself,
+// never the CDN users are sent to.
+func (a *Server) directURL(ctx context.Context, key string) (string, error) {
+	if d, ok := a.Objects.(interface {
+		DirectURL(context.Context, string) (string, error)
+	}); ok {
+		return d.DirectURL(ctx, key)
+	}
+	return a.Objects.URL(ctx, key)
+}
+
 type Server struct {
 	Integrations *settings.Manager
 	Partners     *partners.Service
