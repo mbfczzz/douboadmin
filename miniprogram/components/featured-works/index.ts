@@ -3,7 +3,6 @@ import { readView, writeView } from "../../utils/view-cache";
 import { featuredPage, featuredDetail } from "../../services/featured-works";
 import type { FeaturedWork } from "../../services/featured-works";
 import { openPage } from "../../utils/navigation";
-import { API_BASE } from "../../config";
 
 type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number } };
 
@@ -92,8 +91,9 @@ Component({
     next() { if (!this.data.loading && this.data.page * 20 < this.data.total) { this.close(); this.setData({ page: this.data.page + 1, works: [] }); void this.load(); } },
     async open(e: WechatMiniprogram.TouchEvent) {
       const s = this.self(), id = e.currentTarget.dataset.id, version = ++s.detailRevision;
-      if (this.data.works.find((item: FeaturedWork) => item.id === id)?.kind === "video") {
-        openPage(this, { url: "/package-video/pages/player/index?id=" + encodeURIComponent(id) + "&api=" + encodeURIComponent(API_BASE) });
+      const video = this.data.works.find((item: FeaturedWork) => item.id === id);
+      if (video?.kind === "video") {
+        openPage(this, { url: "/package-video/pages/player/index?src=" + encodeURIComponent(video.result) + "&title=" + encodeURIComponent(video.title) });
         return;
       }
       this.setData({ opening: id, detail: null });

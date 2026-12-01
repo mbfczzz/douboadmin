@@ -29,30 +29,26 @@ test("featured videos use the approved short-video plugin", async () => {
   const h = harness(), page = featured(h);
   page.setData({ works: [work("video")] });
   await page.open({ currentTarget: { dataset: { id: "video" } } });
-  assert.match(h.nav.at(-1).url, /^\/package-video\/pages\/player\/index\?id=video&api=https%3A%2F%2Fmbygkj\.com$/);
+  assert.match(h.nav.at(-1).url, /^\/package-video\/pages\/player\/index\?src=https%3A%2F%2Ffixture\.test%2F1\.png&title=/);
   assert.equal(page.data.detail, null);
   // It plays alone: the 模板 view's hero preview stops under 优秀.
   assert.match(fs.readFileSync("pages/templates/index.wxml", "utf8"), /<video wx:if="\{\{heroPlay&&!featured&&hero\.data\.preview\}\}"/);
 });
 
-test("the plugin player validates its API, refreshes signed URLs and follows page lifecycle", async () => {
-  const h = harness(), page = h.page("../package-video/pages/player"), calls = [], actions = [];
+test("the plugin player decodes the signed URL and follows page lifecycle", () => {
+  const h = harness(), page = h.page("../package-video/pages/player"), actions = [];
   page.selectComponent = () => ({ play: () => actions.push("play"), pause: () => actions.push("pause"), stop: () => actions.push("stop") });
   h.wx.setNavigationBarTitle = () => {};
-  h.wx.request = (o) => { calls.push(o.url); o.success({ statusCode: 200, data: { ...work("video"), result: "/media/result.mp4" } }); };
-  page.onLoad({ id: "a".repeat(32), api: encodeURIComponent("https://mbygkj.com") });
-  await page.load();
-  assert.equal(calls[0], "https://mbygkj.com/api/featured-works/" + "a".repeat(32));
-  assert.equal(page.data.work.result, "https://mbygkj.com/media/result.mp4");
+  page.onLoad({ src: encodeURIComponent("https://oss.test/result.mp4?signature=one&expires=900"), title: encodeURIComponent("优秀视频") });
+  assert.equal(page.data.work.result, "https://oss.test/result.mp4?signature=one&expires=900");
   assert.deepEqual(actions, ["play"]);
   page.onHide(); page.onShow();
   assert.deepEqual(actions, ["play", "pause", "play"]);
-  page.loadedAt -= 11 * 60 * 1000;
-  page.onShow();
-  await new Promise(setImmediate);
-  assert.equal(calls.length, 2);
   page.onUnload();
-  assert.deepEqual(actions, ["play", "pause", "play", "play", "stop"]);
+  assert.deepEqual(actions, ["play", "pause", "play", "stop"]);
+  const invalid = harness().page("../package-video/pages/player");
+  invalid.onLoad({ src: "http%3A%2F%2Funtrusted.test%2Fvideo.mp4" });
+  assert.match(invalid.data.loadError, /地址无效/);
 });
 
 test("leaving the page keeps a picture popup", async () => {
