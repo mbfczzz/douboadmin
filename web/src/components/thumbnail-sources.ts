@@ -9,9 +9,12 @@ export function mediaURL(value?: string) {
   }
 }
 
+// A signed link (OSS, or the CDN's URL 鉴权 auth_key) is the same picture
+// whatever its signature: the file and its processing name it.
 export function sourceIdentity(value: string) {
   const url = new URL(value, "https://local.invalid");
-  return url.searchParams.has("x-oss-signature")
+  return url.searchParams.has("x-oss-signature") ||
+    url.searchParams.has("auth_key")
     ? url.origin +
         url.pathname +
         "?" +

@@ -142,6 +142,14 @@ test("gallery cache keeps signature refreshes but never substitutes another imag
   const refreshed = cache.keepImages(shown, [{ id: "multi", result: resigned, results: [resigned] }])[0];
   assert.equal(refreshed.result, before);
   assert.equal(refreshed.results[0], before);
+  // A CDN link signed again (URL 鉴权 auth_key) is the same picture too; its
+  // processing (a thumbnail) is not.
+  const cdn = "https://cdn.mbygkj.com/results/r.jpg?x-oss-process=image%2Fresize&auth_key=1-aa-0-hash1";
+  const kept = cache.keepImages([], [{ id: "cdn", result: cdn, results: [cdn] }]);
+  const recdn = "https://cdn.mbygkj.com/results/r.jpg?x-oss-process=image%2Fresize&auth_key=2-bb-0-hash2";
+  assert.equal(cache.keepImages(kept, [{ id: "cdn", result: recdn, results: [recdn] }])[0].result, cdn);
+  const full = "https://cdn.mbygkj.com/results/r.jpg?auth_key=2-bb-0-hash2";
+  assert.equal(cache.keepImages(kept, [{ id: "cdn", result: full, results: [full] }])[0].result, full);
 });
 
 test("leaving a task during URL refresh prevents a late preview and duplicate taps share the guard", async () => {

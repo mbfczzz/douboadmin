@@ -69,7 +69,7 @@ function sameImage(a: string, b: string) {
   const key = (url: string) => {
     const [base, query = ""] = url.split("?");
     const params = query.split("&").filter((part) =>
-      !/^(OSSAccessKeyId|Expires|Signature|x-oss-(security-token|signature(-version)?|credential|date|expires))=/i.test(part));
+      !/^(OSSAccessKeyId|Expires|Signature|auth_key|x-oss-(security-token|signature(-version)?|credential|date|expires))=/i.test(part));
     return base + "?" + params.sort().join("&");
   };
   return key(a) === key(b);

@@ -13,18 +13,33 @@ import (
 type OSS struct {
 	client *oss.Client
 	bucket string
+	cdn    *cdn // user-facing links from the CDN (cdn.go); nil: OSS-signed
 }
 
 func New(region, bucket, key, secret string) *OSS {
 	cfg := oss.LoadDefaultConfig().WithRegion(region).WithCredentialsProvider(credentials.NewStaticCredentialsProvider(key, secret)).WithReadWriteTimeout(60 * time.Second)
-	return &OSS{oss.NewClient(cfg), bucket}
+	return &OSS{client: oss.NewClient(cfg), bucket: bucket}
 }
 func (o *OSS) Put(ctx context.Context, key string, body io.Reader, contentType string) error {
 	_, err := o.client.PutObject(ctx, &oss.PutObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key), Body: body, ContentType: oss.Ptr(contentType), Acl: oss.ObjectACLPrivate, ForbidOverwrite: oss.Ptr("true")})
 	return err
 }
+
+// URL is a stored file as a user opens it (works, uploads, avatars, QR codes).
 func (o *OSS) URL(ctx context.Context, key string) (string, error) {
-	result, err := o.client.Presign(ctx, &oss.GetObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key)}, func(o *oss.PresignOptions) { o.Expires = 15 * time.Minute })
+	if o.cdn != nil {
+		return o.cdn.sign(key, ""), nil
+	}
+	return o.presign(ctx, key, "", 15*time.Minute)
+}
+
+// presign is an OSS signed GET of key, processed when process is set.
+func (o *OSS) presign(ctx context.Context, key, process string, life time.Duration) (string, error) {
+	req := &oss.GetObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key)}
+	if process != "" {
+		req.Process = oss.Ptr(process)
+	}
+	result, err := o.client.Presign(ctx, req, func(p *oss.PresignOptions) { p.Expires = life })
 	if err != nil {
 		return "", err
 	}
@@ -58,11 +73,10 @@ func (o *OSS) Thumbnail(ctx context.Context, key, kind string) (string, error) {
 	} else if kind != "image" {
 		return "", fmt.Errorf("unsupported thumbnail kind")
 	}
-	r, err := o.client.Presign(ctx, &oss.GetObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key), Process: oss.Ptr(process)}, func(p *oss.PresignOptions) { p.Expires = 15 * time.Minute })
-	if err != nil {
-		return "", err
+	if o.cdn != nil {
+		return o.cdn.sign(key, process), nil
 	}
-	return r.URL, nil
+	return o.presign(ctx, key, process, 15*time.Minute)
 }
 
 // CheckURL is a file as WeChat's 内容安全 fetches it (signed for 2 hours,

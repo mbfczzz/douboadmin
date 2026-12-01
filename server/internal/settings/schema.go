@@ -53,6 +53,8 @@ var definitions = []Group{
 		{Key: "OSS_BUCKET", Label: "存储桶 Bucket", Kind: "text"},
 		{Key: "OSS_ACCESS_KEY_ID", Label: "AccessKey ID", Kind: "secret"},
 		{Key: "OSS_ACCESS_KEY_SECRET", Label: "AccessKey Secret", Kind: "secret"},
+		{Key: "OSS_CDN_DOMAIN", Label: "CDN 加速域名", Kind: "text", Hint: "选填。正式环境 cdn.mbygkj.com，测试环境 test.cdn.mbygkj.com，不带 https://。该域名须在阿里云 CDN 开启「OSS 私有 Bucket 回源」和「URL 鉴权 A 方式（有效时长 3600 秒）」。填写后作品、素材、缩略图和封面从 CDN 加载；给模型和内容审核的链接仍直连 OSS。留空则全部直连 OSS。保存后重启服务生效。"},
+		{Key: "OSS_CDN_AUTH_KEY", Label: "CDN URL 鉴权主 KEY", Kind: "secret", Hint: "与 CDN「访问控制 → URL 鉴权」的主 KEY 一致，和 CDN 加速域名同时填写。"},
 	}},
 	{ID: "virtual", Name: "微信虚拟支付", Hint: "管理支付接入及积分商品；暂停新充值可关闭虚拟支付通道，保存后重启服务。商品 ID 和单价须与微信后台已发布商品一致。", Fields: []Field{
 		{Key: "PAYMENT_CHANNEL", Label: "支付通道", Kind: "select", Default: "wechat_jsapi", Options: []Option{{"wechat_virtual", "微信虚拟支付"}, {"wechat_jsapi", "普通微信支付（凭证由服务器配置）"}}},

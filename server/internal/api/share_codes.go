@@ -17,12 +17,13 @@ func (a *Server) replyShare(w http.ResponseWriter, r *http.Request, v core.Partn
 		partnerError(w, e)
 		return
 	}
-	qr, e := a.shareQR(r.Context(), v.Code)
+	image := r.Method == http.MethodGet && r.URL.Query().Get("image") == "1"
+	qr, e := a.qrURL(r.Context(), v.Code, image) // the picture streamed below is read from OSS itself
 	if e != nil {
 		fail(w, 503, "二维码生成失败")
 		return
 	}
-	if r.Method == http.MethodGet && r.URL.Query().Get("image") == "1" {
+	if image {
 		if r.URL.Query().Get("code") != v.Code {
 			fail(w, 409, "邀请码已更新，请刷新后重试")
 			return
