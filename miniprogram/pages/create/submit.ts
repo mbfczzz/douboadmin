@@ -2,6 +2,7 @@ import { rememberRows } from "../../utils/view-cache";
 import { error, isNavigating, openTask, submitInput } from "../../utils/api";
 import { referenceError, selectedModel } from "../../services/creation/references";
 import { creationInput } from "./input";
+import { matchPromptLength } from "./length-check";
 import { featureProblem } from "./feature";
 import { referenceClip, lengthProblem } from "../../services/reference-clip";
 import { loadConfig } from "../../utils/config-cache";
@@ -39,7 +40,12 @@ export async function generate(page: Editor) {
   }
   page.setData({ busy: true });
   try {
-    const input = creationInput(data, model);
+    const asking = matchPromptLength(page); // 时长 as the prompt says, if the user agrees
+    if (asking) {
+      await asking;
+      if (page.destroyed) return;
+    }
+    const input = creationInput(page.data, model);
     // 一键复刻: an original longer than the model takes cannot be remade;
     // otherwise it goes without its sound.
     if (data.feature === "remake") {
