@@ -1,12 +1,6 @@
 type Work = { id: string; title: string; kind: string; result: string };
 type Handed = { src?: string; title?: string };
 const FRESH = 10 * 60 * 1000;
-// TEMPORARY, 开发版/体验版 only: the plugin's progress bar does not drag; these
-// layouts find out whether our box causes it. Removed once that is known.
-const LAYOUTS = ["上移", "上移·无transform", "铺满"];
-function trialBuild() {
-  try { return wx.getAccountInfoSync().miniProgram.envVersion !== "release"; } catch { return false; }
-}
 function base(raw: string) {
   try { raw = decodeURIComponent(raw); } catch { return ""; }
   return ["https://mbygkj.com", "http://106.15.92.153:8088"].includes(raw) ? raw : "";
@@ -16,7 +10,7 @@ function base(raw: string) {
 // featured work by id (fetched, refreshed after 10 minutes), any other one
 // handed over by the page that opened this one (utils/play-video.ts).
 Page({
-  data: { work: null as Work | null, loading: true, loadError: "", canRetry: false, trial: false, layout: 0, layoutName: LAYOUTS[0] },
+  data: { work: null as Work | null, loading: true, loadError: "", canRetry: false },
   id: "",
   api: "",
   loadedAt: 0,
@@ -24,7 +18,6 @@ Page({
   waitTimer: 0,
   onLoad(query: Record<string, string>) {
     this.id = query.id || ""; this.api = base(query.api || "");
-    if (trialBuild()) this.setData({ trial: true });
     // Only a featured work can be fetched again; a handed-over video cannot.
     if (this.id) { this.setData({ canRetry: true }); return; }
     this.getOpenerEventChannel?.()?.on?.("video", (v: Handed) => this.show(v));
@@ -38,7 +31,6 @@ Page({
   onHide() { (this.selectComponent("#short-player") as unknown as { pause?: () => void })?.pause?.(); },
   onUnload() { this.revision++; clearTimeout(this.waitTimer); (this.selectComponent("#short-player") as unknown as { stop?: () => void })?.stop?.(); },
   retry() { if (this.id) void this.load(); },
-  switchLayout() { const layout = (this.data.layout + 1) % LAYOUTS.length; this.setData({ layout, layoutName: LAYOUTS[layout] }); },
   play() { (this.selectComponent("#short-player") as unknown as { play?: () => void })?.play?.(); },
   show(v: Handed) {
     clearTimeout(this.waitTimer);

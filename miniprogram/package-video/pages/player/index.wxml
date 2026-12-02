@@ -1,6 +1,5 @@
 <view class="player-page">
   <view wx:if="{{loading}}" class="loading">正在打开视频…</view>
   <view wx:elif="{{loadError}}" class="error-box" bindtap="retry">{{loadError}}{{canRetry?' · 点击重试':''}}</view>
-  <view wx:elif="{{work}}" class="player-box layout-{{layout}}"><short-player id="short-player" class="short-player" src="{{work.result}}" /></view>
-  <view wx:if="{{trial&&work}}" class="layout-switch" bindtap="switchLayout">测试布局：{{layoutName}}（点按切换）</view>
+  <view wx:elif="{{work}}" class="player-box"><short-player id="short-player" class="short-player" src="{{work.result}}" /></view>
 </view>

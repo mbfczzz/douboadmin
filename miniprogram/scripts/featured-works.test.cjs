@@ -13,7 +13,7 @@ test("featured videos use the approved short-video plugin", async () => {
   const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
   const pack = app.subpackages.find((item) => item.root === "package-video");
   const player = JSON.parse(fs.readFileSync("package-video/pages/player/index.json", "utf8"));
-  assert.deepEqual(pack.plugins.shortVideo, { version: "1.0.0", provider: "wxe82e33c7a0ea2129" });
+  assert.deepEqual(pack.plugins.shortVideo, { version: "1.0.1", provider: "wxe82e33c7a0ea2129" });
   assert.equal(player.usingComponents["short-player"], "plugin://shortVideo/short-player");
   assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<short-player[^>]*src="\{\{work\.result\}\}"/);
   // The system bar (back, title) above; the plugin, which sizes itself to the
@@ -23,7 +23,7 @@ test("featured videos use the approved short-video plugin", async () => {
   const css = fs.readFileSync("package-video/pages/player/index.wxss", "utf8");
   assert.match(css, /\.player-box \{[^}]*bottom: calc\(env\(safe-area-inset-bottom\) \+ 12px\);[^}]*height: 100vh;[^}]*transform: translateZ\(0\)/);
   assert.doesNotMatch(css, /\{[^}]*overflow: hidden/, "no rule clips the player: its progress bar was cut off");
-  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box[^"]*"><short-player id="short-player"/);
+  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box"><short-player id="short-player"/);
   assert.doesNotMatch(template, /<video\b/);
   assert.match(template, /<t-popup wx:if="\{\{detail\}\}"/);
   const h = harness(), page = featured(h), handed = [];

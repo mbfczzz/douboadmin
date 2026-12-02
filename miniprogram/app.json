@@ -13,7 +13,7 @@
       "pages": ["pages/player/index"],
       "plugins": {
         "shortVideo": {
-          "version": "1.0.0",
+          "version": "1.0.1",
           "provider": "wxe82e33c7a0ea2129"
         }
       }
