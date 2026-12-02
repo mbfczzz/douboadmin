@@ -63,13 +63,13 @@ func TestFailuresThatKeepComingGetASummaryEveryWindow(t *testing.T) {
 	_ = n.ScanFailures(ctx, cfg)
 	n.SendPending(ctx, cfg)
 	texts := r.texts()
-	if len(texts) != 2 || !strings.Contains(texts[1], "生成失败汇总") || !strings.Contains(texts[1], "又发生 3 次") {
+	if len(texts) != 2 || !strings.Contains(texts[1], "生成失败汇总") || !strings.Contains(texts[1], "同一原因又失败：3 次") {
 		t.Fatal("the summary was swallowed", texts)
 	}
 	*now = now.Add(31 * time.Minute) // the one that opened the window gets its own summary
 	_ = n.ScanFailures(ctx, cfg)
 	n.SendPending(ctx, cfg)
-	if texts = r.texts(); len(texts) != 3 || !strings.Contains(texts[2], "又发生 1 次") {
+	if texts = r.texts(); len(texts) != 3 || !strings.Contains(texts[2], "同一原因又失败：1 次") {
 		t.Fatal(texts)
 	}
 }
@@ -90,7 +90,7 @@ func TestASummaryCountsEveryUserAndKeepsTheLevel(t *testing.T) {
 	_ = n.ScanFailures(ctx, cfg)
 	n.SendPending(ctx, cfg)
 	texts := r.texts()
-	if len(texts) != 2 || !strings.Contains(texts[1], "涉及 12 位用户") || !strings.Contains(texts[1], "等 12 位") || !strings.Contains(texts[1], "严重") {
+	if len(texts) != 2 || !strings.Contains(texts[1], "涉及用户：12 位") || !strings.Contains(texts[1], "等 12 位") || !strings.Contains(texts[1], "严重") {
 		t.Fatal(texts)
 	}
 }

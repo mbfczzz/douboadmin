@@ -109,10 +109,10 @@ var definitions = []Group{
 		}},
 	}},
 	{ID: "site", Name: "站点地址", Hint: "这里的地址设置不会修改 Nginx、证书或小程序代码。发布小程序前仍需配置 HTTPS 合法域名。", Fields: []Field{
-		{Key: "PUBLIC_BASE_URL", Label: "公网访问地址", Kind: "url", Hint: "分享链接使用此地址；虚拟支付回调路径为 /api/payments/virtual/notify。"},
+		{Key: "PUBLIC_BASE_URL", Label: "公网访问地址", Kind: "url", Hint: "分享链接和企业微信通知卡片的跳转使用此地址；虚拟支付回调路径为 /api/payments/virtual/notify。"},
 		{Key: "WEB_ORIGIN", Label: "允许的后台来源", Kind: "origins", Default: "http://localhost:5174,http://127.0.0.1:5174", Hint: "包含协议和端口，多个地址用英文逗号分隔；清空后仅允许同源访问。"},
 	}},
-	{ID: "alerts", Name: "企业微信通知", Hint: "算力余额、生成报错、开通申请、充值到账和运行告警发到一个企业微信群：在群里添加机器人，把它的 Webhook 地址填到这里。同类报错会合并，余额只在跨过提醒线、严重线和恢复时通知。保存后约 1 分钟内生效，无需重启。发送记录在「运行监控 → 企业微信通知」。", Fields: []Field{
+	{ID: "alerts", Name: "企业微信通知", Hint: "算力余额、生成报错、开通申请、充值到账和运行告警发到一个企业微信群：在群里添加机器人，把它的 Webhook 地址填到这里。同类报错会合并，余额只在跨过提醒线、严重线和恢复时通知。保存后约 1 分钟内生效，无需重启。填写了「公网访问地址」时以卡片发送，点卡片打开后台对应页面。发送记录在「运行监控 → 企业微信通知」。", Fields: []Field{
 		{Key: "ALERT_WEBHOOK_URL", Label: "群机器人 Webhook 地址", Kind: "secret", Hint: "形如 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…；留空则不发送。"},
 		{Key: "ALERT_BALANCE_WARN", Label: "算力余额提醒线（积分）", Kind: "text", Default: wecom.DefaultBalanceWarn, Hint: "中转站余额低于此值时提醒；填 0 关闭。"},
 		{Key: "ALERT_BALANCE_CRITICAL", Label: "算力余额严重线（积分）", Kind: "text", Default: wecom.DefaultBalanceCritical, Hint: "低于此值时按严重通知；填 0 关闭。"},

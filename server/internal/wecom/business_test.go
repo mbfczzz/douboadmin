@@ -39,7 +39,7 @@ func TestANewRegistrationIsToldOnceAndAgainWhenAppliedAnew(t *testing.T) {
 	if len(texts) != 1 {
 		t.Fatal(texts)
 	}
-	for _, want := range []string{"提醒</font> · 新的开通申请 · 合伙人", "王小明 13812345678", "用户 ID：u1", "申请身份：合伙人", "登记方式：合伙人开通码（扫码）", "服务商：星光传媒", "登记时间：", "用户管理 → 扫码登记"} {
+	for _, want := range []string{"提醒</font> · 新的开通申请 · 合伙人", "王小明 13812345678", "用户 ID：u1", "申请身份：合伙人", "登记方式：合伙人开通码（扫码）", "服务商：星光传媒", "登记于 ", "用户管理 → 扫码登记"} {
 		if !strings.Contains(texts[0], want) {
 			t.Fatalf("missing %q in\n%s", want, texts[0])
 		}
@@ -136,7 +136,7 @@ func TestAPaymentIsToldOnceAndNothingFromWhileOff(t *testing.T) {
 	if len(texts) != 1 {
 		t.Fatal(texts)
 	}
-	for _, want := range []string{"## 充值到账 · ¥30.00", "王小明 13812345678", "用户 ID：u1", "金额：¥30.00，到账 3000 积分", "支付方式：微信虚拟支付", "订单号：o1", "支付时间："} {
+	for _, want := range []string{"## 充值到账", "王小明 13812345678", "用户 ID：u1", "充值金额：¥30.00", "到账积分：3,000 积分", "支付方式：微信虚拟支付", "订单号：o1", "支付于 "} {
 		if !strings.Contains(texts[0], want) {
 			t.Fatalf("missing %q in\n%s", want, texts[0])
 		}

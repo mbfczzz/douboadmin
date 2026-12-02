@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ type Notice struct {
 	NextAt   time.Time  `json:"nextAt"` // sending: when it was taken
 	SentAt   *time.Time `json:"sentAt,omitempty"`
 	Error    string     `json:"error,omitempty"`
+	Card     *Card      `json:"card,omitempty"` // sent as a 模板卡片 (card.go); Body is its markdown
 }
 
 // The robot takes 20 messages a minute (an @ is a message of its own).
@@ -75,6 +77,8 @@ func (n *Notifier) nextSeq() int64 {
 	}
 }
 
+var alertWords = map[string]string{"database": "数据库异常", "generation_failures": "失败数超限", "queue_wait": "排队超时"}
+
 // Alert queues a 运行告警 (the monitor's database, failure-rate and queue
 // alerts, raised every ten minutes while they last) when the robot is set
 // up: one per kind an hour, not the same one every ten minutes. When the
@@ -85,11 +89,14 @@ func (n *Notifier) Alert(ctx context.Context, kind, message string) {
 	if cfg == nil || !cfg.Ready() {
 		return
 	}
-	x := Notice{Kind: "alert", Level: "严重", Title: "运行告警", Body: "> " + message + "\n> 类别：" + kind}
+	x := notice("alert", "严重", "运行告警", Card{
+		Desc: "发现于 " + clock(n.now()), Rows: []Row{{"类别", first(alertWords[kind], kind)}}, Text: message,
+		Page: "monitor", Go: "查看运行监控",
+	})
 	hour := n.now().UTC().Truncate(time.Hour)
 	if n.enqueueOnce(ctx, "alert:"+kind+":"+hour.Format(time.RFC3339), x) != nil && n.direct.Swap(hour.Unix()) != hour.Unix() {
 		users, mobiles := cfg.mentions(x.Level)
-		if Send(ctx, n.HTTP, cfg.Webhook, x.Markdown()) == nil {
+		if Deliver(ctx, n.HTTP, *cfg, x) == nil {
 			_ = Mention(ctx, n.HTTP, cfg.Webhook, users, mobiles)
 		}
 	}
@@ -147,17 +154,27 @@ func (n *Notifier) SendPending(ctx context.Context, cfg Config) {
 		if err != nil {
 			continue
 		}
-		err = Send(ctx, n.HTTP, cfg.Webhook, x.Markdown())
+		if n.now().Before(n.cardsOff) {
+			cfg.Site = "" // cards were refused lately: markdown, one request each
+		}
+		refused, err := deliver(ctx, n.HTTP, cfg, x)
 		n.sent = append(n.sent, n.now())
+		note := ""
+		if refused != nil { // the refused card was a request too
+			n.sent = append(n.sent, n.now())
+			n.cardsOff = n.now().Add(time.Hour)
+			note = cardNote(refused)
+			slog.Warn("wecom card refused, sent as markdown", "error", refused.Error())
+		}
 		if err == nil {
 			sent := n.now()
-			x.Status, x.SentAt, x.Error = "sent", &sent, ""
+			x.Status, x.SentAt, x.Error = "sent", &sent, note
 			// The notice is out: an @ that fails is noted, never a reason to
 			// send the notice again.
 			if messages == 2 {
 				n.sent = append(n.sent, n.now())
 				if err := Mention(ctx, n.HTTP, cfg.Webhook, users, mobiles); err != nil {
-					x.Error = "@ 提醒未发出：" + err.Error()
+					x.Error = strings.TrimPrefix(note+"；@ 提醒未发出："+err.Error(), "；")
 				}
 			}
 		} else if x.Error = err.Error(); errors.Is(err, errUnsure) || x.Attempts > len(retryAfter) {
@@ -201,6 +218,11 @@ func (n *Notifier) room(now time.Time, messages int) bool {
 	return len(n.sent)+messages <= perMinute
 }
 
+// cardNote: a card refused, its notice sent as markdown instead.
+func cardNote(r *refusal) string {
+	return "卡片被企业微信拒收（" + r.Error() + "），已改发 Markdown"
+}
+
 func seqOf(row core.Record) int64 {
 	var x struct {
 		Seq int64 `json:"seq"`
@@ -214,17 +236,24 @@ func seqOf(row core.Record) int64 {
 func Test(ctx context.Context, s interface {
 	Put(context.Context, string, core.Record, int64) (core.Record, error)
 }, client HTTPDoer, cfg Config, actor string) error {
-	x := Notice{Kind: "test", Level: "信息", Title: "企业微信通知测试", Body: "> 这是一条测试消息，收到说明群机器人配置正确。\n> 发送人：" + actor + "\n> 时间：" + clock(time.Now())}
-	err := Send(ctx, client, cfg.Webhook, x.Markdown())
-	if err == nil { // the @ is checked too
+	x := notice("test", "信息", "企业微信通知测试", Card{
+		Desc: "这是一条测试消息，收到说明群机器人配置正确。",
+		Rows: []Row{{"发送人", actor}, {"时间", clock(time.Now())}}, Page: "settings", Go: "打开系统设置",
+	})
+	refused, err := deliver(ctx, client, cfg, x)
+	if err == nil { // the @ is checked too, and a refused card is said
 		if err = Mention(ctx, client, cfg.Webhook, cfg.MentionUsers, cfg.MentionMobiles); err != nil {
 			err = fmt.Errorf("消息已发出，但 @ 提醒失败：%w", err)
+		} else if refused != nil {
+			err = errors.New("消息已发出，但" + cardNote(refused))
 		}
 	}
 	now := time.Now().UTC()
 	x.Attempts, x.NextAt, x.QueuedAt = 1, now, now
 	if x.Status, x.SentAt = "sent", &now; err != nil && !strings.HasPrefix(err.Error(), "消息已发出") {
 		x.Status, x.SentAt, x.Error = "failed", nil, err.Error()
+	} else if err != nil {
+		x.Error = err.Error() // sent, with what went wrong beside it
 	}
 	_, _ = s.Put(ctx, "wecom_notices", core.Record{ID: core.NewID(), Data: core.Data(x)}, 0)
 	return err

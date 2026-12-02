@@ -32,6 +32,9 @@ type Config struct {
 	MentionMobiles []string
 	MentionUsers   []string
 	MentionOn      string
+	// Site is the admin's address (公网访问地址): notices go as cards that
+	// open its pages; without it, as markdown.
+	Site string
 }
 
 // mentions: who a notice of this level @-s (none when nobody is set).
@@ -76,6 +79,7 @@ func Parse(v map[string]string) Config {
 		MentionMobiles:  mobiles(v["ALERT_MENTION_MOBILES"]),
 		MentionUsers:    accounts(v["ALERT_MENTION_USERS"]),
 		MentionOn:       or(v["ALERT_MENTION_LEVEL"], "critical"),
+		Site:            site(v["PUBLIC_BASE_URL"]),
 	}
 	if c.MentionOn != "warn" && c.MentionOn != "all" {
 		c.MentionOn = "critical"
@@ -83,6 +87,16 @@ func Parse(v map[string]string) Config {
 	c.RemindHours = max(c.RemindHours, 1)
 	c.WindowMinutes = max(c.WindowMinutes, 1)
 	return c
+}
+
+// site is an http(s) address as written, without its trailing slash, else "".
+func site(raw string) string {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+		return ""
+	}
+	return strings.TrimRight(raw, "/")
 }
 
 // Validate checks the group's values on save: the field and the problem.

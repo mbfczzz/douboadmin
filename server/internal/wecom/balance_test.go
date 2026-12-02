@@ -30,8 +30,8 @@ func TestBalanceNoticesOnlyWhenItCrossesALineOrStaysLowLong(t *testing.T) {
 	// Down past 提醒线 (50,000): once, with the day's pace.
 	check(76000, 10*time.Hour)
 	got := check(42000, 11*time.Hour)
-	if len(got) != 1 || !strings.Contains(got[0], "提醒") || !strings.Contains(got[0], "当前余额：42,000 积分") ||
-		!strings.Contains(got[0], "提醒线 50,000 · 严重线 10,000") || !strings.Contains(got[0], "消耗：38,000 积分") {
+	if len(got) != 1 || !strings.Contains(got[0], "提醒") || !strings.Contains(got[0], "当前算力余额（积分）：42,000") ||
+		!strings.Contains(got[0], "提醒线：50,000") || !strings.Contains(got[0], "严重线：10,000") || !strings.Contains(got[0], "近期消耗：38,000 积分") {
 		t.Fatal(got)
 	}
 	if got = check(41000, time.Hour); len(got) != 1 {

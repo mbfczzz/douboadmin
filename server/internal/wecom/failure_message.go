@@ -33,7 +33,7 @@ var urgentCodes = map[int]bool{5004: true, 5201: true}
 func (n *Notifier) who(ctx context.Context, cfg Config, id string) string {
 	var u struct{ Name, Nickname, Phone string }
 	_ = n.record(ctx, "users", id, &u)
-	name := safe(first(u.Name, u.Nickname, "未命名用户"))
+	name := safe(clipRunes(first(u.Name, u.Nickname, "未命名用户"), 12)) // the phone stays whole
 	phone := safe(strings.TrimSpace(u.Phone))
 	if cfg.MaskPhone && len(phone) == 11 {
 		phone = phone[:3] + "****" + phone[7:]
@@ -56,28 +56,13 @@ func (n *Notifier) detail(ctx context.Context, cfg Config, j core.Job, e executi
 	if in.Duration > 0 {
 		spec = append(spec, strconv.Itoa(in.Duration)+" 秒")
 	}
-	if len(in.Assets) > 0 {
-		spec = append(spec, fmt.Sprintf("参考素材 %d 个", len(in.Assets)))
-	}
-	lines := []string{
-		"> 用户：" + n.who(ctx, cfg, j.UserID),
-		"> 用户 ID：" + j.UserID,
-		"> 模型：" + model + "（" + safe(first(m.Key, e.ModelKey, j.Input.Model)) + "）",
-		"> 任务：" + strings.Join(spec, " · "),
-		"> 任务号：" + j.ID,
-		"> 提交时间：" + clock(j.CreatedAt),
-		"> 失败时间：" + clock(j.UpdatedAt) + "（用时 " + took(j.UpdatedAt.Sub(j.CreatedAt)) + "）",
-		"> 用户看到：" + safe(clipRunes(first(j.Error, e.Error), 120)),
-	}
+	rows := []Row{{"用户", n.who(ctx, cfg, j.UserID)}, {"模型标识", safe(first(m.Key, e.ModelKey, j.Input.Model))}}
 	if e.ErrorCode != 0 {
-		code := strings.TrimSpace(fmt.Sprintf("> 错误码：%d %s", e.ErrorCode, e.ErrorType))
+		code := strings.TrimSpace(fmt.Sprintf("%d %s", e.ErrorCode, e.ErrorType))
 		if e.UpstreamCode != "" {
 			code += "（上游 " + safe(e.UpstreamCode) + "）"
 		}
-		lines = append(lines, code)
-	}
-	if reason != first(j.Error, e.Error) {
-		lines = append(lines, "> 上游原文："+safe(clipRunes(reason, 300)))
+		rows = append(rows, Row{"错误码", code})
 	}
 	var bill struct {
 		Units int64  `json:"units"`
@@ -85,17 +70,29 @@ func (n *Notifier) detail(ctx context.Context, cfg Config, j core.Job, e executi
 	}
 	if n.record(ctx, "job_billing", j.ID, &bill) == nil && bill.Units > 0 {
 		state := map[string]string{"released": "已退回", "reserved": "待退回", "charged": "已扣除"}[bill.State]
-		lines = append(lines, "> 积分："+points(bill.Units)+" 积分 "+first(state, bill.State))
+		rows = append(rows, Row{"积分", points(bill.Units) + " 积分 · " + first(state, bill.State)})
 	}
+	rows = append(rows,
+		Row{"用时", took(j.UpdatedAt.Sub(j.CreatedAt)) + " · " + clock(j.UpdatedAt)[5:16] + " 失败"},
+		Row{"任务号", j.ID},
+		// Past the card's six: in the record and the markdown.
+		Row{"用户 ID", j.UserID}, Row{"提交时间", clock(j.CreatedAt)})
+	text := "用户看到：" + safe(clipRunes(first(j.Error, e.Error), 120))
+	if reason != first(j.Error, e.Error) {
+		text += "\n上游原文：" + safe(clipRunes(reason, 300))
+	}
+	c := Card{Desc: strings.Join(spec, " · "), Rows: rows, Text: text, Page: "jobs", Go: "查看生成任务"}
 	if p := clipRunes(in.Prompt, 80); p != "" {
-		lines = append(lines, "> 提示词："+safe(p))
+		c.Quote = &Quote{"提示词", safe(p)}
+		if len(in.Assets) > 0 {
+			c.Quote.Title += fmt.Sprintf("（参考素材 %d 个）", len(in.Assets))
+		}
 	}
-	lines = append(lines, fmt.Sprintf(`<font color="comment">同类报错 %d 分钟内不再逐条通知，到时汇总。</font>`, cfg.WindowMinutes))
 	level := "提醒"
 	if urgentCodes[e.ErrorCode] {
 		level = "严重"
 	}
-	return Notice{Kind: "failure", Level: level, Title: "生成失败 · " + model, Body: strings.Join(lines, "\n")}, model
+	return notice("failure", level, "生成失败 · "+model, c), model
 }
 
 // summary: the failures of a group merged in one window.
@@ -110,18 +107,17 @@ func (n *Notifier) summary(cfg Config, g group) Notice {
 	if people > len(users) {
 		named += fmt.Sprintf("；等 %d 位", people)
 	}
-	lines := []string{
-		"> 原因：" + safe(clipRunes(g.Reason, 200)),
-		fmt.Sprintf("> 最近 %d 分钟内又发生 %d 次，涉及 %d 位用户", cfg.WindowMinutes, g.Merged, people),
-		"> 用户：" + named,
-		"> 最近一次：" + clock(g.LastAt) + " · 任务号 " + g.LastJob,
-	}
-	return Notice{Kind: "summary", Level: first(g.Level, "提醒"), Title: "生成失败汇总 · " + g.Model, Body: strings.Join(lines, "\n")}
+	return notice("summary", first(g.Level, "提醒"), "生成失败汇总 · "+g.Model, Card{
+		Desc:  fmt.Sprintf("最近 %d 分钟", cfg.WindowMinutes),
+		Big:   fmt.Sprintf("%d 次", g.Merged),
+		BigOf: "同一原因又失败",
+		Rows:  []Row{{"涉及用户", fmt.Sprintf("%d 位 · %s", people, named)}, {"最近一次", clock(g.LastAt)}, {"任务号", g.LastJob}},
+		Text:  "原因：" + safe(clipRunes(g.Reason, 200)),
+		Page:  "jobs", Go: "查看生成任务",
+	})
 }
 
-func points(units int64) string {
-	return strconv.FormatFloat(float64(units)/100, 'f', -1, 64)
-}
+func points(units int64) string { return number(float64(units) / 100) }
 
 func took(d time.Duration) string {
 	switch {

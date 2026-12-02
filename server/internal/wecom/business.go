@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -110,18 +109,20 @@ func (n *Notifier) registration(ctx context.Context, cfg Config, user string, r 
 	if m := methodWords[r.Method]; m != "" {
 		how += "（" + m + "）"
 	}
-	lines := []string{"> 用户：" + n.who(ctx, cfg, user), "> 用户 ID：" + user, "> 申请身份：" + role, "> 登记方式：" + how}
+	rows := []Row{{"用户", n.who(ctx, cfg, user)}, {"用户 ID", user}, {"申请身份", role}, {"登记方式", how}}
 	switch {
 	case r.ParentID != "": // a new provider under its inviter
-		lines = append(lines, "> 上级服务商："+n.partner(ctx, r.ParentID))
+		rows = append(rows, Row{"上级服务商", n.partner(ctx, r.ParentID)})
 	case r.PartnerID != "" && r.PartnerID != core.RootPartner:
-		lines = append(lines, "> 服务商："+n.partner(ctx, r.PartnerID))
+		rows = append(rows, Row{"服务商", n.partner(ctx, r.PartnerID)})
 	}
 	if r.Referrer != "" {
-		lines = append(lines, "> 推荐人："+n.who(ctx, cfg, r.Referrer))
+		rows = append(rows, Row{"推荐人", n.who(ctx, cfg, r.Referrer)})
 	}
-	lines = append(lines, "> 登记时间："+clock(r.RegisteredAt), `<font color="comment">请在后台「用户管理 → 扫码登记」审核开通。</font>`)
-	return Notice{Kind: "registration", Level: "提醒", Title: "新的开通申请 · " + role, Body: strings.Join(lines, "\n")}
+	return notice("registration", "提醒", "新的开通申请 · "+role, Card{
+		Desc: "登记于 " + clock(r.RegisteredAt), Rows: rows,
+		Text: "请在后台「用户管理 → 扫码登记」审核开通。", Page: "users", Go: "去审核开通",
+	})
 }
 
 func (n *Notifier) partner(ctx context.Context, id string) string {
@@ -211,13 +212,15 @@ func (n *Notifier) payment(ctx context.Context, cfg Config, row core.Record) Not
 		paid = *o.PaidAt
 	}
 	yuan := fmt.Sprintf("%.2f", float64(o.AmountFen)/100)
-	lines := []string{
-		"> 用户：" + n.who(ctx, cfg, user),
-		"> 用户 ID：" + user,
-		"> 金额：¥" + yuan + "，到账 " + points(o.PointsUnits) + " 积分",
-		"> 支付方式：" + first(channelWords[o.Channel], "微信支付"),
-		"> 订单号：" + safe(orderID),
-		"> 支付时间：" + clock(paid),
-	}
-	return Notice{Kind: "payment", Level: "信息", Title: "充值到账 · ¥" + yuan, Body: strings.Join(lines, "\n")}
+	return notice("payment", "信息", "充值到账", Card{
+		Desc: "支付于 " + clock(paid), Big: "¥" + yuan, BigOf: "充值金额",
+		Rows: []Row{
+			{"用户", n.who(ctx, cfg, user)},
+			{"用户 ID", user},
+			{"到账积分", points(o.PointsUnits) + " 积分"},
+			{"支付方式", first(channelWords[o.Channel], "微信支付")},
+			{"订单号", safe(orderID)},
+		},
+		Page: "orders", Go: "查看充值订单",
+	})
 }

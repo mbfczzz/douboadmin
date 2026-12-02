@@ -83,9 +83,25 @@ func post(ctx context.Context, client HTTPDoer, webhook string, body any) error 
 	}
 	if out.Code != 0 {
 		msg, _, _ := strings.Cut(out.Msg, ",") // the rest is a hint URL
-		return fmt.Errorf("企业微信返回错误 %d：%s", out.Code, msg)
+		return &refusal{out.Code, msg}
 	}
 	return nil
+}
+
+// refusal: 企业微信 answered with an error code; the message did not arrive.
+type refusal struct {
+	code int
+	msg  string
+}
+
+func (e *refusal) Error() string {
+	return fmt.Sprintf("企业微信返回错误 %d：%s", e.code, e.msg)
+}
+
+// aboutCard: the message itself was refused, not refused for the robot's
+// minute limit (45009), being busy (-1) or the Webhook (93xxx).
+func (e *refusal) aboutCard() bool {
+	return e.code != -1 && e.code != 45009 && (e.code < 93000 || e.code >= 94000)
 }
 
 // clip cuts s to at most n bytes on a character boundary.

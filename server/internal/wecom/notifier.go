@@ -25,6 +25,9 @@ type Notifier struct {
 	cfg     atomic.Pointer[Config] // the settings last read (Alert uses them)
 	seq     atomic.Int64           // the last notice's place in line
 	direct  atomic.Int64           // the hour of the last alert sent without the queue
+	// cardsOff: until when notices go as markdown, a card having been
+	// refused (the leader's send loop only).
+	cardsOff time.Time
 }
 
 // How often each part runs, and how long the leader's lease lasts.

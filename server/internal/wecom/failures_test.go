@@ -26,9 +26,9 @@ func TestAFailureIsSentInFullThenMergedAndSummed(t *testing.T) {
 	if len(texts) != 1 {
 		t.Fatal(texts)
 	}
-	for _, want := range []string{"生成失败 · Sd 2.5 flash 特价1", "王小明 13812345678", "用户 ID：u1", "（seedance-2.5-flash）",
-		"视频 · 720p · 9:16 · 10 秒 · 参考素材 2 个", "任务号：" + j.ID, "提交时间：", "失败时间：",
-		"错误码：5003 invalid_input（上游 InvalidParameter）", "上游原文：参考image数量超过模型限制", "提示词：竖屏 9:16 的探店视频", "30 分钟内不再逐条通知"} {
+	for _, want := range []string{"生成失败 · Sd 2.5 flash 特价1", "王小明 13812345678", "模型标识：seedance-2.5-flash",
+		"视频 · 720p · 9:16 · 10 秒", "提示词（参考素材 2 个）：", "任务号：" + j.ID, "用时：",
+		"错误码：5003 invalid_input（上游 InvalidParameter）", "上游原文：参考image数量超过模型限制", "竖屏 9:16 的探店视频"} {
 		if !strings.Contains(texts[0], want) {
 			t.Fatalf("missing %q in\n%s", want, texts[0])
 		}
@@ -49,7 +49,7 @@ func TestAFailureIsSentInFullThenMergedAndSummed(t *testing.T) {
 	_ = n.ScanFailures(ctx, cfg)
 	n.SendPending(ctx, cfg)
 	texts = r.texts()
-	if len(texts) != 2 || !strings.Contains(texts[1], "生成失败汇总 · Sd 2.5 flash 特价1") || !strings.Contains(texts[1], "又发生 2 次，涉及 2 位用户") ||
+	if len(texts) != 2 || !strings.Contains(texts[1], "生成失败汇总 · Sd 2.5 flash 特价1") || !strings.Contains(texts[1], "同一原因又失败：2 次") || !strings.Contains(texts[1], "涉及用户：2 位") ||
 		!strings.Contains(texts[1], "Lily 13900001111") || !strings.Contains(texts[1], "王小明 13812345678") {
 		t.Fatal(texts)
 	}
