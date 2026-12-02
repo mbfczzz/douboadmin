@@ -12,8 +12,8 @@ import (
 )
 
 // Notifier runs in every API and Worker process; one of them at a time (the
-// leader, by a lease in wecom_state) reads failures and the balance and
-// sends, so nothing is sent twice. Any process may enqueue (Alert).
+// leader, by a lease in wecom_state) reads failures, 开通申请, payments and
+// the balance and sends, so nothing is sent twice. Any process may enqueue (Alert).
 type Notifier struct {
 	Store   store.Store
 	Load    func(context.Context) (Config, error)  // the settings now
@@ -23,6 +23,7 @@ type Notifier struct {
 	Now     func() time.Time
 	sent    []time.Time            // the leader's sends in the last minute
 	cfg     atomic.Pointer[Config] // the settings last read (Alert uses them)
+	seq     atomic.Int64           // the last notice's place in line
 }
 
 // How often each part runs, and how long the leader's lease lasts.
@@ -73,6 +74,12 @@ func (n *Notifier) Run(ctx context.Context) {
 			scanned = now
 			if err := n.ScanFailures(ctx, cfg); err != nil {
 				slog.Warn("wecom failures", "error", err)
+			}
+			if err := n.ScanRegistrations(ctx, cfg); err != nil {
+				slog.Warn("wecom registrations", "error", err)
+			}
+			if err := n.ScanPayments(ctx, cfg); err != nil {
+				slog.Warn("wecom payments", "error", err)
 			}
 		}
 		if now := n.now(); now.Sub(checked) >= balanceEvery {

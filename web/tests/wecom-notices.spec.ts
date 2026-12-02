@@ -82,8 +82,32 @@ for (const width of [1440, 390]) {
               },
               "2026-11-29T04:00:00Z",
             ),
+            notice(
+              "n4",
+              {
+                kind: "registration",
+                level: "提醒",
+                title: "新的开通申请 · 合伙人",
+                body: "> 申请身份：合伙人",
+                status: "sent",
+                attempts: 1,
+              },
+              "2026-11-29T03:00:00Z",
+            ),
+            notice(
+              "n5",
+              {
+                kind: "payment",
+                level: "信息",
+                title: "充值到账 · ¥30.00",
+                body: "> 金额：¥30.00，到账 3000 积分",
+                status: "sent",
+                attempts: 1,
+              },
+              "2026-11-29T02:00:00Z",
+            ),
           ],
-          total: 3,
+          total: 5,
           page: 1,
           size: 20,
         },
@@ -97,7 +121,7 @@ for (const width of [1440, 390]) {
       panel.getByRole("heading", { name: "企业微信通知" }),
     ).toBeVisible();
     const rows = panel.locator(width < 640 ? "article.mobile-record" : "tbody tr");
-    await expect(rows).toHaveCount(3);
+    await expect(rows).toHaveCount(5);
     await expect(rows.nth(0)).toContainText("等待重试");
     await expect(rows.nth(0)).toContainText("invalid webhook url");
     await expect(rows.nth(1)).toContainText("已发送");
@@ -107,6 +131,8 @@ for (const width of [1440, 390]) {
     );
     await expect(rows.nth(1).locator("pre")).not.toContainText("<font");
     await expect(rows.nth(2)).toContainText("发送失败");
+    await expect(rows.nth(3)).toContainText("开通申请");
+    await expect(rows.nth(4)).toContainText("充值到账");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);

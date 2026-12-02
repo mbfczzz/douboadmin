@@ -40,9 +40,21 @@ const (
 var retryAfter = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
 
 func (n *Notifier) enqueue(ctx context.Context, x Notice) error {
-	x.Status, x.NextAt, x.QueuedAt, x.Seq = "pending", n.now(), n.now(), n.now().UnixMilli()
+	x.Status, x.NextAt, x.QueuedAt, x.Seq = "pending", n.now(), n.now(), n.nextSeq()
 	_, err := n.Store.Put(ctx, "wecom_notices", core.Record{ID: core.NewID(), Data: core.Data(x)}, 0)
 	return err
+}
+
+// nextSeq keeps notices queued in the same millisecond (one scan's) in the
+// order they were queued: they go oldest first.
+func (n *Notifier) nextSeq() int64 {
+	for {
+		last := n.seq.Load()
+		next := max(n.now().UnixMilli(), last+1)
+		if n.seq.CompareAndSwap(last, next) {
+			return next
+		}
+	}
 }
 
 // Alert queues a 运行告警 (the monitor's database, failure-rate and queue

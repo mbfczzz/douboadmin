@@ -7,8 +7,8 @@ import (
 )
 
 // Without a Webhook the notices are off, and nothing from that time is sent
-// later: when one is set again, failures are read from then on, and what was
-// waiting to go (or being merged) is given up.
+// later: when one is set again, failures, 开通申请 and payments are read from
+// then on, and what was waiting to go (or being merged) is given up.
 
 const offNote = "企业微信通知未配置 Webhook，未发送"
 
@@ -23,6 +23,11 @@ func (n *Notifier) pause(ctx context.Context) error {
 	if !c.Off || len(c.Pending) > 0 {
 		c.Off, c.Pending = true, nil // merged failures' summaries are never sent
 		if err = n.save(ctx, "wecom_state", "failures", c, version); err != nil {
+			return err
+		}
+	}
+	for _, id := range []string{"registrations", "payments"} {
+		if err = n.stopWatching(ctx, id); err != nil {
 			return err
 		}
 	}

@@ -30,6 +30,8 @@ const kinds: Record<string, string> = {
   failure: "生成报错",
   summary: "报错汇总",
   balance: "算力余额",
+  registration: "开通申请",
+  payment: "充值到账",
   alert: "运行告警",
   test: "测试消息",
 };
@@ -62,7 +64,7 @@ export default function Notices() {
       <header>
         <h2>企业微信通知</h2>
         <span className="quiet">
-          算力余额、生成报错和运行告警；在「系统设置 → 服务接入配置 →
+          算力余额、生成报错、开通申请、充值到账和运行告警；在「系统设置 → 服务接入配置 →
           企业微信通知」中配置
         </span>
       </header>
@@ -75,7 +77,7 @@ export default function Notices() {
         <Table
           rows={rows}
           id={(r: Row<Notice>) => r.id}
-          empty="暂无通知；配置群机器人后，有报错或余额变化时会显示在这里"
+          empty="暂无通知；配置群机器人后，有报错、余额变化、开通申请或充值到账时会显示在这里"
           pagination={{
             page,
             total: resource.data.total || 0,

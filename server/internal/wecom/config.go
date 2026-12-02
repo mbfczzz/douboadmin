@@ -1,6 +1,7 @@
 // Package wecom sends operations notices to a 企业微信 group robot: the
-// relay's 算力余额 and failed generations (with who, which model, when and
-// why), merged so one problem is not sent over and over.
+// relay's 算力余额, failed generations (with who, which model, when and
+// why, merged so one problem is not sent over and over), new 开通申请 and
+// 充值到账.
 package wecom
 
 import (
@@ -23,6 +24,8 @@ type Config struct {
 	Failures        bool
 	UserFailures    bool // also failures the user caused (content, stop, files)
 	WindowMinutes   int  // same failures within this are merged
+	Registrations   bool // 开通申请 waiting for approval
+	Payments        bool // 充值到账
 	MaskPhone       bool
 	// Who is @-ed (members' mobiles, their 企业微信 accounts or "@all"),
 	// and on which notices: critical (严重), warn (严重 and 提醒) or all.
@@ -67,6 +70,8 @@ func Parse(v map[string]string) Config {
 		Failures:        v["ALERT_FAILURES"] != "false",
 		UserFailures:    v["ALERT_USER_FAILURES"] == "true",
 		WindowMinutes:   int(num("ALERT_FAILURE_WINDOW_MINUTES", DefaultWindowMinutes)),
+		Registrations:   v["ALERT_REGISTRATIONS"] != "false",
+		Payments:        v["ALERT_PAYMENTS"] != "false",
 		MaskPhone:       v["ALERT_MASK_PHONE"] == "true",
 		MentionMobiles:  mobiles(v["ALERT_MENTION_MOBILES"]),
 		MentionUsers:    accounts(v["ALERT_MENTION_USERS"]),
