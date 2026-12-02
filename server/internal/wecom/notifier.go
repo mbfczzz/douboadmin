@@ -24,6 +24,7 @@ type Notifier struct {
 	sent    []time.Time            // the leader's sends in the last minute
 	cfg     atomic.Pointer[Config] // the settings last read (Alert uses them)
 	seq     atomic.Int64           // the last notice's place in line
+	direct  atomic.Int64           // the hour of the last alert sent without the queue
 }
 
 // How often each part runs, and how long the leader's lease lasts.
@@ -87,6 +88,7 @@ func (n *Notifier) Run(ctx context.Context) {
 			n.CheckBalance(ctx, cfg)
 		}
 		n.SendPending(ctx, cfg)
+		n.settleSending(ctx)
 		if now := n.now(); now.Sub(pruned) >= 24*time.Hour {
 			pruned = now
 			if p, ok := n.Store.(interface {

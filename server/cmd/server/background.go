@@ -83,14 +83,20 @@ func syncBuiltinIcons(ctx context.Context, icons *media.BuiltinIcons, kind strin
 }
 
 // noticeSender is 企业微信通知: its settings read again every 15 s (no
-// restart), the relay's 算力余额 when the relay is set up.
+// restart), the relay's 算力余额 when the relay is set up. In production a
+// Webhook that is not a 企业微信 robot's (saved before saves checked that) is
+// never sent to: users' names and phones must not go anywhere else.
 func noticeSender(app *api.Server, startup settings.Values, id string) *wecom.Notifier {
 	n := &wecom.Notifier{Store: app.Store, ID: id, Load: func(ctx context.Context) (wecom.Config, error) {
-		if app.Integrations == nil {
-			return wecom.Parse(startup), nil
+		values, err := startup, error(nil)
+		if app.Integrations != nil {
+			values, err = app.Integrations.Current(ctx)
 		}
-		values, err := app.Integrations.Current(ctx)
-		return wecom.Parse(values), err
+		c := wecom.Parse(values)
+		if wecom.WebhookProblem(c.Webhook, app.Config.Production) != "" {
+			c.Webhook = ""
+		}
+		return c, err
 	}}
 	if app.Relay.Ready() {
 		n.Balance = func(ctx context.Context) (float64, error) {

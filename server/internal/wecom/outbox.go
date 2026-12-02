@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -11,17 +12,20 @@ import (
 )
 
 // Notice is one message (wecom_notices): queued by whoever has something to
-// say, sent by the leader within the robot's limit, retried when it fails.
+// say, sent by the leader within the robot's limit, retried when it surely
+// did not arrive. Never sent twice: an event queues one notice (its key), a
+// notice is taken before it is sent, and one whose fate is unknown is not
+// sent again.
 type Notice struct {
-	Kind     string     `json:"kind"`  // failure | summary | balance | alert | test
+	Kind     string     `json:"kind"`  // failure | summary | balance | registration | payment | alert | test
 	Level    string     `json:"level"` // 严重 | 提醒 | 恢复 | 信息
 	Title    string     `json:"title"`
 	Body     string     `json:"body"`   // markdown lines under the title
-	Status   string     `json:"status"` // pending | sent | failed
+	Status   string     `json:"status"` // pending | sending | sent | failed
 	QueuedAt time.Time  `json:"queuedAt"`
 	Seq      int64      `json:"seq"` // queue order (milliseconds), read oldest first
 	Attempts int        `json:"attempts"`
-	NextAt   time.Time  `json:"nextAt"`
+	NextAt   time.Time  `json:"nextAt"` // sending: when it was taken
 	SentAt   *time.Time `json:"sentAt,omitempty"`
 	Error    string     `json:"error,omitempty"`
 }
@@ -40,8 +44,22 @@ const (
 var retryAfter = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, time.Hour}
 
 func (n *Notifier) enqueue(ctx context.Context, x Notice) error {
+	return n.put(ctx, core.NewID(), x)
+}
+
+// enqueueOnce queues the notice of one event (key names it: a job, a
+// payment, a registration, a window): queued already (a scan repeated after
+// its state failed to save, or two leaders for a moment), it is not again.
+func (n *Notifier) enqueueOnce(ctx context.Context, key string, x Notice) error {
+	if err := n.put(ctx, core.Digest("wecom:" + key)[:32], x); !errors.Is(err, core.ErrConflict) {
+		return err
+	}
+	return nil
+}
+
+func (n *Notifier) put(ctx context.Context, id string, x Notice) error {
 	x.Status, x.NextAt, x.QueuedAt, x.Seq = "pending", n.now(), n.now(), n.nextSeq()
-	_, err := n.Store.Put(ctx, "wecom_notices", core.Record{ID: core.NewID(), Data: core.Data(x)}, 0)
+	_, err := n.Store.Put(ctx, "wecom_notices", core.Record{ID: id, Data: core.Data(x)}, 0)
 	return err
 }
 
@@ -58,16 +76,18 @@ func (n *Notifier) nextSeq() int64 {
 }
 
 // Alert queues a 运行告警 (the monitor's database, failure-rate and queue
-// alerts, already one per kind per ten minutes) when the robot is set up.
-// When the queue cannot be written (the database is down: the alert that
-// matters most), it goes to the robot at once.
+// alerts, raised every ten minutes while they last) when the robot is set
+// up: one per kind an hour, not the same one every ten minutes. When the
+// queue cannot be written (the database is down: the alert that matters
+// most), it goes to the robot at once, as often from this process.
 func (n *Notifier) Alert(ctx context.Context, kind, message string) {
 	cfg := n.cfg.Load()
 	if cfg == nil || !cfg.Ready() {
 		return
 	}
 	x := Notice{Kind: "alert", Level: "严重", Title: "运行告警", Body: "> " + message + "\n> 类别：" + kind}
-	if n.enqueue(ctx, x) != nil {
+	hour := n.now().UTC().Truncate(time.Hour)
+	if n.enqueueOnce(ctx, "alert:"+kind+":"+hour.Format(time.RFC3339), x) != nil && n.direct.Swap(hour.Unix()) != hour.Unix() {
 		users, mobiles := cfg.mentions(x.Level)
 		if Send(ctx, n.HTTP, cfg.Webhook, x.Markdown()) == nil {
 			_ = Mention(ctx, n.HTTP, cfg.Webhook, users, mobiles)
@@ -119,9 +139,16 @@ func (n *Notifier) SendPending(ctx context.Context, cfg Config) {
 		if !n.room(n.now(), messages) {
 			return // the rest go in the next minute
 		}
-		err := Send(ctx, n.HTTP, cfg.Webhook, x.Markdown())
+		// Taken before it is sent: only the process that takes it sends it,
+		// and a result that cannot be saved never sends it again.
+		x.Status, x.NextAt, x.Attempts = "sending", n.now(), x.Attempts+1
+		row.Data = core.Data(x)
+		taken, err := n.Store.Put(ctx, "wecom_notices", row, row.Version)
+		if err != nil {
+			continue
+		}
+		err = Send(ctx, n.HTTP, cfg.Webhook, x.Markdown())
 		n.sent = append(n.sent, n.now())
-		x.Attempts++
 		if err == nil {
 			sent := n.now()
 			x.Status, x.SentAt, x.Error = "sent", &sent, ""
@@ -133,11 +160,30 @@ func (n *Notifier) SendPending(ctx context.Context, cfg Config) {
 					x.Error = "@ 提醒未发出：" + err.Error()
 				}
 			}
-		} else if x.Error = err.Error(); x.Attempts > len(retryAfter) {
-			x.Status = "failed"
+		} else if x.Error = err.Error(); errors.Is(err, errUnsure) || x.Attempts > len(retryAfter) {
+			x.Status = "failed" // it may have arrived: never sent twice
 		} else {
-			x.NextAt = n.now().Add(retryAfter[x.Attempts-1])
+			x.Status, x.NextAt = "pending", n.now().Add(retryAfter[x.Attempts-1])
 		}
+		taken.Data = core.Data(x)
+		_, _ = n.Store.Put(ctx, "wecom_notices", taken, taken.Version)
+	}
+}
+
+// settleSending gives up notices taken for sending whose result was never
+// saved (the process stopped mid-send): they may have arrived, so they are
+// not sent again.
+func (n *Notifier) settleSending(ctx context.Context) {
+	page, err := n.Store.RecordPage(ctx, core.RecordQuery{Namespace: "wecom_notices", Status: "sending", Page: 1, Size: 100})
+	if err != nil {
+		return
+	}
+	for _, row := range page.Items {
+		var x Notice
+		if json.Unmarshal(row.Data, &x) != nil || n.now().Sub(x.NextAt) < 2*time.Minute {
+			continue
+		}
+		x.Status, x.Error = "failed", "发送结果未知（发送中断），为免重复未再发送"
 		row.Data = core.Data(x)
 		_, _ = n.Store.Put(ctx, "wecom_notices", row, row.Version)
 	}

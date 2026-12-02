@@ -25,8 +25,9 @@ func TestSendingRetriesWithinTheRobotsLimit(t *testing.T) {
 	n, _, r, now := fixture(t)
 	ctx := context.Background()
 	quiet := Config{Webhook: cfg.Webhook} // nobody @-ed: one message each
+	alert := Notice{Kind: "alert", Level: "严重", Title: "运行告警", Body: "> 生成任务排队时间超过配置阈值"}
 	for i := 0; i < perMinute+4; i++ {
-		n.Alert(ctx, "queue_wait", "生成任务排队时间超过配置阈值")
+		_ = n.enqueue(ctx, alert)
 	}
 	n.SendPending(ctx, quiet)
 	if got := len(r.got); got != perMinute {
@@ -40,7 +41,7 @@ func TestSendingRetriesWithinTheRobotsLimit(t *testing.T) {
 	// An @ is a message of its own: half as many notices fit a minute.
 	n3, _, r3, _ := fixture(t)
 	for i := 0; i < perMinute; i++ {
-		n3.Alert(ctx, "queue_wait", "生成任务排队时间超过配置阈值")
+		_ = n3.enqueue(ctx, alert)
 	}
 	n3.SendPending(ctx, cfg)
 	if len(r3.got) != perMinute || len(r3.texts()) != perMinute/2 {

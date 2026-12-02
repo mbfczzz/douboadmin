@@ -161,13 +161,13 @@ func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor
 	switch {
 	case now.Before(g.Until): // within the window: merged
 	case g.Merged > 0: // the window ended with failures merged: its summary, and this one opens the next
-		if err = n.enqueue(ctx, n.summary(cfg, g)); err != nil {
+		if err = n.enqueueOnce(ctx, summaryKey(id, g), n.summary(cfg, g)); err != nil {
 			return err
 		}
 		g.Merged, g.People, g.Users, g.Until = 0, nil, nil, now.Add(window)
 	default: // quiet before: sent in full
 		x, model := n.detail(ctx, cfg, j, e, reason)
-		if err = n.enqueue(ctx, x); err != nil {
+		if err = n.enqueueOnce(ctx, "failure:"+j.ID, x); err != nil {
 			return err
 		}
 		g = group{Model: model, Reason: reason, Level: x.Level, Until: now.Add(window), LastJob: j.ID, LastAt: j.UpdatedAt, Epoch: c.Epoch}
@@ -201,7 +201,7 @@ func (n *Notifier) flush(ctx context.Context, cfg Config, c *cursor) {
 			continue
 		}
 		if g.Merged > 0 {
-			if n.enqueue(ctx, n.summary(cfg, g)) != nil {
+			if n.enqueueOnce(ctx, summaryKey(id, g), n.summary(cfg, g)) != nil {
 				continue
 			}
 			g.Merged, g.People, g.Users = 0, nil, nil
@@ -221,6 +221,11 @@ func (n *Notifier) record(ctx context.Context, ns, id string, v any) error {
 		return err
 	}
 	return json.Unmarshal(row.Data, v)
+}
+
+// summaryKey: a group's summary is queued once per window it ends.
+func summaryKey(id string, g group) string {
+	return "summary:" + id + ":" + g.Until.UTC().Format(time.RFC3339Nano)
 }
 
 func first(values ...string) string {

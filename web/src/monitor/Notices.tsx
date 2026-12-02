@@ -13,7 +13,7 @@ interface Notice {
   level: string;
   title: string;
   body: string;
-  status: "pending" | "sent" | "failed";
+  status: "pending" | "sending" | "sent" | "failed";
   attempts: number;
   sentAt?: string;
   nextAt?: string;
@@ -44,6 +44,8 @@ const state = (n: Notice) =>
     <Badge state="succeeded" label="已发送" />
   ) : n.status === "failed" ? (
     <Badge state="failed" label="发送失败" />
+  ) : n.status === "sending" ? (
+    <Badge state="queued" label="发送中" />
   ) : (
     <Badge
       state={n.attempts ? "queued" : "muted"}

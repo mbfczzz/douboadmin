@@ -4,13 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
+
+// errUnsure: the request may have reached 企业微信 (no answer in time, the
+// connection dropped after sending), so the message may be in the group.
+var errUnsure = errors.New("企业微信未及时回复，消息可能已发出，为免重复未再发送")
 
 // HTTPDoer sends the robot's requests (a fake in tests).
 type HTTPDoer interface {
@@ -58,8 +64,13 @@ func post(ctx context.Context, client HTTPDoer, webhook string, body any) error 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("企业微信暂时无法连接") // never the error: its URL holds the robot key
+	if err != nil { // never the error itself: its URL holds the robot key
+		var dns *net.DNSError
+		var op *net.OpError
+		if errors.As(err, &dns) || errors.As(err, &op) && op.Op == "dial" {
+			return fmt.Errorf("企业微信暂时无法连接") // never reached it: sent again later
+		}
+		return errUnsure
 	}
 	defer res.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))

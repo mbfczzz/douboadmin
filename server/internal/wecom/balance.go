@@ -42,7 +42,7 @@ func (n *Notifier) CheckBalance(ctx context.Context, cfg Config) {
 		s.Failures++
 		if s.Failures >= 2 && (!s.Failing || remind) {
 			x := Notice{Kind: "balance", Level: "提醒", Title: "算力余额查询失败", Body: "> 原因：" + safe(clipRunes(err.Error(), 200)) + "\n> 时间：" + clock(now) + "\n> 请检查「视频站点配置」的地址和 API Key"}
-			if n.enqueue(ctx, x) == nil {
+			if n.enqueueOnce(ctx, balanceKey(x, now), x) == nil {
 				s.Failing, s.Notified = true, now
 			}
 		}
@@ -75,7 +75,7 @@ func (n *Notifier) CheckBalance(ctx context.Context, cfg Config) {
 		x = &Notice{Kind: "balance", Level: "恢复", Title: "算力余额查询已恢复", Body: n.balanceLines(cfg, s, value)}
 	}
 	if x != nil {
-		if n.enqueue(ctx, *x) != nil {
+		if n.enqueueOnce(ctx, balanceKey(*x, now), *x) != nil {
 			s.Failing = failing // tried again next time
 			_ = n.save(ctx, "wecom_state", "balance", s, version)
 			return
@@ -84,6 +84,11 @@ func (n *Notifier) CheckBalance(ctx context.Context, cfg Config) {
 	}
 	s.Level = level
 	_ = n.save(ctx, "wecom_state", "balance", s, version)
+}
+
+// balanceKey: one notice of a kind per check period, even from two leaders.
+func balanceKey(x Notice, now time.Time) string {
+	return "balance:" + x.Title + ":" + x.Level + ":" + now.UTC().Truncate(balanceEvery).Format(time.RFC3339)
 }
 
 // balanceLines: the balance, the lines, the last day's use and how long it

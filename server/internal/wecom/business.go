@@ -53,7 +53,7 @@ func (n *Notifier) ScanRegistrations(ctx context.Context, cfg Config) error {
 		at := p.reg.RegisteredAt.UTC().Format(time.RFC3339Nano)
 		if !start && w.Seen[p.user] != at {
 			if failed == nil {
-				failed = n.enqueue(ctx, n.registration(ctx, cfg, p.user, p.reg))
+				failed = n.enqueueOnce(ctx, "registration:"+p.user+":"+at, n.registration(ctx, cfg, p.user, p.reg))
 			}
 			if failed != nil { // not queued: told on a later look
 				if old, ok := w.Seen[p.user]; ok {
@@ -172,7 +172,7 @@ read: // a payment is stamped in its transaction and committed a moment later: r
 	for i := len(fresh) - 1; i >= 0; i-- { // oldest first
 		row := fresh[i]
 		if !start {
-			if failed = n.enqueue(ctx, n.payment(ctx, cfg, row)); failed != nil {
+			if failed = n.enqueueOnce(ctx, "payment:"+row.ID, n.payment(ctx, cfg, row)); failed != nil {
 				break
 			}
 		}

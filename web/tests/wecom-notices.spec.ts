@@ -101,7 +101,7 @@ for (const width of [1440, 390]) {
                 level: "信息",
                 title: "充值到账 · ¥30.00",
                 body: "> 金额：¥30.00，到账 3000 积分",
-                status: "sent",
+                status: "sending",
                 attempts: 1,
               },
               "2026-11-29T02:00:00Z",
@@ -133,6 +133,7 @@ for (const width of [1440, 390]) {
     await expect(rows.nth(2)).toContainText("发送失败");
     await expect(rows.nth(3)).toContainText("开通申请");
     await expect(rows.nth(4)).toContainText("充值到账");
+    await expect(rows.nth(4)).toContainText("发送中");
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
