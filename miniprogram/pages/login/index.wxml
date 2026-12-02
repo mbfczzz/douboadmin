@@ -1,61 +1,58 @@
 <nav-bar title="登录" back disabled="{{returning}}" />
 <view class="subpage login-page has-backdrop">
   <image wx:if="{{backdrop}}" class="page-backdrop" src="{{backdrop}}" mode="aspectFill" aria-hidden="true" />
-  <image wx:if="{{brandIcon}}" class="login-brand brand-tile" src="{{brandIcon}}" mode="aspectFit" aria-label="豆播 AI" binderror="brandError" />
-  <view wx:else class="login-brand brand-tile brand-placeholder" bindtap="load" aria-role="button" aria-label="重新加载项目图标">豆播 AI</view>
-  <text class="login-heading">{{heading}}</text>
-  <text class="login-description">{{description}}</text>
-  <page-loading wx:if="{{loading}}" show mode="inline" text="正在连接微信…" />
-  <view wx:elif="{{loadError}}" class="error-box" bindtap="load">
-    {{loadError}} · 点击重试
-  </view>
-  <block wx:else>
-    <view wx:if="{{!wechatReady}}" class="login-notice">
-      {{activationRequired?'微信登录暂不可用，请稍后重试。':'微信登录暂不可用，可以先逛逛，稍后再试。'}}
+  <view class="login-main">
+    <view class="login-head">
+      <image wx:if="{{brandIcon}}" class="login-brand brand-tile" src="{{brandIcon}}" mode="aspectFit" aria-label="豆播 AI" binderror="brandError" />
+      <view wx:else class="login-brand brand-tile brand-placeholder" bindtap="load" aria-role="button" aria-label="重新加载项目图标">豆播 AI</view>
+      <text class="login-heading">{{smsOpen?'验证码登录':passwordOpen?'密码登录':heading}}</text>
+      <view wx:if="{{passwordOpen}}" class="login-description"><text>先用手机号授权或验证码登录</text><text>在「我的 › 设置」中设置密码后可用</text></view>
+      <text wx:else class="login-description">{{smsOpen?'输入手机号，获取验证码后登录':description}}</text>
     </view>
-    <legal-consent checked="{{legalAgreed}}" bindchange="legalConsent" />
-    <view wx:if="{{smsOpen}}" class="sms-form">
-      <view class="sms-box"><text class="sms-prefix">+86</text><input class="sms-input" type="number" maxlength="11" placeholder="请输入手机号" placeholder-class="sms-placeholder" value="{{smsPhone}}" bindinput="smsPhoneInput" /></view>
-      <view class="sms-row">
-        <view class="sms-box"><input class="sms-input" type="number" maxlength="6" placeholder="6 位验证码" placeholder-class="sms-placeholder" value="{{smsCode}}" focus="{{smsCodeFocus}}" bindinput="smsCodeInput" /></view>
-        <button class="sms-send {{smsWait>0||smsPhone.length!==11?'idle':''}}" disabled="{{smsWait>0||busy||!legalAgreed}}" bindtap="sendCode">{{smsWait>0?smsWait+' 秒后重发':smsChallenge?'重新获取':'获取验证码'}}</button>
+    <page-loading wx:if="{{loading}}" show mode="inline" text="正在连接微信…" />
+    <view wx:elif="{{loadError}}" class="error-box" bindtap="load">
+      {{loadError}} · 点击重试
+    </view>
+    <view wx:else class="login-body">
+      <view wx:if="{{!wechatReady}}" class="login-notice">
+        {{activationRequired?'微信登录暂不可用，请稍后重试。':'微信登录暂不可用，可以先逛逛，稍后再试。'}}
       </view>
-      <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||!legalAgreed||smsPhone.length!==11||smsCode.length!==6||!smsChallenge}}" bindtap="smsLogin">登录</button>
+      <!-- Unticked agreement: tapping asks for it (the handlers check). -->
+      <view wx:if="{{smsOpen}}" class="login-form">
+        <view class="sms-box"><text class="sms-prefix">+86</text><input class="sms-input" type="number" maxlength="11" placeholder="请输入手机号" placeholder-class="sms-placeholder" value="{{smsPhone}}" bindinput="smsPhoneInput" /></view>
+        <view class="sms-row">
+          <view class="sms-box"><input class="sms-input" type="number" maxlength="6" placeholder="6 位验证码" placeholder-class="sms-placeholder" value="{{smsCode}}" focus="{{smsCodeFocus}}" bindinput="smsCodeInput" /></view>
+          <button class="sms-send {{smsWait>0||smsPhone.length!==11?'idle':''}}" disabled="{{smsWait>0||busy}}" bindtap="sendCode">{{smsWait>0?smsWait+' 秒后重发':smsChallenge?'重新获取':'获取验证码'}}</button>
+        </view>
+        <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||smsPhone.length!==11||smsCode.length!==6||!smsChallenge}}" bindtap="smsLogin">登录</button>
+      </view>
+      <view wx:elif="{{passwordOpen}}" class="login-form">
+        <view class="sms-box"><text class="sms-prefix">+86</text><input class="sms-input" type="number" maxlength="11" placeholder="请输入手机号" placeholder-class="sms-placeholder" value="{{smsPhone}}" bindinput="smsPhoneInput" /></view>
+        <view class="sms-box"><input class="sms-input" password maxlength="32" placeholder="请输入密码" placeholder-class="sms-placeholder" value="{{password}}" bindinput="passwordInput" bindconfirm="passwordLogin" /></view>
+        <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||smsPhone.length!==11||!password}}" bindtap="passwordLogin">登录</button>
+      </view>
+      <block wx:else>
+        <button wx:if="{{phoneReady&&legalAgreed}}" class="phone-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{!wechatReady||busy||returning}}">手机号授权登录</button>
+        <button wx:elif="{{phoneReady}}" class="phone-login" disabled="{{!wechatReady||busy||returning}}" bindtap="needConsent">手机号授权登录</button>
+        <button wx:elif="{{legalAgreed}}" class="phone-login" loading="{{busy}}" disabled="{{!wechatReady||busy||returning}}" bindtap="wechat">{{returning?'登录成功，正在返回':'微信登录并继续'}}</button>
+        <button wx:else class="phone-login" disabled="{{!wechatReady||busy||returning}}" bindtap="needConsent">微信登录并继续</button>
+        <text class="login-explain">手机号仅在你同意后获取，用于登录及资料登记</text>
+        <button wx:if="{{demoAllowed}}" class="demo-entry" disabled="{{busy||!legalAgreed}}" bindtap="demo">开发演示登录</button>
+      </block>
+      <!-- The ways in that are not on screen. -->
+      <view wx:if="{{wechatReady||!passwordOpen}}" class="login-other">
+        <view class="other-title"><text>其他登录方式</text></view>
+        <view class="other-methods">
+          <button wx:if="{{wechatReady&&(smsOpen||passwordOpen)}}" class="login-method" disabled="{{busy||returning}}" bindtap="closeSms"><view class="method-icon"><t-icon name="logo-wechat-stroke" size="22" /></view><text>{{phoneReady?'手机号授权':'微信登录'}}</text></button>
+          <button wx:if="{{wechatReady&&!smsOpen}}" class="login-method" disabled="{{busy||returning}}" bindtap="otherPhone"><view class="method-icon"><t-icon name="mobile" size="22" /></view><text>验证码登录</text></button>
+          <button wx:if="{{!passwordOpen}}" class="login-method" disabled="{{busy||returning}}" bindtap="openPassword"><view class="method-icon"><t-icon name="lock-on" size="22" /></view><text>密码登录</text></button>
+        </view>
+      </view>
     </view>
-    <view wx:elif="{{passwordOpen}}" class="sms-form">
-      <view class="sms-box"><text class="sms-prefix">+86</text><input class="sms-input" type="number" maxlength="11" placeholder="请输入手机号" placeholder-class="sms-placeholder" value="{{smsPhone}}" bindinput="smsPhoneInput" /></view>
-      <view class="sms-box"><input class="sms-input" password maxlength="32" placeholder="请输入密码" placeholder-class="sms-placeholder" value="{{password}}" bindinput="passwordInput" bindconfirm="passwordLogin" /></view>
-      <button class="phone-login" loading="{{busy}}" disabled="{{busy||returning||!legalAgreed||smsPhone.length!==11||!password}}" bindtap="passwordLogin">登录</button>
-      <text class="login-explain">首次请用手机号授权或验证码登录，之后可在「我的 › 设置」中设置或修改密码。</text>
-    </view>
-    <block wx:else>
-    <button wx:if="{{phoneReady&&legalAgreed}}" class="phone-login" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{!wechatReady||busy||returning}}">手机号授权登录</button>
-    <button wx:elif="{{phoneReady}}" class="phone-login" disabled="{{!wechatReady||busy||returning}}" bindtap="needConsent">手机号授权登录</button>
-    <button
-      wx:elif="{{legalAgreed}}"
-      class="phone-login"
-      loading="{{busy}}"
-      disabled="{{!wechatReady||busy||returning}}"
-      bindtap="wechat"
-    >{{returning?'登录成功，正在返回':'微信登录并继续'}}</button>
-    <button wx:else class="phone-login" disabled="{{!wechatReady||busy||returning}}" bindtap="needConsent">微信登录并继续</button>
-    <text class="login-explain">手机号仅在你同意后获取，用于登录及资料登记。头像和昵称可稍后填写。</text>
-    <button
-      wx:if="{{demoAllowed}}"
-      class="demo-entry"
-      disabled="{{busy||!legalAgreed}}"
-      bindtap="demo"
-    >
-      开发演示登录
-    </button>
-    </block>
-  </block>
-  <view wx:if="{{!loading&&!loadError}}" class="login-alternatives">
-    <button wx:if="{{wechatReady}}" class="text-button" disabled="{{busy||returning}}" bindtap="{{smsOpen?'closeSms':'otherPhone'}}">{{smsOpen?'返回微信登录':'使用其他手机号'}}</button>
-    <button class="text-button" disabled="{{busy||returning}}" bindtap="{{passwordOpen?'closeSms':'openPassword'}}">{{passwordOpen?'返回微信登录':'账号密码登录'}}</button>
   </view>
-  <button class="text-button browse" disabled="{{busy||returning}}" bindtap="back">
-    {{activationRequired?'返回授权页':backLabel}}
-  </button>
-  <view class="legal-links"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
+  <view class="login-foot">
+    <button class="text-button browse" disabled="{{busy||returning}}" bindtap="back">{{activationRequired?'返回授权页':backLabel}}</button>
+    <legal-consent class="foot-consent" checked="{{legalAgreed}}" bindchange="legalConsent" />
+    <view class="legal-links"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
+  </view>
 </view>

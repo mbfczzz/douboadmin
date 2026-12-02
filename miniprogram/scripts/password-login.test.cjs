@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { harness } = require("./harness.cjs");
 
-// 账号密码登录 sits beside 使用其他手机号; 手机号授权 / 验证码 stay the default.
+// 密码登录 is one of 其他登录方式; 手机号授权 / 验证码 stay the default.
 test("password login sends the phone and password with the WeChat code", async () => {
   const h = harness();
   const requests = [];
@@ -54,7 +54,7 @@ test("password login checks consent and input, and shows the server's answer", a
   assert.deepEqual(toasts.slice(-3), ["请输入正确的手机号", "请输入密码", "手机号或密码不正确"]);
   assert.equal(h.storage.get("douboSession"), undefined);
   const wxml = fs.readFileSync("pages/login/index.wxml", "utf8");
-  assert.match(wxml, /'返回微信登录':'账号密码登录'/);
+  assert.match(wxml, /bindtap="openPassword"><view class="method-icon"><t-icon name="lock-on" size="22" \/><\/view><text>密码登录<\/text><\/button>/);
   assert.match(wxml, /<input class="sms-input" password maxlength="32"/);
 });
 
@@ -158,7 +158,24 @@ test("设置 showing 未设置 from an older read learns a password exists and a
   assert.ok(fresh.page.revision > before);
 });
 
-test("账号密码登录 shows even when WeChat login is unavailable", () => {
+// 其他登录方式 offers the two ways in that are not on screen (密码登录 needs
+// no WeChat login); the heading says which way in is on screen.
+test("其他登录方式 shows the other two ways in, 密码登录 even without WeChat login", () => {
   const wxml = fs.readFileSync("pages/login/index.wxml", "utf8");
-  assert.match(wxml, /<view wx:if="\{\{!loading&&!loadError\}\}" class="login-alternatives">\n\s*<button wx:if="\{\{wechatReady\}\}"[^>]*>\{\{smsOpen\?'返回微信登录':'使用其他手机号'\}\}<\/button>\n\s*<button class="text-button"[^>]*>\{\{passwordOpen\?'返回微信登录':'账号密码登录'\}\}<\/button>/);
+  const other = wxml.slice(wxml.indexOf('class="login-other"'), wxml.indexOf('class="login-foot"'));
+  const method = (when, tap, icon, label) => new RegExp(`<button wx:if="\\{\\{${when}\\}\\}" class="login-method"[^>]*bindtap="${tap}"><view class="method-icon"><t-icon name="${icon}" size="22" /></view><text>${label}</text></button>`);
+  assert.match(wxml, /<view wx:if="\{\{wechatReady\|\|!passwordOpen\}\}" class="login-other">/);
+  assert.match(other, method("wechatReady&&\\(smsOpen\\|\\|passwordOpen\\)", "closeSms", "logo-wechat-stroke", "\\{\\{phoneReady\\?'手机号授权':'微信登录'\\}\\}"));
+  assert.match(other, method("wechatReady&&!smsOpen", "otherPhone", "mobile", "验证码登录"));
+  assert.match(other, method("!passwordOpen", "openPassword", "lock-on", "密码登录"));
+  assert.match(wxml, /\{\{smsOpen\?'验证码登录':passwordOpen\?'密码登录':heading\}\}/);
+  // It works only after 手机号授权 / 验证码 and a password set in 设置: the page says so.
+  assert.match(wxml, /<view wx:if="\{\{passwordOpen\}\}" class="login-description"><text>先用手机号授权或验证码登录<\/text><text>在「我的 › 设置」中设置密码后可用<\/text><\/view>/);
+  assert.match(fs.readFileSync("pages/preferences/index.wxml", "utf8"), /在登录页的「其他登录方式」里选「密码登录」/);
+  // The agreement and its links stay together at the foot.
+  const foot = wxml.slice(wxml.indexOf('class="login-foot"'));
+  assert.match(foot, /<legal-consent class="foot-consent" checked="\{\{legalAgreed\}\}" bindchange="legalConsent" \/>/);
+  assert.match(foot, /mode=terms[\s\S]*mode=privacy[\s\S]*微信隐私指引/);
+  // An unticked agreement no longer greys the buttons out: tapping asks for it.
+  assert.doesNotMatch(wxml.slice(wxml.indexOf('class="login-form"'), wxml.indexOf('<block wx:else>')), /!legalAgreed/);
 });

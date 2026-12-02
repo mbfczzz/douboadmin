@@ -23,7 +23,7 @@ test("featured videos use the approved short-video plugin", async () => {
   const css = fs.readFileSync("package-video/pages/player/index.wxss", "utf8");
   assert.match(css, /\.player-box \{[^}]*bottom: calc\(env\(safe-area-inset-bottom\) \+ 12px\);[^}]*height: 100vh;[^}]*transform: translateZ\(0\)/);
   assert.doesNotMatch(css, /\{[^}]*overflow: hidden/, "no rule clips the player: its progress bar was cut off");
-  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box"><short-player id="short-player"/);
+  assert.match(fs.readFileSync("package-video/pages/player/index.wxml", "utf8"), /<view wx:elif="\{\{work\}\}" class="player-box[^"]*"><short-player id="short-player"/);
   assert.doesNotMatch(template, /<video\b/);
   assert.match(template, /<t-popup wx:if="\{\{detail\}\}"/);
   const h = harness(), page = featured(h), handed = [];

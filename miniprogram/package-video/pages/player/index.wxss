@@ -8,4 +8,8 @@ page { background: #000; color: #fff; }
    its controls under the phone's edge. */
 .player-box { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 12px); height: 100vh; transform: translateZ(0); }
 .short-player { display: block; width: 100%; height: 100%; }
+/* TEMPORARY (开发版/体验版): the other layouts, to find what stops the drag. */
+.player-box.layout-1 { transform: none; }
+.player-box.layout-2 { top: 0; bottom: 0; height: auto; transform: none; }
+.layout-switch { position: absolute; top: 8px; left: 8px; z-index: 10; padding: 6px 10px; border-radius: 8px; background: #000a; color: #fff; font-size: 12px; }
 .loading, .error-box { align-self: center; width: calc(100% - 32px); margin: 16px; text-align: center; }

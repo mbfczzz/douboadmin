@@ -278,4 +278,6 @@ shared creation modules in the main package, subpackage preloads, player back ba
 账号密码登录 and 设置 › 登录密码, 修改 by SMS code (微信审核): 1,196,937 B. -> 1169 KiB.
 every video on the approved plugin's page (微信审核: video-cover, playVideo, player hand-over): 1,200,565 B. -> 1173 KiB.
 优秀作品 ten at a time, the next ten on scrolling: 1,202,434 B. -> 1175 KiB.
+TEMPORARY 体验版 layout switch in the video player (finding why the plugin's progress bar does not drag; back to 1175 KiB when removed): 1,203,537 B. -> 1176 KiB.
+登录页 redone: one centred column mid-screen, the heading names the way in, 其他登录方式 as round icons, the agreement with its links at the foot: 1,205,907 B. -> 1178 KiB.
 ```
