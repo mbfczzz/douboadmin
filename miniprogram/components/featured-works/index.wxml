@@ -14,7 +14,9 @@
     </view>
   </view>
   <view wx:if="{{moreError}}" class="end" bindtap="more">{{moreError}} · 点击重试</view>
-  <view wx:elif="{{works.length&&!loadError}}" class="end">{{hasMore?(loadingMore?'加载中…':'上滑加载更多'):'已经到底了'}}</view>
+  <view wx:elif="{{works.length&&!loadError}}" class="end" bindtap="more">{{hasMore?(loadingMore?'加载中…':'上滑加载更多'):'已经到底了'}}</view>
+  <!-- Near the end: in view, the next batch loads (also when already there as a batch lands). -->
+  <view class="more-sentinel" />
 </view>
 <t-popup wx:if="{{detail}}" visible placement="bottom" bind:visible-change="popupChange">
   <view class="featured-preview">

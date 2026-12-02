@@ -1,3 +1,4 @@
+@import "./panels.wxss";
 .dialog-mask {
   position: fixed;
   top: 0;
@@ -15,7 +16,7 @@
 .dialog {
   width: 100%;
   max-width: 320px;
-  max-height: 88vh;
+  max-height: 92vh;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -61,6 +62,15 @@
   text-align: center;
   color: var(--ui-text, #fff);
 }
+.dialog-caption {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ui-muted, #a6a8ad);
+}
+.dialog-caption + .dialog-amount {
+  margin-top: 2px;
+}
 .dialog-amount {
   display: flex;
   align-items: baseline;
@@ -86,10 +96,25 @@
   text-align: center;
   color: var(--ui-muted, #a6a8ad);
 }
-/* The rows and text between the amount and the buttons: scrolls when long. */
+/* The rows and text between the amount and the buttons: scrolls when long,
+   fading at its lower edge (the last rows clear it once scrolled down). */
+.dialog-scroll {
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+/* Only the scrolling middle gives way on a short screen: the icon, title,
+   amount, footer and buttons keep their size. */
+.dialog > view:not(.dialog-scroll),
+.dialog > text {
+  flex-shrink: 0;
+}
+/* 92vh less what stays: the head (icon, title, caption, amount ≈ 170px in
+   a grouped dialog), the footer line, the buttons and the padding (≈ 112px). */
 .dialog-body {
   width: 100%;
-  max-height: calc(88vh - 230px);
+  max-height: calc(92vh - 282px);
   text-align: center;
 }
 /* Details under the amount: billing mode, balance before and after. */

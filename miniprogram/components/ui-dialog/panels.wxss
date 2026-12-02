@@ -1,0 +1,140 @@
+/* 确认生成 (services/generation-confirm): its compact head, titled panels,
+   reference thumbnails, notes, the fading middle and the footer line. */
+/* A dialog of panels (确认生成) keeps its head compact, leaving the room to them. */
+.dialog.grouped {
+  padding-top: 22px;
+}
+.grouped .dialog-icon {
+  width: 40px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+.grouped .dialog-glyph {
+  width: 20px;
+  height: 20px;
+}
+.dialog-scroll.fades::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 18px;
+  background: linear-gradient(to bottom, #24252b00, var(--ui-surface, #24252b));
+  pointer-events: none;
+}
+.dialog-scroll-end {
+  height: 14px;
+}
+.dialog-footer {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+  color: var(--ui-muted, #a6a8ad);
+}
+.dialog-footer + .dialog-actions {
+  margin-top: 16px;
+}
+/* 生成参数 / 积分: a small heading over each panel; long values wrap under
+   their own column, the labels stay one line. */
+.dialog-group {
+  width: 100%;
+  margin-top: 14px;
+  text-align: left;
+}
+.dialog-group-title {
+  display: block;
+  padding: 0 4px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ui-muted, #a6a8ad);
+}
+.dialog-group .dialog-rows {
+  margin-top: 0;
+}
+.dialog-group .dialog-row {
+  padding: 7px 0;
+}
+.dialog-group .dialog-row + .dialog-row {
+  border-top: 1px solid var(--ui-border, #34373e);
+}
+.dialog-row-label {
+  flex: none;
+}
+/* The label lines up with the first row of thumbnails (32px tall). */
+.dialog-row.has-media {
+  align-items: flex-start;
+}
+.dialog-row.has-media .dialog-row-label {
+  padding-top: 7px;
+}
+.dialog-group .dialog-row-value {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-line; /* a list's lines (one video each, four pictures) */
+  overflow-wrap: break-word;
+}
+/* References: a small picture (a video's cover with a play mark) beside its
+   name, the row's right side wrapping them. */
+.dialog-media {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+.dialog-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dialog-thumb {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--ui-border, #34373e);
+}
+.dialog-thumb-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.dialog-thumb-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  filter: drop-shadow(0 1px 2px #00000099);
+}
+.dialog-chip-name {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ui-text, #fff);
+  white-space: nowrap;
+}
+/* What to heed before generating: amber, left-aligned, one per line. */
+.dialog-notes {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 12px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--ui-warning-bg, #382f1f);
+  text-align: left;
+}
+.dialog-notice {
+  display: block;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-warning, #edc477);
+}
+.dialog-notice + .dialog-notice {
+  margin-top: 6px;
+}

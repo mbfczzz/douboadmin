@@ -81,5 +81,6 @@
       </view>
     </view>
   </view>
-  <view class="end" wx:if="{{items.length&&!loadError}}">{{hasMore?(loading?'加载中…':'上滑加载更多'):'已经到底了'}}</view>
+  <view class="end" wx:if="{{items.length&&!loadError}}" bindtap="more">{{hasMore?(loading?'加载中…':'上滑加载更多'):'已经到底了'}}</view>
+  <view class="templates-end" />
 </view>

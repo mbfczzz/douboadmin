@@ -35,7 +35,7 @@ test("a 按量 picture is confirmed as the most it can cost, by pictures made", 
   assert.equal(input.expectedCostUnits, 570);
   assert.match(asked[0], /5\.70 积分/);
   assert.match(asked[0], /按量 · 按实际生成张数扣除/);
-  assert.match(asked[0], /多余积分退回；失败全部退回/);
+  assert.match(asked[0], /多扣的退回，失败全部退回/);
   // Not enough for the most it can cost: refused before anything is made.
   h.wx.request = (o) => o.success({ statusCode: 200, data: { units: 570, billingEnabled: true, sufficient: false, availableUnits: 100, perToken: true } });
   await assert.rejects(confirmBudget({ kind: "image", model: "seedream", prompt: "夜景", resolution: "4k", ratio: "16:9", duration: 0, assets: [] }), /可用积分不足，需 5\.70，当前 1$/);

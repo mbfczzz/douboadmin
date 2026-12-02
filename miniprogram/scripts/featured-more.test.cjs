@@ -111,3 +111,110 @@ test("a pull-down while the next batch loads drops that batch", async () => {
   await pending;
   assert.deepEqual([page.data.works.map((w) => w.id)[0], page.data.works.length, page.data.loadingMore], ["video100", 10, false]);
 });
+
+// A stand-in for the end's IntersectionObserver: observing reports at once
+// when the end is in view (as 微信's does from initialRatio 0).
+function watchEnd(page) {
+  const end = { inView: false, callback: null };
+  page.createIntersectionObserver = () => ({
+    relativeToViewport() { return this; },
+    observe(selector, callback) {
+      assert.equal(selector, ".more-sentinel");
+      end.callback = callback;
+      if (end.inView) callback({ intersectionRatio: 1 });
+    },
+    disconnect() {},
+  });
+  end.scrollTo = (inView) => { end.inView = inView; if (inView) end.callback({ intersectionRatio: 1 }); };
+  return end;
+}
+const settle = () => new Promise((r) => setTimeout(r, 5));
+
+// The page's onReachBottom fires once on arriving: one that came while a
+// batch was loading (the 图片 filter just chosen) was lost, and the reader,
+// already at the end, waited for nothing. The end in view loads instead.
+test("the end in view loads the next batch, also when it was reached during a load", async () => {
+  let release, end;
+  const { page, calls } = featured((n, kind) => {
+    if (n === 1) return new Promise((done) => (release = () => done({ items: batch(0, 10, kind), total: 25 })));
+    end.inView = false; // the new batch pushes the end down
+    return { items: batch(n * 10, 10, kind), total: 25 };
+  });
+  end = watchEnd(page);
+  page.lifetimes.ready.call(page);
+  page.choose({ currentTarget: { dataset: { kind: "image" } } }); // loading the first batch
+  await page.more(); // the page's onReachBottom, during the load: nothing
+  end.scrollTo(true); // at the end, still loading
+  assert.deepEqual(calls, [[1, "image"]]);
+  release();
+  await settle();
+  assert.deepEqual(calls, [[1, "image"], [2, "image"]], "the batch landed with the end in view: the next one loads");
+  end.scrollTo(true); // scrolled to the end again
+  await settle();
+  assert.deepEqual(calls.at(-1), [3, "image"]);
+  assert.equal(calls.length, 3);
+  assert.match(fs.readFileSync("components/featured-works/index.wxml", "utf8"), /class="end" bindtap="more">\{\{hasMore\?[^]*<view class="more-sentinel" \/>/, "the line can be tapped too");
+});
+
+test("a failed batch with the end in view waits for a tap, not a loop", async () => {
+  const { page, calls } = featured((n, kind) => {
+    if (n === 2) throw new Error("网络异常");
+    return { items: batch(0, 10, kind), total: 25 };
+  });
+  const end = watchEnd(page);
+  end.inView = true;
+  page.lifetimes.ready.call(page);
+  await page.load();
+  await settle();
+  assert.deepEqual(calls.map((c) => c[0]), [1, 2]);
+  assert.equal(page.data.moreError, "网络异常");
+});
+
+// 全部 (videos), 图片 and 视频 all load the same way: the end reached during a
+// load, scrolled to again, and a pull-down that starts over.
+for (const [label, key, kind] of [["全部", "", "video"], ["图片", "image", "image"], ["视频", "video", "video"]]) {
+  test(`${label}: the end reached during a load still loads on; a pull-down starts over`, async () => {
+    let release, end;
+    const { h, page, calls } = featured((n, asked) => {
+      if (n === 1 && !release) return new Promise((done) => (release = () => done({ items: batch(0, 10, asked), total: 25 })));
+      if (n > 1) end.inView = false;
+      return { items: n < 3 ? batch((n - 1) * 10, 10, asked) : batch(20, 5, asked), total: 25 };
+    });
+    let stopped = 0;
+    h.wx.stopPullDownRefresh = () => stopped++;
+    end = watchEnd(page);
+    page.lifetimes.ready.call(page);
+    page.setData({ kind: "image" }); // coming from another filter, scrolled down
+    page.choose({ currentTarget: { dataset: { kind: key } } });
+    await page.more(); // onReachBottom during the load: nothing
+    end.scrollTo(true);
+    release();
+    await settle();
+    assert.deepEqual(calls, [[1, kind], [2, kind]]);
+    end.scrollTo(true);
+    await settle();
+    assert.deepEqual([page.data.works.length, page.data.hasMore], [25, false]);
+    end.scrollTo(true); // all shown: nothing more to ask
+    await settle();
+    assert.equal(calls.length, 3);
+    end.inView = false; // a pull-down happens at the top
+    await page.refresh();
+    assert.deepEqual([calls.at(-1), page.data.works.length, page.data.hasMore, stopped > 0], [[1, kind], 10, true, true]);
+  });
+}
+
+test("back on 优秀作品 with the end in view, the next batch loads", async () => {
+  let end;
+  const { page, calls } = featured((n, kind) => {
+    if (n > 1) end.inView = false; // the new batch pushes the end down
+    return { items: batch((n - 1) * 10, 10, kind), total: 25 };
+  });
+  end = watchEnd(page);
+  page.lifetimes.ready.call(page);
+  await page.load();
+  page.hide(); // to the 模板 view
+  end.inView = true; // the 优秀 view comes back at its end
+  page.show(); // fresh: not reloaded
+  await settle();
+  assert.deepEqual(calls.map((c) => c[0]), [1, 2]);
+});

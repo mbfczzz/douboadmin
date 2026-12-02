@@ -1,4 +1,5 @@
-import type { DialogOptions } from "../../services/dialog";
+import type { DialogMedia, DialogOptions } from "../../services/dialog";
+import { playVideo } from "../../utils/play-video";
 
 // The app's own confirm dialog: dark card, optional tone icon and amount,
 // pill actions. Pages mount one <ui-dialog id="ui-dialog" />; utils/dialog
@@ -25,9 +26,14 @@ Component({
     showCancel: true,
     tone: "primary",
     icon: "",
+    caption: "",
     amount: "",
     unit: "",
     rows: [] as { label: string; value: string }[],
+    groups: [] as { title: string; rows: { label: string; value: string; media?: DialogMedia[] }[] }[],
+    notes: [] as string[],
+    footer: "",
+    more: false, // the middle scrolls on: a fade at its lower edge says so
     wide: false,
   },
   methods: {
@@ -43,12 +49,17 @@ Component({
         tone: options.tone || "primary",
         icon: options.icon || (options.tone === "danger" ? "error-circle" : ""),
         glyph: GLYPHS[options.icon || (options.tone === "danger" ? "error-circle" : "")] || "",
+        caption: options.caption || "",
         amount: options.amount || "",
         unit: options.unit || "",
         rows: options.rows || [],
+        groups: options.groups || [],
+        notes: options.notes || [],
+        footer: options.footer || "",
         // Long text reads better left-aligned than as a centred block.
         wide: (options.content || "").length > 24,
-      });
+        more: false,
+      }, () => this.measure());
       return new Promise((resolve) => {
         (this as unknown as { resolver?: (v: boolean) => void }).resolver = resolve;
       });
@@ -59,6 +70,36 @@ Component({
       self.resolver = undefined;
       if (this.data.visible) this.setData({ visible: false });
       resolve?.(value);
+    },
+    // Whether the middle runs on below what shows (only then the fade).
+    measure() {
+      const query = (this as unknown as { createSelectorQuery?(): WechatMiniprogram.SelectorQuery }).createSelectorQuery?.();
+      query?.select(".dialog-body").fields({ size: true, scrollOffset: true }, (r) => {
+        const box = r as { height?: number; scrollHeight?: number } | null;
+        if (!box?.height) return;
+        (this as unknown as { shown: number }).shown = box.height;
+        this.setData({ more: (box.scrollHeight || 0) - box.height > 4 });
+      }).exec();
+    },
+    scrolled(e: WechatMiniprogram.ScrollViewScroll) {
+      const shown = (this as unknown as { shown?: number }).shown || 0;
+      const more = !!shown && e.detail.scrollHeight - e.detail.scrollTop - shown > 4;
+      if (more !== this.data.more) this.setData({ more });
+    },
+    // A reference tapped: a picture whole (with the row's others to swipe
+    // to), a video in the approved player; back, the dialog is as it was.
+    preview(e: WechatMiniprogram.TouchEvent) {
+      const { group, row, index } = e.currentTarget.dataset as { group: number; row: number; index: number };
+      const media: DialogMedia[] = this.data.groups[group]?.rows[row]?.media || [];
+      const shown = media[index];
+      if (!shown) return;
+      if (shown.video) {
+        const pages = getCurrentPages();
+        playVideo(pages[pages.length - 1] || this, shown.url, shown.name);
+        return;
+      }
+      const urls = media.filter((m) => !m.video).map((m) => m.url);
+      wx.previewImage({ urls, current: shown.url });
     },
     confirm() {
       this.settle(true);

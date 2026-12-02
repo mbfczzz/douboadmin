@@ -145,11 +145,16 @@ test("the 一键复刻 preset sends the original as its reference clip", async (
   let input;
   const clipped = [];
   h.service("reference-clip").referenceClip = async (id, m) => { clipped.push([id, m.referenceRules.omni_ref.video.maxSeconds]); return id + "-clip"; };
-  h.api.submitInput = async (value) => { input = value; return { id: "job" }; };
+  let details;
+  h.api.submitInput = async (value, _channel, _quiet, said) => { input = value; details = said; return { id: "job" }; };
   page.setData({ feature: "remake", assets: [{ ...asset("orig", "video"), isVideo: true }, { ...asset("pic"), isImage: true }], prompt: "复刻", hasPrompt: true });
   await page.generate();
   assert.deepEqual(Array.from(input.assets), ["orig-clip", "pic"]);
   assert.deepEqual(clipped, [["orig", 30]]);
+  // Confirmed with what the editor shows: its references by number, and how the original goes.
+  assert.deepEqual(Array.from(details.rows, (r) => r.label).slice(-2), ["参考图片", "参考视频"]);
+  assert.deepEqual(Array.from(details.rows, (r) => r.value).slice(-2), ["图片1", "视频1"]);
+  assert.match(details.notes.at(-1), /原视频会去掉声音/);
   // An original a little over the limit is cut to it, not refused as too long.
   input = undefined;
   h.service("../utils/navigation").resetNavigation(page); // back from the task

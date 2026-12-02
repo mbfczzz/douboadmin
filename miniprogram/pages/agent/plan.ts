@@ -3,6 +3,7 @@ import { referenceError, creationMode } from "../../services/creation/references
 import type { Plan } from "../../utils/agent-plan";
 import type { Model, Row, Asset, Input } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
+import { generationDetails } from "../../services/generation-confirm";
 
 const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : "视频");
 
@@ -154,6 +155,9 @@ function nearestResolution(options: string[], want: string) {
 export function planDetails(plan: Plan, input: Input, models: Model[], assets: Row<Asset>[]) {
   const model = models.find((m) => m.id === input.model);
   const names = projectNames(assets);
+  const base = generationDetails(input, models, assets); // the dialog's rows and limit, as 创作 says them
+  const changes = planChanges(plan, input);
+  const notes = [...(changes ? [changes + "，可取消后在方案卡片上换模型"] : []), ...base.notes];
   const sent = assets.filter((a) => input.assets.includes(a.id));
   const images = sent.filter((a) => labelOf(a.data.type) === "图片").map((a) => names[a.id]);
   const videos = sent.filter((a) => labelOf(a.data.type) === "视频");
@@ -163,21 +167,10 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const ratio = /^\d+:\d+$/.test(input.ratio) ? input.ratio : "自适应比例";
   const length = plan.kind !== "video" ? "" : input.duration ? input.duration + " 秒" : "时长由模型决定";
   const spec = [length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
-  const rows = [
-    { label: "模型", value: model?.name || input.model },
-    { label: "规格", value: spec },
-    ...(images.length ? [{ label: "参考图片", value: images.join("、") }] : []),
-    ...(videos.length ? [{ label: "参考视频", value: videos.map((a) => names[a.id] + seconds(a)).join("、") }] : []),
-  ];
-  const notes: string[] = [];
-  const changes = planChanges(plan, input);
-  if (changes) notes.push(changes + "，可取消后在方案卡片上换模型");
-  const unknown = videos.filter((a) => !a.data.duration).map((a) => names[a.id]);
-  if (limit) notes.push(`${model?.name} 参考视频${total}最长 ${limit} 秒` + (unknown.length ? `，${unknown.join("、")} 的时长未读到，超过会被拒绝` : ""));
   // The card names a few; the dialog lists them all.
   const few = (list: string[], unit: string) => (list.length > 4 ? `${list.slice(0, 3).join("、")} 等 ${list.length} ${unit}` : list.join("、"));
   const refs = [few(images, "张"), few(videos.map((a) => names[a.id] + seconds(a)), "个")].filter(Boolean);
-  return { rows, notes, changes, spec: spec + (refs.length ? " · 参考 " + refs.join("、") : "") + (limit ? ` · 参考视频${total}上限 ${limit} 秒` : "") };
+  return { rows: base.rows, notes, changes, spec: spec + (refs.length ? " · 参考 " + refs.join("、") : "") + (limit ? ` · 参考视频${total}上限 ${limit} 秒` : "") };
 }
 
 // What the model makes differently from the plan (a resolution, length or

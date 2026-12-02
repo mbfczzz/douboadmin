@@ -7,6 +7,7 @@ import { layout } from "./masonry";
 import type { Card } from "./masonry";
 import { navBottom } from "../../utils/nav-metrics";
 import { featuredOn } from "../../utils/featured-mode";
+import { watchEnd } from "../../utils/end-watch";
 import { queue, startTaskCount, stopTaskCount } from "../../services/task-count";
 
 type Feed = { items: Row<Template>[]; total: number };
@@ -41,6 +42,12 @@ Page({
     this.scrollAt = [0, 0];
     this.setData({ stickyTop: navBottom() });
   },
+  // The list's end in view loads the next page (utils/end-watch), also when
+  // it was reached while a page was loading.
+  endWatch: undefined as WechatMiniprogram.IntersectionObserver | undefined,
+  onReady() {
+    this.endWatch = watchEnd(this, ".templates-end", () => this.more(), this.endWatch);
+  },
   onHide() {
     clearTimeout(this.searchTimer);
     this.visible = false;
@@ -52,6 +59,7 @@ Page({
   onUnload() {
     this.onHide();
     this.destroyed = true;
+    this.endWatch?.disconnect();
   },
   onShow() {
     this.visible = true;
@@ -104,6 +112,7 @@ Page({
     const cached = !append && !preserve && readView<Feed>(key, VIEW_MAX_AGE);
     if (cached) this.showFeed(cached, query, 1);
     this.setData({ loading: !cached && (!preserve || append), loadError: "" });
+    let failed = false;
     try {
       const result = await request<Feed | Row<Template>[]>(
         query + "&page=" + page + "&size=10",
@@ -122,6 +131,7 @@ Page({
       noteIssued(...items.map((t) => t.data.cover));
       this.showFeed(feed, query, page);
     } catch (e) {
+      failed = true;
       if (version !== this.loadVersion) return;
       if (preserve) error(e);
       else this.setData({ loadError: (e as Error).message });
@@ -130,6 +140,8 @@ Page({
         this.fetching = false;
         this.setData({ loading: false });
         wx.stopPullDownRefresh();
+        // A failed page waits for the reader (scrolling again, a tap), not a loop.
+        if (!failed) this.endWatch = watchEnd(this, ".templates-end", () => this.more(), this.endWatch);
       }
     }
   },

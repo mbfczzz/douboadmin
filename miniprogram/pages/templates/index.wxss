@@ -219,3 +219,4 @@ button.clear-search {
 .view-off {
   display: none !important;
 }
+.templates-end { height: 1px; }

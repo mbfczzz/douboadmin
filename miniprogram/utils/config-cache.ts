@@ -1,4 +1,5 @@
 import { request, sessionUserId } from "./api";
+import { rememberModels } from "../services/model-names";
 import type { Config } from "../services/types";
 
 // /config is heavy on the server (all models and templates) and many pages
@@ -28,7 +29,9 @@ export function peekConfig(maxAgeMs = Infinity): Config | undefined {
       // no stored copy
     }
   }
-  return entry && Date.now() - entry.at <= maxAgeMs ? entry.value : undefined;
+  if (!entry || Date.now() - entry.at > maxAgeMs) return undefined;
+  rememberModels(entry.value.models);
+  return entry.value;
 }
 
 export function loadConfig(force = false): Promise<Config> {
@@ -36,6 +39,7 @@ export function loadConfig(force = false): Promise<Config> {
   if (!force && memory?.owner === owner && Date.now() - memory.at < (memory.value.models?.length ? FRESH_MS : GUEST_MS)) return Promise.resolve(memory.value);
   if (!force && pending?.owner === owner) return pending.promise;
   const promise = request<Config>("/config", "GET", undefined, undefined, false).then((value) => {
+    rememberModels(value.models);
     if (sessionUserId() === owner) {
       memory = { owner, at: Date.now(), value };
       try {

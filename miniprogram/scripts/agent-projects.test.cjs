@@ -101,7 +101,7 @@ test("确认生成 asks for the points once and adds the generation to the proje
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
   // One dialog says what will be made, with the points: model, length,
   // resolution, ratio, the pictures sent, and what differs from the plan.
-  assert.match(asked[0], /^35 积分\n模型 全能参考\n规格 15 秒 · 720p · 9:16\n参考图片 图片2\n计费方式 按次/);
+  assert.match(asked[0], /^本次将使用\n35 积分\n模型 全能参考\n时长 15 秒\n分辨率 720p\n比例 9:16\n参考图片 图片2\n计费方式 按次/);
   assert.match(asked[0], /\n所选模型不支持 1080p、18 秒、3:4 画幅，将改用 720p、15 秒、9:16 画幅，可取消后在方案卡片上换模型\n/);
   assert.equal(sent.length, 1, "declined: not sent");
   agree = true;

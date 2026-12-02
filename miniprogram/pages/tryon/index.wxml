@@ -186,3 +186,4 @@
     </view>
   </view>
 </view>
+<ui-dialog id="ui-dialog" />

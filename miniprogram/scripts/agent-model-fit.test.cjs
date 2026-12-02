@@ -109,11 +109,15 @@ test("确认生成 says what it makes: model, length, resolution, ratio, referen
     return planDetails(plan(10), planInput(plan(10), models, assets, "s1", id), models, assets);
   };
   const d = at(12.5, "sd20");
-  assert.deepEqual(JSON.parse(JSON.stringify(d.rows)), [
-    { label: "模型", value: "sd20" }, { label: "规格", value: "10 秒 · 720p · 9:16" },
+  assert.deepEqual(Array.from(d.rows, (r) => ({ label: r.label, value: r.value })), [
+    { label: "模型", value: "sd20" }, { label: "时长", value: "10 秒" }, { label: "分辨率", value: "720p" }, { label: "比例", value: "9:16" },
     { label: "参考图片", value: "图片1" }, { label: "参考视频", value: "视频1（12.5 秒）" },
   ]);
   assert.deepEqual([...d.notes], ["sd20 参考视频最长 15 秒"]);
+  // Shown small beside their names: a picture as itself, a video by its cover, marked and timed.
+  const video = d.rows.find((r) => r.label === "参考视频").media[0];
+  assert.deepEqual({ ...video }, { name: "视频1", url: "https://mbygkj.com/v1.mp4", thumb: "", video: true, note: "12.5 秒" });
+  assert.equal(d.rows.find((r) => r.label === "参考图片").media[0].thumb, "https://mbygkj.com/p1.jpg");
   assert.equal(d.spec, "10 秒 · 720p · 9:16 · 参考 图片1、视频1（12.5 秒） · 参考视频上限 15 秒");
   assert.deepEqual([...at(undefined, "sd20").notes], ["sd20 参考视频最长 15 秒，视频1 的时长未读到，超过会被拒绝"]);
   // A 3:4 plan on a model making only 9:16 and 16:9: the change is said.
@@ -130,10 +134,12 @@ test("free generations still confirm what will be made", async () => {
   const { confirmBudget } = h.service("../services/business");
   await assert.rejects(confirmBudget({ kind: "video" }, false, { rows: [{ label: "模型", value: "sd20" }], notes: ["sd20 参考视频最长 15 秒"] }));
   assert.equal(asked.length, 1);
-  assert.equal(asked[0].title, "确认生成");
-  assert.equal(asked[0].content, "模型 sd20\nsd20 参考视频最长 15 秒\n本次不扣积分");
-  assert.deepEqual({ ...(await confirmBudget({ kind: "video" })) }, { kind: "video", expectedCostUnits: 0 }, "without details, free stays silent");
-  assert.equal(asked.length, 1);
+  assert.equal(asked[0].title, "确认生成视频");
+  assert.equal(asked[0].content, "本次不扣积分\n模型 sd20\nsd20 参考视频最长 15 秒");
+  // Every picture or video is confirmed, free ones without details too (from the input).
+  await assert.rejects(confirmBudget({ kind: "video", model: "sd20", duration: 5, ratio: "9:16" }));
+  assert.equal(asked.length, 2);
+  assert.equal(asked[1].content, "本次不扣积分\n模型 sd20\n时长 5 秒\n比例 9:16");
 });
 
 test("each model as it is: hidden resolutions, 方舟's total reference length, no listed lengths", () => {
@@ -214,10 +220,10 @@ test("a quote answering late never overwrites the newer one on the card", async 
 test("a long confirm dialog scrolls between its title and its buttons", () => {
   const fs = require("node:fs");
   const wxml = fs.readFileSync("components/ui-dialog/index.wxml", "utf8");
-  assert.match(wxml, /<scroll-view scroll-y class="dialog-body">\s*<view wx:if="\{\{rows\.length\}\}" class="dialog-rows">[^]*<\/scroll-view>\s*<view class="dialog-actions">/);
+  assert.match(wxml, /<scroll-view scroll-y class="dialog-body" bindscroll="scrolled">[^]*class="dialog-rows"[^]*<\/scroll-view>\s*<\/view>\s*<text wx:if="\{\{footer\}\}" class="dialog-footer">[^]*<view class="dialog-actions">/, "the footer and buttons stay outside the scroll");
   const css = fs.readFileSync("components/ui-dialog/index.wxss", "utf8");
-  assert.match(css, /\.dialog \{[^}]*max-height: 88vh;/);
-  assert.match(css, /\.dialog-body \{[^}]*max-height: calc\(88vh - 230px\);/);
+  assert.match(css, /\.dialog \{[^}]*max-height: 92vh;/);
+  assert.match(css, /\.dialog-body \{[^}]*max-height: calc\(92vh - 282px\);/);
 });
 
 test("a plan that cannot be made says why, whole, in a dialog on 确认生成", async () => {
@@ -243,5 +249,5 @@ test("many references are summed up on the card and listed whole in the dialog",
   const p = plan(10, { prompt: Array.from({ length: 6 }, (_, i) => "@图片" + (i + 1)).join("、") + "，@视频1" });
   const d = planDetails(p, planInput(p, models, many, "s1"), models, many);
   assert.match(d.spec, / · 参考 图片1、图片2、图片3 等 6 张、视频1（8 秒） · /);
-  assert.equal(d.rows.find((r) => r.label === "参考图片").value.split("、").length, 6);
+  assert.equal(d.rows.find((r) => r.label === "参考图片").value, "图片1、图片2、图片3、图片4\n图片5、图片6", "the dialog lists them all, four to a line");
 });

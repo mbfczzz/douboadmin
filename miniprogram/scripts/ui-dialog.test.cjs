@@ -52,13 +52,20 @@ test("the points confirm lists billing mode, balance and what remains", async ()
   h.pages.push({ selectComponent: () => ({ open: async (o) => { shown = o; return true; } }) });
   h.wx.request = (o) => o.success({ statusCode: 200, data: { units: 3500, billingEnabled: true, sufficient: true, availableUnits: 75800, perSecond: true } });
   const { confirmBudget } = h.service("business");
-  const out = await confirmBudget({ kind: "video", duration: 5, model: "m", prompt: "p" });
+  const out = await confirmBudget({ kind: "video", duration: 5, model: "m", prompt: "p", resolution: "720p", ratio: "9:16" });
   assert.equal(out.expectedCostUnits, 3500);
-  assert.equal(shown.amount, "35");
-  assert.deepEqual(Array.from(shown.rows, (r) => r.value), ["按秒 · 每秒 7 × 5 秒", "758 积分", "723 积分"]);
+  // One dialog: what will be made, then what it costs.
+  assert.deepEqual([shown.title, shown.caption, shown.amount, shown.unit, shown.confirmText], ["确认生成视频", "本次将使用", "35", "积分", "确认生成"]);
+  assert.deepEqual(Array.from(shown.groups, (g) => g.title), ["生成参数", "积分"]);
+  assert.deepEqual(Array.from(shown.groups[0].rows, (r) => r.label + " " + r.value), ["模型 m", "时长 5 秒", "分辨率 720p", "比例 9:16"]);
+  assert.deepEqual(Array.from(shown.groups[1].rows, (r) => r.label + " " + r.value), ["计费方式 按秒 · 每秒 7 × 5 秒", "积分余额 758 → 723 积分"]);
+  assert.equal(shown.footer, "提交后扣除，生成失败自动退回");
   h.wx.request = (o) => o.success({ statusCode: 200, data: { units: 3500, billingEnabled: true, sufficient: true, availableUnits: 75800 } });
   await confirmBudget({ kind: "video", duration: 5, model: "m", prompt: "p" });
-  assert.equal(shown.rows[0].value, "按次");
+  assert.equal(shown.groups[1].rows[0].value, "按次");
+  // A chat turn keeps its own plain dialog.
+  await confirmBudget({ kind: "chat", model: "c", prompt: "p" });
+  assert.deepEqual([shown.title, shown.groups], ["本次将使用", undefined]);
 });
 
 test("reference-video fees stay separate from the generation rate", async () => {
@@ -74,7 +81,50 @@ test("reference-video fees stay separate from the generation rate", async () => 
   const out = await confirmBudget({ kind: "video", duration: 5, model: "m", prompt: "p" });
   assert.equal(out.expectedCostUnits, 6500);
   assert.equal(shown.amount, "65");
-  assert.deepEqual(Array.from(shown.rows, (r) => r.value), [
-    "按秒 · 每秒 7 × 5 秒", "30 积分（折后）", "100 积分", "35 积分",
+  assert.deepEqual(Array.from(shown.groups[1].rows, (r) => r.value), [
+    "按秒 · 每秒 7 × 5 秒", "30 积分（折后）", "100 → 35 积分",
   ]);
+});
+
+test("the dialog shows a caption, titled panels and highlighted notes", () => {
+  const h = harness(), dialog = h.component("components/ui-dialog");
+  void dialog.open({ title: "确认生成图片", caption: "本次不扣积分", groups: [{ title: "生成参数", rows: [{ label: "模型", value: "Seedream" }] }], notes: ["注意"] });
+  assert.deepEqual([dialog.data.caption, dialog.data.groups[0].title, dialog.data.notes[0]], ["本次不扣积分", "生成参数", "注意"]);
+  void dialog.open({ title: "x" }); // the next dialog starts clean
+  assert.deepEqual([dialog.data.caption, dialog.data.groups.length, dialog.data.notes.length], ["", 0, 0]);
+  const wxml = require("node:fs").readFileSync("components/ui-dialog/index.wxml", "utf8");
+  assert.match(wxml, /<text wx:if="\{\{caption\}\}" class="dialog-caption">/);
+  assert.match(wxml, /wx:for="\{\{groups\}\}" wx:for-item="group"[^]*class="dialog-group-title">\{\{group\.title\}\}/);
+  assert.match(wxml, /<scroll-view scroll-y class="dialog-body" bindscroll="scrolled">[^]*class="dialog-notes"><text wx:for="\{\{notes\}\}"[^]*wx:for="\{\{groups\}\}"/, "notes come first, above the panels");
+});
+
+test("the panels' middle fades at its edge only while more follows below", () => {
+  const h = harness(), dialog = h.component("components/ui-dialog");
+  void dialog.open({ title: "确认生成视频", groups: [{ title: "生成参数", rows: [{ label: "模型", value: "m" }] }] });
+  assert.equal(dialog.data.more, false, "nothing measured: no fade");
+  dialog.shown = 300; // the middle's height, as measured
+  dialog.scrolled({ detail: { scrollTop: 0, scrollHeight: 480 } });
+  assert.equal(dialog.data.more, true, "more below: the fade shows");
+  dialog.scrolled({ detail: { scrollTop: 180, scrollHeight: 480 } });
+  assert.equal(dialog.data.more, false, "scrolled to the end: it goes");
+  const wxml = require("node:fs").readFileSync("components/ui-dialog/index.wxml", "utf8");
+  assert.match(wxml, /class="dialog tone-\{\{tone\}\} \{\{groups\.length\?'grouped':''\}\}"/);
+  assert.match(wxml, /<view class="dialog-scroll \{\{more\?'fades':''\}\}">/);
+});
+
+test("a reference shows small beside its name; a tap shows a picture whole, a video in the approved player", () => {
+  const h = harness(), dialog = h.component("components/ui-dialog");
+  const pictures = [{ name: "图片1", url: "https://cdn/p1.jpg", thumb: "https://cdn/p1.jpg" }, { name: "图片2", url: "https://cdn/p2.jpg", thumb: "https://cdn/p2.jpg" }];
+  const videos = [{ name: "视频1", url: "https://cdn/v1.mp4", thumb: "https://cdn/v1.jpg", video: true, note: "12.4 秒" }];
+  void dialog.open({ title: "确认生成视频", groups: [{ title: "生成参数", rows: [{ label: "模型", value: "m" }, { label: "参考图片", value: "图片1、图片2", media: pictures }, { label: "参考视频", value: "视频1（12.4 秒）", media: videos }] }] });
+  let previewed, opened;
+  h.wx.previewImage = (o) => (previewed = o);
+  h.wx.navigateTo = (o) => { opened = o.url; o.success?.({ eventChannel: { emit: (name, v) => (opened += " " + name + " " + v.src + " " + v.title) } }); };
+  dialog.preview({ currentTarget: { dataset: { group: 0, row: 1, index: 1 } } });
+  assert.deepEqual({ ...previewed, urls: [...previewed.urls] }, { urls: ["https://cdn/p1.jpg", "https://cdn/p2.jpg"], current: "https://cdn/p2.jpg" });
+  dialog.preview({ currentTarget: { dataset: { group: 0, row: 2, index: 0 } } });
+  assert.equal(opened, "/package-video/pages/player/index video https://cdn/v1.mp4 视频1");
+  assert.equal(dialog.data.visible, true, "the dialog stays for the return");
+  const wxml = require("node:fs").readFileSync("components/ui-dialog/index.wxml", "utf8");
+  assert.match(wxml, /<view wx:if="\{\{item\.media\.length\}\}" class="dialog-media">[^]*catchtap="preview"[^]*<image wx:if="\{\{m\.thumb\}\}" class="dialog-thumb-image"[^]*<t-icon wx:if="\{\{m\.video\}\}"[^]*<text wx:else class="dialog-row-value">/);
 });

@@ -4,8 +4,9 @@ import { featuredPage, featuredDetail, FEATURED_BATCH } from "../../services/fea
 import type { FeaturedWork } from "../../services/featured-works";
 import { resetNavigation } from "../../utils/navigation";
 import { playVideo } from "../../utils/play-video";
+import { watchEnd } from "../../utils/end-watch";
 
-type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number } };
+type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number }; endWatch?: WechatMiniprogram.IntersectionObserver };
 type Feed = { items: FeaturedWork[]; total: number };
 
 // A list shown within this long is shown again as it was (covers are signed
@@ -31,8 +32,13 @@ Component({
     },
   },
   lifetimes: {
+    // The end in view loads the next batch (utils/end-watch).
+    ready() {
+      this.watchEnd();
+    },
     detached() {
       this.hide();
+      this.self().endWatch?.disconnect();
     },
   },
   // Back from the player: a video opens again (playVideo holds this component
@@ -53,7 +59,8 @@ Component({
       const s = this.self();
       s.visible = true;
       // (A load cut short by the hide, e.g. a pull-down refresh, runs again.)
-      if (s.loaded?.key === this.viewKey() && Date.now() - s.loaded.at < FRESH && !this.data.loading && !this.data.loadError) return;
+      // Shown as it was: the end may be in view already (back from 模板).
+      if (s.loaded?.key === this.viewKey() && Date.now() - s.loaded.at < FRESH && !this.data.loading && !this.data.loadError) return this.fill();
       void this.load(s.loaded?.key === this.viewKey());
     },
     // Late answers are dropped; a picture popup stays for the return, a video
@@ -90,8 +97,16 @@ Component({
       } catch (e) {
         if (s.visible && version === s.revision) this.setData({ works: [], total: 0, hasMore: false, loadError: (e as Error).message });
       } finally {
-        if (s.visible && version === s.revision) { this.setData({ loading: false }); wx.stopPullDownRefresh(); }
+        if (s.visible && version === s.revision) { this.setData({ loading: false }); wx.stopPullDownRefresh(); this.fill(); }
       }
+    },
+    watchEnd() {
+      const s = this.self();
+      s.endWatch = watchEnd(this, ".more-sentinel", () => void this.more(), s.endWatch);
+    },
+    // A batch shown: the end still in view loads the next (a failed one waits for a tap).
+    fill() {
+      if (!this.data.moreError) this.watchEnd();
     },
     // The next batch, when the page scrolls near the end (pages/templates
     // onReachBottom). A reload or a hide drops an answer still on its way.
@@ -108,7 +123,7 @@ Component({
       } catch (e) {
         if (s.visible && version === s.revision) this.setData({ moreError: (e as Error).message });
       } finally {
-        if (version === s.revision) this.setData({ loadingMore: false });
+        if (version === s.revision) { this.setData({ loadingMore: false }); this.fill(); }
       }
     },
     // page: batches of ten now shown; more if the last answer was full.
