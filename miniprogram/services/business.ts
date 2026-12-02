@@ -64,7 +64,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
   const available = { label: "当前可用", value: `${points(q.availableUnits)} 积分` };
   if (q.perToken) {
     const mode = { label: "计费方式", value: input.kind === "image" ? "按量 · 按实际生成张数扣除" : "按量 · 按实际用量扣除" };
-    const footer = "按实际用量扣除，多扣的退回，失败全部退回";
+    const footer = "按实际用量结算，未用完的积分退回，失败全部退回";
     await approve(made
       ? confirmGeneration(input, { caption: "本次最多使用", amount: points(q.units), rows: [mode, { label: "积分余额", value: available.value }], footer }, details)
       : ask({ title: "本次最多使用", amount: points(q.units), unit: "积分", rows: [mode, available], content: footer, confirmText: "确认", icon: "star" }));
@@ -75,7 +75,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
   const generationUnits = q.units - referenceUnits;
   const rows = [
     { label: "计费方式", value: seconds ? `按秒 · 每秒 ${points(Math.round(generationUnits / seconds))} × ${seconds} 秒` : "按次" },
-    ...(referenceUnits ? [{ label: "参考视频附加", value: `${points(referenceUnits)} 积分（折后）` }] : []),
+    ...(referenceUnits ? [{ label: "参考视频附加", value: `${points(referenceUnits)} 积分` }] : []),
     available,
     { label: "确认后剩余", value: `${points(q.availableUnits - q.units)} 积分` },
   ];

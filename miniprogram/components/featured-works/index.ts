@@ -37,8 +37,7 @@ Component({
       this.watchEnd();
     },
     detached() {
-      this.hide();
-      this.self().endWatch?.disconnect();
+      this.hide(); // and stops watching the end
     },
   },
   // Back from the player: a video opens again (playVideo holds this component
@@ -59,8 +58,9 @@ Component({
       const s = this.self();
       s.visible = true;
       // (A load cut short by the hide, e.g. a pull-down refresh, runs again.)
-      // Shown as it was: the end may be in view already (back from 模板).
-      if (s.loaded?.key === this.viewKey() && Date.now() - s.loaded.at < FRESH && !this.data.loading && !this.data.loadError) return this.fill();
+      // Shown as it was: the page watches the end once this view is back at
+      // its own scroll (pages/templates applyTabView → fill).
+      if (s.loaded?.key === this.viewKey() && Date.now() - s.loaded.at < FRESH && !this.data.loading && !this.data.loadError) return;
       void this.load(s.loaded?.key === this.viewKey());
     },
     // Late answers are dropped; a picture popup stays for the return, a video
@@ -68,6 +68,8 @@ Component({
     hide() {
       const s = this.self();
       s.visible = false;
+      s.endWatch?.disconnect(); // shown again, it is watched at its own scroll
+      s.endWatch = undefined;
       s.revision++;
       s.detailRevision++;
       this.setData({ opening: "", loadingMore: false }); // a batch on its way is dropped

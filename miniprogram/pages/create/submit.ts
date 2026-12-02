@@ -53,9 +53,10 @@ export async function generate(page: Editor) {
     // What will be made, confirmed with the points (the references as the editor numbers them).
     const details = generationDetails(input, page.data.availableModels, page.data.assets);
     // 一键复刻: an original longer than the model takes cannot be remade;
-    // otherwise it goes without its sound.
+    // otherwise it goes without its sound, cut to the model's limit (so the
+    // limit is no warning here).
     if (data.feature === "remake") {
-      details.notes.push("原视频会去掉声音，按模型的参考上限截取后作为参考");
+      details.notes = ["原视频会去掉声音，按模型的参考上限截取后作为参考"];
       const tooLong = lengthProblem(data.remakeSource?.duration || 0, model, (await loadConfig()).models);
       if (tooLong) throw new Error(tooLong);
       input.assets = await Promise.all(input.assets.map((id) => (data.assets.find((a) => a.id === id)?.isVideo ? referenceClip(id, model) : id)));

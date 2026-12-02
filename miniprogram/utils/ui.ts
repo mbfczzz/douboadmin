@@ -1,4 +1,4 @@
-import { ask } from "../services/dialog";
+import { ask, tell } from "../services/dialog";
 import { AuthCancelledError, errorMessage } from "../services/errors";
 import { media } from "../services/media";
 import type { Job } from "../services/types";
@@ -23,10 +23,17 @@ export function saveFailed(e: unknown) {
     });
   else error(e instanceof Error ? e : new Error("保存失败，请重试"));
 }
+// A toast shows two short lines (about 13 Chinese characters each, a Latin
+// letter or digit about half of one) and cuts the rest with "…": a longer
+// message is shown whole in a dialog.
+const TOAST_FITS = 24;
+const width = (text: string) => Array.from(text).reduce((n, c) => n + (c.charCodeAt(0) > 255 ? 1 : 0.55), 0);
 export function error(e: unknown) {
   if (e instanceof AuthCancelledError) return;
+  const message = errorMessage(e);
+  if (width(message) > TOAST_FITS && tell(message)) return;
   wx.showToast({
-    title: errorMessage(e),
+    title: message,
     icon: "none",
     duration: 3000,
   });

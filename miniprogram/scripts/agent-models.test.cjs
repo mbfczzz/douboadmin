@@ -143,7 +143,7 @@ test("a login the server forgot (guest config, no models) signs in again and sen
 
 test("the Agent box follows the chosen model's limit instead of a fixed 500", () => {
   const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
-  assert.match(wxml, /<textarea auto-height maxlength="\{\{limit\}\}"/);
+  assert.match(wxml, /<prompt-editor id="composer" class="composer-input" value="\{\{prompt\}\}" assets="\{\{materials\}\}" max="\{\{limit\}\}" grow="\{\{5\}\}"/);
   assert.match(wxml, /\{\{prompt\.length\}\}\/\{\{limit\}\}/);
   assert.doesNotMatch(wxml, /\/500|maxlength="500"/);
 });

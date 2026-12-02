@@ -21,6 +21,7 @@ function harness(timers = {}) {
     removeStorageSync: (k) => storage.delete(k),
     navigateTo: (o) => nav.push(o),
     showToast() {},
+    showModal: async () => ({ confirm: false }), // a long message, read whole (utils/ui error)
     setBackgroundColor() {},
     stopPullDownRefresh() {},
     login: async () => ({ code: "fresh-code-" + ++loginCount }),

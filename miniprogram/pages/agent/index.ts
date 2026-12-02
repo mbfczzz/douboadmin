@@ -60,8 +60,7 @@ Page({
     bottom: "",
     hasOlder: false,
     loadingOlder: false,
-    focus: false,
-    cursor: -1, // where the composer's caret goes on focus (after a picked @图片N)
+    typing: false, // the composer has the keyboard (its outline)
     mentionOpen: false, // "@" typed: the project's materials to reference
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
@@ -117,7 +116,7 @@ Page({
   },
   quick(e: WechatMiniprogram.TouchEvent) {
     const prompt = e.currentTarget.dataset.value;
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), focus: true, cursor: -1, mentionOpen: false });
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
@@ -125,10 +124,15 @@ Page({
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
     const prompt = e.currentTarget.dataset.prompt || "";
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), focus: true, cursor: -1, mentionOpen: false });
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
+  },
+  // The composer (components/prompt-editor) shows @图片N as its thumbnail;
+  // it cannot be focused from here, so a filled-in text waits for a tap.
+  focusComposer() {
+    this.setData({ typing: true });
   },
   blur() {
-    this.setData({ focus: false, cursor: -1 }); // a later focus is not put back at a picked @
+    this.setData({ typing: false });
   },
   copy(e: WechatMiniprogram.TouchEvent) {
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
@@ -180,7 +184,7 @@ Page({
         bottom: "m" + job.id + "a",
         replying: true,
       });
-      if (this.data.prompt === submitted || !this.data.prompt.trim()) this.setData({ prompt: "", cursor: -1, mentionOpen: false });
+      if (this.data.prompt === submitted || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
       this.setData({ attached: [], editing: "" }); // the next message starts without them
       await this.load(true);
       this.poll();

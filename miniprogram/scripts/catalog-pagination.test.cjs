@@ -8,19 +8,20 @@ test("templates fetch the next page and reset server search without duplicate lo
     calls.push(path);
     const q = new URL(path, "https://fixture").searchParams;
     const p = Number(q.get("page"));
-    return { items: Array.from({length:p===1?4:1},(_,i)=>({id:`${p}-${i}`,data:{cover:"/test.jpg"}})), total:5 };
+    // Pages come full (10) until the last (server/internal/api/catalog_pages.go).
+    return { items: Array.from({length:p===1?10:1},(_,i)=>({id:`${p}-${i}`,data:{cover:"/test.jpg"}})), total:11 };
   };
   await page.load();
-  assert.equal(page.data.items.length,4);
+  assert.equal(page.data.items.length,10);
   page.more(); page.more();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(calls.length,2);
-  assert.equal(page.data.items.length,5);
+  assert.equal(page.data.items.length,11);
   assert.match(calls[1],/page=2/);
   page.setData({search:"old"});
   await page.load();
   assert.equal(page.data.page,1);
-  assert.equal(page.data.items.length,4);
+  assert.equal(page.data.items.length,10);
   assert.match(calls.at(-1),/q=old/);
 });
 

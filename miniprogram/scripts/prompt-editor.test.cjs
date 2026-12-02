@@ -59,3 +59,36 @@ test("the editor redraws outside changes and reports typing as plain text", () =
   assert.equal(events.length, 1);
   assert.equal(shown.length, 2);
 });
+
+// The Agent composer grows with its text (one line to five, then it
+// scrolls): a hidden copy laid out alike, thumbnails as boxes, gives the height.
+test("a growing editor takes its text's height, from one line to its limit", () => {
+  const h = harness(), { c } = editor(h);
+  let measured = 0;
+  const select = (name) => ({
+    context: (fn) => ({ exec: () => fn({ context: { setContents() {}, blur() {} } }) }),
+    boundingClientRect: (fn) => ({ exec: () => (assert.equal(name, ".mirror"), fn({ height: measured })) }),
+  });
+  c.createSelectorQuery = () => ({ select });
+  Object.assign(c.data, { value: "看@图片1", assets: [image(1)], grow: 5, max: 2000 });
+  c.ready();
+  assert.deepEqual(JSON.parse(JSON.stringify(c.data.parts)), [{ text: "看" }, { image: true }, { text: "\n" }], "the thumbnail is a box in the copy");
+  assert.equal(c.data.height, 22, "one line");
+  measured = 66.4;
+  c.input({ detail: { delta: { ops: [{ insert: "三行的文字\n第二行\n第三行\n" }] } } });
+  assert.equal(c.data.height, 67);
+  measured = 400;
+  c.input({ detail: { delta: { ops: [{ insert: "很长\n".repeat(20) }] } } });
+  assert.equal(c.data.height, 110, "five lines at most, then it scrolls");
+  measured = 0;
+  c.input({ detail: { delta: { ops: [{ insert: "\n" }] } } });
+  assert.equal(c.data.height, 22, "empty: one line for the placeholder");
+  const wxml = require("node:fs").readFileSync("components/prompt-editor/index.wxml", "utf8");
+  assert.match(wxml, /<editor id="editor" class="editor" style="\{\{grow\?'height:'\+height\+'px':''\}\}"/);
+  // The create box keeps the height its page gives it: nothing is measured.
+  const fixed = editor(harness()).c;
+  fixed.createSelectorQuery = () => ({ select: (name) => (name === ".mirror" ? assert.fail("measured") : select(name)) });
+  Object.assign(fixed.data, { value: "看", assets: [] });
+  fixed.ready();
+  assert.equal(fixed.data.parts.length, 0);
+});

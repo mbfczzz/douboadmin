@@ -153,7 +153,7 @@
     <text wx:if="{{prompt.length>limit*0.8}}" class="bar-note {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
     <text wx:elif="{{priceHint}}" class="bar-note">{{priceHint}}</text>
   </view>
-  <view class="composer {{focus?'is-focus':''}} {{models.length>1||priceHint||session?'has-bar':''}}">
+  <view class="composer {{typing?'is-focus':''}} {{models.length>1||priceHint||session?'has-bar':''}}">
     <view wx:if="{{editing}}" class="edit-bar">
       <t-icon name="edit" size="14" /><text class="edit-note">编辑后重新发送，原来这一问不再算进对话</text>
       <text class="edit-cancel" bindtap="cancelEdit" aria-role="button">取消</text>
@@ -182,7 +182,7 @@
       </view></scroll-view>
     </view>
     <view class="composer-row">
-      <textarea auto-height maxlength="{{limit}}" focus="{{focus}}" cursor="{{cursor}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" placeholder-class="composer-placeholder" value="{{prompt}}" bindinput="input" bindblur="blur" cursor-spacing="24" show-confirm-bar="{{false}}" />
+      <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{materials}}" max="{{limit}}" grow="{{5}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
       <text wx:if="{{prompt.length>limit*0.8&&!(current||priceHint)}}" class="composer-count {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
       <view wx:if="{{replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
       <view wx:else class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送">

@@ -38,3 +38,4 @@
     <button disabled="{{loading||busy||page>=pages}}" data-step="1" bindtap="changePage">下一页 ›</button>
   </view>
 </view>
+<ui-dialog id="ui-dialog" />

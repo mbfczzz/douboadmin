@@ -44,3 +44,4 @@
   <button bindtap="next" disabled="{{page*20>=total}}">下一页</button>
 </view>
 </view>
+<ui-dialog id="ui-dialog" />

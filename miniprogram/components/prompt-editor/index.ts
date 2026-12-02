@@ -2,6 +2,7 @@ import { toDelta, fromDelta, caretAfter } from "../../utils/prompt-delta";
 
 type Ctx = { setContents(o: object): void; blur(o?: object): void };
 type Self = { ctx?: Ctx; shown: string; refs: unknown; keyboard?: (r: { height: number }) => void };
+const LINE = 22; // px, as index.wxss
 
 // The create prompt box: @图片N / @视频N show as inline thumbnails, while
 // `value` (and every "input" event) stays the plain prompt text. Emits
@@ -12,8 +13,9 @@ Component({
     assets: { type: Array, value: [] },
     placeholder: { type: String, value: "" },
     max: { type: Number, value: 2000 },
+    grow: { type: Number, value: 0 }, // lines it grows to with its text, then scrolls (0: the page sizes it)
   },
-  data: {},
+  data: { height: LINE, parts: [] as { text?: string; image?: boolean }[] },
   observers: {
     // Outside changes (a pick, a draft, a removed reference) are redrawn;
     // the text the user just typed is not.
@@ -42,6 +44,21 @@ Component({
       s.shown = this.data.value;
       s.refs = this.data.assets;
       s.ctx?.setContents({ delta: { ops: toDelta(this.data.value, this.data.assets as never[]) } });
+      this.fit();
+    },
+    // The <editor> cannot grow with its text by itself: a hidden copy laid
+    // out alike (each thumbnail a box its size) gives the height to set.
+    fit() {
+      if (!this.data.grow) return;
+      const ops = toDelta(this.self().shown || "", this.data.assets as never[]);
+      const parts = ops.map((op) => (typeof op.insert === "string" ? { text: op.insert } : { image: true }));
+      this.setData({ parts }, () => {
+        this.createSelectorQuery().select(".mirror").boundingClientRect((r: { height?: number } | null) => {
+          const shown = Math.ceil(r?.height || 0);
+          const height = Math.min(this.data.grow * LINE, Math.max(LINE, shown));
+          if (height !== this.data.height) this.setData({ height });
+        }).exec();
+      });
     },
     input(e: WechatMiniprogram.CustomEvent<{ delta?: { ops?: object[] } }>) {
       const s = this.self(), before = s.shown || "";
@@ -53,6 +70,7 @@ Component({
         return;
       }
       s.shown = value;
+      this.fit();
       this.triggerEvent("input", { value, cursor: caretAfter(before, value) });
     },
     focus() {

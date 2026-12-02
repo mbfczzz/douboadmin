@@ -93,3 +93,4 @@
   ><view wx:if="{{hasMore}}" class="hot-more" bindtap="more">{{loading?'正在加载…':'加载更多'}}</view></block
 ></view
 >
+<ui-dialog id="ui-dialog" />

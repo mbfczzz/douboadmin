@@ -56,3 +56,4 @@
     <view class="legal-links"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
   </view>
 </view>
+<ui-dialog id="ui-dialog" />

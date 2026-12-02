@@ -68,3 +68,4 @@
   </block>
   <view class="feature-foot"><button class="biz-action" bindtap="start">{{action}}</button></view>
 </view>
+<ui-dialog id="ui-dialog" />

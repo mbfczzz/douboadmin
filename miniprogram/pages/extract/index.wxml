@@ -27,3 +27,4 @@
     </view>
   </block>
 </view>
+<ui-dialog id="ui-dialog" />

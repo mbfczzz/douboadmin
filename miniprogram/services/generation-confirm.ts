@@ -19,11 +19,13 @@ const tenth = (n: number) => Math.ceil(n * 10) / 10;
 // editor's or the Agent project's); without `assets` only their count.
 export function generationDetails(input: Input, models: Model[], assets?: Row<Asset>[]): BudgetDetails {
   const model = models.find((m) => m.id === input.model);
-  const rows: BudgetDetails["rows"] = [{ label: "模型", value: model?.name || input.model }];
+  // Never the model's id (a routing detail): a model no longer listed is unnamed.
+  const rows: BudgetDetails["rows"] = [{ label: "模型", value: model?.name || "模型信息暂缺" }];
   if (input.kind === "video") rows.push({ label: "时长", value: input.duration ? input.duration + " 秒" : "由模型决定" });
-  if (input.resolution) rows.push({ label: "分辨率", value: input.resolution.replace(/k$/i, "K") });
+  // A setting the model hides from the editor is not shown here either.
+  if (input.resolution && !model?.settings?.hideResolution) rows.push({ label: "分辨率", value: input.resolution.replace(/k$/i, "K") });
   rows.push({ label: "比例", value: /^\d+:\d+$/.test(input.ratio || "") ? input.ratio : "自适应" });
-  if (input.quality) rows.push({ label: "质量", value: QUALITY[input.quality.toLowerCase()] || input.quality });
+  if (input.quality && !model?.settings?.hideQuality) rows.push({ label: "质量", value: QUALITY[input.quality.toLowerCase()] || input.quality });
   const ids = input.assets || []; // a job without references may carry none
   const sent = (assets || []).filter((a) => ids.includes(a.id));
   // Videos one per line with their length; pictures four to a line: a long

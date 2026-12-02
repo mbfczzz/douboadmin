@@ -39,3 +39,4 @@
   <!-- Starts by itself once a video is chosen; shown again only if that failed. -->
   <button wx:if="{{video&&!busy&&!imagePost}}" class="biz-action remake-start" bindtap="start">开始复刻</button>
 </view>
+<ui-dialog id="ui-dialog" />

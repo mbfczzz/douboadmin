@@ -25,13 +25,13 @@ function setup(sees = true) {
 
 test("typing @ lists the project's materials; a pick writes @图片N and shows the picture to the model", () => {
   const { page, type, pick } = setup();
+  let closed = 0;
+  page.selectComponent = (id) => (id === "#composer" ? { close: () => closed++ } : null);
   type("这个@");
   assert.equal(page.data.mentionOpen, true);
-  assert.equal(page.data.focus, false, "the keyboard closes before the list is tapped");
+  assert.equal(closed, 1, "the keyboard closes before the list is tapped");
   pick(2);
-  assert.equal(page.data.prompt, "这个@图片2 ");
-  assert.equal(page.data.cursor, "这个@图片2 ".length);
-  assert.equal(page.data.focus, true);
+  assert.equal(page.data.prompt, "这个@图片2 ", "the composer shows it as the picture");
   assert.equal(page.data.mentionOpen, false);
   assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2"]);
   // In the middle, with a full-width ＠: the rest stays, the @ is standard; no second copy attached.
@@ -65,8 +65,7 @@ test("no list for a pasted or kept @, none without materials, and a stale pick c
   type("这个@后面", 3);
   page.closeMention({});
   assert.equal(page.data.mentionOpen, false);
-  assert.equal(page.data.focus, true);
-  assert.equal(page.data.cursor, 3, "the caret goes back after the @");
+  assert.equal(page.data.prompt, "这个@后面", "the @ stays as typed");
   page.setData({ prompt: "这个" });
   type("这个@");
   page.closeMention({});

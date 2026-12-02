@@ -160,6 +160,8 @@ export async function addReference(page: Editor, kind: string) {
     const file = await chooseReferenceFile(kind as "image" | "video" | "audio");
     if (revision !== page.assetRevision) return;
     candidate.data.size = file.size;
+    // A video longer than the model takes is refused before it uploads.
+    if ("duration" in file && file.duration) candidate.data.duration = file.duration;
     const beforeUpload = selectedModel(page);
     // Returning from the system picker can refresh config concurrently; do not discard the selection merely for loading.
     if (!beforeUpload || page.data.modelError)

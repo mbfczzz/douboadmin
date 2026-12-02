@@ -14,3 +14,4 @@
     <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring}}" bindtap="generate">开始混剪</button>
   </view>
 </view>
+<ui-dialog id="ui-dialog" />

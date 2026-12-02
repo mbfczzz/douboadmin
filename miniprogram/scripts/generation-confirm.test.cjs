@@ -14,13 +14,16 @@ test("the model, length, resolution, ratio and quality sent, and each kind of re
   assert.deepEqual(rows(d), ["模型 Seedance 2.0 官方", "时长 10 秒", "分辨率 1080p", "比例 9:16", "参考图片 图片2", "参考视频 视频1（4.1 秒）\n视频2", "参考音频 音频1"]);
   assert.deepEqual([...d.notes], ["Seedance 2.0 官方 参考视频合计最长 15 秒，视频2 的时长未读到，超过会被拒绝"]);
   const picture = generationDetails({ kind: "image", model: "x", resolution: "2k", ratio: "adaptive", quality: "high", assets: [] }, [], []);
-  assert.deepEqual(rows(picture), ["模型 x", "分辨率 2K", "比例 自适应", "质量 高"]);
+  assert.deepEqual(rows(picture), ["模型 模型信息暂缺", "分辨率 2K", "比例 自适应", "质量 高"], "never the model's id");
+  // Settings the model hides from the editor (still sent as its default) are not shown either.
+  const hidden = [{ id: "x", name: "Seedream", kind: "image", settings: { hideResolution: true, hideQuality: true } }];
+  assert.deepEqual(rows(generationDetails({ kind: "image", model: "x", resolution: "2k", ratio: "1:1", quality: "high", assets: [] }, hidden, [])), ["模型 Seedream", "比例 1:1"]);
 });
 
 test("without the page's references their count; a job carrying no references at all", () => {
   const { generationDetails } = harness().service("generation-confirm");
-  assert.deepEqual(rows(generationDetails({ kind: "video", model: "m", duration: 5, ratio: "16:9", assets: ["a", "b"] }, [])), ["模型 m", "时长 5 秒", "比例 16:9", "参考素材 2 个"]);
-  assert.deepEqual(rows(generationDetails({ kind: "video", model: "m", duration: 0 }, [])), ["模型 m", "时长 由模型决定", "比例 自适应"], "a retried job without assets");
+  assert.deepEqual(rows(generationDetails({ kind: "video", model: "m", duration: 5, ratio: "16:9", assets: ["a", "b"] }, [])), ["模型 模型信息暂缺", "时长 5 秒", "比例 16:9", "参考素材 2 个"]);
+  assert.deepEqual(rows(generationDetails({ kind: "video", model: "m", duration: 0 }, [])), ["模型 模型信息暂缺", "时长 由模型决定", "比例 自适应"], "a retried job without assets");
 });
 
 test("the model is named from the config last read", async () => {

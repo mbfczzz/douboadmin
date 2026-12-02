@@ -1,1 +1,2 @@
-<editor id="editor" class="editor" placeholder="{{placeholder}}" show-img-size="{{false}}" show-img-toolbar="{{false}}" show-img-resize="{{false}}" bindready="ready" bindinput="input" bindfocus="focus" bindblur="blur" />
+<editor id="editor" class="editor" style="{{grow?'height:'+height+'px':''}}" placeholder="{{placeholder}}" show-img-size="{{false}}" show-img-toolbar="{{false}}" show-img-resize="{{false}}" bindready="ready" bindinput="input" bindfocus="focus" bindblur="blur" />
+<view wx:if="{{grow}}" class="mirror-box" aria-hidden="true"><view class="mirror"><block wx:for="{{parts}}" wx:key="index"><view wx:if="{{item.image}}" class="mirror-image" /><text wx:else class="mirror-text">{{item.text}}</text></block></view></view>

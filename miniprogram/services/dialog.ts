@@ -18,15 +18,41 @@ export type DialogOptions = {
   notes?: string[]; // things to heed, highlighted
   footer?: string; // one short line kept above the buttons (never scrolled away)
 };
-type Dialog = { open(options: DialogOptions): Promise<boolean> };
+type Dialog = { open(options: DialogOptions): Promise<boolean>; data?: { visible?: boolean } };
+
+function currentPage() {
+  const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
+  return pages[pages.length - 1] as { selectComponent?(id: string): unknown } | undefined;
+}
+function pageDialog() {
+  const dialog = currentPage()?.selectComponent?.("#ui-dialog") as Dialog | null | undefined;
+  return dialog && typeof dialog.open === "function" ? dialog : undefined;
+}
 
 // Opens the themed <ui-dialog id="ui-dialog" /> on the current page and
 // resolves true on confirm. Pages without one fall back to wx.showModal.
 export function ask(options: DialogOptions): Promise<boolean> {
-  const pages = typeof getCurrentPages === "function" ? getCurrentPages() : [];
-  const page = pages[pages.length - 1] as { selectComponent?(id: string): unknown } | undefined;
-  const dialog = page?.selectComponent?.("#ui-dialog") as Dialog | null | undefined;
-  if (dialog && typeof dialog.open === "function") return dialog.open(options);
+  return pageDialog()?.open(options) ?? systemModal(options);
+}
+
+// A message too long for a toast, read whole; false when one is being read
+// already (the caller toasts this one, so messages never pile up): on this
+// page, or the system's over every page. One left open on a page hidden by a
+// tab switch does not hold back the next page's. A dialog already open on
+// the page (a confirm waiting) is never closed for it: the system's shows on top.
+const SYSTEM = {};
+const reading = new Set<object>();
+export function tell(content: string) {
+  const page = currentPage() || SYSTEM, dialog = pageDialog();
+  if (reading.has(page) || reading.has(SYSTEM)) return false;
+  const key = dialog && !dialog.data?.visible ? page : SYSTEM;
+  reading.add(key);
+  const options = { title: "提示", content, confirmText: "知道了", showCancel: false, icon: "info-circle" };
+  void (key === SYSTEM ? systemModal(options) : dialog!.open(options)).then(() => reading.delete(key));
+  return true;
+}
+
+function systemModal(options: DialogOptions): Promise<boolean> {
   const rows = [...(options.rows || []), ...(options.groups || []).flatMap((g) => g.rows)];
   const text = [options.caption, options.amount && `${options.amount} ${options.unit || ""}`.trim(), ...rows.map((r) => `${r.label} ${r.value}`), ...(options.notes || []), options.content, options.footer]
     .filter(Boolean)

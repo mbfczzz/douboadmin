@@ -20,15 +20,13 @@ function setup(list = [pic("p1"), pic("p2")]) {
   return { h, page, toasts, type, pick, materials };
 }
 
-test("the @ is found without a caret from the textarea, or with a wrong one", () => {
+test("the @ is found without a caret from the composer, or with a wrong one", () => {
   const { page, type, pick } = setup();
   page.setData({ prompt: "参考和背景" });
   type("参考@和背景"); // no caret reported
   assert.equal(page.data.mentionOpen, true);
-  assert.equal(page.data.cursor, -1, "reset, so the pick's caret always applies");
   pick(1);
   assert.equal(page.data.prompt, "参考@图片2 和背景");
-  assert.equal(page.data.cursor, "参考@图片2 ".length);
   page.setData({ prompt: "a@b" });
   type("a@@b", 4); // a caret that does not fit: where the text changed
   pick(0);

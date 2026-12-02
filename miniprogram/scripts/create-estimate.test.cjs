@@ -173,7 +173,7 @@ test("an attached reference video is included in the live discounted estimate", 
   } });
   await tick();
   assert.equal(f.page.data.quoteText, "本次 65 积分");
-  assert.equal(f.page.data.quoteRate, "生成 35 + 参考 30 积分（折后）");
+  assert.equal(f.page.data.quoteRate, "生成 35 + 参考 30 积分");
 });
 
 for (const statusCode of [401, 403, 503, 200]) {

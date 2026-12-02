@@ -16,3 +16,4 @@
     <button class="preview-use {{busy?'is-busy':''}}" loading="{{busy}}" disabled="{{busy}}" bindtap="confirm">{{uploaded?'返回继续':'使用这张照片'}}</button>
   </view>
 </view>
+<ui-dialog id="ui-dialog" />

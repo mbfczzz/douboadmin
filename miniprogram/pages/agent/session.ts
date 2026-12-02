@@ -121,7 +121,7 @@ export const sessionHandlers = {
       if (this.destroyed) return;
       remember(row.id);
       // A new project starts with an empty draft (no attachments or edit from the last one).
-      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, focus: true, cursor: -1, mentionOpen: false });
+      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();

@@ -12,7 +12,7 @@
   align-items: flex-end;
   gap: 8px;
 }
-.composer-row textarea {
+.composer-row .composer-input {
   margin-left: 6px;
 }
 .attach-btn {

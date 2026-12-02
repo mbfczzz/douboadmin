@@ -49,7 +49,7 @@ export function quoteParts(q: Estimate, duration = 0) {
   const rate = perSecond ? `每秒 ${points(Math.round((q.units - reference) / duration))} 积分 × ${duration} 秒` : "";
   return {
     quoteMode: perSecond ? "按秒" : "按次",
-    quoteRate: reference ? `生成 ${points(q.units - reference)} + 参考 ${points(reference)} 积分（折后）` : rate,
+    quoteRate: reference ? `生成 ${points(q.units - reference)} + 参考 ${points(reference)} 积分` : rate,
     quoteText: `本次 ${points(q.units)} 积分`,
   };
 }

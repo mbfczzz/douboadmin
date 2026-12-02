@@ -136,10 +136,12 @@ test("free generations still confirm what will be made", async () => {
   assert.equal(asked.length, 1);
   assert.equal(asked[0].title, "确认生成视频");
   assert.equal(asked[0].content, "本次不扣积分\n模型 sd20\nsd20 参考视频最长 15 秒");
-  // Every picture or video is confirmed, free ones without details too (from the input).
+  // Every picture or video is confirmed, free ones without details too (from
+  // the input, the model named from the config last read).
+  h.service("model-names").rememberModels([{ id: "sd20", name: "Seedance 2.0", kind: "video" }]);
   await assert.rejects(confirmBudget({ kind: "video", model: "sd20", duration: 5, ratio: "9:16" }));
   assert.equal(asked.length, 2);
-  assert.equal(asked[1].content, "本次不扣积分\n模型 sd20\n时长 5 秒\n比例 9:16");
+  assert.equal(asked[1].content, "本次不扣积分\n模型 Seedance 2.0\n时长 5 秒\n比例 9:16");
 });
 
 test("each model as it is: hidden resolutions, 方舟's total reference length, no listed lengths", () => {

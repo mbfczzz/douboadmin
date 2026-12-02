@@ -3,13 +3,14 @@ import type { Labelled } from "./materials";
 
 // Typing "@" in the composer opens the project's materials under their
 // project numbers (图片3, 视频1: the ones plans use); a pick writes "@图片3 "
-// at the cursor. A picture a picture-reading model can see also goes with
+// at the cursor, which the composer shows as its thumbnail. A picture a picture-reading model can see also goes with
 // the message (mentioned), so the model looks at what is meant; once its
 // @图片3 is gone it leaves again (attached ones all go into the plan).
 type Page = {
   data: { prompt: string; materials: Labelled[]; attached: Labelled[]; sees: boolean; limit: number; mentionOpen: boolean };
   mentionAt?: { text: string; cursor: number }; // where the "@" was typed
   setData(data: Record<string, unknown>): void;
+  selectComponent?(id: string): { close?(): void } | null;
 };
 
 // "@图片3" in text (not the start of "@图片30").
@@ -21,7 +22,7 @@ export const namedOnly = (attached: Labelled[], text: string) => attached.filter
 const isAt = (c = "") => c === "@" || c === "＠"; // a Chinese keyboard may type ＠
 
 // Where one "@" was just typed into before (the caret after it), else 0. The
-// caret the textarea reports is used when it agrees; some devices give none.
+// caret the composer reports is used when it agrees; it may give none.
 function typedAt(before: string, text: string, cursor?: number) {
   if (text.length !== before.length + 1) return 0;
   const fits = (at: number) => at > 0 && isAt(text[at - 1]) && text.slice(0, at - 1) + text.slice(at) === before;
@@ -36,7 +37,7 @@ export const mentionHandlers = {
     const before = this.data.prompt, text = e.detail.value;
     const attached = namedOnly(this.data.attached, text);
     this.setData({ prompt: text, ...(attached.length < this.data.attached.length ? { attached } : {}) });
-    if (this.data.mentionOpen) mentionHandlers.closeMention.call(this, false);
+    if (this.data.mentionOpen) mentionHandlers.closeMention.call(this);
     const cursor = typedAt(before, text, e.detail.cursor); // not one pasted along or kept
     if (!cursor) return;
     if (!this.data.materials.length) {
@@ -44,14 +45,14 @@ export const mentionHandlers = {
       return;
     }
     this.mentionAt = { text, cursor };
-    // The keyboard closes first, so the list does not move under the tap; the
-    // caret is reset so the pick's position always applies.
+    // The keyboard closes first, so the list does not move under the tap.
+    this.selectComponent?.("#composer")?.close?.();
     wx.hideKeyboard?.({ fail() {} });
-    this.setData({ mentionOpen: true, focus: false, cursor: -1 });
+    this.setData({ mentionOpen: true });
   },
   pickMention(this: Page, e: WechatMiniprogram.TouchEvent) {
     const at = this.mentionAt, m = this.data.materials[Number(e.currentTarget.dataset.index)];
-    mentionHandlers.closeMention.call(this, false);
+    mentionHandlers.closeMention.call(this);
     if (!at || !m || this.data.prompt !== at.text) return; // changed meanwhile
     // "＠" becomes "@" so the Agent reads a standard reference.
     const head = at.text.slice(0, at.cursor - 1) + "@" + m.label + " ";
@@ -65,12 +66,10 @@ export const mentionHandlers = {
     const room = attached.length < MAX_ATTACHED;
     if (shown && !room) wx.showToast({ title: `附件已满 ${MAX_ATTACHED} 个，${m.label}只引用名字`, icon: "none" });
     this.setData({ prompt, ...(shown && room ? { attached: [...attached, { ...m, mentioned: true }] } : {}) });
-    this.setData({ cursor: head.length, focus: true }); // after the text, so the caret is not cut to its old length
   },
-  // × on the list (the caret back after the "@"), or typing on: the "@" stays as typed.
-  closeMention(this: Page, refocus: unknown = true) {
-    const at = this.mentionAt;
+  // × on the list, or typing on: the "@" stays as typed.
+  closeMention(this: Page) {
     this.mentionAt = undefined;
-    this.setData({ mentionOpen: false, ...(refocus === false ? {} : { focus: true, ...(at ? { cursor: at.cursor } : {}) }) });
+    this.setData({ mentionOpen: false });
   },
 };

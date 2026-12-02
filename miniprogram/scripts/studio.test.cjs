@@ -144,6 +144,7 @@ test("生成同款 never sends pictures to a model that only accepts video", asy
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [video] });
   h.service("hot-breakdown").readBreakdown = async () => ({ subjects: [], shots: [] });
   h.wx.showToast = (o) => messages.push(o.title);
+  h.wx.showModal = async (o) => (messages.push(o.content), { confirm: true }); // a long one, read whole
   let submitted = 0;
   h.api.submitInput = async () => { submitted++; };
   h.service("reference-clip").referenceClip = async (id) => id + "-clip";
@@ -221,6 +222,7 @@ test("生成同款 waits for the subjects, and reads them again when the breakdo
   let reads = 0;
   h.service("hot-breakdown").fetchBreakdown = async () => { reads++; return { subjects: [{ name: "主角", kind: "person", look: "", when: "" }], shots: [{ start: 0, end: 3 }] }; };
   h.wx.showToast = (o) => messages.push(o.title);
+  h.wx.showModal = async (o) => (messages.push(o.content), { confirm: true }); // a long one, read whole
   let submitted = 0;
   h.api.submitInput = async () => { submitted++; };
   const page = h.page("task-detail");

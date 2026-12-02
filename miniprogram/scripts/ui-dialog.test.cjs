@@ -57,7 +57,7 @@ test("the points confirm lists billing mode, balance and what remains", async ()
   // One dialog: what will be made, then what it costs.
   assert.deepEqual([shown.title, shown.caption, shown.amount, shown.unit, shown.confirmText], ["确认生成视频", "本次将使用", "35", "积分", "确认生成"]);
   assert.deepEqual(Array.from(shown.groups, (g) => g.title), ["生成参数", "积分"]);
-  assert.deepEqual(Array.from(shown.groups[0].rows, (r) => r.label + " " + r.value), ["模型 m", "时长 5 秒", "分辨率 720p", "比例 9:16"]);
+  assert.deepEqual(Array.from(shown.groups[0].rows, (r) => r.label + " " + r.value), ["模型 模型信息暂缺", "时长 5 秒", "分辨率 720p", "比例 9:16"]);
   assert.deepEqual(Array.from(shown.groups[1].rows, (r) => r.label + " " + r.value), ["计费方式 按秒 · 每秒 7 × 5 秒", "积分余额 758 → 723 积分"]);
   assert.equal(shown.footer, "提交后扣除，生成失败自动退回");
   h.wx.request = (o) => o.success({ statusCode: 200, data: { units: 3500, billingEnabled: true, sufficient: true, availableUnits: 75800 } });
@@ -82,7 +82,7 @@ test("reference-video fees stay separate from the generation rate", async () => 
   assert.equal(out.expectedCostUnits, 6500);
   assert.equal(shown.amount, "65");
   assert.deepEqual(Array.from(shown.groups[1].rows, (r) => r.value), [
-    "按秒 · 每秒 7 × 5 秒", "30 积分（折后）", "100 → 35 积分",
+    "按秒 · 每秒 7 × 5 秒", "30 积分", "100 → 35 积分",
   ]);
 });
 
@@ -107,8 +107,19 @@ test("the panels' middle fades at its edge only while more follows below", () =>
   assert.equal(dialog.data.more, true, "more below: the fade shows");
   dialog.scrolled({ detail: { scrollTop: 180, scrollHeight: 480 } });
   assert.equal(dialog.data.more, false, "scrolled to the end: it goes");
+  // Measured: as it opens (still popping, scaled down) and again at full size.
+  let box = { height: 276, scrollHeight: 300 };
+  dialog.createSelectorQuery = () => {
+    const q = { select: () => q, fields: (_, fn) => ((q.fn = fn), q), exec: () => q.fn(box) };
+    return q;
+  };
+  dialog.measure();
+  assert.equal(dialog.data.more, true, "mid-animation the middle reads short");
+  box = { height: 300, scrollHeight: 300 };
+  dialog.measure(); // the pop has ended
+  assert.deepEqual([dialog.data.more, dialog.shown], [false, 300], "all of it shows: no fade left over the last line");
   const wxml = require("node:fs").readFileSync("components/ui-dialog/index.wxml", "utf8");
-  assert.match(wxml, /class="dialog tone-\{\{tone\}\} \{\{groups\.length\?'grouped':''\}\}"/);
+  assert.match(wxml, /class="dialog tone-\{\{tone\}\} \{\{groups\.length\?'grouped':''\}\}" catchtap="hold" bindanimationend="measure"/);
   assert.match(wxml, /<view class="dialog-scroll \{\{more\?'fades':''\}\}">/);
 });
 

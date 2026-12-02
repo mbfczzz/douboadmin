@@ -71,7 +71,9 @@ Component({
       if (this.data.visible) this.setData({ visible: false });
       resolve?.(value);
     },
-    // Whether the middle runs on below what shows (only then the fade).
+    // Whether the middle runs on below what shows (only then the fade):
+    // measured as it opens and again once it has popped to full size (a
+    // height read mid-animation is scaled down).
     measure() {
       const query = (this as unknown as { createSelectorQuery?(): WechatMiniprogram.SelectorQuery }).createSelectorQuery?.();
       query?.select(".dialog-body").fields({ size: true, scrollOffset: true }, (r) => {

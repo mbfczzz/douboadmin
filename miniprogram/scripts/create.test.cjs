@@ -129,20 +129,20 @@ test("a reference video may be up to 500 MB; a picture stays at 50 MB", async ()
 test("template more action appends remaining templates to the two columns", async () => {
   const h = harness(),
     page = h.page("templates");
-  const rows = Array.from({ length: 6 }, (_, i) => ({
+  const rows = Array.from({ length: 12 }, (_, i) => ({
       id: String(i),
       data: { cover: "/media/test.jpg" },
     }));
   h.api.request = async (path) => {
     const page = Number(new URL(path,"https://fixture").searchParams.get("page"));
-    return {items:rows.slice((page-1)*4,page*4),total:6};
+    return {items:rows.slice((page-1)*10,page*10),total:12}; // full pages until the last
   };
   // Under the first category the first template is featured above the columns.
   const shown = () => page.data.columns.flatMap((c) => c.items).length + (page.data.hero ? 1 : 0);
   await page.load();
   assert.equal(page.data.hero.id, "0");
-  assert.equal(shown(), 4);
+  assert.equal(shown(), 10);
   page.more();
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(shown(), 6);
+  assert.equal(shown(), 12);
 });

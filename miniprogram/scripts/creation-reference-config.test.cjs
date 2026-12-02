@@ -154,7 +154,8 @@ test("the 一键复刻 preset sends the original as its reference clip", async (
   // Confirmed with what the editor shows: its references by number, and how the original goes.
   assert.deepEqual(Array.from(details.rows, (r) => r.label).slice(-2), ["参考图片", "参考视频"]);
   assert.deepEqual(Array.from(details.rows, (r) => r.value).slice(-2), ["图片1", "视频1"]);
-  assert.match(details.notes.at(-1), /原视频会去掉声音/);
+  // The original is cut to the limit, so the limit is no warning (nor 「超过会被拒绝」).
+  assert.deepEqual([...details.notes], ["原视频会去掉声音，按模型的参考上限截取后作为参考"]);
   // An original a little over the limit is cut to it, not refused as too long.
   input = undefined;
   h.service("../utils/navigation").resetNavigation(page); // back from the task

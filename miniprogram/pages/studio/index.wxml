@@ -69,3 +69,4 @@
     <view wx:if="{{videos.length}}" class="end">{{hasMore?(loading?'加载中…':'上滑加载更多'):'已经到底了'}}</view>
   </block>
 </view>
+<ui-dialog id="ui-dialog" />

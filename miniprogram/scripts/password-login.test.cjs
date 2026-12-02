@@ -116,6 +116,7 @@ test("设置 checks the password rule and the repeat before saving", async () =>
   const { h, page, sent } = await settings(false);
   const toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
+  h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   const save = async (a, b) => {
     page.newPasswordInput({ detail: { value: a } });
     page.passwordAgainInput({ detail: { value: b } });

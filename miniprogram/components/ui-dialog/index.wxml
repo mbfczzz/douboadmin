@@ -1,5 +1,5 @@
 <view wx:if="{{visible}}" class="dialog-mask" bindtap="mask" catchtouchmove="hold">
-  <view class="dialog tone-{{tone}} {{groups.length?'grouped':''}}" catchtap="hold" aria-role="dialog" aria-label="{{title}}">
+  <view class="dialog tone-{{tone}} {{groups.length?'grouped':''}}" catchtap="hold" bindanimationend="measure" aria-role="dialog" aria-label="{{title}}">
     <view wx:if="{{icon}}" class="dialog-icon"><image wx:if="{{glyph}}" class="dialog-glyph" src="{{glyph}}" /><t-icon wx:else name="{{icon}}" size="26" /></view>
     <text class="dialog-title">{{title}}</text>
     <text wx:if="{{caption}}" class="dialog-caption">{{caption}}</text>

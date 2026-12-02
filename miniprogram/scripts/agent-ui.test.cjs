@@ -12,10 +12,11 @@ test("a skill starts a project and fills the composer; replies copy in one tap",
   await page.newProject({ currentTarget: { dataset: { id: "product" } } });
   assert.equal(page.data.session.id, "p1");
   assert.equal(page.data.prompt, "帮我做一条 15 秒的商品种草视频，突出");
-  assert.equal(page.data.focus, true);
   assert.equal(page.data.projects[0].id, "p1");
+  page.focusComposer(); // tapped to write on: the box is outlined
+  assert.equal(page.data.typing, true);
   page.blur();
-  assert.equal(page.data.focus, false);
+  assert.equal(page.data.typing, false);
   h.wx.setClipboardData = (o) => copied.push(o.data);
   page.copy({ currentTarget: { dataset: { text: "镜头 1：清晨街角" } } });
   assert.deepEqual(copied, ["镜头 1：清晨街角"]);
@@ -37,7 +38,6 @@ test("script replies split into shot labels; failures offer to edit the question
   const page = h.page("agent");
   page.retry({ currentTarget: { dataset: { prompt: failed.prompt } } });
   assert.equal(page.data.prompt, "写个脚本");
-  assert.equal(page.data.focus, true);
   assert.equal(page.data.followUps.length, 0); // no fixed video chips; they come from the plan
 });
 

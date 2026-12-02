@@ -58,3 +58,4 @@
     ><view class="sign-out" bindtap="signOut" hover-class="sign-out-pressed" aria-role="button">退出登录</view></block
   ></view
 >
+<ui-dialog id="ui-dialog" />

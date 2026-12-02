@@ -11,6 +11,7 @@ import { watchEnd } from "../../utils/end-watch";
 import { queue, startTaskCount, stopTaskCount } from "../../services/task-count";
 
 type Feed = { items: Row<Template>[]; total: number };
+const SIZE = 10; // templates a page
 Page({
   data: {
     featured: false, // the 优秀 tab's view of this page (utils/featured-mode)
@@ -46,6 +47,9 @@ Page({
   // it was reached while a page was loading.
   endWatch: undefined as WechatMiniprogram.IntersectionObserver | undefined,
   onReady() {
+    this.watchEnd();
+  },
+  watchEnd() {
     this.endWatch = watchEnd(this, ".templates-end", () => this.more(), this.endWatch);
   },
   onHide() {
@@ -69,30 +73,38 @@ Page({
   // 模板 or 优秀: the tab bar sets the view, this page shows it in place.
   applyTabView() {
     const featured = featuredOn();
+    // The shown view's end is watched again (back mid-load, or at the end),
+    // once it is at its own scroll: a view switched to starts at the other's.
+    const watch = () => {
+      if (this.destroyed || !this.visible || featured !== this.data.featured) return;
+      if (featured) this.selectComponent("#featured")?.fill();
+      else if (this.loadedQuery && !this.data.loadError) this.watchEnd();
+    };
     if (featured !== this.data.featured) {
+      this.endWatch?.disconnect();
       // Each view keeps its own scroll: read the old one before switching
       // (the query runs ahead of setData), then return to the new one's.
       const from = Number(this.data.featured), to = Number(featured), at = this.scrollAt;
       if (typeof wx.createSelectorQuery === "function")
         wx.createSelectorQuery().selectViewport().scrollOffset((r) => {
           at[from] = r?.scrollTop || 0;
-          wx.pageScrollTo({ scrollTop: at[to], duration: 0 });
+          wx.pageScrollTo({ scrollTop: at[to], duration: 0, complete: watch });
         }).exec();
-      else wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+      else wx.pageScrollTo({ scrollTop: 0, duration: 0, complete: watch });
       if (!featured) this.selectComponent("#featured")?.close(); // a work's popup goes with its view
       this.setData({ featured });
-    }
+    } else watch();
     tab(this, 0);
     if (featured) return stopTaskCount(this);
     startTaskCount(this);
     void this.loadCategories();
     if (!this.loadedQuery) void this.load(true);
   },
-  showFeed({ items, total }: Feed, query: string, page: number) {
+  showFeed({ items, total }: Feed, query: string, page: number, hasMore = items.length < total) {
     this.loadedQuery = query;
     rememberRows(items);
     const featured = this.data.category === this.data.categories[0] && !this.data.search.trim();
-    this.setData({ items, page, total, visibleCount: items.length, hasMore: items.length < total, ...layout(items, featured) });
+    this.setData({ items, page, total, visibleCount: items.length, hasMore, ...layout(items, featured) });
   },
   async load(keepContent = false, append = false) {
     if (this.destroyed || !this.visible) return;
@@ -115,7 +127,7 @@ Page({
     let failed = false;
     try {
       const result = await request<Feed | Row<Template>[]>(
-        query + "&page=" + page + "&size=10",
+        query + "&page=" + page + "&size=" + SIZE,
         "GET",
         undefined,
         undefined,
@@ -129,19 +141,22 @@ Page({
       const feed = { items, total: Array.isArray(result) ? result.length : result.total };
       if (!append) writeView(key, feed, !this.data.search.trim());
       noteIssued(...items.map((t) => t.data.cover));
-      this.showFeed(feed, query, page);
+      // More only while pages come full and add templates: an empty or
+      // repeated page (one published meanwhile shifts them) ends the list.
+      const grew = items.length > (append ? this.data.items.length : 0);
+      this.showFeed(feed, query, page, grew && fetched.length >= SIZE && items.length < feed.total);
     } catch (e) {
       failed = true;
       if (version !== this.loadVersion) return;
       if (preserve) error(e);
-      else this.setData({ loadError: (e as Error).message });
+      else this.setData({ loadError: (e as Error).message, hasMore: false }); // never the old list's next page
     } finally {
       if (version === this.loadVersion) {
         this.fetching = false;
         this.setData({ loading: false });
         wx.stopPullDownRefresh();
         // A failed page waits for the reader (scrolling again, a tap), not a loop.
-        if (!failed) this.endWatch = watchEnd(this, ".templates-end", () => this.more(), this.endWatch);
+        if (!failed) this.watchEnd();
       }
     }
   },
@@ -165,7 +180,7 @@ Page({
     else void this.load(true);
   },
   more() {
-    if (this.data.hasMore) void this.load(true, true);
+    if (this.data.hasMore && !this.data.loadError && !this.data.featured) void this.load(true, true);
   },
   // Scrolling to the bottom loads the next page (templates, or 优秀作品's
   // next ten); there is no "more" button.

@@ -115,7 +115,7 @@ test("a pull-down while the next batch loads drops that batch", async () => {
 // A stand-in for the end's IntersectionObserver: observing reports at once
 // when the end is in view (as 微信's does from initialRatio 0).
 function watchEnd(page) {
-  const end = { inView: false, callback: null };
+  const end = { inView: false, callback: null, disconnects: 0 };
   page.createIntersectionObserver = () => ({
     relativeToViewport() { return this; },
     observe(selector, callback) {
@@ -123,7 +123,7 @@ function watchEnd(page) {
       end.callback = callback;
       if (end.inView) callback({ intersectionRatio: 1 });
     },
-    disconnect() {},
+    disconnect() { end.disconnects++; },
   });
   end.scrollTo = (inView) => { end.inView = inView; if (inView) end.callback({ intersectionRatio: 1 }); };
   return end;
@@ -212,9 +212,14 @@ test("back on 优秀作品 with the end in view, the next batch loads", async ()
   end = watchEnd(page);
   page.lifetimes.ready.call(page);
   await page.load();
-  page.hide(); // to the 模板 view
+  const disconnects = end.disconnects;
+  page.hide(); // to the 模板 view: the end is no longer watched
+  assert.equal(end.disconnects, disconnects + 1);
   end.inView = true; // the 优秀 view comes back at its end
-  page.show(); // fresh: not reloaded
+  page.show(); // fresh: not reloaded, nor watched before its scroll is back
+  await settle();
+  assert.deepEqual(calls.map((c) => c[0]), [1]);
+  page.fill(); // pages/templates, its scroll restored
   await settle();
   assert.deepEqual(calls.map((c) => c[0]), [1, 2]);
 });

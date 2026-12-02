@@ -7,6 +7,7 @@ async function fixture(outcome = "success", options = {}) {
     native = [],
     messages = [];
   h.wx.showToast = (o) => messages.push(o.title);
+  h.wx.showModal = async (o) => (messages.push(o.content), { confirm: true }); // a long one, read whole
   const info = {
     paymentChannel: "wechat_virtual",
     paymentReady: true,

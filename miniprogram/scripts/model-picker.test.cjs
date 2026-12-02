@@ -26,6 +26,7 @@ test("生成同款 offers the models that take the original video and uses the p
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [video("text-only", []), video("video-only", ["video"]), video("both", ["image", "video"])] });
   h.api.submitInput = async (input) => { submitted.push(input); return { id: "gen", input, status: "queued" }; };
   h.wx.showToast = (o) => toasts.push(o.title);
+  h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   h.service("reference-clip").referenceClip = async (id) => id + "-clip";
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "src", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：t", duration: 10, assets: [] } } });
@@ -103,6 +104,7 @@ test("an original longer than the chosen model's reference limit is refused, nam
   h.api.submitInput = async (input) => { submitted.push(input); return { id: "gen", input, status: "queued" }; };
   h.service("reference-clip").referenceClip = async (id) => id + "-muted";
   h.wx.showToast = (o) => toasts.push(o.title);
+  h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "src", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：t", duration: 20, assets: [] } } });
   page.chooseRemakeModel({ detail: { id: "sd20" } });
