@@ -48,7 +48,7 @@ test("a plan generates on the first model taking its materials, sending only the
   assert.equal(input.duration, 10); // 12 s snaps to the nearest supported length
   assert.equal(input.sessionId, "s1");
   assert.equal(plain(planInput({ ...PLAN, prompt: "纯文字", shots: [] }, models, materials, "s1")).model, "t2v");
-  assert.throws(() => planInput(PLAN, [models[0]], materials, "s1"), /暂无支持这些素材的模型：此模型不支持参考图片/);
+  assert.throws(() => planInput(PLAN, [models[0]], materials, "s1"), /暂无能生成这版方案的模型：此模型不支持参考图片/);
 });
 
 test("确认生成 never quietly loses a material: missing ones stop it, too many pass over a model", () => {
@@ -99,7 +99,10 @@ test("确认生成 asks for the points once and adds the generation to the proje
   h.wx.showModal = async (o) => (asked.push(o.content), { confirm: agree || !o.content.includes("所选模型") });
   page.setData({ messages: [{ id: "c", role: "assistant", plan: { ...PLAN, duration: 18, ratio: "3:4", resolution: "1080p" }, latest: true }] });
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
-  assert.match(asked[0], /^所选模型不支持 1080p、18 秒、3:4 画幅，将改用 720p、15 秒、9:16 画幅/);
+  // One dialog says what will be made, with the points: model, length,
+  // resolution, ratio, the pictures sent, and what differs from the plan.
+  assert.match(asked[0], /^35 积分\n模型 全能参考\n规格 15 秒 · 720p · 9:16\n参考图片 图片2\n计费方式 按次/);
+  assert.match(asked[0], /\n所选模型不支持 1080p、18 秒、3:4 画幅，将改用 720p、15 秒、9:16 画幅，可取消后在方案卡片上换模型\n/);
   assert.equal(sent.length, 1, "declined: not sent");
   agree = true;
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });

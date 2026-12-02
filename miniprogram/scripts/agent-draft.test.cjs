@@ -132,7 +132,7 @@ test("several files at once: one failing keeps the others", async () => {
   page.onUnload();
 });
 
-test("确认生成 reads 图片2张 as a count, and stops a plan longer than the model takes", () => {
+test("确认生成 reads 图片2张 as a count, and leaves a long plan to the model", () => {
   const h = harness();
   const { planInput, sentMaterials } = h.service("../pages/agent/plan");
   const pics = [pic("p1"), pic("p2")];
@@ -144,7 +144,7 @@ test("确认生成 reads 图片2张 as a count, and stops a plan longer than the
   assert.equal(named.prompt, "参考@图片1 张开双臂");
   const model = { id: "v", name: "短模型", kind: "video", modes: ["t2v"], referenceTypes: [], durations: [5], ratios: ["9:16"], resolutions: ["720p"], settings: { maxPromptChars: 100 } };
   const plan = { kind: "video", title: "t", duration: 5, ratio: "9:16", prompt: "镜头".repeat(80), shots: [] };
-  assert.throws(() => planInput(plan, [model], [], "s"), /方案有 160 字，超过 短模型 的 100 字上限/);
+  assert.equal(planInput(plan, [model], [], "s").prompt.length, 160, "its length is the model's to refuse");
   // A long plan's prompt and shots reach the card whole (up to the plan limits).
   const { splitReply } = h.service("../utils/agent-plan");
   const long = { kind: "video", title: "长", prompt: "画".repeat(9000), shots: Array.from({ length: 10 }, (_, i) => ({ time: i + "秒", scene: "景", line: "台词".repeat(100) })) };

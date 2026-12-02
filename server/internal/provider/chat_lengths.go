@@ -10,23 +10,32 @@ import (
 	"strings"
 )
 
-// videoLengths tells the Agent the lengths the published video models make
-// (as the mini-program lists them), so a plan asks for one that exists: a
-// length no model has is generated at the nearest one instead.
-func videoLengths(ctx context.Context, s store.Store) string {
+// videoModels are the published, usable video models (as the
+// mini-program lists them), read once per Agent turn.
+func videoModels(ctx context.Context, s store.Store) []core.Model {
 	rows, err := store.AllRecords(ctx, s, "models", "")
 	if err != nil {
-		return ""
+		return nil
 	}
-	seen := []int{}
+	out := []core.Model{}
 	for _, row := range rows {
 		var m core.Model
 		if json.Unmarshal(row.Data, &m) != nil || !m.Usable() || m.Kind != "video" {
 			continue
 		}
-		if m = m.Effective(); !m.Usable() {
-			continue
+		if m = m.Effective(); m.Usable() {
+			out = append(out, m)
 		}
+	}
+	return out
+}
+
+// videoLengths tells the Agent the lengths the video models make, so a plan
+// asks for one that exists: a length no model has is generated at the
+// nearest one instead.
+func videoLengths(models []core.Model) string {
+	seen := []int{}
+	for _, m := range models {
 		for _, d := range m.Durations {
 			if d >= 1 && d <= 30 && !slices.Contains(seen, d) {
 				seen = append(seen, d)
@@ -37,6 +46,68 @@ func videoLengths(ctx context.Context, s store.Store) string {
 		return ""
 	}
 	return "\n现在能生成的视频时长（秒）：" + lengthRuns(seen) + "。视频方案的 duration 和时间轴只能用这些时长；用户要的时长不在其中时，用最接近的一个，并在回复里说明。"
+}
+
+// referenceLengths lists each video model as it really is — its lengths,
+// resolutions, what it takes as references and how long a reference video
+// may be (the limit 创作 checks on submit) — so a plan fits one model whole
+// and a video too long for every model is said in the reply instead of
+// being refused at 确认生成. 确认生成 then picks the model fitting the plan.
+func referenceLengths(models []core.Model) string {
+	if len(models) == 0 {
+		return ""
+	}
+	models = slices.Clone(models)
+	slices.SortStableFunc(models, func(a, b core.Model) int { return a.Sort - b.Sort })
+	lines, anyVideo := []string{}, false
+	for _, m := range models[:min(len(models), 10)] {
+		parts := []string{}
+		lengths := slices.DeleteFunc(slices.Clone(m.Durations), func(d int) bool { return d < 1 || d > 30 })
+		if len(lengths) > 0 {
+			parts = append(parts, lengthRuns(lengths)+" 秒")
+		}
+		if len(m.Resolutions) > 0 {
+			parts = append(parts, strings.Join(m.Resolutions, "、"))
+		}
+		refs := references(m)
+		if slices.Contains(refs, "视频") {
+			anyVideo = true
+			each := "每个" // 火山方舟 Seedance counts them together (arkvideo.CheckReferences)
+			if _, ark := core.ArkVideo(m.Key); ark {
+				each = "合计"
+			}
+			refs[slices.Index(refs, "视频")] = fmt.Sprintf("视频（%s最长 %d 秒）", each, core.RefVideoSeconds(m))
+		}
+		switch {
+		case len(refs) > 0:
+			parts = append(parts, "可参考"+strings.Join(refs, "、"))
+		case slices.Contains(m.Modes, "i2v") || slices.Contains(m.Modes, "keyframe"):
+			parts = append(parts, "只能用图片作首帧或首尾帧")
+		default:
+			parts = append(parts, "只能文生视频")
+		}
+		lines = append(lines, "- "+m.Name+"："+strings.Join(parts, "；"))
+	}
+	text := "\n现在的视频模型（确认生成时按方案的时长、清晰度和引用的素材自动选用其中最合适的；这份清单供你出方案时参考，不要在回复里罗列，用户问起或超出限制时再说明）：\n" + strings.Join(lines, "\n") +
+		"\n方案的时长、清晰度和引用的素材要能由同一个模型做到：例如要参考 20 秒的视频，时长就要在能参考 20 秒视频的模型的范围内；标「合计」的模型按所有参考视频加起来的时长算。"
+	if !anyVideo {
+		return text + "现在没有能参考视频的模型：方案不要引用 @视频，用户要用视频做参考时直接说明。"
+	}
+	return text + "方案引用的参考视频超过所有模型的上限时会生成失败：回复里先直接告诉用户是哪个视频、多长、最长只能用多少秒，请用户剪短后重新上传再生成；只超过部分模型的上限时，提醒用户只有能参考这么长视频的模型可用，或把视频剪短。"
+}
+
+// references are what a model takes in 全能参考 (a type switched off left out).
+func references(m core.Model) []string {
+	if !slices.Contains(m.Modes, "omni_ref") {
+		return nil
+	}
+	out := []string{}
+	for _, t := range []struct{ typ, word string }{{"image", "图片"}, {"video", "视频"}, {"audio", "音频"}} {
+		if on, set := m.Settings.OmniReferences[t.typ]; slices.Contains(m.ReferenceTypes, t.typ) && (!set || on) {
+			out = append(out, t.word)
+		}
+	}
+	return out
 }
 
 // lengthRuns: 4,5,…,15,30 → 4–15、30.

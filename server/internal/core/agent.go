@@ -2,6 +2,8 @@ package core
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -74,15 +76,21 @@ const agentContract = "你是豆播的创作助手，帮助用户把想法变成
 	"已有方案后，用户补充的要求（例如不要字幕、不要水印、口播发音准确、人物保持一致）也算修改：把要求写进新方案的 prompt，输出完整的新方案；不要只回复「好的，我会确保……」这类承诺，你不负责后续生成，要求只有写进方案才会生效。缺少必需信息或素材时先追问，这一轮不输出方案。不要编造素材里没有的商品外观或品牌。"
 
 // AgentSystemPrompt is the system message for a project's chat turns.
-// counts is how many of each material type the project has, by "image" / "video".
-func AgentSystemPrompt(skill AgentSkill, counts map[string]int) string {
+// counts is how many of each material type the project has, by "image" /
+// "video"; seconds the length of each video (视频1 first; 0 not known), so a
+// plan can say a reference is too long before 确认生成 refuses it.
+func AgentSystemPrompt(skill AgentSkill, counts map[string]int, seconds []float64) string {
 	b := strings.Builder{}
 	b.WriteString(agentContract)
 	b.WriteString("\n" + skill.Instruction)
 	names := []string{}
 	for _, t := range []struct{ kind, label string }{{"image", "图片"}, {"video", "视频"}} {
 		for i := 1; i <= counts[t.kind]; i++ {
-			names = append(names, fmt.Sprintf("%s%d", t.label, i))
+			name := fmt.Sprintf("%s%d", t.label, i)
+			if t.kind == "video" && i <= len(seconds) && seconds[i-1] > 0 {
+				name += "（" + strconv.FormatFloat(math.Ceil(seconds[i-1]*10)/10, 'f', -1, 64) + " 秒）"
+			}
+			names = append(names, name)
 		}
 	}
 	if len(names) == 0 {

@@ -78,6 +78,7 @@ export interface Asset {
   type: string;
   size: number;
   thumbnailUrl?: string; // videos: signed first-frame cover
+  duration?: number; // videos: seconds, measured on upload
 }
 export interface Input {
   sessionId?: string; // Agent 创作项目

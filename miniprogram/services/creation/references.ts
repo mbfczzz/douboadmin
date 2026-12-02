@@ -115,6 +115,15 @@ export function referenceError(
       )
     )
       return `参考${labels[type]}不能超过 ${sizeLimit} MB`;
+    // A longer reference video is refused on submit (the same rule, worded alike).
+    const seconds = type === "video" ? rule?.maxSeconds || 0 : 0;
+    const videos = assets.filter((a) => a.data.type.startsWith("video/"));
+    const long = seconds ? videos.findIndex((a) => (a.data.duration || 0) > seconds) : -1;
+    if (long >= 0)
+      return `参考视频${long + 1} 时长 ${Math.ceil((videos[long].data.duration || 0) * 10) / 10} 秒，${model.name} 最长只能参考 ${seconds} 秒，请剪短后再提交`;
+    // 火山方舟 Seedance counts the videos together (arkvideo.CheckReferences).
+    if (seconds && model.key?.startsWith("arkvideo:") && videos.reduce((n, a) => n + (a.data.duration || 0), 0) > seconds + 0.1)
+      return `${model.name} 的参考视频总时长不能超过 ${seconds} 秒`;
   }
   return "";
 }

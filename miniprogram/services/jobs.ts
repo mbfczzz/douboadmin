@@ -2,21 +2,22 @@ import { request } from "./request";
 import { uid } from "./ids";
 import type { Job, Input } from "./types";
 import { confirmBudget } from "./business";
+import type { BudgetDetails } from "./business";
 import { track } from "./analytics";
 import { RequestError } from "./errors";
 // quietPerToken: a 按量 chat turn whose price the page already shows sends
-// without the confirm dialog.
-export async function submitInput(input: Input, channel: string, quietPerToken = false) {
+// without the confirm dialog; details join that dialog (confirmBudget).
+export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
   const storage = "pending-" + channel;
   const fingerprint = JSON.stringify(input);
   let pending = wx.getStorageSync(storage) as
     { fingerprint: string; key: string; input?: Input } | undefined;
   if (!pending || pending.fingerprint !== fingerprint) {
-    pending = { fingerprint, key: uid(), input: await confirmBudget(input, quietPerToken) };
+    pending = { fingerprint, key: uid(), input: await confirmBudget(input, quietPerToken, details) };
     wx.setStorageSync(storage, pending);
   }
   if (!pending.input) {
-    pending.input = await confirmBudget(input, quietPerToken);
+    pending.input = await confirmBudget(input, quietPerToken, details);
     wx.setStorageSync(storage, pending);
   }
   let j: Job;

@@ -150,4 +150,12 @@ test("the 一键复刻 preset sends the original as its reference clip", async (
   await page.generate();
   assert.deepEqual(Array.from(input.assets), ["orig-clip", "pic"]);
   assert.deepEqual(clipped, [["orig", 30]]);
+  // An original a little over the limit is cut to it, not refused as too long.
+  input = undefined;
+  h.service("../utils/navigation").resetNavigation(page); // back from the task
+  const long = { ...asset("long", "video"), isVideo: true };
+  long.data = { ...long.data, duration: 30.4 };
+  page.setData({ assets: [long], remakeSource: { title: "t", duration: 30 } });
+  await page.generate();
+  assert.deepEqual(Array.from(input.assets), ["long-clip"]);
 });

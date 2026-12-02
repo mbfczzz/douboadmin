@@ -149,3 +149,13 @@ func TestSubmitAllowsTheOperatorsReferenceCount(t *testing.T) {
 		t.Fatal(rules)
 	}
 }
+
+// A video model listing no modes takes no references: the operator's
+// settings (Effective) drop them, so the client offers none, submit refuses
+// them, and the Agent is told it only makes video from text — all alike.
+func TestAModelListingNoModesTakesNoReferencesAnywhere(t *testing.T) {
+	m := core.Model{Name: "Vidu", Kind: "video", Published: true, Available: true, ReferenceTypes: []string{"image", "video"}}.Effective()
+	if len(m.ReferenceTypes) != 0 || len(publicReferenceRules(m)) != 0 {
+		t.Fatal(m.ReferenceTypes, publicReferenceRules(m))
+	}
+}

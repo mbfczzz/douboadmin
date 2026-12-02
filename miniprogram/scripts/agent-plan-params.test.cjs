@@ -33,7 +33,7 @@ test("the newest plan shows its points on 确认生成, quoted once per plan and
   await page.priceLatest();
   await page.priceLatest();
   // 12 s is not one of the model's lengths (5/10/15): said before the tap.
-  assert.deepEqual(plain(page.data.planPrice), { id: "new", text: "35 积分", note: "所选模型不支持 12 秒，将改用 10 秒" });
+  assert.deepEqual(plain(page.data.planPrice), { id: "new", text: "35 积分", note: "所选模型不支持 12 秒，将改用 10 秒", spec: "10 秒 · 720p · 9:16 · 参考 图片2" });
   assert.equal(quotes, 1, "the same plan and materials are not quoted twice");
   page.setData({ materials: materials.filter((m) => m.id !== "v1") }); // 图片2 is still there
   await page.priceLatest();
@@ -46,7 +46,7 @@ test("the newest plan shows its points on 确认生成, quoted once per plan and
   page.setData({ messages: [{ id: "x", role: "assistant", plan: PLAN, latest: true }] });
   h.wx.request = (o) => (o.url.endsWith("/config") ? o.success({ statusCode: 200, data: { models: [] } }) : o.fail({ errMsg: "x" }));
   await page.priceLatest();
-  assert.deepEqual(plain(page.data.planPrice), { id: "x", text: "", note: "所选模型不支持 12 秒，将改用 10 秒" }, "no price: the length note stays");
+  assert.deepEqual(plain(page.data.planPrice), { id: "x", text: "", note: "所选模型不支持 12 秒，将改用 10 秒", spec: "10 秒 · 720p · 9:16 · 参考 图片2" }, "no price: what it makes stays");
   page.onUnload();
 });
 

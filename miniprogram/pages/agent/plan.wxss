@@ -94,6 +94,14 @@
 .plan-model {
   margin-top: 12px;
 }
+/* What 确认生成 makes: length, resolution, ratio, references. */
+.plan-spec {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-muted);
+}
 .plan-note {
   display: block;
   margin-top: 8px;

@@ -90,7 +90,7 @@ func TestReplyRoundsCoverALongPlan(t *testing.T) {
 			t.Fatal(out, got)
 		}
 	}
-	if !strings.Contains(core.AgentSystemPrompt(core.AgentSkills[0], nil), "最长 20000 字") {
+	if !strings.Contains(core.AgentSystemPrompt(core.AgentSkills[0], nil, nil), "最长 20000 字") {
 		t.Fatal("the Agent is not told the plan may be long")
 	}
 }

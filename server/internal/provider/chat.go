@@ -36,7 +36,8 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 			return err
 		}
 		system, names = sessionSystem(ctx, s, j, session.AgentSession)
-		system += videoLengths(ctx, s)
+		models := videoModels(ctx, s)
+		system += videoLengths(models) + referenceLengths(models)
 		keep = 4000 // the last plan must reach the model whole
 	}
 	turns, err := recentTurns(ctx, s, j)
@@ -96,19 +97,23 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 	if !ok {
 		skill, _ = core.AgentSkillByID("general")
 	}
-	counts, names := map[string]int{}, map[string]string{}
+	counts, names, seconds := map[string]int{}, map[string]string{}, []float64{}
 	for _, id := range session.Assets {
 		if a, err := s.Get(ctx, "assets", id); err == nil && a.Owner == j.UserID {
 			var v struct {
-				Type string `json:"type"`
+				Type     string  `json:"type"`
+				Duration float64 `json:"duration"` // videos: measured on upload
 			}
 			_ = json.Unmarshal(a.Data, &v)
 			typ := strings.Split(v.Type, "/")[0]
 			counts[typ]++
+			if typ == "video" {
+				seconds = append(seconds, v.Duration)
+			}
 			if word := map[string]string{"image": "图片", "video": "视频"}[typ]; word != "" {
 				names[id] = word + strconv.Itoa(counts[typ])
 			}
 		}
 	}
-	return core.AgentSystemPrompt(skill, counts), names
+	return core.AgentSystemPrompt(skill, counts, seconds), names
 }

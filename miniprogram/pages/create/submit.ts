@@ -25,7 +25,10 @@ export async function generate(page: Editor) {
     error(new Error(data.parameterError || "请先选择可用模型"));
     return;
   }
-  const problem = referenceError(model, data.assets, true) || featureProblem(data);
+  // 一键复刻's original is cut to the model's limit below (lengthProblem says
+  // when it cannot be): its length is not a reason to refuse here.
+  const checked = data.feature === "remake" ? data.assets.map((a) => (a.isVideo ? { ...a, data: { ...a.data, duration: undefined } } : a)) : data.assets;
+  const problem = referenceError(model, checked, true) || featureProblem(data);
   if (problem) {
     error(new Error(problem));
     return;

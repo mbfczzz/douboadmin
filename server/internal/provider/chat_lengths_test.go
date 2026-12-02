@@ -13,7 +13,7 @@ func TestAgentKnowsTheVideoLengths(t *testing.T) {
 	put := func(id string, m core.Model) {
 		_, _ = s.Put(t.Context(), "models", core.Record{ID: id, Data: core.Data(m)}, 0)
 	}
-	if videoLengths(t.Context(), s) != "" {
+	if videoLengths(videoModels(t.Context(), s)) != "" {
 		t.Fatal("no video model, nothing to say")
 	}
 	put("a", core.Model{Kind: "video", Published: true, Available: true, Durations: []int{4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}})
@@ -21,11 +21,55 @@ func TestAgentKnowsTheVideoLengths(t *testing.T) {
 	put("c", core.Model{Kind: "video", Published: true, Available: true, Durations: []int{20, 21}})
 	put("off", core.Model{Kind: "video", Published: false, Available: true, Durations: []int{25}})
 	put("pic", core.Model{Kind: "image", Published: true, Available: true, Durations: []int{2}})
-	got := videoLengths(t.Context(), s)
+	got := videoLengths(videoModels(t.Context(), s))
 	if !strings.Contains(got, "（秒）：4–15、20、21、30。") {
 		t.Fatal(got)
 	}
 	if lengthRuns([]int{5}) != "5" || lengthRuns([]int{3, 1, 2}) != "1–3" {
 		t.Fatal(lengthRuns([]int{3, 1, 2}))
+	}
+}
+
+// The Agent is told each video model as it is: lengths, resolutions, what
+// it references and how long a reference video may be; and each project
+// video's length, so a plan fits one model and a too-long video is said first.
+func TestAgentKnowsEachModelsLimits(t *testing.T) {
+	s := store.NewMemory()
+	put := func(id string, m core.Model) {
+		_, _ = s.Put(t.Context(), "models", core.Record{ID: id, Data: core.Data(m)}, 0)
+	}
+	if got := referenceLengths(videoModels(t.Context(), s)); got != "" {
+		t.Fatal("no video model, nothing to say", got)
+	}
+	put("pics-only", core.Model{Name: "Wan", Sort: 5, Kind: "video", Published: true, Available: true, Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image"}})
+	if got := referenceLengths(videoModels(t.Context(), s)); !strings.Contains(got, "- Wan：可参考图片") || !strings.Contains(got, "没有能参考视频的模型") {
+		t.Fatal(got)
+	}
+	refs := func(name string, sort int, lengths []int, settings core.ModelSettings) core.Model {
+		return core.Model{Name: name, Sort: sort, Kind: "video", Published: true, Available: true, Durations: lengths, Resolutions: []string{"480p", "720p"}, Modes: []string{"t2v", "omni_ref"}, ReferenceTypes: []string{"image", "video"}, Settings: settings}
+	}
+	put("a", refs("Seedance 2.5", 1, []int{4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 30}, core.ModelSettings{}))
+	put("b", refs("Seedance 2.0", 2, []int{4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, core.ModelSettings{}))
+	put("c", refs("Kling", 3, []int{5, 10}, core.ModelSettings{RefLimits: map[string]float64{"omniRef.videoSeconds": 10}}))
+	put("off", refs("Veo", 4, []int{8}, core.ModelSettings{OmniReferences: map[string]bool{"video": false}}))
+	put("i2v", core.Model{Name: "Hailuo", Sort: 6, Kind: "video", Published: true, Available: true, Durations: []int{6}, Modes: []string{"i2v"}})
+	put("no-modes", core.Model{Name: "Vidu", Sort: 8, Kind: "video", Published: true, Available: true, Durations: []int{8}, ReferenceTypes: []string{"image", "video"}})
+	ark := refs("Seedance 2.0 官方", 7, []int{4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, core.ModelSettings{})
+	ark.Key = "arkvideo:doubao-seedance-2-0-260128"
+	put("ark", ark)
+	got := referenceLengths(videoModels(t.Context(), s))
+	for _, want := range []string{
+		"- Seedance 2.5：4–15、30 秒；480p、720p；可参考图片、视频（每个最长 30 秒）\n- Seedance 2.0：4–15 秒；480p、720p；可参考图片、视频（每个最长 15 秒）\n- Kling：5、10 秒；480p、720p；可参考图片、视频（每个最长 10 秒）\n- Veo：8 秒；480p、720p；可参考图片\n- Wan：可参考图片\n- Hailuo：6 秒；只能用图片作首帧或首尾帧",
+		"- Seedance 2.0 官方：4–15 秒；480p、720p；可参考图片、视频（合计最长 15 秒）",
+		"- Vidu：8 秒；只能文生视频",
+		"不要在回复里罗列", "由同一个模型做到", "按所有参考视频加起来的时长算", "请用户剪短后重新上传", "只有能参考这么长视频的模型可用",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in\n%s", want, got)
+		}
+	}
+	prompt := core.AgentSystemPrompt(core.AgentSkills[0], map[string]int{"image": 1, "video": 2}, []float64{33.81, 0})
+	if !strings.Contains(prompt, "本项目素材：图片1、视频1（33.9 秒）、视频2。") {
+		t.Fatal(prompt)
 	}
 }
