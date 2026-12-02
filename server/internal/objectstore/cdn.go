@@ -3,8 +3,6 @@ package objectstore
 import (
 	"context"
 	"crypto/md5"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"net/url"
 	"strings"
@@ -31,9 +29,18 @@ func (o *OSS) WithCDN(domain, key string) *OSS {
 
 var cdnNow = time.Now
 
+// cdnWindow: a file has one link through each window. Clients compare links
+// to keep a picture or a playing video; released builds compare them whole
+// (auth_key included), so a new link on every list refresh would reload every
+// thumbnail and restart the video. Issued at most cdnWindow after its
+// timestamp, a link still has 有效时长 (3600 s, never under 1800 s) minus ten
+// minutes, more than the clients reuse it.
+const cdnWindow = 10 * 60
+
 // sign is the A 方式 link: auth_key=timestamp-rand-uid-md5hash, the hash of
-// "URI-timestamp-rand-uid-key"; the CDN accepts it for its own 有效时长 (set
-// to 3600 s) from timestamp. process (缩略图) goes to OSS as x-oss-process,
+// "URI-timestamp-rand-uid-key"; the CDN accepts it for its own 有效时长 from
+// timestamp. rand is 0 as in 阿里云's own example: the timestamp, not the
+// nonce, makes a link expire. process (缩略图) goes to OSS as x-oss-process,
 // the one parameter the CDN keeps in its cache key.
 func (c *cdn) sign(key, process string) string {
 	parts := strings.Split(key, "/")
@@ -41,14 +48,12 @@ func (c *cdn) sign(key, process string) string {
 		parts[i] = url.PathEscape(p)
 	}
 	path := "/" + strings.Join(parts, "/")
-	salt := make([]byte, 8)
-	_, _ = rand.Read(salt)
 	query := ""
 	if process != "" {
 		query = "x-oss-process=" + url.QueryEscape(process) + "&"
 	}
-	// The nonce has no "-": it separates the fields.
-	return "https://" + c.domain + path + "?" + query + "auth_key=" + authKey(path, cdnNow().Unix(), hex.EncodeToString(salt), c.key)
+	ts := cdnNow().Unix() / cdnWindow * cdnWindow
+	return "https://" + c.domain + path + "?" + query + "auth_key=" + authKey(path, ts, "0", c.key)
 }
 
 // authKey is 阿里云 CDN's A 方式 value for path (uid 0).

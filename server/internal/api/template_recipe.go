@@ -62,6 +62,17 @@ func (a *Server) bindTemplateRecipe(ctx context.Context, in *core.JobInput) erro
 	return nil
 }
 
+// fromRecipe: the prompt is a template's recipe, bound by validateJob (on a
+// retry too): the operator's words, not judged as the user's.
+func (a *Server) fromRecipe(ctx context.Context, in core.JobInput) bool {
+	if in.TemplateID == "" {
+		return false
+	}
+	row, err := a.Store.Get(ctx, "templates", in.TemplateID)
+	var t core.Template
+	return err == nil && json.Unmarshal(row.Data, &t) == nil && len(t.ImageSlots) > 0
+}
+
 // hideTemplateRecipe names a template job after its template and, for
 // users, hides recipe prompts.
 func (a *Server) hideTemplateRecipe(ctx context.Context, j *core.Job) {

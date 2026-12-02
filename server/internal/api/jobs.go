@@ -67,7 +67,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		fail(w, 400, e.Error())
 		return
 	}
-	if a.textRisky(r, wechat.SceneForum, in.Prompt) {
+	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, in.Prompt) {
 		fail(w, 400, unsafeText)
 		return
 	}

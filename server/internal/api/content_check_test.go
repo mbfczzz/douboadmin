@@ -16,6 +16,10 @@ import (
 // "违规词" risky and answers media checks with a trace id.
 func secFixture(t *testing.T) (*Server, string, *[]string) {
 	a, one, _ := setup(t)
+	return a, one, secWeChat(t, a)
+}
+
+func secWeChat(t *testing.T, a *Server) *[]string {
 	enableWeChat(a)
 	_, _ = a.Store.Put(t.Context(), "wechat_identities", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(map[string]string{"openid": "openid-a"})}, 0)
 	var mu sync.Mutex
@@ -37,7 +41,7 @@ func secFixture(t *testing.T) (*Server, string, *[]string) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})
-	return a, one, asked
+	return asked
 }
 
 func TestRiskyTextIsRefusedAndPassingTextGoesThrough(t *testing.T) {
@@ -59,8 +63,63 @@ func TestRiskyTextIsRefusedAndPassingTextGoesThrough(t *testing.T) {
 	if w = call(a, "POST", "/api/jobs", one, "clean-key", in); w.Code != 202 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w = call(a, "PUT", "/api/me", one, "", map[string]string{"nickname": "违规词"}); w.Code != 400 || !strings.Contains(w.Body.String(), unsafeText) {
+	me, _ := a.Store.Put(t.Context(), "users", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(map[string]string{"nickname": "小明"})}, 0)
+	if w = call(a, "PUT", "/api/me", one, "", map[string]any{"version": me.Version, "nickname": "违规词"}); w.Code != 400 || !strings.Contains(w.Body.String(), unsafeText) {
 		t.Fatal("risky nickname kept", w.Code, w.Body.String())
+	}
+}
+
+// A template recipe's prompt is the operator's, not the user's words: it is
+// not judged under the user's openid (a verdict would block the template).
+func TestATemplateRecipeIsNotJudgedAsTheUsersWords(t *testing.T) {
+	a, admin, user, body := importFixture(t)
+	a.Objects = &countingObjects{}
+	body["publish"] = true
+	if w := call(a, "POST", "/api/admin/templates/import", admin, "", body); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	rows, _ := a.Store.List(t.Context(), "templates", "")
+	var tpl core.Template
+	_ = json.Unmarshal(rows[0].Data, &tpl)
+	tpl.Prompt += "违规词"
+	rows[0].Data = core.Data(tpl)
+	_, _ = a.Store.Put(t.Context(), "templates", rows[0], rows[0].Version)
+	for _, id := range []string{"person", "product"} {
+		_, _ = a.Store.Put(t.Context(), "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 100})}, 0)
+	}
+	_, _ = a.Billing.Adjust(t.Context(), "user-a", "recipe-credit", "admin", "test balance", 100000)
+	asked := secWeChat(t, a)
+	in := core.JobInput{Kind: "video", TemplateID: rows[0].ID, Model: "import-choice", Resolution: "1080p", Ratio: "9:16", Duration: 30, Assets: []string{"product", "person"}, ImageSlots: []int{6, 1}}
+	var price struct{ Units int64 }
+	_ = json.Unmarshal(call(a, "POST", "/api/jobs/quote", user, "", in).Body.Bytes(), &price)
+	in.ExpectedCostUnits = &price.Units
+	if w := call(a, "POST", "/api/jobs", user, "recipe-key", in); w.Code != 202 || strings.Contains(strings.Join(*asked, "\n"), "违规词") {
+		t.Fatal("the operator's recipe judged as the user's", w.Code, w.Body.String())
+	}
+	// A retry submits the stored input: the recipe already bound in.
+	in.Prompt = tpl.Prompt
+	if w := call(a, "POST", "/api/jobs", user, "recipe-retry-key", in); w.Code != 202 || strings.Contains(strings.Join(*asked, "\n"), "违规词") {
+		t.Fatal("a retried recipe judged as the user's", w.Code, w.Body.String())
+	}
+}
+
+// Every save sends the nickname and bio: words already kept are not judged
+// again (a later stricter verdict must not block an avatar change).
+func TestProfileJudgesOnlyWhatChanged(t *testing.T) {
+	a, one, asked := secFixture(t)
+	row, err := a.Store.Put(t.Context(), "users", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(map[string]string{"nickname": "旧昵称违规词", "bio": "旧简介"})}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*asked = nil
+	w := call(a, "PUT", "/api/me", one, "", map[string]any{"version": row.Version, "nickname": "旧昵称违规词", "bio": "旧简介"})
+	if w.Code != 200 || strings.Contains(strings.Join(*asked, "\n"), "msg_sec_check") {
+		t.Fatal("unchanged words judged again", w.Code, w.Body.String(), *asked)
+	}
+	row, _ = a.Store.Get(t.Context(), "users", "user-a")
+	w = call(a, "PUT", "/api/me", one, "", map[string]any{"version": row.Version, "nickname": "旧昵称违规词", "bio": "新简介违规词"})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), unsafeText) {
+		t.Fatal("a changed bio not judged", w.Code, w.Body.String())
 	}
 }
 

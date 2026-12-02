@@ -9,7 +9,7 @@ import (
 
 type shareView struct {
 	Code string `json:"code"`
-	QR   string `json:"qr"` // Signed OSS HTTPS URL; development may return an inline PNG
+	QR   string `json:"qr"` // Signed HTTPS URL (CDN or OSS); development may return an inline PNG
 }
 
 func (a *Server) replyShare(w http.ResponseWriter, r *http.Request, v core.PartnerShare, e error) {

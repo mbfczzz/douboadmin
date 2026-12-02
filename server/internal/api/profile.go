@@ -80,6 +80,17 @@ func (a *Server) me(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{"profile": row, "works": works, "running": running, "favorites": count})
 }
 
+// changed is a new value of field ("" when omitted or as stored).
+func changed(profile map[string]any, field string, value *string) string {
+	if value == nil {
+		return ""
+	}
+	if current, _ := profile[field].(string); current == *value {
+		return ""
+	}
+	return *value
+}
+
 func (a *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Version  int64   `json:"version"`
@@ -97,14 +108,6 @@ func (a *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "昵称或简介长度无效")
 		return
 	}
-	bio := ""
-	if v.Bio != nil {
-		bio = *v.Bio
-	}
-	if a.textRisky(r, wechat.SceneProfile, v.Nickname, bio) {
-		fail(w, 400, unsafeText)
-		return
-	}
 	id := identity(r).ID
 	old, e := a.Store.Get(r.Context(), "users", id)
 	if e != nil {
@@ -114,6 +117,12 @@ func (a *Server) updateMe(w http.ResponseWriter, r *http.Request) {
 	var profile map[string]any
 	if e = json.Unmarshal(old.Data, &profile); e != nil {
 		dbError(w, e)
+		return
+	}
+	// Only what changed is checked: every save sends the nickname and bio,
+	// and an avatar change must not wait on (or fail over) old words.
+	if a.textRisky(r, wechat.SceneProfile, changed(profile, "nickname", &v.Nickname), changed(profile, "bio", v.Bio)) {
+		fail(w, 400, unsafeText)
 		return
 	}
 	if v.AvatarID != nil && *v.AvatarID != "" {

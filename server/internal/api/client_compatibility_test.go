@@ -110,3 +110,29 @@ func TestLegacyMiniProgramKeepsServerPricedReferenceModels(t *testing.T) {
 		t.Fatal("legacy templates lost a server-priced model", body)
 	}
 }
+
+// A template on a model an older build is not shown: it is asked to update,
+// not told the template was taken down.
+func TestLegacyMiniProgramIsAskedToUpdateForANewModelsTemplate(t *testing.T) {
+	a, _, _ := setup(t)
+	if err := arkvideo.Ensure(t.Context(), a.Store, true); err != nil {
+		t.Fatal(err)
+	}
+	template := core.Template{Title: "官方模板", Category: "官方", Kind: "video", Published: true, GenerationOptions: core.GenerationOptions{Model: arkvideo.ModelID("doubao-seedance-2-0-260128")}}
+	if _, err := a.Store.Put(t.Context(), "templates", core.Record{ID: "ark-template", Data: core.Data(template)}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(a, "GET", "/api/templates/ark-template", "", "", nil); w.Code != 200 {
+		t.Fatal("modern client lost the template", w.Code, w.Body.String())
+	}
+	if w := legacyCall(a, "GET", "/api/templates/ark-template", "", "", nil); w.Code != 404 || !strings.Contains(w.Body.String(), "请更新小程序后使用此模板") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	template.Deleted = true
+	row, _ := a.Store.Get(t.Context(), "templates", "ark-template")
+	row.Data = core.Data(template)
+	_, _ = a.Store.Put(t.Context(), "templates", row, row.Version)
+	if w := legacyCall(a, "GET", "/api/templates/ark-template", "", "", nil); !strings.Contains(w.Body.String(), "模板已下架") {
+		t.Fatal("a deleted template", w.Body.String())
+	}
+}

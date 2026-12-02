@@ -62,7 +62,7 @@ func (a *Server) template(w http.ResponseWriter, r *http.Request) {
 	var t core.Template
 	_ = json.Unmarshal(row.Data, &t)
 	if t.Kind != "video" || !t.Published || t.Deleted || !a.modelReady(r)(t.Model) {
-		fail(w, 404, "模板已下架")
+		fail(w, 404, a.templateGone(r, t))
 		return
 	}
 	a.templateCoverSized(r, &t, 1080)
@@ -131,6 +131,17 @@ func (a *Server) visibleTemplates(r *http.Request) (map[string]bool, error) {
 		}
 	}
 	return out, nil
+}
+
+// templateGone is why a template cannot be opened: an older build is asked
+// to update for one on a model it is not shown, not told it was taken down.
+func (a *Server) templateGone(r *http.Request, t core.Template) string {
+	if t.Kind == "video" && t.Published && !t.Deleted {
+		if m, err := a.model(r.Context(), t.Model); err == nil && m.Usable() && !clientSupportsModel(r, m) {
+			return "请更新小程序后使用此模板"
+		}
+	}
+	return "模板已下架"
 }
 
 // modelReady reports whether a template's model is published and usable,

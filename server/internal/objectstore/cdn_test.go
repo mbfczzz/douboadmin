@@ -2,6 +2,7 @@ package objectstore
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -51,9 +52,16 @@ func TestUserLinksComeFromTheCDNOthersStayOnOSS(t *testing.T) {
 	if again, _ := s.ImageURL(ctx, "assets/cover.png", 720); again != cover {
 		t.Fatal("cover link not reused: client image caches would miss")
 	}
-	other, _ := s.URL(ctx, "uploads/wx-1/a b.mp4")
-	if other == link {
-		t.Fatal("two links share a nonce")
+	// One link per file through a window: the released build compares links
+	// whole and would reload (or restart a video) on every new one.
+	cdnNow = func() time.Time { return time.Unix(1764000000+cdnWindow-1, 0) }
+	if same, _ := s.URL(ctx, "uploads/wx-1/a b.mp4"); same != link {
+		t.Fatal("a new link within the window", same, link)
+	}
+	cdnNow = func() time.Time { return time.Unix(1764000000+cdnWindow, 0) }
+	next, _ := s.URL(ctx, "uploads/wx-1/a b.mp4")
+	if next == link || !strings.Contains(next, fmt.Sprintf("auth_key=%d-", 1764000000+cdnWindow)) {
+		t.Fatal("the next window keeps the old link", next)
 	}
 	// Outside services, the server's own downloads and the 24-hour icons: OSS.
 	for name, get := range map[string]func() (string, error){
