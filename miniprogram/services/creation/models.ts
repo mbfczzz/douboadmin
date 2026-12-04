@@ -55,6 +55,12 @@ function closeRatio(ratios: string[], ratio: string) {
 const matching = (values: string[], value = "") => values.find((v) => v.toLowerCase() === value.toLowerCase());
 const highest = (values: string[], order: string[]) => order.map((key) => matching(values, key)).find(Boolean) || values[0] || "";
 
+// The create editor's settings for a model: the length the user set (the
+// slider, a draft, the prompt's, a case's) is kept, else the model's default.
+export function editorSettings(model: ModelChoice, data: Parameters<typeof modelSettings>[1] & { durationChosen?: boolean }) {
+  return modelSettings(model, { ...data, duration: data.durationChosen ? data.duration : 0 });
+}
+
 export function modelSettings(
   model: ModelChoice,
   current: {
@@ -70,8 +76,10 @@ export function modelSettings(
   },
 ) {
   const durations = [...new Set(model.durations || [])].filter((n) => Number.isInteger(n) && n >= 1 && n <= 30).sort((a, b) => a - b);
-  // An unsupported length (a draft, a remade video) takes the closest one.
-  const wanted = current.duration || 0;
+  // No length asked for (0): a 按次 model starts at its longest (a longer
+  // video costs no more), any other at its shortest. An unsupported length
+  // (a draft, a remade video) takes the closest one.
+  const wanted = current.duration || (model.perRequest ? durations[durations.length - 1] || 0 : 0);
   const duration = durations.includes(wanted)
     ? wanted
     : durations.reduce((best, n) => (Math.abs(n - wanted) < Math.abs(best - wanted) ? n : best), durations[0] || 0);

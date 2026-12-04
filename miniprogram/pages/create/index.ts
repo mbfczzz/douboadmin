@@ -7,7 +7,7 @@ import { creationData } from "./state";
 import { generate } from "./submit";
 import { cancelEstimate, updateEstimate } from "./estimate";
 import { openModelMenu, measureModelMenu } from "./model-menu";
-import { modelChoices, modelSettings, resolutionSettings, defaultPromptChars, NO_MODELS } from "../../services/creation/models";
+import { modelChoices, editorSettings, resolutionSettings, defaultPromptChars, NO_MODELS } from "../../services/creation/models";
 import type { ModelChoice } from "./editor-types";
 import { addReference, selectedModel } from "../../services/creation/references";
 import { chooseMention, promptWithout, clearMentions, cancelMention } from "./mentions";
@@ -72,6 +72,7 @@ Page({
         resolution: draft.resolution,
         resolutionChosen: !!draft.resolution,
         duration: draft.duration || 5,
+        durationChosen: !!draft.duration,
         assets: [],
         availableModels: [],
         modelsLoading: true,
@@ -128,7 +129,7 @@ Page({
     if (known) {
       const first = modelChoices(known.models, this.data.kind);
       const m = first.find((item) => item.id === this.data.model) || featureModel(first, this.data.feature) || first[0];
-      if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...modelSettings(m, this.data) });
+      if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
     }
     this.setData({
       modelsLoading: !this.data.availableModels.some((m: ModelChoice) => m.kind === this.data.kind),
@@ -148,7 +149,7 @@ Page({
         this.setData({
           ...(same ? {} : { availableModels: available }),
           modelIndex: available.indexOf(m),
-          ...modelSettings(m, this.data),
+          ...editorSettings(m, this.data),
         });
       } else this.setData(NO_MODELS);
     } catch (e) {
@@ -197,6 +198,7 @@ Page({
     this.setData({
       durationIndex: index,
       duration: this.data.durations[index] || 0,
+      durationChosen: true,
     });
     updateEstimate(this);
   },
@@ -237,7 +239,7 @@ Page({
     );
     if (m)
       this.setData({
-        ...modelSettings(m, this.data),
+        ...editorSettings(m, this.data),
         modelIndex: this.data.availableModels.indexOf(m),
         showModels: false,
       });

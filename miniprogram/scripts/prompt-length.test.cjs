@@ -47,6 +47,7 @@ test("a prompt asking 15 seconds while 时长 says 5 is asked about before submi
   assert.equal(asked[0].confirmText, "按 15 秒生成");
   assert.equal(sent[0].duration, 15);
   assert.equal(page.data.duration, 15, "the setting shows what was sent");
+  assert.equal(page.data.durationChosen, true, "and stays on another model (it was agreed to)");
   ({ sent } = await createPage([5, 10, 15], prompt, false));
   assert.equal(sent[0].duration, 5, "kept as set when the user says so");
   // A model without 15 s offers its nearest length, and says so.

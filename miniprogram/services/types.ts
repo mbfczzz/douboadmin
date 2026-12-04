@@ -143,6 +143,7 @@ export interface Job {
 }
 export interface Model {
   key?: string;
+  perRequest?: boolean; // 按次 at every length (the server's pricing): the editor starts at its longest
   resolutionByMode?: Record<string, string[]>;
   referenceRules?: Record<
     string,

@@ -76,7 +76,7 @@ export async function openCase(page: Page, id: string) {
   if ((!own && !t) || page.data.busy || page.data.uploading || page.data.caseFilling) return;
   const text = own ? own.prompt : t!.data.prompt || t!.data.description || t!.data.title;
   const prompt = Array.from(text).slice(0, page.data.maxPromptChars).join("");
-  const settings = t?.data.model ? { model: t.data.model, duration: t.data.duration || page.data.duration, ratio: t.data.ratio || page.data.ratio } : {};
+  const settings = t?.data.model ? { model: t.data.model, duration: t.data.duration || page.data.duration, ...(t.data.duration ? { durationChosen: true } : {}), ratio: t.data.ratio || page.data.ratio } : {};
   page.setData({ prompt, hasPrompt: !!prompt.trim(), ...settings });
   const added = await fillPicture(page, own ? `/cases/${id}/sample` : `/templates/${id}/sample`);
   if (page.destroyed) return;

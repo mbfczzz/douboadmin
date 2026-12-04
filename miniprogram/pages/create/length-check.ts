@@ -27,6 +27,6 @@ async function askLength(page: Editor, said: number, target: number) {
     cancelText: `保持 ${d.duration} 秒`,
   });
   if (!use || page.destroyed) return;
-  page.setData({ duration: target, durationIndex: d.durations.indexOf(target) });
+  page.setData({ duration: target, durationIndex: d.durations.indexOf(target), durationChosen: true });
   updateEstimate(page);
 }

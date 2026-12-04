@@ -24,6 +24,7 @@ export const creationData = {
   ratio: "9:16",
   ratios: [] as string[],
   duration: 0,
+  durationChosen: false, // set by the user (or a draft, a case): kept across models
   durations: [] as number[],
   durationIndex: 0,
   quality: "",

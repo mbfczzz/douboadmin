@@ -1,6 +1,7 @@
 package api
 
 import (
+	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
 	"encoding/json"
@@ -10,6 +11,13 @@ import (
 )
 
 const catalogTimeout = 40 * time.Second
+
+// publicModel is a model as the mini-program reads it: PerRequest (按次 at
+// every length) starts its editor at the longest length.
+type publicModel struct {
+	core.Model
+	PerRequest bool `json:"perRequest,omitempty"`
+}
 
 func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 	full, e := a.fullConfig(r)
@@ -26,7 +34,7 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	models := []core.Model{}
+	models := []publicModel{}
 	visibleModels := map[string]bool{}
 	for _, row := range rows {
 		var m core.Model
@@ -51,7 +59,7 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 			m.ResolutionByMode = publicModeResolutions(m)
 			m.ParamsSchema = nil
 			m.PriceModifiers = nil
-			models = append(models, m)
+			models = append(models, publicModel{Model: m, PerRequest: billing.PerRequestVideo(m)})
 			visibleModels[row.ID] = true
 		}
 	}
