@@ -19,6 +19,10 @@ import (
 
 const errReferenceLength = core.ReferenceVideoError("参考视频时长读取失败，请换一个 MP4 视频")
 
+// errReferenceUnread: the lengths could not be read for a reason not the
+// video's own (the store); the total cannot be checked, so it is not let through.
+const errReferenceUnread = core.ReferenceVideoError("参考视频时长读取失败，请稍后重试")
+
 // referenceSeconds lists the length of every reference video of a job (for
 // 参考视频计费 and 火山方舟's token estimate). A video is measured once and the
 // length kept on its asset record.
@@ -120,12 +124,21 @@ func (a *Server) assetCounts(ctx context.Context, in core.JobInput) map[string]i
 // checkReferenceLengths refuses, before any model is called, a reference
 // video longer than the model takes (模型配置 → 参考视频时长, else the
 // official limit: Seedance 2.0 15 s, 2.5 30 s), naming it so the user can cut
-// it. A video whose length cannot be read is left to the model.
+// it, and, while the operator's total is on (参考视频总时长限制), videos
+// longer than it together. A video whose length cannot be read is left to the
+// model, unless the total is on: then it cannot be checked and is refused.
 func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in core.JobInput) error {
 	seconds, err := a.referenceSeconds(ctx, in)
 	if err != nil {
 		slog.Warn("reference video length unknown", "model", m.ID, "error", err)
-		return nil
+		if !m.Settings.ReferenceVideoTotal {
+			return nil
+		}
+		var ref core.ReferenceVideoError
+		if errors.As(err, &ref) {
+			return err
+		}
+		return errReferenceUnread
 	}
 	limit := core.RefVideoSeconds(m)
 	for i, n := range seconds {
@@ -133,7 +146,7 @@ func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in cor
 			return fmt.Errorf("参考视频%d 时长 %s 秒，%s 最长只能参考 %d 秒，请剪短后再提交", i+1, strconv.FormatFloat(math.Ceil(n*10)/10, 'f', -1, 64), m.Name, limit)
 		}
 	}
-	return nil
+	return core.ReferenceVideoTotalError(m, seconds)
 }
 
 // referenceWindow: the first look at an older video's length (saved before

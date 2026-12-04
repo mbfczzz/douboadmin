@@ -42,6 +42,8 @@ export const modelFieldLabels: Record<string, string> = {
   videoBillingMode: "视频计费方式",
   referenceVideoBillingEnabled: "参考视频计费",
   referenceVideoPricePercent: "参考视频价格比例",
+  referenceVideoTotalEnabled: "参考视频总时长限制",
+  referenceVideoTotalSeconds: "参考视频总时长上限（秒）",
   videoTokenPrices: "视频 token 单价（积分/百万 token）",
   priceMatrix: "积分定价",
   pricePerRequestByResolution: "按次定价",

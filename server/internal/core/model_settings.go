@@ -40,6 +40,11 @@ type ModelSettings struct {
 	// ReferenceVideoPricePercent discounts only the reference-video charge.
 	// Nil keeps legacy records at 100%; configured values are 1–100.
 	ReferenceVideoPricePercent *float64 `json:"referenceVideoPricePercent,omitempty"`
+	// ReferenceVideoTotal caps all of a job's reference videos together at
+	// ReferenceVideoTotalSeconds (模型管理 → 生成能力 → 参考视频总时长限制),
+	// checked on every quote and submission while on; off by default.
+	ReferenceVideoTotal        bool `json:"referenceVideoTotalEnabled,omitempty"`
+	ReferenceVideoTotalSeconds int  `json:"referenceVideoTotalSeconds,omitempty"`
 	// VideoTokenPrices: 火山方舟 Seedance (arkvideo:) is billed on the video
 	// tokens it reports; points per million tokens by output resolution.
 	VideoTokenPrices map[string]VideoTokenPrice `json:"videoTokenPrices,omitempty"`

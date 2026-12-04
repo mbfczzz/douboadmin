@@ -21,6 +21,9 @@ export interface ModelSettings {
   videoBillingMode?: "duration" | "per_request";
   referenceVideoBillingEnabled?: boolean;
   referenceVideoPricePercent?: number;
+  // 参考视频总时长限制: the server refuses reference videos longer together.
+  referenceVideoTotalEnabled?: boolean;
+  referenceVideoTotalSeconds?: number;
   // 火山方舟 Seedance: points per million video tokens by output resolution.
   videoTokenPrices?: Record<string, { plain: number; withVideo: number }>;
   // 火山方舟 Seedream: points per input (reference) picture.

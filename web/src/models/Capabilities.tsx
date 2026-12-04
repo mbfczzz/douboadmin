@@ -1,5 +1,6 @@
 import { Card, Chips, NumberField, Section } from "./fields";
 import DurationChoices from "./DurationChoices";
+import RefVideoTotal from "./RefVideoTotal";
 import {
   imageQualities,
   imageResolutions,
@@ -190,6 +191,10 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
           label="全能参考 · 素材能力与限制"
           types={["image", "video", "audio"]}
         />
+      )}
+      {/* After the section, so its 0-means-default hint stays with its own fields. */}
+      {video && e.modes.includes("omni_ref") && m.referenceTypes.includes("video") && (m.settings.omniReferences || {}).video !== false && (
+        <RefVideoTotal model={m} onChange={onChange} />
       )}
       {image && (
         <Section

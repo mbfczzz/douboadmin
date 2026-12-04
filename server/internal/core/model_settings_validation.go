@@ -139,6 +139,9 @@ func (s ModelSettings) Validate(m Model) error {
 	if err := s.validateReferenceVideoBilling(m); err != nil {
 		return err
 	}
+	if err := s.validateReferenceVideoTotal(m); err != nil {
+		return err
+	}
 	if err := s.validateVideoTokenPrices(m); err != nil {
 		return err
 	}
