@@ -51,7 +51,9 @@ func (a *Server) uiArtURLs(ctx context.Context) map[string]string {
 	}
 	for path, url := range a.Media.UIArt.URLs(ctx) {
 		name := strings.TrimSuffix(strings.TrimPrefix(path, "/media/ui-art/"), ".jpg")
-		if uiArtName.MatchString(name) {
+		// Template covers (tpl-*) are reached through their templates
+		// (/api/ui-art/tpl-…), not this map every page's /config carries.
+		if uiArtName.MatchString(name) && !strings.HasPrefix(name, "tpl-") {
 			urls[name] = url
 		}
 	}

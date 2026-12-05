@@ -80,6 +80,9 @@ func TestUIArtRedirectsOnlyConfirmedObjectsAndDoesNotCacheSignedURLs(t *testing.
 	if err := os.WriteFile(filepath.Join(artDir, "mine-bg.jpg"), data.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(artDir, "tpl-b01.jpg"), data.Bytes(), 0600); err != nil { // a template cover
+		t.Fatal(err)
+	}
 	objects := &artObjects{}
 	art := media.NewUIArt(artDir, objects)
 	a := &Server{Config: Config{MediaDir: dir}, Media: &media.Service{UIArt: art}}
@@ -94,7 +97,7 @@ func TestUIArtRedirectsOnlyConfirmedObjectsAndDoesNotCacheSignedURLs(t *testing.
 	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || objects.puts != 0 {
 		t.Fatal("pending sync must serve an uncached local fallback", w.Code)
 	}
-	if n, err := art.Sync(t.Context()); n != 1 || err != nil {
+	if n, err := art.Sync(t.Context()); n != 2 || err != nil {
 		t.Fatal(n, err)
 	}
 	var previous string
@@ -106,8 +109,11 @@ func TestUIArtRedirectsOnlyConfirmedObjectsAndDoesNotCacheSignedURLs(t *testing.
 		}
 		previous = location
 	}
-	if objects.puts != 1 {
+	if objects.puts != 2 {
 		t.Fatal("image requests must not upload")
+	}
+	if w = get("tpl-b01"); w.Code != 302 || w.Header().Get("Location") == "" {
+		t.Fatal("a template cover is served by its address", w.Code)
 	}
 	// /config hands phones the HTTPS address directly (no HTTP redirect).
 	if urls := a.uiArtURLs(t.Context()); len(urls) != 1 || !strings.HasPrefix(urls["mine-bg"], "https://bucket.test/") {

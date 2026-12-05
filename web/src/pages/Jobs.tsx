@@ -7,7 +7,7 @@ import { stateText, type Job, type Model, type Row } from "../api";
 import FilterBar from "../components/FilterBar";
 import Empty from "../components/Empty";
 import JobTable, { type JobAction } from "../components/JobTable";
-import { releaseJob } from "../components/JobRecovery";
+import { failJob, releaseJob } from "../components/JobRecovery";
 import type { PageProps } from "../navigation";
 import JobFilters, {
   jobDates,
@@ -53,7 +53,12 @@ export default function Jobs({ notify }: PageProps) {
   const act = async (kind: JobAction, job: Job) => {
     if (kind === "detail") return setDetail(job);
     try {
-      if (await releaseJob(job)) {
+      if (kind === "fail") {
+        if (await failJob(job)) {
+          notify("任务已标记失败，积分已退回，用户可在生成详情看到原因");
+          void resource.reload();
+        }
+      } else if (await releaseJob(job)) {
         notify("预留积分已退回，此任务不会再次扣费或恢复生成");
         void resource.reload();
       }

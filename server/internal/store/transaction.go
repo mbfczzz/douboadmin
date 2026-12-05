@@ -21,6 +21,8 @@ type Transaction interface {
 	InsertFinishedJob(core.Job) error
 	CompleteJob(core.Job, string, string) error
 	ExpireJob(core.Job, time.Time) error
+	// AdminFailJob fails a queued or running job with an administrator's reason.
+	AdminFailJob(core.Job, string) error
 	ResumeJob(string) error
 	ProgressJob(core.Job, int) error
 }

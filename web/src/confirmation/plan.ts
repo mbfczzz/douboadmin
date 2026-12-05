@@ -59,7 +59,7 @@ export function needsConfirmation(path: string, method: string, body: unknown) {
   }
   return (
     method === "POST" &&
-    (/\/(wallet|refund|release|retry|review|sync)$/.test(path) ||
+    (/\/(wallet|refund|release|fail|retry|review|sync)$/.test(path) ||
       /^\/admin\/commission-payouts$/.test(path))
   );
 }

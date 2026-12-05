@@ -10,6 +10,9 @@ import (
 )
 
 func (a *Server) templates(w http.ResponseWriter, r *http.Request) {
+	if strings.Contains(r.URL.Path, "/admin/") {
+		a.collectTemplateCovers(r.Context()) // 批量生成封面: finished pictures become covers
+	}
 	if r.URL.Query().Has("page") {
 		a.templatePage(w, r, nil)
 		return

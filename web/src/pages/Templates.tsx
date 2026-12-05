@@ -12,6 +12,7 @@ import Pagination from "../components/Pagination";
 import TemplateCard from "../components/TemplateCard";
 import TemplateEditor from "../components/TemplateEditor";
 import TemplateImport from "../components/TemplateImport";
+import TemplateCovers from "../components/TemplateCovers";
 import TemplateCategoryOrder from "../components/TemplateCategoryOrder";
 import { newId } from "../id";
 import { ask } from "../confirm/ask";
@@ -126,6 +127,7 @@ export default function Templates({ notify }: PageProps) {
           notify={notify}
           onSaved={() => void resource.reload()}
         />
+        <TemplateCovers notify={notify} onStarted={() => void resource.reload()} />
         <button className="primary" onClick={() => create()}>
           <Plus size={16} />
           新增视频模板

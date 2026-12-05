@@ -57,9 +57,9 @@ func Plan(pack Pack, models []core.Model, publish bool) ([]Item, error) {
 		} else if data, e := convert(source, origin, resolve, publish); e != nil {
 			item.Action, item.Reason = "blocked", e.Error()
 		} else {
-			item.Data, item.Model = data, data.Model
+			item.Data, item.Model, item.Auto = data, data.Model, source.ModelKey == AutoModel
 			item.Images, item.Required = len(data.ImageSlots), data.RequiredImages
-			if data.Model == "" {
+			if data.Model == "" && !item.Auto {
 				item.Reason = "来源为未配置默认模型的草稿，导入后需选择模型才能上架"
 			}
 		}
@@ -108,7 +108,9 @@ func convert(source Recipe, origin *url.URL, resolve func(string) (core.Model, e
 	if t.Mode == "" {
 		return t, fmt.Errorf("视频生成方式无法对应，请人工检查")
 	}
-	if source.ModelKey != "" {
+	if source.ModelKey == AutoModel {
+		// chosen when it is saved (api: the first live model that takes it)
+	} else if source.ModelKey != "" {
 		m, err := resolve(source.ModelKey)
 		if err != nil {
 			return t, err

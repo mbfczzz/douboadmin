@@ -71,6 +71,7 @@ export const phaseNames: Record<string, string> = {
   polling: "查询上游结果",
   output: "保存生成结果",
   timed_out: "已超时失败",
+  admin_failed: "已主动失败",
   succeeded: "已完成",
   failed: "上游失败",
 };

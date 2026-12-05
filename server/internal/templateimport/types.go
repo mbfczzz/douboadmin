@@ -46,4 +46,10 @@ type Item struct {
 	Required int           `json:"required"`
 	Chars    int           `json:"chars"`
 	Data     core.Template `json:"-"`
+	// Auto: the pack asked for the default model to be chosen here (AutoModel).
+	Auto bool `json:"-"`
 }
+
+// AutoModel as a recipe's modelKey: its default model is the first live
+// video model (模型管理 order) that takes it, chosen when it is imported.
+const AutoModel = "auto"

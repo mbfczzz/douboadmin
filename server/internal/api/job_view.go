@@ -96,6 +96,11 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 	if j.Input.Assets == nil {
 		j.Input.Assets = []string{}
 	}
+	// 主动失败: the administrator's reason, as written; otherwise an ordinary failure.
+	adminReason, adminFailed := "", false
+	if j.Status == "failed" {
+		adminReason, adminFailed = a.adminFailure(ctx, j.ID)
+	}
 	// Import jobs cannot be retried through /jobs/{id}/retry (not a generation).
 	if j.Status == "failed" && core.IsGeneration(j.Input.Kind) {
 		r, err := a.Store.Get(ctx, "executions", j.ID)
@@ -105,7 +110,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 		}
 		var e provider.Execution
 		if err == nil && json.Unmarshal(r.Data, &e) == nil {
-			j.Retryable = e.Phase == "failed"
+			j.Retryable = e.Phase == "failed" || e.Phase == "admin_failed"
 			j.ErrorCode, j.ErrorType, j.ErrorAction = e.ErrorCode, e.ErrorType, e.ErrorAction
 			if e.ErrorCode == 5003 && strings.Contains(strings.ToLower(e.ErrorCause), "no provider route supports the requested parameters/input") {
 				j.ErrorAction = "当前模型没有能处理这组参数和素材的通道，请更换模型或调整规格。"
@@ -134,6 +139,9 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 			j.Result = ""
 			j.Results = nil
 		}
+	}
+	if adminFailed {
+		j.Error, hinted = adminReason, true
 	}
 	if !isAdmin(ctx) {
 		publicFailure(j, hinted) // users see only what they can act on (job_error.go)

@@ -54,6 +54,12 @@ func init() {
 		Table{Name: "chat_stops", Comment: "用户要求停止的对话回复；id = 任务 id", Owner: "用户", Cols: []Col{
 			c("at", Time),
 		}},
+		Table{Name: "template_cover_jobs", Comment: "批量生成模板封面的任务；id = 模板 id", Cols: []Col{
+			c("jobId", Key), c("model", Short), c("error", Text),
+		}},
+		Table{Name: "job_admin_failures", Comment: "后台主动失败的生成任务：用户在生成详情看到的原因；id = 任务 id", Cols: []Col{
+			c("reason", Text), c("actor", Short), c("at", Time),
+		}},
 		Table{Name: "job_progress", Comment: "生成任务当前阶段说明；id = 任务 id", Owner: "用户", Cols: []Col{
 			c("stage", Short),
 		}},

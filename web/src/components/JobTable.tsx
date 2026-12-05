@@ -2,11 +2,11 @@ import { ArrowUpRight } from "lucide-react";
 import { date, kindText, type Job } from "../api";
 import Badge from "./Badge";
 import Table from "../business/Table";
-import { releasable } from "./JobRecovery";
+import { failable, releasable } from "./JobRecovery";
 import JobThumbnail from "./JobThumbnail";
 import { points } from "../business/types";
 
-export type JobAction = "detail" | "release";
+export type JobAction = "detail" | "release" | "fail";
 
 const spentPoints = (job: Job) => {
   if (job.billingState === "reserved") return "待结算";
@@ -83,6 +83,14 @@ export default function JobTable({
                   onClick={() => onAction("release", j)}
                 >
                   退回积分
+                </button>
+              )}
+              {failable(j) && (
+                <button
+                  className="text-button danger-text"
+                  onClick={() => onAction("fail", j)}
+                >
+                  主动失败
                 </button>
               )}
             </div>

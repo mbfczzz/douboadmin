@@ -56,6 +56,10 @@ func (a *Server) templateImport(w http.ResponseWriter, r *http.Request) {
 				return
 			} else if err = validateTemplateContent(item.Data); err != nil {
 				item.Action, item.Reason = "blocked", err.Error()
+			} else if item.Auto {
+				if err = a.autoTemplateModel(r, item, models); err != nil {
+					item.Action, item.Reason = "blocked", err.Error()
+				}
 			} else if err = a.validateTemplate(r, &item.Data); err != nil {
 				item.Action, item.Reason = "blocked", err.Error()
 			}

@@ -100,6 +100,9 @@ func publicFailure(j *core.Job, hinted bool) {
 // publicMessage is the user's text for a failed job read from the store,
 // with the relay code from its execution record.
 func (a *Server) publicMessage(ctx context.Context, j core.Job) string {
+	if reason, ok := a.adminFailure(ctx, j.ID); ok {
+		return reason // 主动失败: the administrator's own words
+	}
 	j.Status = "failed"
 	if row, err := a.Store.Get(ctx, "executions", j.ID); err == nil {
 		var e provider.Execution

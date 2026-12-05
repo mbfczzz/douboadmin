@@ -24,6 +24,8 @@ test("all existing configuration and profile updates require approval, creations
     "/admin/orders/o/refund",
     "/admin/virtual-payments/events/e/review",
     "/admin/commission-payouts",
+    "/admin/jobs/j/release",
+    "/admin/jobs/j/fail", // 主动失败: refunds and tells the user
   ])
     expect(needsConfirmation(path, "POST", {})).toBe(true);
 });
