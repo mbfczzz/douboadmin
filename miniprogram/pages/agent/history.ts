@@ -11,7 +11,7 @@ import type { SessionDetail } from "../../services/agent";
 // The open project's conversation: its chat turns and generations, newest
 // page first, polled while anything is still running.
 type Page = {
-  data: { messages: ChatMessage[]; session: SessionDetail | null; ready: boolean; hasOlder: boolean; loadingOlder: boolean };
+  data: { messages: ChatMessage[]; session: SessionDetail | null; ready: boolean; hasOlder: boolean; loadingOlder: boolean; replying?: boolean };
   timer: number;
   pollMs?: number;
   fetching: boolean;
@@ -84,6 +84,9 @@ export const historyHandlers = {
       const last = messages.length ? "m" + messages[messages.length - 1].id : "";
       const arrived = tail(messages) !== tail(this.data.messages); // a new message, or the reply finished
       if (changed) this.setData(arrived ? { messages, bottom: last, replying: replying(messages) } : { messages, replying: replying(messages) });
+      // Checked on every look, not only when the messages changed: a stale
+      // 停止 never outlives the reply it was for.
+      else if (this.data.replying !== replying(messages)) this.setData({ replying: replying(messages) });
       if (changed) void this.priceLatest?.();
       if (changed) void this.autoTitle?.();
       if (!this.data.ready) this.setData({ ready: true });

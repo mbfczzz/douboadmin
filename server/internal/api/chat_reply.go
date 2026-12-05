@@ -66,6 +66,7 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 		return rc.Flush() == nil
 	}
 	status, sent, first := j.Status, 0, true
+	var ending time.Time // when the reply's text went away: the turn is ending
 	checked, end, ping := time.Now(), time.Now().Add(streamFor), time.Now()
 	for {
 		if time.Since(checked) > time.Second {
@@ -83,11 +84,22 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 		if !live {
 			text = provider.Partial(ctx, a.Store, id)
 		}
-		runes := []rune(text)
+		runes, pause := []rune(text), 200*time.Millisecond
 		switch {
 		case len(runes) < sent && !first:
 			// The turn just ended (its partial is cleared before the job's
-			// status flips): keep what was shown; "done" follows.
+			// status flips): keep what was shown; "done" follows at once, not
+			// up to a second later. A client typing out the last words stops
+			// on "done"; one that first sees the reply finished in its list
+			// (mini-program 1.0.3) would otherwise keep 停止 up for good.
+			// Only briefly: a turn taken over by another worker also starts
+			// shorter, and is read at the usual pace after that.
+			if ending.IsZero() {
+				ending = time.Now()
+			}
+			if time.Since(ending) < 3*time.Second {
+				checked, pause = time.Time{}, 50*time.Millisecond
+			}
 		case first:
 			if !send(map[string]string{"text": text}) {
 				return
@@ -108,7 +120,7 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 			send(map[string]bool{"again": true})
 			return
 		}
-		wait := time.NewTimer(200 * time.Millisecond)
+		wait := time.NewTimer(pause)
 		select {
 		case <-ctx.Done():
 			wait.Stop()

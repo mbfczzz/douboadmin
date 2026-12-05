@@ -137,3 +137,25 @@ func TestChatStreamNeverSendsAShorterText(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+// The turn ending is told at once: "done" follows the status flip within a
+// few checks, not up to a second later (a client still typing out the last
+// words stops on it; the list showing the reply finished first leaves 1.0.3's
+// send button stuck as 停止).
+func TestChatStreamSaysDoneAsSoonAsTheTurnEnds(t *testing.T) {
+	a, one, _ := setup(t)
+	j := runningChat(t, a)
+	v := partial(t, a, j.ID, "镜头1：推门", 0)
+	finished := make(chan time.Time, 1)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		_, _ = a.Store.Put(t.Context(), "executions", core.Record{ID: j.ID, Data: core.Data(provider.Execution{Phase: "succeeded", Result: "镜头1：推门。"})}, v)
+		time.Sleep(250 * time.Millisecond)
+		finished <- time.Now()
+		_ = a.Store.Finish(t.Context(), j, "镜头1：推门。", "")
+	}()
+	body := call(a, "GET", "/api/jobs/"+j.ID+"/stream", one, "", nil).Body.String()
+	if late := time.Since(<-finished); late > 400*time.Millisecond || !strings.HasSuffix(body, `data: {"done":true,"status":"succeeded"}`+"\n\n") {
+		t.Fatal(late, body)
+	}
+}

@@ -101,3 +101,14 @@ func TestTemplateCoversAreDrawnForPlaceholders(t *testing.T) {
 		t.Fatal("redraw", started)
 	}
 }
+
+// A template written with 【环境】 and 【光线】 (the massage pack) is drawn from
+// those, leaving out what follows a given picture: none is given here.
+func TestCoverPromptReadsEnvironmentAndLight(t *testing.T) {
+	got := coverPrompt(core.Template{Title: "头疗·指腹ASMR特写", Description: "美业 · 头疗 · 15秒竖屏",
+		Prompt: "【人物】顾客严格以{{image:1}} 面部生成。\n【环境】严格按{{image:2}} 还原空间、配色和陈设，原有文字不改字；有{{image:4}} 时用于穿插的空镜。整体干净、安静、温暖：香薰机细雾、木质与米白色调。\n【规格】15秒，竖屏9:16。【运镜】慢、稳、柔。\n【光线】暖色柔光（约3000K），侧逆光勾出发丝的光边。\n【角色】{{image:1}}=顾客，仰躺在头疗床上，闭眼。"})
+	want := "画面：整体干净、安静、温暖：香薰机细雾、木质与米白色调。暖色柔光（约3000K），侧逆光勾出发丝的光边。\n人物：顾客，仰躺在头疗床上，闭眼。"
+	if !strings.Contains(got, want) || strings.Contains(got, "严格按") || strings.Contains(got, "15秒竖屏") || strings.Contains(got, "{{") {
+		t.Fatal(got)
+	}
+}

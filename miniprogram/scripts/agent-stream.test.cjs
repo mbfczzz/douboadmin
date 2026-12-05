@@ -90,3 +90,39 @@ test("a new message waits for the reply being written, unless it is stuck", asyn
   assert.doesNotMatch(toasts.join(), /上一条还在回复/);
   page.onUnload();
 });
+
+// The reply ends on the server while a burst of it is still being typed out:
+// the send button comes back (it used to stay 停止 for good, nothing sent).
+// Should it ever stick, the next look or a tap on 停止 brings it back.
+test("a reply that ends mid-typing never leaves the send button stuck as 停止", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const page = h.page("agent");
+  const whole = "好的，".repeat(200);
+  let status = "running";
+  h.wx.request = (o) => {
+    const path = o.url.split("/api")[1];
+    const ok = (data) => o.success({ statusCode: 200, data });
+    if (path === "/jobs/c1/reply") return ok({ status, text: whole });
+    if (path.startsWith("/jobs?")) return ok({ items: [job(status, status === "succeeded" ? whole : "")], total: 1 });
+    return ok({ models: [] });
+  };
+  page.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] } });
+  await page.load(true);
+  for (let i = 0; i < 40 && !(page.typer && page.typer.shown > 0 && page.typer.shown < whole.length); i++) await wait(20);
+  assert.ok(page.typer && page.typer.shown < whole.length, "a burst is being typed out");
+  status = "succeeded";
+  await page.load(true); // the list has it finished before the typing caught up
+  await wait(400);
+  assert.equal(page.data.replying, false);
+  assert.equal(!!page.data.messages[1].pending, false);
+  assert.equal(page.data.messages[1].text.length > 0, true);
+  // Stuck anyway: the next look clears it, and so does tapping 停止.
+  page.setData({ replying: true });
+  await page.load(true);
+  assert.equal(page.data.replying, false);
+  page.setData({ replying: true });
+  await page.stopReply();
+  assert.equal(page.data.replying, false);
+  page.onUnload();
+});

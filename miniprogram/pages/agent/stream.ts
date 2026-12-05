@@ -52,13 +52,18 @@ function type(page: Page) {
   const last = t.target.charCodeAt(t.shown - 1);
   if (last >= 0xd800 && last <= 0xdbff && t.shown < t.target.length) t.shown++;
   render(page, t.id, t.target.slice(0, t.shown));
-  if (t.shown < t.target.length) t.timer = setTimeout(() => type(page), TYPE_MS) as unknown as number;
+  // Not when render stopped it (the reply finished): no tick left behind.
+  if (page.typer === t && t.shown < t.target.length) t.timer = setTimeout(() => type(page), TYPE_MS) as unknown as number;
 }
 
 // Only the reply being written changes; the rest of the conversation stays.
 function render(page: Page, id: string, text: string) {
-  page.partials = { ...page.partials, [id]: text };
   const job = page.history.find((j) => j.id === id);
+  // The list already has it finished (the whole reply shown): typing the
+  // rest would only mark it as still being written, the send button stuck
+  // as 停止.
+  if (job && !writing(job)) return stopTyping(page);
+  page.partials = { ...page.partials, [id]: text };
   const at = page.data.messages.findIndex((m) => m.id === id + "a");
   const update: Record<string, unknown> = { replying: true };
   if (job && at >= 0 && page.data.messages[at].pending) update["messages[" + at + "]"] = streaming(job, text);
@@ -107,6 +112,7 @@ function poll(page: Page, id: string) {
 export const streamHandlers = {
   stream(this: Page) {
     const job = this.history.find(writing);
+    if (!job && (this.streamId || this.typer)) return this.stopStream(); // nothing being written: no reading or typing left over
     if (!job || this.streamId === job.id) return;
     if (this.streamId) this.stopStream(); // another reply's stream and typing end first
     // Just ended but the list still says writing: let the regular check catch up.
@@ -141,7 +147,11 @@ export const streamHandlers = {
   // 停止回复: what was written is kept (and charged); nothing written is refunded.
   async stopReply(this: Page) {
     const job = this.history.find(writing);
-    if (!job) return;
+    if (!job) {
+      // Nothing is being written after all: the button goes back to 发送.
+      this.stopStream();
+      return this.setData({ replying: false });
+    }
     try {
       await request(`/jobs/${job.id}/stop`, "POST", {});
       void this.load(true);

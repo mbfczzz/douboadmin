@@ -53,7 +53,7 @@ Codex 生成的实拍风格深色图片，用于小程序界面装饰。所有�
 | tryon-person / tryon-outfit.jpg | 360 | AI试衣「试穿」空位的示意插画：人物照片、服装 |
 | tryon-empty-fav / tryon-empty-rack.jpg | 264 | AI试衣空状态插画（底色 #0f0f11）：没有收藏、暂无服装 |
 | style-*.jpg | 240 | 图文成片、漫画推文的画面风格卡片：general 通用、romance 都市言情、xianxia 仙侠古风、suspense 悬疑惊悚、guoman 国漫 |
-| tpl-*.jpg | 480（竖图） | 「AI超市 一键生成模板包（美业为主）」51 套创作模板的封面，文件名为模板编号（tpl-b01 … tpl-d32）：按行业配色（美业玫红、产品介绍琥珀、自拍探店青、其他行业紫），中间为细分图标、右上为模板类型小图标，无文字（模板卡片自带标题和时长）。由导入文件引用为 `https://mbygkj.com/api/ui-art/tpl-…`，在后台换成样片截图后即不再使用；见 `docs/template-pack-meiye.md` |
+| tpl-*.jpg | 480（竖图） | 「AI超市 一键生成模板包（美业为主）」51 套创作模板的封面，文件名为模板编号（tpl-b01 … tpl-d32）：按行业配色（美业玫红、产品介绍琥珀、自拍探店青、其他行业紫），中间为细分图标、右上为模板类型小图标，无文字（模板卡片自带标题和时长）。由导入文件引用为 `https://mbygkj.com/api/ui-art/tpl-…`，在后台换成样片截图后即不再使用；见 `docs/template-pack-meiye.md`。另有「头疗 / 肩颈放松 / 面部清理」9 套（tpl-h01 … h03、tpl-j01 … j03、tpl-f01 … f03，美业玫红），见同一文档 |
 
 ## 目前的加载方式
 

@@ -200,8 +200,9 @@ func (a *Server) attachTemplateCover(ctx context.Context, id string, j core.Job)
 }
 
 var (
-	coverRole  = regexp.MustCompile(`\{\{image:\d+\}\}\s*[=＝]\s*`)
-	coverToken = regexp.MustCompile(`\{\{image:(\d+)\}\}`)
+	coverRole   = regexp.MustCompile(`\{\{image:\d+\}\}\s*[=＝]\s*`)
+	coverToken  = regexp.MustCompile(`\{\{image:(\d+)\}\}`)
+	coverClause = regexp.MustCompile(`[^；。]+[；。]?`)
 )
 
 // coverPrompt: the template's own scene and roles as one still picture, no
@@ -210,15 +211,7 @@ func coverPrompt(t core.Template) string {
 	section := func(names ...string) string {
 		for _, line := range strings.Split(t.Prompt, "\n") {
 			for _, name := range names {
-				if strings.HasPrefix(line, "【"+name+"】") {
-					text := coverRole.ReplaceAllString(strings.TrimPrefix(line, "【"+name+"】"), "")
-					text = coverToken.ReplaceAllStringFunc(text, func(token string) string {
-						n := coverToken.FindStringSubmatch(token)[1]
-						return map[string]string{"1": "顾客", "2": "门店或产品", "3": "店内细节"}[n]
-					})
-					if utf8.RuneCountInString(text) > 260 {
-						text = string([]rune(text)[:260])
-					}
+				if text, ok := strings.CutPrefix(line, "【"+name+"】"); ok {
 					return text
 				}
 			}
@@ -227,13 +220,41 @@ func coverPrompt(t core.Template) string {
 	}
 	parts := []string{"为短视频模板「" + t.Title + "」生成一张竖版封面图，像这条视频里最好看的一帧。"}
 	if s := section("场景与光线"); s != "" {
-		parts = append(parts, "画面："+s)
+		parts = append(parts, "画面："+coverText(s))
+	} else if s := unreferenced(section("环境")) + unreferenced(section("光线")); s != "" {
+		parts = append(parts, "画面："+coverText(s))
 	} else if t.Description != "" {
 		parts = append(parts, "画面："+t.Description)
 	}
 	if s := section("角色", "角色与服装"); s != "" {
-		parts = append(parts, "人物："+s)
+		parts = append(parts, "人物："+coverText(s))
 	}
 	parts = append(parts, "要求：写实商业摄影质感，主体清晰、构图干净、光线柔和有层次、色调高级统一；不出现任何文字、字幕、水印、Logo、二维码或招牌字；不出现清晰可辨认的正脸（用侧脸、背影或手部特写）；不出现医疗器械、针剂和侵入式操作。")
 	return strings.Join(parts, "\n")
+}
+
+// coverText names the pictures a template is given by what they show, as no
+// picture is given here, and keeps the text short.
+func coverText(text string) string {
+	text = coverRole.ReplaceAllString(text, "")
+	text = coverToken.ReplaceAllStringFunc(text, func(token string) string {
+		n := coverToken.FindStringSubmatch(token)[1]
+		return map[string]string{"1": "顾客", "2": "门店或产品", "3": "店内细节"}[n]
+	})
+	if utf8.RuneCountInString(text) > 260 {
+		text = string([]rune(text)[:260])
+	}
+	return text
+}
+
+// unreferenced drops the clauses about following a given picture (「严格按
+// {{image:2}} 还原空间」): only what the scene itself looks like is left.
+func unreferenced(text string) string {
+	out := ""
+	for _, clause := range coverClause.FindAllString(text, -1) {
+		if !coverToken.MatchString(clause) {
+			out += clause
+		}
+	}
+	return out
 }
