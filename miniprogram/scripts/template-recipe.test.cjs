@@ -20,9 +20,10 @@ test('recipe images retain semantic positions after omitted optional slots, repl
     { ...model('video-only-omni'), referenceRules: { omni_ref: { video: { maxCount: 3 } } } }] };
   page.id = 'recipe';
   await page.load();
-  // Any model supporting 30 s, 9:16, 全能参考 and images, in the admin's model order; the first is preselected.
+  // Any model supporting 30 s, 9:16, 全能参考 and images is offered in
+  // admin order, while the template's associated model is preselected.
   assert.deepEqual(Array.from(page.data.recipeModels, m => m.id), ['choice', 'default', 'unlisted']);
-  assert.equal(page.data.recipeModel, 'choice');
+  assert.equal(page.data.recipeModel, 'default');
   assert.equal(page.data.recipeMissing, 2);
   recipe.recipeAsset(page, 3, asset('product'));
   recipe.recipeAsset(page, 1, asset('person'));
@@ -53,6 +54,35 @@ test('recipe images retain semantic positions after omitted optional slots, repl
   assert.equal(submitted.prompt, '');
   assert.deepEqual(Array.from(submitted.imageSlots), [1, 3]);
   assert.deepEqual(Array.from(submitted.assets), ['person', 'product']);
+});
+
+test('an unavailable template default falls back to the first compatible model', async () => {
+  const h = harness(), page = h.page('template-detail'), value = template();
+  value.data.model = 'missing';
+  h.api.request = async path => path.startsWith('/templates/') ? value :
+    { models: [model('choice'), model('default')] };
+  page.id = value.id;
+  await page.load();
+  assert.equal(page.data.recipeModel, 'choice');
+});
+
+test('the template default drives both the initial quote and generation submission', async () => {
+  const h = harness(), page = h.page('template-detail');
+  h.storage.set('douboSession', { token: 'owner-token', userId: 'owner', expiresAt: Date.now() + 60000 });
+  h.api.request = async path => path.startsWith('/templates/') ? template() :
+    { models: [model('choice'), model('default')] };
+  page.id = 'recipe';
+  await page.load();
+  assert.equal(page.data.recipeModel, 'default');
+  const estimate = h.sent.find((request) => request.url.includes('/api/jobs/estimate?'));
+  assert.ok(estimate?.url.includes('model=default'), estimate?.url);
+  const recipe = h.service('../pages/template-detail/recipe');
+  recipe.recipeAsset(page, 1, asset('person'));
+  recipe.recipeAsset(page, 3, asset('product'));
+  let submitted;
+  h.api.submitInput = async input => { submitted = input; return { id: 'task' }; };
+  await page.generate();
+  assert.equal(submitted.model, 'default');
 });
 
 test('missing required positions block generation even when the total photo count is sufficient', async () => {

@@ -67,7 +67,8 @@ export async function loadRecipe(page: Page) {
         resolutions: [...m.resolutions].sort((a, b) => resolutionRank.indexOf(a.toLowerCase()) - resolutionRank.indexOf(b.toLowerCase())),
       }));
     page.setData({ recipeModels: models });
-    const model = models.find((m) => m.id === page.data.recipeModel) || models[0]; // keep a pick, else the first listed
+    const model = models.find((m) => m.id === page.data.recipeModel) ||
+      models.find((m) => m.id === t.data.model) || models[0]; // keep a pick, else the template default, else the first listed
     if (!model) { page.setData({ recipeError: "暂无兼容当前模板参数的可用模型，请联系管理员" }); return; }
     selectModel(page, model);
   } catch {
