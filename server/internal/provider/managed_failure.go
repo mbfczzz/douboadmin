@@ -1,6 +1,8 @@
 package provider
 
 import (
+	"context"
+	"doubo/server/internal/core"
 	"doubo/server/internal/relay"
 	"errors"
 )
@@ -44,6 +46,26 @@ func managedSubmitDefinitive(err error, status int) bool {
 func managedSubmitRetryable(err error) bool {
 	managed, ok := managedFailure(err)
 	return ok && (managed.Code == 5005 || managed.Code == 5008)
+}
+
+func resetManagedResubmission(e *Execution) {
+	e.Phase, e.Note, e.Error, e.ErrorCause = "submitting", "", "", ""
+	e.ErrorCode, e.ErrorType, e.ErrorAction = 0, "", ""
+	e.UpstreamCode, e.UpstreamType, e.ErrorRetryable, e.ErrorEditable = "", "", false, false
+}
+
+func (p *Relay) waitManagedResubmission(ctx context.Context, j core.Job, row *core.Record, e *Execution, err error) (bool, error) {
+	if !managedSubmitRetryable(err) {
+		return false, nil
+	}
+	e.Phase = "retry_submit"
+	e.Note, e.ErrorCause = p.failure(ctx, j, err)
+	e.Error = ""
+	recordManagedFailure(e, err, "")
+	if save := p.checkpoint(ctx, row, *e); save != nil {
+		return true, ErrPending
+	}
+	return true, ErrRetryLater
 }
 
 func managedPollTerminal(err error) bool {

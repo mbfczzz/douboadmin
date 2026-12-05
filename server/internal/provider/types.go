@@ -1,0 +1,63 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/relay"
+	"doubo/server/internal/store"
+	"errors"
+	"fmt"
+	"time"
+)
+
+var ErrPending = errors.New("上游任务处理中")
+
+// ErrRetryLater is a pending task whose last step failed (saving the result,
+// querying upstream): the worker waits longer before the next try instead of
+// repeating the same failure every few seconds.
+var ErrRetryLater = fmt.Errorf("%w，稍后重试", ErrPending)
+var ErrUncertain = errors.New("提交结果暂未确认，已停止自动重试以免重复生成；积分已退回")
+
+type Provider interface {
+	Generate(context.Context, core.Job) (string, error)
+}
+
+type AssetResolver func(context.Context, core.Job) ([]core.Reference, error)
+type ResultSaver func(context.Context, core.Job, string) (string, error)
+
+type Relay struct {
+	Client     *relay.Client
+	Store      store.Store
+	Assets     AssetResolver
+	SaveResult ResultSaver
+}
+
+type Execution struct {
+	EstimatedCostMicros *int64 `json:"estimatedCostMicros,omitempty"`
+	ErrorCause          string `json:"errorCause,omitempty"`
+	ErrorCode           int    `json:"errorCode,omitempty"`
+	ErrorType           string `json:"errorType,omitempty"`
+	ErrorAction         string `json:"errorAction,omitempty"`
+	UpstreamCode        string `json:"upstreamCode,omitempty"`
+	UpstreamType        string `json:"upstreamType,omitempty"`
+	ErrorRetryable      bool   `json:"errorRetryable,omitempty"`
+	ErrorEditable       bool   `json:"errorEditable,omitempty"`
+	Phase               string `json:"phase"`
+	TaskID              string `json:"taskId,omitempty"`
+	ModelKey            string `json:"modelKey"`
+	Result              string `json:"result,omitempty"`
+	Error               string `json:"error,omitempty"`
+	// Note is the latest reason a task is still waiting, for administrators.
+	Note      string    `json:"note,omitempty"`
+	StartedAt time.Time `json:"startedAt"`
+	// Tokens a directly-called chat model reported (按量计费).
+	InputTokens  int `json:"inputTokens,omitempty"`
+	OutputTokens int `json:"outputTokens,omitempty"`
+	CachedTokens int `json:"cachedTokens,omitempty"`
+	// Partial is a direct chat reply so far, while it is being written.
+	Partial string `json:"partial,omitempty"`
+	// Pictures 火山方舟 Seedream reported made and read (settled on these;
+	// InputImages -1: not reported).
+	Images      int `json:"images,omitempty"`
+	InputImages int `json:"inputImages,omitempty"`
+}

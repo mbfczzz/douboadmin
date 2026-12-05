@@ -4,63 +4,12 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/relay"
-	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"time"
 )
-
-var ErrPending = errors.New("上游任务处理中")
-
-// ErrRetryLater is a pending task whose last step failed (saving the result,
-// querying upstream): the worker waits longer before the next try instead of
-// repeating the same failure every few seconds.
-var ErrRetryLater = fmt.Errorf("%w，稍后重试", ErrPending)
-var ErrUncertain = errors.New("提交结果暂未确认，已停止自动重试以免重复生成；积分已退回")
-
-type Provider interface {
-	Generate(context.Context, core.Job) (string, error)
-}
-type AssetResolver func(context.Context, core.Job) ([]core.Reference, error)
-type ResultSaver func(context.Context, core.Job, string) (string, error)
-type Relay struct {
-	Client     *relay.Client
-	Store      store.Store
-	Assets     AssetResolver
-	SaveResult ResultSaver
-}
-
-type Execution struct {
-	EstimatedCostMicros *int64 `json:"estimatedCostMicros,omitempty"`
-	ErrorCause          string `json:"errorCause,omitempty"`
-	ErrorCode           int    `json:"errorCode,omitempty"`
-	ErrorType           string `json:"errorType,omitempty"`
-	ErrorAction         string `json:"errorAction,omitempty"`
-	UpstreamCode        string `json:"upstreamCode,omitempty"`
-	UpstreamType        string `json:"upstreamType,omitempty"`
-	ErrorRetryable      bool   `json:"errorRetryable,omitempty"`
-	ErrorEditable       bool   `json:"errorEditable,omitempty"`
-	Phase               string `json:"phase"`
-	TaskID              string `json:"taskId,omitempty"`
-	ModelKey            string `json:"modelKey"`
-	Result              string `json:"result,omitempty"`
-	Error               string `json:"error,omitempty"`
-	// Note is the latest reason a task is still waiting, for administrators.
-	Note      string    `json:"note,omitempty"`
-	StartedAt time.Time `json:"startedAt"`
-	// Tokens a directly-called chat model reported (按量计费).
-	InputTokens  int `json:"inputTokens,omitempty"`
-	OutputTokens int `json:"outputTokens,omitempty"`
-	CachedTokens int `json:"cachedTokens,omitempty"`
-	// Partial is a direct chat reply so far, while it is being written.
-	Partial string `json:"partial,omitempty"`
-	// Pictures 火山方舟 Seedream reported made and read (settled on these;
-	// InputImages -1: not reported).
-	Images      int `json:"images,omitempty"`
-	InputImages int `json:"inputImages,omitempty"`
-}
 
 func (p *Relay) checkpoint(ctx context.Context, row *core.Record, e Execution) error {
 	v, err := p.Store.Put(ctx, "executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
@@ -125,9 +74,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 			}
 		}
 		if retrySubmit {
-			e.Phase, e.Note, e.Error, e.ErrorCause = "submitting", "", "", ""
-			e.ErrorCode, e.ErrorType, e.ErrorAction = 0, "", ""
-			e.UpstreamCode, e.UpstreamType, e.ErrorRetryable, e.ErrorEditable = "", "", false, false
+			resetManagedResubmission(&e)
 		} else {
 			e = Execution{Phase: "submitting", ModelKey: m.Key, StartedAt: time.Now().UTC()}
 			row = core.Record{ID: j.ID}
@@ -146,15 +93,8 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		submitted = err == nil
 		if err != nil {
 			var httpErr *relay.HTTPError
-			if managedSubmitRetryable(err) {
-				e.Phase = "retry_submit"
-				e.Note, e.ErrorCause = p.failure(ctx, j, err)
-				e.Error = ""
-				recordManagedFailure(&e, err, "")
-				if save := p.checkpoint(ctx, &row, e); save != nil {
-					return "", ErrPending
-				}
-				return "", ErrRetryLater
+			if retry, wait := p.waitManagedResubmission(ctx, j, &row, &e, err); retry {
+				return "", wait
 			}
 			// 4xx (except timeouts) and 503 mean the request was not accepted, so the
 			// hold can be released; 500/502/504 may have reached the upstream.
