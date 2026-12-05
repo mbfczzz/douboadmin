@@ -143,7 +143,7 @@ func (n *Notifier) failed(ctx context.Context, cfg Config, j core.Job, c *cursor
 	}
 	var e execution
 	_ = n.record(ctx, "executions", j.ID, &e)
-	if (userCodes[e.ErrorCode] || strings.Contains(j.Error, "已停止")) && !cfg.UserFailures {
+	if (userCodes[e.ErrorCode] || e.ErrorType == "chat_input" || strings.Contains(j.Error, "已停止")) && !cfg.UserFailures {
 		return nil
 	}
 	reason := first(e.ErrorCause, e.Error, j.Error, "未知原因")

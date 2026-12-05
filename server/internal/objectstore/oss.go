@@ -63,6 +63,14 @@ func (o *OSS) InputURL(ctx context.Context, key string) (string, error) {
 	return r.URL, nil
 }
 
+// InputImageURL is InputURL for a picture a chat model reads: at most
+// 2048 px a side, as JPEG. Such models read about 1300 px anyway, and phone
+// originals together can pass a provider's request limit (DeepSeek: 64 MiB
+// of pictures per request).
+func (o *OSS) InputImageURL(ctx context.Context, key string) (string, error) {
+	return o.presign(ctx, key, "image/resize,m_lfit,w_2048,h_2048,limit_1/auto-orient,1/format,jpg/quality,q_85", 2*time.Hour)
+}
+
 // Processing parameters must be included before signing private objects.
 // List tiles span up to ~520 physical pixels on 3x screens; 640 stays sharp
 // without shipping the original.

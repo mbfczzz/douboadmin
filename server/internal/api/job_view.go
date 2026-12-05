@@ -132,6 +132,8 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 					j.Error, hinted, ruleAction = rule.Message, true, rule.Action
 				}
 			}
+			// A chat turn refused for what the user sent: its own words say how to fix it.
+			hinted = hinted || e.ErrorType == provider.ChatInputError
 		}
 	}
 	if j.Deleted {

@@ -40,6 +40,17 @@ type Service struct {
 }
 
 func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
+	return s.inputs(ctx, j, false)
+}
+
+// ChatInputs are Inputs for a chat model: pictures at most 2048 px as JPEG
+// (OSS InputImageURL) where the store can make them, which it can for
+// originals up to 20 MB (larger ones go as they are); videos as they are.
+func (s *Service) ChatInputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
+	return s.inputs(ctx, j, true)
+}
+
+func (s *Service) inputs(ctx context.Context, j core.Job, chat bool) ([]core.Reference, error) {
 	out := []core.Reference{}
 	for _, id := range j.Input.Assets {
 		r, err := s.Store.Get(ctx, "assets", id)
@@ -50,11 +61,19 @@ func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, err
 		if json.Unmarshal(r.Data, &a) != nil {
 			return nil, fmt.Errorf("素材记录无效")
 		}
+		kind := strings.Split(a.Type, "/")[0]
 		u, err := s.InputURL(ctx, a.Key)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, core.Reference{URL: u, Type: strings.Split(a.Type, "/")[0]})
+		if resized, ok := s.Objects.(interface {
+			InputImageURL(context.Context, string) (string, error)
+		}); ok && chat && kind == "image" && a.Size > 0 && a.Size <= 20<<20 { // OSS resizes originals up to 20 MB
+			if u, err = resized.InputImageURL(ctx, a.Key); err != nil {
+				return nil, fmt.Errorf("无法读取参考素材")
+			}
+		}
+		out = append(out, core.Reference{URL: u, Type: kind})
 	}
 	return out, nil
 }

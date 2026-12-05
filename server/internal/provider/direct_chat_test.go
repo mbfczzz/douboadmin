@@ -151,6 +151,21 @@ func TestDirectChatFailureReturnsEverything(t *testing.T) {
 	if w, bill := funds(t, s, j.ID); bill.State != "released" || w.Available != 100000 || w.Held != 0 {
 		t.Fatal(bill, w)
 	}
+	// The provider's own words stay for the operator (生成记录详情 → 上游原文).
+	row, _ := s.Get(t.Context(), "executions", j.ID)
+	var e Execution
+	if json.Unmarshal(row.Data, &e) != nil || e.ErrorCause != "HTTP 402 Insufficient Balance" || e.Error != err.Error() || e.ErrorType == ChatInputError {
+		t.Fatalf("%+v", e)
+	}
+	// What the user sent was refused: marked theirs to fix (shown as written).
+	s3, p3, j3, _ := directFixture(t, `{"error":{"code":"invalid_request_error","message":"total image size exceeds limit 64 MiB"}}`, 400)
+	if _, err = p3.Generate(t.Context(), j3); err == nil || !strings.Contains(err.Error(), "图片太大或数量太多") {
+		t.Fatal(err)
+	}
+	row, _ = s3.Get(t.Context(), "executions", j3.ID)
+	if json.Unmarshal(row.Data, &e) != nil || e.ErrorType != ChatInputError || !strings.Contains(e.ErrorCause, "64 MiB") {
+		t.Fatalf("%+v", e)
+	}
 	// A crash during paid preparation or the reply ends instead of calling twice.
 	for _, phase := range []string{"preparing", "submitting"} {
 		s2, p2, j2, bodies := directFixture(t, `{}`, 200)
@@ -168,6 +183,9 @@ func TestPicturesGoOnlyToModelsThatReadThem(t *testing.T) {
 	j.Input.Assets = []string{"asset-1"}
 	if _, err := p.Generate(t.Context(), j); err == nil || !strings.Contains(err.Error(), "不能识别图片") || len(*bodies) != 0 {
 		t.Fatal(err)
+	}
+	if row, _ := p.Store.Get(t.Context(), "executions", j.ID); !strings.Contains(string(row.Data), `"errorType":"chat_input"`) {
+		t.Fatal("refused before the call: also the user's to fix", string(row.Data))
 	}
 	s, p, j, bodies := directFixture(t, `{"choices":[{"message":{"content":"图里是一杯拿铁"}}],"usage":{"prompt_tokens":900,"completion_tokens":8}}`, 200)
 	row, _ := s.Get(t.Context(), "models", "ds")

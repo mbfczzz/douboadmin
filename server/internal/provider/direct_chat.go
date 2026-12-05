@@ -101,6 +101,13 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 			err = errors.New("回复超时，请重新发送")
 		}
 		e.Phase, e.Error, e.Partial = "failed", err.Error(), ""
+		var provider *llm.Error
+		if errors.As(err, &provider) {
+			e.ErrorCause = provider.Cause // the provider's words, for the operator
+			if provider.User {
+				e.ErrorType = ChatInputError // the user's to fix: shown as written
+			}
+		}
 		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		_ = p.checkpoint(done, &row, e)
@@ -186,42 +193,6 @@ func logDirectCall(j core.Job, model, stage string, started time.Time, usage llm
 	slog.Info("direct chat model call", attrs...)
 }
 
-// estimateTokens bounds a request's tokens by the characters of its
-// messages (and 1500 per picture) when the provider reported none: content
-// only, not JSON keys or picture addresses.
-func estimateTokens(messages []any) int {
-	n := 0
-	var count func(v any)
-	count = func(v any) {
-		switch x := v.(type) {
-		case string:
-			n += len([]rune(x))
-		case []any:
-			for _, part := range x {
-				count(part)
-			}
-		case map[string]string:
-			if x["type"] != "image_url" {
-				count(x["content"])
-				count(x["text"])
-			}
-		case map[string]any:
-			if x["type"] == "image_url" {
-				n += 1500
-				return
-			}
-			if x["type"] == "video_url" {
-				n += billing.TokensPerVideo
-				return
-			}
-			count(x["content"])
-			count(x["text"])
-		}
-	}
-	count(messages)
-	return n
-}
-
 func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, summarize Summarizer) ([]any, error) {
 	content := any(j.Input.Prompt)
 	if len(j.Input.Assets) > 0 {
@@ -236,7 +207,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 				text += "\n\n" + p.videoNote(ctx, j, j.Input.Assets[i], r.URL)
 			case r.Type != "image":
 			case !slices.Contains(m.ReferenceTypes, "image"): // e.g. deepseek-v4-pro
-				return nil, fmt.Errorf("%s 不能识别图片，请换用能看图的模型", m.Name)
+				return nil, &llm.Error{Message: m.Name + " 不能识别图片，请换用能看图的模型", User: true}
 			default:
 				pictures = append(pictures, map[string]any{"type": "image_url", "image_url": map[string]string{"url": r.URL}})
 				if i < len(j.Input.Assets) {

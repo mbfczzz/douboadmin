@@ -106,7 +106,7 @@ func chatModels(ctx context.Context, app *api.Server, values settings.Values) *p
 			app.Vision.Fallback = &vision.Client{BaseURL: p.Client.BaseURL, Key: p.Client.Key, Model: p.Models[0]}
 		}
 	}
-	return &provider.DirectChat{Clients: clients, Store: app.Store, Assets: app.Media.Inputs, Vision: app.Vision}
+	return &provider.DirectChat{Clients: clients, Store: app.Store, Assets: app.Media.ChatInputs, Vision: app.Vision}
 }
 
 // hotCacheTTL reads the effective console/environment resource cache durations.
