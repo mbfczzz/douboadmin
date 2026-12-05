@@ -15,6 +15,7 @@ import TemplateImport from "../components/TemplateImport";
 import TemplateCovers from "../components/TemplateCovers";
 import TemplateRecategorize from "../components/TemplateRecategorize";
 import TemplateCategoryOrder from "../components/TemplateCategoryOrder";
+import TemplateBatchPublish from "../components/TemplateBatchPublish";
 import { newId } from "../id";
 import { ask } from "../confirm/ask";
 
@@ -128,12 +129,22 @@ export default function Templates({ notify }: PageProps) {
           notify={notify}
           onSaved={() => void resource.reload()}
         />
-        <TemplateCovers notify={notify} onStarted={() => void resource.reload()} />
+        <TemplateCovers
+          notify={notify}
+          onStarted={() => void resource.reload()}
+        />
         <TemplateRecategorize
           notify={notify}
           onSaved={() => {
             void resource.reload();
             void categories.reload();
+          }}
+        />
+        <TemplateBatchPublish
+          notify={notify}
+          onSaved={async () => {
+            await resource.reload();
+            await categories.reload();
           }}
         />
         <button className="primary" onClick={() => create()}>
