@@ -82,6 +82,7 @@ const agentContract = "你是豆播的创作助手，帮助用户把想法变成
 func AgentSystemPrompt(skill AgentSkill, counts map[string]int, seconds []float64) string {
 	b := strings.Builder{}
 	b.WriteString(agentContract)
+	b.WriteString(agentGuide)
 	b.WriteString("\n" + skill.Instruction)
 	names := []string{}
 	for _, t := range []struct{ kind, label string }{{"image", "图片"}, {"video", "视频"}} {

@@ -18,6 +18,11 @@ type Error struct {
 	// written. Otherwise the platform's (a key, the balance, the provider),
 	// and users are told only that the reply failed.
 	User bool
+	// Notice: the platform's (busy, too many requests, a dropped connection),
+	// but Message says nothing of the platform's insides and tells the user
+	// what to do (try again shortly): shown as written too. Operator alerts
+	// still go out, unlike for User.
+	Notice bool
 	// Cause: the provider's own code and words, for the operator (生成记录
 	// 详情 → 上游原文), never shown to users.
 	Cause string
@@ -71,9 +76,9 @@ func upstream(status int, body []byte) error {
 	case status == 402:
 		e.Message = "对话模型账户余额不足，请联系管理员"
 	case status == 429:
-		e.Message = "对话模型请求过于频繁，请稍后重试"
+		e.Message, e.Notice = "对话模型请求过于频繁，请稍后重试", true
 	case status >= 500:
-		e.Message = "对话模型服务繁忙，请稍后重试"
+		e.Message, e.Notice = "对话模型服务繁忙，请稍后重试", true
 	default:
 		e.Message = "对话模型暂时无法处理这次请求，请稍后重试；多次失败请联系管理员"
 	}

@@ -50,7 +50,7 @@ func readStream(body io.Reader, onText func(string) error) (string, Usage, error
 			truncated = true
 		}
 		if len(c.Choices) > 0 && c.Choices[0].FinishReason == "content_filter" {
-			return "", Usage{}, &Error{Message: "内容未通过安全审核，请换个说法再试"}
+			return "", Usage{}, &Error{Message: "内容未通过安全审核，请换个说法再试", User: true}
 		}
 		if len(c.Choices) == 0 || c.Choices[0].Delta.Content == "" {
 			continue
@@ -63,7 +63,7 @@ func readStream(body io.Reader, onText func(string) error) (string, Usage, error
 		}
 	}
 	// Ended without [DONE]: the reply was cut off.
-	return "", Usage{}, &Error{Message: "对话模型连接中断，请重新发送", Retry: true}
+	return "", Usage{}, &Error{Message: "对话模型连接中断，请重新发送", Retry: true, Notice: true}
 }
 
 func readWhole(body io.Reader) (string, Usage, error) {

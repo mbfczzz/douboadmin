@@ -30,7 +30,15 @@ func TestAChatRefusalTheUserCanFixIsShownAsWritten(t *testing.T) {
 		t.Fatal("the provider's words reached the user", public)
 	}
 	balance := turn("chat-balance", "对话模型账户余额不足，请联系管理员", "", "HTTP 402 Insufficient Balance")
-	if balance.Error != "系统异常，回复失败，请稍后重试" {
+	if balance.Error != "回复失败，请稍后重试；多次失败可以换一个对话模型" {
 		t.Fatal("a platform problem shown to the user", balance.Error)
+	}
+	// The platform's, said safely (busy, timed out, stopped): as written, the
+	// provider's words still kept back.
+	for _, said := range []string{"对话模型服务繁忙，请稍后重试", "回复超时，请重新发送", "已停止回复", "对话中断，请重新发送"} {
+		busy := turn("chat-notice-"+said, said, provider.ChatNoticeError, "HTTP 503 upstream overloaded channel 7")
+		if busy.Error != said || strings.Contains(string(core.Data(busy)), "channel 7") {
+			t.Fatalf("%q shown as %+v", said, busy)
+		}
 	}
 }

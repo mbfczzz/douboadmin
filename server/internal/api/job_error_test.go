@@ -50,7 +50,7 @@ func TestUsersSeeOnlyActionableFailures(t *testing.T) {
 		}
 	}
 	// A failed chat reply (no relay code) is a system error too.
-	if got := a.publicMessage(t.Context(), core.Job{ID: "chat-x", Error: "内容未通过安全审核，请换个说法再试", Input: core.JobInput{Kind: "chat"}}); got != "系统异常，回复失败，请稍后重试" {
+	if got := a.publicMessage(t.Context(), core.Job{ID: "chat-x", Error: "内容未通过安全审核，请换个说法再试", Input: core.JobInput{Kind: "chat"}}); got != "回复失败，请稍后重试；多次失败可以换一个对话模型" {
 		t.Fatal(got)
 	}
 	// A job read straight from the store (我的服装) takes its code from the execution.

@@ -24,7 +24,7 @@ var (
 	failSystem    = userFailure{"系统异常，生成失败，请稍后重试", ""}
 	failRoute     = userFailure{"当前模型不支持这组参数或素材", "请更换模型或调整规格后再试。"}
 	failInput     = userFailure{"当前模型不支持这组参数或素材", "请调整参数或参考素材后再试。"}
-	failChat      = userFailure{"系统异常，回复失败，请稍后重试", ""}
+	failChat      = userFailure{"回复失败，请稍后重试；多次失败可以换一个对话模型", ""}
 )
 
 // Reference material problems the user can fix (relay codes 5101–5104).

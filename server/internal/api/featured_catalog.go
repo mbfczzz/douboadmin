@@ -3,9 +3,7 @@ package api
 import (
 	"doubo/server/internal/core"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -103,81 +101,19 @@ func (a *Server) featuredWorks(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "分页或类型参数无效")
 		return
 	}
-	type candidate struct {
-		job  core.Job
-		meta core.WorkMeta
+	items, total, err := a.featuredPage(r.Context(), kind, (page-1)*size, size)
+	if err != nil {
+		dbError(w, err)
+		return
 	}
-	items := []candidate{}
-	q := core.RecordQuery{Namespace: "work_meta", Page: 1, Size: 100, ByID: true, Fields: map[string]string{"featured": "true", "deleted": "false"}}
-	for {
-		rows, err := a.Store.RecordPage(r.Context(), q)
-		if err != nil {
-			dbError(w, err)
-			return
-		}
-		for _, row := range rows.Items {
-			var meta core.WorkMeta
-			if json.Unmarshal(row.Data, &meta) != nil {
-				continue
-			}
-			j, err := a.Store.Job(r.Context(), row.ID)
-			if errors.Is(err, core.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				dbError(w, err)
-				return
-			}
-			if kind != "" && j.Input.Kind != kind && !(kind == "video" && j.Input.Kind == "mix") {
-				continue
-			}
-			err = a.checkShareAccess(r.Context(), j)
-			if errors.Is(err, core.ErrNotFound) || errors.Is(err, core.ErrConflict) {
-				continue
-			}
-			if err != nil {
-				dbError(w, err)
-				return
-			}
-			err = a.featuredResultsAvailable(r.Context(), j)
-			if errors.Is(err, core.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				dbError(w, err)
-				return
-			}
-			if j.Result != "" {
-				items = append(items, candidate{j, meta})
-			}
-		}
-		if len(rows.Items) < 100 {
-			break
-		}
-		q.AfterID = rows.Items[len(rows.Items)-1].ID
-	}
-	sort.Slice(items, func(i, j int) bool {
-		x, y := items[i].job.CreatedAt, items[j].job.CreatedAt
-		if items[i].meta.FeaturedAt != nil {
-			x = *items[i].meta.FeaturedAt
-		}
-		if items[j].meta.FeaturedAt != nil {
-			y = *items[j].meta.FeaturedAt
-		}
-		if !x.Equal(y) {
-			return x.After(y)
-		}
-		return items[i].job.ID > items[j].job.ID
-	})
 	out := []featuredWorkView{}
-	start := (page - 1) * size
-	for i := start; i < min(start+size, len(items)); i++ {
-		item, err := a.featuredView(r, items[i].job, items[i].meta)
+	for _, item := range items {
+		view, err := a.featuredView(r, item.job, item.meta)
 		if err != nil {
 			dbError(w, err)
 			return
 		}
-		out = append(out, item)
+		out = append(out, view)
 	}
-	reply(w, 200, map[string]any{"items": out, "total": len(items), "page": page, "size": size})
+	reply(w, 200, map[string]any{"items": out, "total": total, "page": page, "size": size})
 }

@@ -73,6 +73,7 @@ func (a *Server) setFeaturedWork(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
+	a.forgetFeatured()
 	if *in.Featured {
 		// Shown to everyone from now on: WeChat judges it with its author's
 		// openid, and a risky work leaves 优秀作品 again (checkShareAccess).

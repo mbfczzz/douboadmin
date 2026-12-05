@@ -133,7 +133,8 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 				}
 			}
 			// A chat turn refused for what the user sent: its own words say how to fix it.
-			hinted = hinted || e.ErrorType == provider.ChatInputError
+			// One failed on the platform's side, said safely (busy, timed out): as written too.
+			hinted = hinted || e.ErrorType == provider.ChatInputError || e.ErrorType == provider.ChatNoticeError
 		}
 	}
 	if j.Deleted {

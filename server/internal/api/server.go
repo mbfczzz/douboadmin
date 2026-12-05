@@ -70,7 +70,8 @@ type Server struct {
 	ArkVideo *arkvideo.Client
 	// errorRules caches 错误归档 for failure views (error_rules.go).
 	errorRules errorRules
-	ChatReady  bool // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
+	featured   featuredLists // 优秀作品's list, kept a minute (featured_cache.go)
+	ChatReady  bool          // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
 	Billing    *billing.Service
 	Pay        *payments.Client
 	Virtual    *virtualpay.Service

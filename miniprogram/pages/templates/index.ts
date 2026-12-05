@@ -157,6 +157,7 @@ Page({
         wx.stopPullDownRefresh();
         // A failed page waits for the reader (scrolling again, a tap), not a loop.
         if (!failed) this.watchEnd();
+        if (!failed && !this.data.featured) void this.selectComponent("#featured")?.prefetch?.(); // 优秀 opens on content
       }
     }
   },

@@ -69,7 +69,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		}
 		// Interrupted mid-call: a chat turn is cheap to resend, so end it and
 		// return the points rather than holding them for review.
-		e.Phase, e.Error, e.Partial = "failed", "对话中断，请重新发送", ""
+		e.Phase, e.Error, e.Partial, e.ErrorType = "failed", "对话中断，请重新发送", "", ChatNoticeError
 		_ = p.checkpoint(ctx, &row, e)
 		return "", errors.New(e.Error)
 	}
@@ -98,7 +98,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	fail := func(err error) (string, error) {
 		if ctx.Err() != nil {
-			err = errors.New("回复超时，请重新发送")
+			err = chatNotice("回复超时，请重新发送")
 		}
 		e.Phase, e.Error, e.Partial = "failed", err.Error(), ""
 		var provider *llm.Error
@@ -106,6 +106,8 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 			e.ErrorCause = provider.Cause // the provider's words, for the operator
 			if provider.User {
 				e.ErrorType = ChatInputError // the user's to fix: shown as written
+			} else if provider.Notice {
+				e.ErrorType = ChatNoticeError // the platform's, said safely: shown as written
 			}
 		}
 		done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
@@ -132,7 +134,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		return fail(err) // e.g. the turn's time ran out while preparing
 	}
 	if stopAsked(ctx, p.Store, j.ID) { // stopped while the summary or a video was being read
-		return fail(errors.New("已停止回复"))
+		return fail(chatNotice("已停止回复"))
 	}
 	call, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -153,7 +155,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	if err != nil && ctx.Err() == nil && stopAsked(ctx, p.Store, j.ID) {
 		// Stopped by the user: keep what was written, charge for it.
 		if strings.TrimSpace(written) == "" {
-			return fail(errors.New("已停止回复"))
+			return fail(chatNotice("已停止回复"))
 		}
 		text, usage, err = strings.TrimSpace(written)+"\n\n（已停止回复）", llm.Usage{Input: estimateTokens(messages), Output: len([]rune(written))}, nil
 	}
@@ -198,7 +200,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 	if len(j.Input.Assets) > 0 {
 		refs, err := p.Assets(ctx, j)
 		if err != nil {
-			return nil, err
+			return nil, materialError(err)
 		}
 		text, pictures, names := j.Input.Prompt, []any{}, []string{}
 		for i, r := range refs {
@@ -227,7 +229,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 	}
 	body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": content}}}
 	if err := chatHistory(ctx, p.Store, j, body, summarize); err != nil {
-		return nil, errors.New("对话暂时中断，请重新发送") // shown to the user as the turn's failure
+		return nil, chatNotice("对话暂时中断，请重新发送") // shown to the user as the turn's failure
 	}
 	return body["messages"].([]any), nil
 }

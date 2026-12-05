@@ -77,7 +77,7 @@ func (c *Client) Complete(ctx context.Context, model string, messages []any, max
 	}
 	res, err := client.Do(r)
 	if err != nil {
-		return "", Usage{}, &Error{Message: "对话模型连接失败，请稍后重试", Retry: true}
+		return "", Usage{}, &Error{Message: "对话模型连接失败，请稍后重试", Retry: true, Notice: true}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
@@ -95,7 +95,7 @@ func (c *Client) Complete(ctx context.Context, model string, messages []any, max
 		return "", Usage{}, err
 	}
 	if text = strings.TrimSpace(text); text == "" {
-		return "", Usage{}, &Error{Message: "对话模型没有返回内容，请换个说法重试"}
+		return "", Usage{}, &Error{Message: "对话模型没有返回内容，请换个说法重试", Notice: true}
 	}
 	return text, usage, nil
 }

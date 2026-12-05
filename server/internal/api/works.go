@@ -73,5 +73,6 @@ func (a *Server) deleteWork(w http.ResponseWriter, r *http.Request) {
 		dbError(w, e)
 		return
 	}
+	a.forgetFeatured() // a featured work deleted leaves 优秀作品 at once
 	reply(w, 200, map[string]bool{"ok": true})
 }

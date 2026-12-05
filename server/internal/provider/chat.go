@@ -56,6 +56,12 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 		messages = append(messages, map[string]string{"role": "user", "content": old.Input.Prompt + attachedNote(old, names)}, map[string]string{"role": "assistant", "content": old.Result})
 	}
 	if current, ok := body["messages"].([]any); ok {
+		// An Agent project's turn only: AI 写脚本 and other chat stay as they were.
+		if n := len(current); n > 0 && AgentNote != nil && session != nil && j.Input.Purpose == "agent" {
+			if note := AgentNote(ctx, j); note != "" {
+				current = append(current[:n-1:n-1], withNote(current[n-1], note))
+			}
+		}
 		messages = append(messages, current...)
 	}
 	body["messages"] = messages

@@ -106,6 +106,7 @@ func chatModels(ctx context.Context, app *api.Server, values settings.Values) *p
 			app.Vision.Fallback = &vision.Client{BaseURL: p.Client.BaseURL, Key: p.Client.Key, Model: p.Models[0]}
 		}
 	}
+	provider.AgentNote = app.AgentNote // points and the project's generations, as the user sees them
 	return &provider.DirectChat{Clients: clients, Store: app.Store, Assets: app.Media.ChatInputs, Vision: app.Vision}
 }
 

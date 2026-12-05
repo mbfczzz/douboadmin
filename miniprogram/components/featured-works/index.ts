@@ -6,7 +6,7 @@ import { resetNavigation } from "../../utils/navigation";
 import { playVideo } from "../../utils/play-video";
 import { watchEnd } from "../../utils/end-watch";
 
-type Self = { revision: number; detailRevision: number; visible: boolean; loaded?: { key: string; at: number }; endWatch?: WechatMiniprogram.IntersectionObserver };
+type Self = { revision: number; detailRevision: number; visible: boolean; prefetching?: boolean; loaded?: { key: string; at: number }; endWatch?: WechatMiniprogram.IntersectionObserver };
 type Feed = { items: FeaturedWork[]; total: number };
 
 // A list shown within this long is shown again as it was (covers are signed
@@ -100,6 +100,21 @@ Component({
         if (s.visible && version === s.revision) this.setData({ works: [], total: 0, hasMore: false, loadError: (e as Error).message });
       } finally {
         if (s.visible && version === s.revision) { this.setData({ loading: false }); wx.stopPullDownRefresh(); this.fill(); }
+      }
+    },
+    // Ahead of time, while 模板 shows: the first batch waits where load()
+    // reads a list seen this session, so 优秀 opens on it, not placeholders.
+    async prefetch() {
+      const s = this.self(), key = this.viewKey();
+      if (s.visible || s.prefetching || this.data.works.length || readView<Feed>(key, FRESH)) return;
+      s.prefetching = true;
+      try {
+        const result = await featuredPage(1, this.data.kind || "video");
+        if (!s.visible) writeView(key, { items: result.items, total: result.total }, false);
+      } catch {
+        // 优秀 loads as before when opened
+      } finally {
+        s.prefetching = false;
       }
     },
     watchEnd() {
