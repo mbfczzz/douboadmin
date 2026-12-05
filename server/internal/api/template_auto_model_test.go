@@ -22,8 +22,10 @@ func TestAnImportedTemplateMayHaveItsDefaultModelChosen(t *testing.T) {
 	}
 	put(core.Model{ID: "off", Key: "k-off", Name: "未上架", Sort: 0, Published: false, Durations: []int{15, 30}, Resolutions: []string{"720p"}, ReferenceTypes: []string{"image"}})
 	put(core.Model{ID: "no-image", Key: "k-noimg", Name: "不收图", Sort: 0, Published: true, Durations: []int{15, 30}, Resolutions: []string{"720p"}})
-	put(core.Model{ID: "a15", Key: "k-a15", Name: "十五秒", Sort: 1, Published: true, Durations: []int{5, 15}, Resolutions: []string{"720p"}, ReferenceTypes: []string{"image"}})
-	put(core.Model{ID: "a30", Key: "k-a30", Name: "三十秒", Sort: 2, Published: true, Durations: []int{30}, Resolutions: []string{"1080p"}, ReferenceTypes: []string{"image"}})
+	put(core.Model{ID: "a15", Key: "k-a15", Name: "十五秒后备", Sort: 1, Published: true, Durations: []int{5, 15}, Resolutions: []string{"720p"}, ReferenceTypes: []string{"image"}})
+	put(core.Model{ID: "a30", Key: "k-a30", Name: "三十秒后备", Sort: 2, Published: true, Durations: []int{30}, Resolutions: []string{"1080p"}, ReferenceTypes: []string{"image"}})
+	put(core.Model{ID: "preferred15", Key: "seedance-2.0-S10", Name: "Sd 2.0 特价2", Sort: 20, Published: true, Durations: []int{4, 15}, Resolutions: []string{"720p"}, ReferenceTypes: []string{"image"}})
+	put(core.Model{ID: "preferred30", Key: "seedance_v2.5", Name: "Sd 2.5 特价1", Sort: 21, Published: true, Durations: []int{1, 30}, Resolutions: []string{"720p"}, ReferenceTypes: []string{"image"}})
 	recipe := func(id string, seconds int, model string) map[string]any {
 		return map[string]any{"id": id, "kind": "style", "mediaType": "video", "title": "模板" + id, "category": "美业",
 			"prompt": "严格以{{image:1}}面部生成，{{image:2}}锁定门头，{{image:3}}（如有）锁定室内。", "coverUrl": "/api/ui-art/tpl-" + id,
@@ -67,10 +69,10 @@ func TestAnImportedTemplateMayHaveItsDefaultModelChosen(t *testing.T) {
 			}
 		}
 	}
-	if s := got["s15"]; s.Model != "a15" || s.Resolution != "720p" || !s.Published || s.Cover != "https://mbygkj.com/api/ui-art/tpl-s15" {
+	if s := got["s15"]; s.Model != "preferred15" || s.Resolution != "720p" || !s.Published || s.Cover != "https://mbygkj.com/api/ui-art/tpl-s15" {
 		t.Fatal("15 s", s.Model, s.Resolution, s.Published, s.Cover)
 	}
-	if s := got["s30"]; s.Model != "a30" || s.Resolution != "1080p" || !s.Published {
+	if s := got["s30"]; s.Model != "preferred30" || s.Resolution != "720p" || !s.Published {
 		t.Fatal("30 s", s.Model, s.Resolution, s.Published)
 	}
 	if s := got["s10"]; s.Model != "" || s.Published {

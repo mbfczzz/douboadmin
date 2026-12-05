@@ -122,6 +122,12 @@ func TestRoundLimitNeverExtendsTheTaskDeadline(t *testing.T) {
 	if roundLimit(j, now.Add(time.Second)) != 0 {
 		t.Fatal("expired task got another execution window")
 	}
+	j.Input.Purpose = core.TemplateCoverPurpose
+	j.CreatedAt = now.Add(-2*time.Hour + time.Second)
+	if roundLimit(j, now) != time.Second {
+		t.Fatal("template cover round exceeded deadline")
+	}
+	j.Input.Purpose = ""
 	j.Input.Kind = "video"
 	j.Input.Model = "relay-video"
 	j.CreatedAt = now.Add(-40*time.Minute + time.Second)

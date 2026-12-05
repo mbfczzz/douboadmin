@@ -22,6 +22,9 @@ func expirationFixture(t *testing.T, kind, phase string, elapsed time.Duration, 
 	if len(model) > 0 {
 		j.Input.Model = model[0]
 	}
+	if len(model) > 1 {
+		j.Input.Purpose = model[1]
+	}
 	j.CreatedAt = time.Now().UTC().Add(-elapsed)
 	j.UpdatedAt = j.CreatedAt
 	j.CostUnits = 200
@@ -96,6 +99,22 @@ func TestExpirationLeavesSuccessfulAndNotYetExpiredJobsUntouched(t *testing.T) {
 		n, err := s.ExpireJobs(t.Context(), time.Now(), 100)
 		if err != nil || (n == 1) != tt.expire {
 			t.Fatal(tt, n, err)
+		}
+		if !tt.expire {
+			stored, _ := s.Job(t.Context(), j.ID)
+			if stored.Status != "running" {
+				t.Fatal(stored)
+			}
+		}
+	}
+	for _, tt := range []struct {
+		age    time.Duration
+		expire bool
+	}{{time.Hour, false}, {121 * time.Minute, true}} {
+		s, j := expirationFixture(t, "image", "polling", tt.age, "", core.TemplateCoverPurpose)
+		n, err := s.ExpireJobs(t.Context(), time.Now(), 100)
+		if err != nil || (n == 1) != tt.expire {
+			t.Fatal("template cover boundary", tt, n, err)
 		}
 		if !tt.expire {
 			stored, _ := s.Job(t.Context(), j.ID)

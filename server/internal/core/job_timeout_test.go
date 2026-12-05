@@ -8,11 +8,10 @@ import (
 func TestGenerationTimeoutBoundariesUseCreationTime(t *testing.T) {
 	now := time.Now().UTC()
 	for _, tt := range []struct {
-		kind  string
-		model string
-		limit time.Duration
-	}{{"image", "", 10 * time.Minute}, {"video", "relay-video", 40 * time.Minute}, {"mix", "relay-video", 40 * time.Minute}, {"video", "arkvideo-doubao-seedance-2-0-260128", time.Hour}, {"chat", "", 0}, {"audio", "", 0}, {"import", "", 0}} {
-		j := Job{CreatedAt: now, Input: JobInput{Kind: tt.kind, Model: tt.model}}
+		kind, model, purpose string
+		limit                time.Duration
+	}{{"image", "", "", 10 * time.Minute}, {"image", "", TemplateCoverPurpose, 2 * time.Hour}, {"video", "relay-video", "", 40 * time.Minute}, {"mix", "relay-video", "", 40 * time.Minute}, {"video", "arkvideo-doubao-seedance-2-0-260128", "", time.Hour}, {"chat", "", "", 0}, {"audio", "", "", 0}, {"import", "", "", 0}} {
+		j := Job{CreatedAt: now, Input: JobInput{Kind: tt.kind, Model: tt.model, Purpose: tt.purpose}}
 		if JobTimeLimitFor(j.Input) != tt.limit {
 			t.Fatal(tt)
 		}
@@ -36,6 +35,9 @@ func TestGenerationTimeoutBoundariesUseCreationTime(t *testing.T) {
 }
 
 func TestTimeoutMessagesMatchTheEffectiveDeadline(t *testing.T) {
+	if got := (&JobTimeout{Kind: "image", Purpose: TemplateCoverPurpose}).Error(); got != "批量封面任务超过 2 小时仍未返回可用结果，已超时失败" {
+		t.Fatal(got)
+	}
 	if got := (&JobTimeout{Kind: "video", Model: "relay-video"}).Error(); got != "视频任务超过 40 分钟仍未返回可用结果，已超时失败" {
 		t.Fatal(got)
 	}
@@ -61,6 +63,7 @@ func TestOfficialArkVideoModelIdentificationIsExact(t *testing.T) {
 func TestTimeoutMessageRecognitionIncludesHistoricalFailures(t *testing.T) {
 	for _, message := range []string{
 		"图片任务超过 10 分钟仍未返回可用结果，已超时失败",
+		"批量封面任务超过 2 小时仍未返回可用结果，已超时失败",
 		"视频任务超过 40 分钟仍未返回可用结果，已超时失败",
 		"视频任务超过 30 分钟仍未返回可用结果，已超时失败",
 		"火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败",

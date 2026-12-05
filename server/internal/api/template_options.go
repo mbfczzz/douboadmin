@@ -20,12 +20,20 @@ func (a *Server) validateTemplate(r *http.Request, t *core.Template) error {
 	if err := t.ValidateRecipe(); err != nil {
 		return err
 	}
+	// Model sync/deletion can leave old optional ids on an otherwise usable
+	// template. They are hints only (the mini-program lists every compatible
+	// live model), so prune stale, duplicate and now-default ids when the
+	// operator next saves instead of blocking an unrelated category edit.
+	validChoices, seenChoices := make([]string, 0, len(t.SelectableModels)), map[string]bool{}
 	for _, id := range t.SelectableModels {
 		choice, err := a.model(r.Context(), id)
-		if err != nil || choice.Deleted || choice.Kind != t.Kind {
-			return fmt.Errorf("可选模型无效，请重新选择")
+		if id == "" || id == t.Model || seenChoices[id] || err != nil || choice.Deleted || choice.Kind != t.Kind {
+			continue
 		}
+		seenChoices[id] = true
+		validChoices = append(validChoices, id)
 	}
+	t.SelectableModels = validChoices
 	if t.Family == "" {
 		t.Family = "style"
 	}

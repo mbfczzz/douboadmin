@@ -63,7 +63,7 @@ func (a *Server) seedTemplateCovers(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请选择已上架的图片模型")
 		return
 	}
-	in := core.JobInput{Kind: "image", Model: m.ID, Prompt: "封面", Ratio: pick(m.Ratios, "3:4", "2:3", "9:16", "1:1"),
+	in := core.JobInput{Kind: "image", Purpose: core.TemplateCoverPurpose, Model: m.ID, Prompt: "封面", Ratio: pick(m.Ratios, "3:4", "2:3", "9:16", "1:1"),
 		Resolution: pick(m.Resolutions, "2K", "2k", "1K", "1k"), Quality: pick(m.Qualities, "high", "medium")}
 	if len(m.Resolutions) == 0 {
 		in.Resolution = ""

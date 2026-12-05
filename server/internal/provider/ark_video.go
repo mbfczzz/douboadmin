@@ -77,7 +77,7 @@ func (p *ArkVideo) model(ctx context.Context, j core.Job) (core.Model, error) {
 
 func (p *ArkVideo) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
 	}
 	row, err := p.Store.Get(ctx, "executions", j.ID)
 	if errors.Is(err, core.ErrNotFound) {
@@ -145,7 +145,7 @@ func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	// Not submitted this close to the job's deadline: the task could finish
 	// (and be billed by 方舟) after the job has timed out.
 	if deadline := core.JobDeadline(j); !deadline.IsZero() && time.Until(deadline) < submitMargin {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
 	}
 	refs, err := p.Assets(ctx, j)
 	if err != nil {

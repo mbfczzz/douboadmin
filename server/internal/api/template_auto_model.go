@@ -8,6 +8,11 @@ import (
 	"strings"
 )
 
+var preferredAutoTemplateModelKeys = map[int]string{
+	15: "seedance-2.0-S10", // Sd 2.0 特价2
+	30: "seedance_v2.5",    // Sd 2.5 特价1
+}
+
 // autoTemplateModel: a pack's 「auto」 default model is the first live video
 // model, in 模型管理 order, that takes the template (its length, ratio, mode
 // and pictures, as the user's model picker) and passes the same checks as
@@ -25,6 +30,21 @@ func (a *Server) autoTemplateModel(r *http.Request, item *templateimport.Item, m
 		}
 		return strings.Compare(x.ID, y.ID)
 	})
+	// The template packs use a duration-specific default selected by the
+	// operator. Keep model order as the fallback when that route is missing,
+	// disabled or incompatible with this particular recipe.
+	if preferred := preferredAutoTemplateModelKeys[item.Data.Duration]; preferred != "" {
+		slices.SortStableFunc(ordered, func(x, y core.Model) int {
+			xPreferred, yPreferred := x.Key == preferred, y.Key == preferred
+			if xPreferred == yPreferred {
+				return 0
+			}
+			if xPreferred {
+				return -1
+			}
+			return 1
+		})
+	}
 	for _, m := range ordered {
 		if !item.Data.AcceptsModel(m) {
 			continue

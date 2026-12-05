@@ -75,17 +75,24 @@ const relayChatLimit = 20 * time.Minute
 
 func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
 	}
 	// Upstream calls made for this job are attributed to it in the model log.
 	ctx = relay.WithJob(ctx, relay.Job{ID: j.ID, User: j.UserID, Model: j.Input.Model, Kind: j.Input.Kind})
 	row, err := p.Store.Get(ctx, "executions", j.ID)
 	var e Execution
 	var raw []byte
+	retrySubmit := false
+	if err == nil {
+		if json.Unmarshal(row.Data, &e) != nil {
+			return "", fmt.Errorf("任务状态记录无效")
+		}
+		retrySubmit = e.Phase == "retry_submit"
+	}
 	// A submit reply may say "success" before the result exists; only a poll
 	// that reports success without a result means the output is unreadable.
 	submitted := false
-	if errors.Is(err, core.ErrNotFound) {
+	if errors.Is(err, core.ErrNotFound) || retrySubmit {
 		model, lookup := p.Store.Get(ctx, "models", j.Input.Model)
 		if lookup != nil {
 			return "", fmt.Errorf("生成模型不存在")
@@ -117,14 +124,20 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 				return "", ErrPending
 			}
 		}
-		e = Execution{Phase: "submitting", ModelKey: m.Key, StartedAt: time.Now().UTC()}
-		if m.Settings.CostUSD != "" {
+		if retrySubmit {
+			e.Phase, e.Note, e.Error, e.ErrorCause = "submitting", "", "", ""
+			e.ErrorCode, e.ErrorType, e.ErrorAction = 0, "", ""
+			e.UpstreamCode, e.UpstreamType, e.ErrorRetryable, e.ErrorEditable = "", "", false, false
+		} else {
+			e = Execution{Phase: "submitting", ModelKey: m.Key, StartedAt: time.Now().UTC()}
+			row = core.Record{ID: j.ID}
+		}
+		if e.EstimatedCostMicros == nil && m.Settings.CostUSD != "" {
 			if cost, er := strconv.ParseFloat(m.Settings.CostUSD, 64); er == nil {
 				micros := int64(cost*1e6 + .5)
 				e.EstimatedCostMicros = &micros
 			}
 		}
-		row = core.Record{ID: j.ID}
 		// A unique durable insert wins the right to submit ONCE across all workers.
 		if err = p.checkpoint(ctx, &row, e); err != nil {
 			return "", ErrPending
@@ -133,6 +146,16 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		submitted = err == nil
 		if err != nil {
 			var httpErr *relay.HTTPError
+			if managedSubmitRetryable(err) {
+				e.Phase = "retry_submit"
+				e.Note, e.ErrorCause = p.failure(ctx, j, err)
+				e.Error = ""
+				recordManagedFailure(&e, err, "")
+				if save := p.checkpoint(ctx, &row, e); save != nil {
+					return "", ErrPending
+				}
+				return "", ErrRetryLater
+			}
 			// 4xx (except timeouts) and 503 mean the request was not accepted, so the
 			// hold can be released; 500/502/504 may have reached the upstream.
 			if errors.As(err, &httpErr) && managedSubmitDefinitive(err, httpErr.Status) {
@@ -157,9 +180,6 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 	} else if err != nil {
 		return "", ErrPending
 	} else {
-		if json.Unmarshal(row.Data, &e) != nil {
-			return "", fmt.Errorf("任务状态记录无效")
-		}
 		switch e.Phase {
 		case "succeeded":
 			return e.Result, nil
@@ -267,7 +287,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 
 func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model}
+		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
 	}
 	if j.Input.Kind != "chat" {
 		result, err := p.SaveResult(ctx, j, e.Result)

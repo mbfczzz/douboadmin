@@ -52,6 +52,33 @@ func TestManagedSubmitErrorsPersistPublicCodeAndGuidance(t *testing.T) {
 	}
 }
 
+func TestManagedConcurrencyRejectionWaitsAndResubmitsTheSameJob(t *testing.T) {
+	requests := 0
+	p, job := fixture(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		if requests == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"error":{"code":5005,"type":"concurrency_limit","user_message":"并发已满"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"url":"https://fixture.test/result.png"}]}`))
+	})
+	if _, err := p.Generate(context.Background(), job); !errors.Is(err, ErrRetryLater) {
+		t.Fatal("concurrency rejection did not wait", err)
+	}
+	e := executionOf(t, p, job.ID)
+	if e.Phase != "retry_submit" || e.ErrorCode != 5005 || !e.ErrorRetryable || e.TaskID != "" {
+		t.Fatal("unsafe retry state", e)
+	}
+	result, err := p.Generate(context.Background(), job)
+	if err != nil || result == "" || requests != 2 {
+		t.Fatal("same job was not resubmitted once", result, err, requests)
+	}
+	if e = executionOf(t, p, job.ID); e.Phase != "succeeded" || e.ErrorCode != 0 || e.ErrorRetryable {
+		t.Fatal("retry metadata was not cleared", e)
+	}
+}
+
 // Helpers keep this test in provider while the catalog remains owned by relay.
 func managedRulesForTest(code int) struct{ typ string } {
 	types := map[int]string{5002: "safety_policy", 5006: "provider_unavailable", 5011: "submission_outcome_unknown", 5202: "upstream_network_error"}

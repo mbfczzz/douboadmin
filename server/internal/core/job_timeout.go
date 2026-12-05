@@ -6,12 +6,15 @@ import (
 )
 
 const (
-	imageTimeoutMessage       = "图片任务超过 10 分钟仍未返回可用结果，已超时失败"
-	videoTimeoutMessage       = "视频任务超过 40 分钟仍未返回可用结果，已超时失败"
-	arkVideoTimeoutMessage    = "火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败"
-	legacy30VideoTimeout      = "视频任务超过 30 分钟仍未返回可用结果，已超时失败"
-	legacyVideoTimeoutMessage = "视频任务超过 1 小时仍未返回可用结果，已超时失败"
+	imageTimeoutMessage         = "图片任务超过 10 分钟仍未返回可用结果，已超时失败"
+	templateCoverTimeoutMessage = "批量封面任务超过 2 小时仍未返回可用结果，已超时失败"
+	videoTimeoutMessage         = "视频任务超过 40 分钟仍未返回可用结果，已超时失败"
+	arkVideoTimeoutMessage      = "火山方舟官方视频任务超过 1 小时仍未返回可用结果，已超时失败"
+	legacy30VideoTimeout        = "视频任务超过 30 分钟仍未返回可用结果，已超时失败"
+	legacyVideoTimeoutMessage   = "视频任务超过 1 小时仍未返回可用结果，已超时失败"
 )
+
+const TemplateCoverPurpose = "template_cover"
 
 func JobTimeLimit(kind string) time.Duration {
 	switch kind {
@@ -29,6 +32,9 @@ func JobTimeLimit(kind string) time.Duration {
 // execution_expires_after >= 3600 and cannot cancel a running task, so timing
 // it out locally after 30 minutes could refund a job that Ark still bills.
 func JobTimeLimitFor(in JobInput) time.Duration {
+	if in.Kind == "image" && in.Purpose == TemplateCoverPurpose {
+		return 2 * time.Hour
+	}
 	if in.Kind == "video" && IsArkVideoModelID(in.Model) {
 		return time.Hour
 	}
@@ -49,12 +55,16 @@ func JobExpired(j Job, now time.Time) bool {
 }
 
 type JobTimeout struct {
-	Kind  string
-	Model string
+	Kind    string
+	Model   string
+	Purpose string
 }
 
 func (e *JobTimeout) Error() string {
 	if e.Kind == "image" {
+		if e.Purpose == TemplateCoverPurpose {
+			return templateCoverTimeoutMessage
+		}
 		return imageTimeoutMessage
 	}
 	if e.Kind == "video" && IsArkVideoModelID(e.Model) {
@@ -67,7 +77,7 @@ func (e *JobTimeout) Error() string {
 // deployments, so reading historical failed jobs never rewrites it as an
 // unknown system error.
 func IsJobTimeoutMessage(message string) bool {
-	for _, prefix := range []string{imageTimeoutMessage, videoTimeoutMessage, arkVideoTimeoutMessage, legacy30VideoTimeout, legacyVideoTimeoutMessage} {
+	for _, prefix := range []string{imageTimeoutMessage, templateCoverTimeoutMessage, videoTimeoutMessage, arkVideoTimeoutMessage, legacy30VideoTimeout, legacyVideoTimeoutMessage} {
 		if strings.HasPrefix(message, prefix) {
 			return true
 		}

@@ -38,6 +38,14 @@ func managedSubmitDefinitive(err error, status int) bool {
 	return (status >= 400 && status < 500 && status != 408) || status == 503
 }
 
+// managedSubmitRetryable reports a submission the managed layer explicitly
+// rejected before accepting work. Reusing the same local job is safe: there
+// is no upstream task to duplicate, and waiting lets the active jobs finish.
+func managedSubmitRetryable(err error) bool {
+	managed, ok := managedFailure(err)
+	return ok && (managed.Code == 5005 || managed.Code == 5008)
+}
+
 func managedPollTerminal(err error) bool {
 	managed, ok := managedFailure(err)
 	if !ok {

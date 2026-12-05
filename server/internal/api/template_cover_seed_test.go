@@ -58,7 +58,7 @@ func TestTemplateCoversAreDrawnForPlaceholders(t *testing.T) {
 		claimed[template[j.ID]] = j
 	}
 	p1 := claimed["p1"]
-	if p1.CostUnits != 0 || p1.Input.Kind != "image" || strings.Contains(p1.Input.Prompt, "{{image") ||
+	if p1.CostUnits != 0 || p1.Input.Kind != "image" || p1.Input.Purpose != core.TemplateCoverPurpose || strings.Contains(p1.Input.Prompt, "{{image") ||
 		!strings.Contains(p1.Input.Prompt, "安静的头疗包间") || !strings.Contains(p1.Input.Prompt, "不出现任何文字") || !strings.Contains(p1.Input.Prompt, "人物：探店体验者") {
 		t.Fatalf("%+v", p1.Input)
 	}
