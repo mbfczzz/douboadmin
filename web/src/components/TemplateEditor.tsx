@@ -9,6 +9,7 @@ import TemplateImages from "./TemplateImages";
 import { canLeave } from "../hooks/unsaved";
 import { ask } from "../confirm/ask";
 import type { Notify } from "../navigation";
+import { templateCategories } from "./template-categories";
 interface Props {
   initial: Row<Template>;
   models: Row<Model>[];
@@ -103,12 +104,20 @@ export default function TemplateEditor({
             />
             <label>
               分类
-              <input
+              <select
                 value={data.category}
                 onChange={(e) => patch({ category: e.target.value })}
-                maxLength={40}
-                placeholder="例如：产品展示"
-              />
+              >
+                <option value="">请选择分类</option>
+                {data.category && !templateCategories.includes(data.category) && (
+                  <option value={data.category}>{data.category}（旧分类，请改选）</option>
+                )}
+                {templateCategories.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </label>
             <label>
               简介

@@ -88,14 +88,21 @@ func (a *Server) saveTemplateCategoryOrder(w http.ResponseWriter, r *http.Reques
 	for _, name := range current {
 		want[name] = true
 	}
+	// Every category in use, in any order; besides them only the operator's
+	// own (core.TemplateCategoryOrder) not used yet, so one that gets its
+	// first template later still has its place (批量分类 saves them all).
+	covered := 0
 	for _, name := range input.Items {
-		if name == "" || !want[name] || seen[name] {
+		if name == "" || seen[name] || (!want[name] && !slices.Contains(core.TemplateCategoryOrder, name)) {
 			fail(w, 400, "模板分类已变化，请重新打开排序窗口")
 			return
 		}
 		seen[name] = true
+		if want[name] {
+			covered++
+		}
 	}
-	if len(input.Items) != len(current) || len(input.Items) > 200 {
+	if covered != len(current) || len(input.Items) > 200 {
 		fail(w, 400, "模板分类已变化，请重新打开排序窗口")
 		return
 	}

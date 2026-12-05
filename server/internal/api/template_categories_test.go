@@ -58,3 +58,32 @@ func TestConfigCategoriesFollowTheSetOrder(t *testing.T) {
 		t.Fatal(got.Categories)
 	}
 }
+
+// 批量分类 saves all the operator's categories, used or not: a category that
+// gets its first template later takes its place in the list, not the end. A
+// name outside the list must be in use, and every used one must be listed.
+func TestTheOrderMayHoldTheOperatorsUnusedCategories(t *testing.T) {
+	a, _, _ := setup(t)
+	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
+	for i, c := range []string{"养生头疗", "餐饮美食", "旧分类"} {
+		_, _ = a.Store.Put(t.Context(), "templates", core.Record{ID: "u" + string(rune('a'+i)), Data: core.Data(core.Template{Category: c, Kind: "video"})}, 0)
+	}
+	save := func(version int64, items []string) int {
+		return call(a, "PUT", "/api/admin/templates/categories/order", admin, "", map[string]any{"version": version, "items": items}).Code
+	}
+	if code := save(0, append(slices.Clone(core.TemplateCategoryOrder), "旧分类", "别的")); code != 400 {
+		t.Fatal("an unused name outside the list", code)
+	}
+	if code := save(0, slices.Clone(core.TemplateCategoryOrder)); code != 400 {
+		t.Fatal("a used category left out", code)
+	}
+	if code := save(0, append(slices.Clone(core.TemplateCategoryOrder), "旧分类")); code != 200 {
+		t.Fatal(code)
+	}
+	_, _ = a.Store.Put(t.Context(), "templates", core.Record{ID: "ud", Data: core.Data(core.Template{Category: "母婴", Kind: "video"})}, 0)
+	var got []string
+	_ = json.Unmarshal(call(a, "GET", "/api/admin/templates/categories", admin, "", nil).Body.Bytes(), &got)
+	if want := []string{"餐饮美食", "养生头疗", "母婴", "旧分类"}; !slices.Equal(got, want) {
+		t.Fatal("a later category is not in its place", got)
+	}
+}
