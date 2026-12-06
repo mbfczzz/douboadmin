@@ -85,4 +85,11 @@ func TestConfiguredReferenceLimits(t *testing.T) {
 	if validateModelReferences(m, "omni_ref", map[string]int{"video": 1}, nil) == nil {
 		t.Fatal("disabled video reference accepted")
 	}
+	m.Settings.OmniReferences = nil
+	if validateModelReferences(m, "omni_ref", map[string]int{"video": 1}, map[string][]int64{"video": {51 << 20}}) == nil {
+		t.Fatal("the default 50 MB video limit was not enforced")
+	}
+	if validateModelReferences(m, "omni_ref", map[string]int{"video": 1}, map[string][]int64{"video": {0}}) == nil {
+		t.Fatal("an unknown reference size was accepted")
+	}
 }

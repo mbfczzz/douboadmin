@@ -43,7 +43,7 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	app.SMS = &sms.Aliyun{KeyID: values["SMS_ACCESS_KEY_ID"], Secret: values["SMS_ACCESS_KEY_SECRET"], SignName: values["SMS_SIGN_NAME"], Template: values["SMS_TEMPLATE_CODE"]}
 	smsEnabled := values["SMS_VERIFICATION_ENABLED"] == "true"
 	app.Config.SMSVerificationEnabled = &smsEnabled
-	ai := &provider.Relay{Client: app.Relay, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
+	ai := &provider.Relay{Client: app.Relay, Store: app.Store, Assets: app.Media.RelayInputs, SaveResult: app.Media.Save}
 	visionModel := values["VISION_MODEL"]
 	if settings.IsMediaGenerationModel(visionModel) {
 		slog.Warn("已忽略误配的视频生成接入点", "setting", "VISION_MODEL", "model", visionModel)

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/media"
 	"doubo/server/internal/relay"
 	"encoding/json"
 	"errors"
@@ -83,23 +84,39 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	}
 	counts := map[string]int{}
 	sizes := map[string][]int64{}
+	type loadedReference struct {
+		row   core.Record
+		asset media.Asset
+		kind  string
+	}
+	references := []loadedReference{}
 	for _, id := range in.Assets {
 		r, e := a.Store.Get(ctx, "assets", id)
 		if e != nil || r.Owner != user {
 			return fmt.Errorf("素材不存在或不属于当前用户")
 		}
-		var asset struct {
-			Type     string `json:"type"`
-			Size     int64  `json:"size"`
-			SecCheck string `json:"secCheck"`
-		}
+		var asset media.Asset
 		_ = json.Unmarshal(r.Data, &asset)
 		if asset.SecCheck == "risky" {
 			return fmt.Errorf("有素材未通过内容安全检测，请更换后重试")
 		}
 		typ := strings.Split(asset.Type, "/")[0]
+		if typ == "image" {
+			if err := a.validateReferenceImage(ctx, r, &asset); err != nil {
+				return err
+			}
+		}
+		references = append(references, loadedReference{r, asset, typ})
 		counts[typ]++
-		sizes[typ] = append(sizes[typ], asset.Size)
+		if typ != "video" {
+			size, err := a.referenceAssetSize(ctx, r, &asset, typ)
+			if err != nil {
+				return err
+			}
+			if size > 0 {
+				sizes[typ] = append(sizes[typ], size)
+			}
+		}
 		// DeepSeek / 豆包 hear about videos from 视频理解 (provider/chat_video.go).
 		_, _, direct := core.DirectChat(m.Key)
 		if watched := in.Kind == "chat" && typ == "video" && direct; !slices.Contains(m.ReferenceTypes, typ) && !watched {
@@ -114,7 +131,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	// them that way, even if an older client or a template asked for 图生视频
 	// or 首尾帧.
 	if in.Kind == "video" && (mode == "i2v" || mode == "keyframe") && len(in.Assets) > 0 &&
-		(len(m.Modes) == 0 || slices.Contains(m.Modes, "omni_ref")) && validateModelReferences(m, "omni_ref", counts, sizes) == nil {
+		(len(m.Modes) == 0 || slices.Contains(m.Modes, "omni_ref")) && validateModelReferences(m, "omni_ref", counts, nil) == nil {
 		mode = "omni_ref"
 	}
 	if in.Kind != "chat" && len(m.Modes) > 0 && !slices.Contains(m.Modes, mode) {
@@ -126,14 +143,37 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if slices.Contains([]string{"t2i", "t2v"}, mode) && len(in.Assets) > 0 {
 		return fmt.Errorf("纯文本生成不接受参考素材，请切换生成方式")
 	}
-	var schema relay.Schema
-	if err := validateModelReferences(m, mode, counts, sizes); err != nil {
-		return err
-	}
 	if in.Kind == "video" && counts["video"] > 0 {
 		if err := a.checkReferenceLengths(ctx, m, *in); err != nil {
 			return err
 		}
+		position := 0
+		for i := range references {
+			if references[i].kind != "video" {
+				continue
+			}
+			position++
+			if err := a.validateReferenceVideoAspect(ctx, references[i].row, &references[i].asset, position); err != nil {
+				return err
+			}
+		}
+	}
+	// Video total duration is known before per-file byte limits are checked.
+	for i := range references {
+		if references[i].kind != "video" {
+			continue
+		}
+		size, err := a.referenceAssetSize(ctx, references[i].row, &references[i].asset, "video")
+		if err != nil {
+			return err
+		}
+		if size > 0 {
+			sizes["video"] = append(sizes["video"], size)
+		}
+	}
+	var schema relay.Schema
+	if err := validateModelReferences(m, mode, counts, sizes); err != nil {
+		return err
 	}
 	_ = json.Unmarshal(m.ParamsSchema, &schema)
 	if mode == "i2i" && counts["image"] < schema.EditImages.Min {

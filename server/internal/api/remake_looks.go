@@ -70,6 +70,6 @@ func (a *Server) pictureLook(ctx context.Context, user, id, kind string) string 
 			looks[k] = v
 		}
 	}
-	a.keepVideoFacts(context.WithoutCancel(ctx), row, map[string]any{"looks": looks})
+	a.keepAssetFacts(context.WithoutCancel(ctx), row, map[string]any{"looks": looks})
 	return look
 }

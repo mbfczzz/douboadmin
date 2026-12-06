@@ -82,6 +82,11 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 			facts["width"], facts["height"] = w, h
 		}
 		_, _ = file.Seek(0, 0)
+	} else if strings.HasPrefix(typ, "image/") {
+		if w, h, err := media.ImageShape(file); err == nil {
+			facts["width"], facts["height"] = w, h
+		}
+		_, _ = file.Seek(0, 0)
 	}
 	row, e := a.saveAsset(r.Context(), identity(r).ID, file, header.Filename, typ, header.Size)
 	if e != nil {
@@ -92,8 +97,20 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if strings.HasPrefix(typ, "image/") {
+		if shaper, ok := a.Objects.(interface {
+			ImageShape(context.Context, string) (int, int, error)
+		}); ok {
+			var saved media.Asset
+			if json.Unmarshal(row.Data, &saved) == nil {
+				if w, h, err := shaper.ImageShape(r.Context(), saved.Key); err == nil {
+					facts["width"], facts["height"] = w, h
+				}
+			}
+		}
+	}
 	if len(facts) > 0 {
-		a.keepVideoFacts(r.Context(), row, facts)
+		a.keepAssetFacts(r.Context(), row, facts)
 		if fresh, err := a.Store.Get(r.Context(), "assets", row.ID); err == nil {
 			row = fresh
 		}

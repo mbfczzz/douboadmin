@@ -48,7 +48,7 @@ var managedRules = map[int]managedRule{
 	5101: {"reference_duration_exceeded", "参考素材时长超出限制，请缩短后重新上传。", "缩短参考素材后提交。", false, true},
 	5102: {"reference_format_unsupported", "参考素材格式不受支持，请按模型要求上传。", "按模型要求转换格式。", false, true},
 	5103: {"reference_stream_invalid", "参考音视频无法解析，请重新编码或更换文件。", "重新编码或更换文件。", false, true},
-	5104: {"reference_aspect_invalid", "参考图片宽高比超出限制，请裁剪或更换图片。", "裁剪或更换图片。", false, true},
+	5104: {"reference_aspect_invalid", "参考图片或视频宽高比超出限制。", "请补边、裁剪或重新导出素材后上传。", false, true},
 	5201: {"upstream_quota_insufficient", "上游生成渠道额度不足，请联系管理员。", "联系管理员补充上游渠道额度，无需自行充值。", false, true},
 	5202: {"upstream_network_error", "上游网络异常，请先查询原任务结果，避免重复提交。", "先查询原任务，保留任务号和幂等键，勿重复提交。", false, false},
 }

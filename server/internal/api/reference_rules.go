@@ -4,7 +4,6 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/relay"
 	"encoding/json"
-	"math"
 	"slices"
 )
 
@@ -64,7 +63,7 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 				}
 			}
 			if size > 0 {
-				rule.MaxSizeMB = math.Min(rule.MaxSizeMB, size)
+				rule.MaxSizeMB = size
 			}
 			if mode == "omni_ref" && typ == "video" {
 				rule.MaxSeconds = core.RefVideoSeconds(m)

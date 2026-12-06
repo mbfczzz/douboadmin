@@ -8,10 +8,9 @@ import (
 func validateModelReferences(m core.Model, mode string, counts map[string]int, sizes map[string][]int64) error {
 	s := m.Settings
 	for typ, count := range counts {
-		maxCount, maxMB := 0.0, 0.0
+		maxCount, maxMB := 0.0, core.ReferenceSizeLimitMB(m, mode, typ)
 		if m.Kind == "image" {
 			maxCount = float64(s.MaxRefImages)
-			maxMB = s.MaxRefImageSizeMB
 		}
 		if m.Kind == "video" {
 			prefix := mode
@@ -22,12 +21,14 @@ func validateModelReferences(m core.Model, mode string, counts map[string]int, s
 				}
 			}
 			maxCount = s.RefLimits[prefix+"."+typ+"Count"]
-			maxMB = s.RefLimits[prefix+"."+typ+"SizeMB"]
 		}
 		if maxCount > 0 && float64(count) > maxCount {
 			return fmt.Errorf("参考素材超过当前模型的数量限制")
 		}
 		for _, size := range sizes[typ] {
+			if size < 1 {
+				return fmt.Errorf("参考素材大小读取失败，请重新上传")
+			}
 			if maxMB > 0 && float64(size) > maxMB*1024*1024 {
 				return fmt.Errorf("参考素材超过当前模型的大小限制")
 			}

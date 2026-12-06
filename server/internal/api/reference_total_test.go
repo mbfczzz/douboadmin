@@ -10,7 +10,8 @@ import (
 
 // 参考视频总时长限制: off by default (any total goes); on, a quote or a job
 // whose reference videos together run longer is refused before any model is
-// called, and one whose lengths cannot be read is refused too.
+// called. A video whose length cannot be read is always refused: even with
+// the optional total off, its individual and total validity are unknown.
 func TestReferenceVideosLongerTogetherThanTheTotalAreRefused(t *testing.T) {
 	a, user, _ := setup(t)
 	a.Objects = &countingObjects{}
@@ -42,8 +43,8 @@ func TestReferenceVideosLongerTogetherThanTheTotalAreRefused(t *testing.T) {
 	if code, body := quote("v12", "v9"); code != 200 {
 		t.Fatal("checked while off", code, body)
 	}
-	if code, body := quote("unread"); code != 200 {
-		t.Fatal("an unread length is left to the model while off", code, body)
+	if code, body := quote("unread"); code != 400 || !strings.Contains(body, "参考视频时长读取失败") {
+		t.Fatal("an unread length passed while the total was off", code, body)
 	}
 	m.Settings.ReferenceVideoTotal = true
 	put()

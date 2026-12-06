@@ -83,6 +83,7 @@ func TestManagedErrorSettlesAFinishedFailureLabelledUnavailable(t *testing.T) {
 		"upstream_error: reference video format is not supported":                                                                                                 5102,
 		"upstream_error: failed to decode input video":                                                                                                            5103,
 		"upstream_error: reference image aspect ratio out of range":                                                                                               5104,
+		"upstream_error: Reference video aspect ratio does not meet model requirements.":                                                                          5104,
 		"upstream_error: InvalidParameter: duration":                                                                                                              5003,
 	} {
 		got := ParseManagedError([]byte(`{"error":{"code":5006,"type":"provider_unavailable","message":` + strconv.Quote(message) + `}}`))

@@ -79,11 +79,12 @@ func (a *Server) measureVideo(ctx context.Context, key string) (float64, error) 
 // keepDuration saves the measured length; a concurrent edit just means the
 // next quote measures again.
 func (a *Server) keepDuration(ctx context.Context, row core.Record, seconds float64) {
-	a.keepVideoFacts(ctx, row, map[string]any{"duration": seconds})
+	a.keepAssetFacts(ctx, row, map[string]any{"duration": seconds})
 }
 
-// keepVideoFacts adds what was read from a video file to its asset.
-func (a *Server) keepVideoFacts(ctx context.Context, row core.Record, facts map[string]any) {
+// keepAssetFacts adds dimensions, duration or derived descriptions read from
+// an uploaded media file to its asset record.
+func (a *Server) keepAssetFacts(ctx context.Context, row core.Record, facts map[string]any) {
 	var data map[string]any
 	if json.Unmarshal(row.Data, &data) != nil {
 		return
@@ -93,7 +94,7 @@ func (a *Server) keepVideoFacts(ctx context.Context, row core.Record, facts map[
 	}
 	row.Data = core.Data(data)
 	if _, err := a.Store.Put(ctx, "assets", row, row.Version); err != nil && !errors.Is(err, core.ErrConflict) {
-		slog.Warn("keep reference video length", "asset", row.ID, "error", err)
+		slog.Warn("keep reference media facts", "asset", row.ID, "error", err)
 	}
 }
 
@@ -125,20 +126,20 @@ func (a *Server) assetCounts(ctx context.Context, in core.JobInput) map[string]i
 // video longer than the model takes (模型配置 → 参考视频时长, else the
 // official limit: Seedance 2.0 15 s, 2.5 30 s), naming it so the user can cut
 // it, and, while the operator's total is on (参考视频总时长限制), videos
-// longer than it together. A video whose length cannot be read is left to the
-// model, unless the total is on: then it cannot be checked and is refused.
+// longer than it together. A video whose length cannot be read is refused:
+// total and per-file limits must be known before a supplier is called.
 func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in core.JobInput) error {
 	seconds, err := a.referenceSeconds(ctx, in)
 	if err != nil {
 		slog.Warn("reference video length unknown", "model", m.ID, "error", err)
-		if !m.Settings.ReferenceVideoTotal {
-			return nil
-		}
 		var ref core.ReferenceVideoError
 		if errors.As(err, &ref) {
 			return err
 		}
 		return errReferenceUnread
+	}
+	if err := core.ReferenceVideoTotalError(m, seconds); err != nil {
+		return err
 	}
 	limit := core.RefVideoSeconds(m)
 	for i, n := range seconds {
@@ -146,7 +147,7 @@ func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in cor
 			return fmt.Errorf("参考视频%d 时长 %s 秒，%s 最长只能参考 %d 秒，请剪短后再提交", i+1, strconv.FormatFloat(math.Ceil(n*10)/10, 'f', -1, 64), m.Name, limit)
 		}
 	}
-	return core.ReferenceVideoTotalError(m, seconds)
+	return nil
 }
 
 // referenceWindow: the first look at an older video's length (saved before

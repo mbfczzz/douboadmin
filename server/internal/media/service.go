@@ -28,6 +28,8 @@ type Asset struct {
 	// (生成同款 keeps the original's shape).
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
+	// SecCheck is present on user uploads after asynchronous content review.
+	SecCheck string `json:"secCheck,omitempty"`
 }
 type Service struct {
 	Store      store.Store
@@ -40,17 +42,26 @@ type Service struct {
 }
 
 func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
-	return s.inputs(ctx, j, false)
+	return s.inputs(ctx, j, false, false)
+}
+
+// RelayInputs is Inputs plus the relay's reference-image compatibility
+// layer. Official Ark generation keeps its own documented input contract.
+func (s *Service) RelayInputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
+	if err := s.validateRelayInputs(ctx, j); err != nil {
+		return nil, err
+	}
+	return s.inputs(ctx, j, false, true)
 }
 
 // ChatInputs are Inputs for a chat model: pictures at most 2048 px as JPEG
 // (OSS InputImageURL) where the store can make them, which it can for
 // originals up to 20 MB (larger ones go as they are); videos as they are.
 func (s *Service) ChatInputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
-	return s.inputs(ctx, j, true)
+	return s.inputs(ctx, j, true, false)
 }
 
-func (s *Service) inputs(ctx context.Context, j core.Job, chat bool) ([]core.Reference, error) {
+func (s *Service) inputs(ctx context.Context, j core.Job, chat, relay bool) ([]core.Reference, error) {
 	out := []core.Reference{}
 	for _, id := range j.Input.Assets {
 		r, err := s.Store.Get(ctx, "assets", id)
@@ -71,6 +82,11 @@ func (s *Service) inputs(ctx context.Context, j core.Job, chat bool) ([]core.Ref
 		}); ok && chat && kind == "image" && a.Size > 0 && a.Size <= 20<<20 { // OSS resizes originals up to 20 MB
 			if u, err = resized.InputImageURL(ctx, a.Key); err != nil {
 				return nil, fmt.Errorf("无法读取参考素材")
+			}
+		}
+		if relay && kind == "image" {
+			if u, err = s.relayImage(ctx, a, u); err != nil {
+				return nil, err
 			}
 		}
 		out = append(out, core.Reference{URL: u, Type: kind})

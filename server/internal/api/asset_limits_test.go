@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
 	"testing"
@@ -21,6 +23,24 @@ func uploadRequest(a *Server, token, name string, data []byte) *httptest.Respons
 	w := httptest.NewRecorder()
 	a.Handler().ServeHTTP(w, r)
 	return w
+}
+
+func TestUploadRecordsImageShapeForRelayPreprocessing(t *testing.T) {
+	a, token, _ := setup(t)
+	a.Objects = &countingObjects{}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 367, 1000))); err != nil {
+		t.Fatal(err)
+	}
+	w := uploadRequest(a, token, "narrow.png", picture.Bytes())
+	var row struct {
+		Data struct {
+			Width, Height int
+		}
+	}
+	if w.Code != 201 || json.Unmarshal(w.Body.Bytes(), &row) != nil || row.Data.Width != 367 || row.Data.Height != 1000 {
+		t.Fatal(w.Code, w.Body.String())
+	}
 }
 
 // Videos may be up to 500 MB and keep their length; other files stay at 50 MB.

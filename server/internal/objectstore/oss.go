@@ -63,6 +63,18 @@ func (o *OSS) InputURL(ctx context.Context, key string) (string, error) {
 	return r.URL, nil
 }
 
+// ObjectSize reads stored bytes without downloading the object.
+func (o *OSS) ObjectSize(ctx context.Context, key string) (int64, error) {
+	result, err := o.client.GetObjectMeta(ctx, &oss.GetObjectMetaRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key)})
+	if err != nil {
+		return 0, err
+	}
+	if result.ContentLength < 1 {
+		return 0, fmt.Errorf("invalid object size")
+	}
+	return result.ContentLength, nil
+}
+
 // InputImageURL is InputURL for a picture a chat model reads: at most
 // 2048 px a side, as JPEG. Such models read about 1300 px anyway, and phone
 // originals together can pass a provider's request limit (DeepSeek: 64 MiB

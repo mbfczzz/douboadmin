@@ -48,7 +48,7 @@ func (a *Server) remakeShape(ctx context.Context, result string) (int, int) {
 	if err != nil {
 		return 0, 0
 	}
-	a.keepVideoFacts(ctx, row, map[string]any{"width": w, "height": h})
+	a.keepAssetFacts(ctx, row, map[string]any{"width": w, "height": h})
 	return w, h
 }
 

@@ -17,7 +17,7 @@ func TestInferredModesAreCompatibleAndReachProvider(t *testing.T) {
 		a.Objects = objectstore.New("cn-hangzhou", "test-bucket", "test-key", "test-secret")
 		m := core.Model{ID: "video", Kind: "video", Key: "fixture", Published: true, Available: true, Modes: []string{mode}, ReferenceTypes: []string{"image"}, Resolutions: []string{"720p"}, Ratios: []string{"9:16"}, Durations: []int{5}}
 		_, _ = a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, 0)
-		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024})}, 0)
+		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024, "width": 720, "height": 1280})}, 0)
 		input := core.JobInput{Kind: "video", Model: m.ID, Prompt: "test", Resolution: "720p", Ratio: "9:16", Duration: 5, Assets: []string{"photo"}}
 		if mode == "keyframe" {
 			input.Assets = append(input.Assets, "photo")
@@ -47,7 +47,7 @@ func TestMinimumReferencesAndModeResolutionContract(t *testing.T) {
 	m.ParamsSchema = core.Data(map[string]any{"edit_images": map[string]int{"min": 2, "max": 4}, "resolution_by_mode": map[string][]string{"i2i": {"1K"}}})
 	row.Data = core.Data(m)
 	_, _ = a.Store.Put(ctx, "models", row, row.Version)
-	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024})}, 0)
+	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024, "width": 720, "height": 1280})}, 0)
 	input := core.JobInput{Kind: "image", Model: m.ID, Prompt: "test", Resolution: "1K", Ratio: "1:1", Assets: []string{"photo"}}
 	if e := a.validateJob(ctx, "user-a", &input); e == nil {
 		t.Fatal("too few references accepted")
@@ -76,7 +76,7 @@ func TestRequestedImageModesBecomeOmniReference(t *testing.T) {
 		a.Objects = objectstore.New("cn-hangzhou", "test-bucket", "test-key", "test-secret")
 		m := core.Model{ID: "video", Kind: "video", Key: "fixture", Published: true, Available: true, Modes: []string{"t2v", "i2v", "keyframe", "omni_ref"}, ReferenceTypes: []string{"image"}, Resolutions: []string{"720p"}, Ratios: []string{"9:16"}, Durations: []int{5}}
 		_, _ = a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, 0)
-		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024})}, 0)
+		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "photo", Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024, "width": 720, "height": 1280})}, 0)
 		input := core.JobInput{Kind: "video", Model: m.ID, Prompt: "test", Resolution: "720p", Ratio: "9:16", Duration: 5, Assets: []string{"photo"}, Mode: asked}
 		if asked == "keyframe" {
 			input.Assets = append(input.Assets, "photo")

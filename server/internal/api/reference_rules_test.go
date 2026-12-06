@@ -127,7 +127,7 @@ func TestSubmitAllowsTheOperatorsReferenceCount(t *testing.T) {
 	row.Data = core.Data(m)
 	row, _ = a.Store.Put(ctx, "models", row, row.Version)
 	for _, id := range []string{"face", "outfit"} {
-		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024})}, 0)
+		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"type": "image/jpeg", "size": 1024, "width": 720, "height": 1280})}, 0)
 	}
 	two := func() error {
 		input := core.JobInput{Kind: "image", Model: m.ID, Prompt: "换脸", Resolution: "1K", Ratio: "1:1", Assets: []string{"face", "outfit"}}
@@ -157,5 +157,12 @@ func TestAModelListingNoModesTakesNoReferencesAnywhere(t *testing.T) {
 	m := core.Model{Name: "Vidu", Kind: "video", Published: true, Available: true, ReferenceTypes: []string{"image", "video"}}.Effective()
 	if len(m.ReferenceTypes) != 0 || len(publicReferenceRules(m)) != 0 {
 		t.Fatal(m.ReferenceTypes, publicReferenceRules(m))
+	}
+}
+
+func TestPublicReferenceSizeMatchesTheServerLimit(t *testing.T) {
+	m := core.Model{Kind: "video", Modes: []string{"omni_ref"}, ReferenceTypes: []string{"video"}, Settings: core.ModelSettings{RefLimits: map[string]float64{"omniRef.videoSizeMB": 180}}}
+	if got := publicReferenceRules(m)["omni_ref"]["video"].MaxSizeMB; got != 180 {
+		t.Fatal(got)
 	}
 }
