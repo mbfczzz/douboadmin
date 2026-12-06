@@ -20,6 +20,9 @@ func TestTheAgentKnowsHowDouboIsUsed(t *testing.T) {
 			t.Error("the guide goes with the fixed part, before the skill")
 		}
 	}
+	if !strings.Contains(agentGuide, "AI混剪、数字人") { // AI混剪's page opens, but it does not generate yet
+		t.Error("AI混剪 told as available")
+	}
 	for _, never := range []string{"中转", "上游", "购买积分", "去充值"} {
 		if strings.Contains(agentGuide, never) {
 			t.Errorf("the guide says %q", never)
