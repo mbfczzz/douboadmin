@@ -14,6 +14,10 @@
       <t-icon wx:if="{{on[item.field]}}" class="mix-check" name="check-circle-filled" size="16" />
     </view>
   </view>
+  <view wx:if="{{transcribe}}" class="biz-row mix-switch-row">
+    <text>去掉停顿和口癖</text>
+    <switch checked="{{trim}}" color="#00c8dc" data-field="trim" bindchange="toggle" />
+  </view>
   <block wx:if="{{narration}}">
     <picker range="{{modelNames}}" value="{{modelIndex}}" bindchange="model">
       <view class="biz-row biz-picker-row"><text>配音模型</text><text class="accent">{{modelNames[modelIndex]||'暂无可用配音'}} ›</text></view>

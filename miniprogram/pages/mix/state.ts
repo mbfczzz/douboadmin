@@ -48,6 +48,7 @@ export const mixState = {
   count: 1,
   scriptLimit: 1000,
   transcribe: false,
+  trim: false, // 去掉停顿和口癖 (with 语音转文字)
   arrange: false,
   narration: false,
   captions: false,

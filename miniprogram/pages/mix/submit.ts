@@ -29,6 +29,7 @@ export function mixInput(d: typeof mixState): Input {
       ttsModel: d.narration ? voices?.id || "" : "",
       captions: d.captions,
       transcribe: d.transcribe,
+      trim: d.transcribe && d.trim,
       arrange: d.arrange,
       music: d.musicId,
       musicVolume: d.musicVolume / 100,

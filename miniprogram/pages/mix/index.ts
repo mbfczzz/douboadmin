@@ -54,6 +54,7 @@ Page({
         style: mix?.style || "clean",
         keepOriginalAudio: mix?.keepOriginalAudio ?? true,
         transcribe: !!mix?.transcribe,
+        trim: !!mix?.trim,
         arrange: !!mix?.arrange,
         narration: !!mix?.narration,
         captions: !!mix?.captions,
@@ -103,6 +104,7 @@ Page({
         scriptLimit: config.scriptLimit || 1000,
         features: mixState.features.filter((f) => (f.field !== "transcribe" || config.transcribe) && (f.field !== "arrange" || config.arrange)),
         transcribe: d.transcribe && !!config.transcribe,
+        trim: d.trim && d.transcribe && !!config.transcribe,
         arrange: d.arrange && !!config.arrange,
         on: { ...d.on, transcribe: d.on.transcribe && !!config.transcribe, arrange: d.on.arrange && !!config.arrange },
         modelNames: voiceModels.map((m) => m.name),
@@ -163,6 +165,7 @@ Page({
     if (field === "transcribe" && on) Object.assign(next, { keepOriginalAudio: true, narration: false, arrange: false }), (tiles.narration = tiles.arrange = false);
     if (field === "arrange" && on) (next.transcribe = false), (tiles.transcribe = false);
     if (field === "keepOriginalAudio" && !on) (next.transcribe = false), (tiles.transcribe = false);
+    if (!tiles.transcribe) next.trim = false; // 去掉停顿和口癖 goes with 语音转文字
     this.setData({ ...next, on: tiles });
   },
   closed() {

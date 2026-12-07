@@ -56,7 +56,7 @@ test("open: lengths, voices and every choice go into one mix job, then its task 
   assert.equal(channel, "mix");
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), {
     kind: "mix", model: "ai-mix", prompt: "春天来了。", assets: ["v1", "p1"], ratio: "9:16", resolution: "720p", duration: 45, voice: "沉稳男声",
-    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, transcribe: false, arrange: false, music: "asset:song", musicVolume: 0.3 },
+    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, transcribe: false, trim: false, arrange: false, music: "asset:song", musicVolume: 0.3 },
   });
   await settle();
   assert.equal(page.data.busy, false);
@@ -187,4 +187,20 @@ test("按文案配画面 is offered by the server, needs the text and excludes �
   h.api.request = async () => open;
   await page.load();
   assert.deepEqual([page.data.arrange, page.data.features.length], [false, 2], "no longer offered: off");
+});
+
+// 去掉停顿和口癖 shows with 语音转文字 and goes with it.
+test("去掉停顿和口癖 is a switch under 语音转文字 and goes with it", async () => {
+  const h = harness(), page = h.page("mix");
+  let sent;
+  h.api.submitInput = async (input) => ((sent = input), { id: "job-1" });
+  h.api.request = async () => ({ ...open, transcribe: true });
+  await page.load();
+  page.setFeature("transcribe", true);
+  page.toggle({ currentTarget: { dataset: { field: "trim" } }, detail: { value: true } });
+  page.setData({ assets: [{ id: "v1", data: { type: "video/mp4" } }] });
+  await page.generate();
+  assert.deepEqual([sent.mix.transcribe, sent.mix.trim], [true, true]);
+  page.setFeature("narration", true);
+  assert.deepEqual([page.data.transcribe, page.data.trim], [false, false], "语音转文字 off: so is the trim");
 });
