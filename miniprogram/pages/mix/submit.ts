@@ -1,4 +1,4 @@
-import { error, submitInput, openTask, isNavigating } from "../../utils/api";
+import { error, submitInput, submitBatch, openTask, openPage, isNavigating } from "../../utils/api";
 import type { Row, Asset, Input } from "../../services/types";
 import type { mixState, MixConfig } from "./state";
 
@@ -28,6 +28,8 @@ export function mixInput(d: typeof mixState): Input {
       narration: d.narration,
       ttsModel: d.narration ? voices?.id || "" : "",
       captions: d.captions,
+      transcribe: d.transcribe,
+      arrange: d.arrange,
       music: d.musicId,
       musicVolume: d.musicVolume / 100,
     },
@@ -45,17 +47,22 @@ export async function startMix(page: Page) {
       ? "先添加图片或视频素材"
       : d.restoreError
         ? d.restoreError
-        : (d.narration || d.captions) && !d.script.trim()
+        : (d.narration || (d.captions && !d.transcribe)) && !d.script.trim()
           ? "开启配音或字幕时请填写文案"
-          : d.narration && !d.config.voiceModels?.length
-            ? "暂无可用的配音，请关闭 AI 配音后再试"
-            : "";
+          : d.arrange && !d.script.trim()
+            ? "按文案配画面需要填写文案"
+            : d.narration && !d.config.voiceModels?.length
+              ? "暂无可用的配音，请关闭 AI 配音后再试"
+              : "";
   if (missing) return error(new Error(missing));
   page.setData({ busy: true });
   try {
-    const job = await submitInput(mixInput(d), "mix");
-    if (page.visible && !page.destroyed) openTask(job.id, page);
-    else wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
+    // 批量多版本: the versions show together in 任务 (one opens its own 任务详情).
+    const count = Math.min(d.count, d.config?.maxVariants || 1);
+    const jobs = count > 1 ? await submitBatch(mixInput(d), count, "mix") : [await submitInput(mixInput(d), "mix")];
+    if (!page.visible || page.destroyed) wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
+    else if (count > 1) openPage(page, { url: "/pages/tasks/index" });
+    else openTask(jobs[0].id, page);
   } catch (e) {
     error(e);
   } finally {

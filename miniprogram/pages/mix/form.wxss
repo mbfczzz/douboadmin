@@ -15,6 +15,9 @@
   display: flex;
   justify-content: space-between;
 }
+.mix-undo {
+  margin-right: 16px;
+}
 .mix-value {
   color: var(--ui-text);
   font-weight: 600;

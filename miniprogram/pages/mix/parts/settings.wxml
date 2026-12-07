@@ -22,3 +22,10 @@
   <view class="row mix-label"><text>目标时长</text><text class="mix-value">{{duration}} 秒</text></view>
   <slider class="mix-slider" min="0" max="{{durations.length-1}}" step="1" value="{{durationIndex}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="duration" bindchange="duration" />
 </view>
+<view wx:if="{{config.maxVariants>1}}" class="biz-card">
+  <view class="row mix-label"><text>生成数量</text><text class="mix-value">{{count}} 条</text></view>
+  <view class="biz-tabs">
+    <view wx:for="{{counts}}" wx:key="*this" wx:if="{{item<=config.maxVariants}}" class="{{count===item?'selected':''}}" data-field="count" data-value="{{item}}" bindtap="option">{{item}} 条</view>
+  </view>
+  <text wx:if="{{count>1}}" class="biz-note">同一批素材剪出 {{count}} 条不同的视频，每条单独计费。</text>
+</view>

@@ -9,6 +9,7 @@ import { mixState } from "./state";
 import type { MixConfig } from "./state";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
 import { startMix } from "./submit";
+import { rewriteScript, undoRewrite } from "./rewrite";
 
 Page({
   data: mixState,
@@ -46,14 +47,17 @@ Page({
       const mix = draft.mix;
       this.setData({
         script: draft.prompt || "",
+        scriptBefore: "",
         ratio: draft.ratio,
         resolution: draft.resolution,
         duration: draft.duration,
         style: mix?.style || "clean",
         keepOriginalAudio: mix?.keepOriginalAudio ?? true,
+        transcribe: !!mix?.transcribe,
+        arrange: !!mix?.arrange,
         narration: !!mix?.narration,
         captions: !!mix?.captions,
-        on: { narration: !!mix?.narration, captions: !!mix?.captions },
+        on: { transcribe: !!mix?.transcribe, narration: !!mix?.narration, captions: !!mix?.captions, arrange: !!mix?.arrange },
         musicId: mix?.music || "",
         musicVolume: Math.round((mix?.musicVolume ?? 0.2) * 100),
         ttsModel: mix?.ttsModel || "",
@@ -97,6 +101,10 @@ Page({
         duration,
         durationIndex: durations.indexOf(duration),
         scriptLimit: config.scriptLimit || 1000,
+        features: mixState.features.filter((f) => (f.field !== "transcribe" || config.transcribe) && (f.field !== "arrange" || config.arrange)),
+        transcribe: d.transcribe && !!config.transcribe,
+        arrange: d.arrange && !!config.arrange,
+        on: { ...d.on, transcribe: d.on.transcribe && !!config.transcribe, arrange: d.on.arrange && !!config.arrange },
         modelNames: voiceModels.map((m) => m.name),
         modelIndex,
         voices,
@@ -124,7 +132,13 @@ Page({
     clearEditorAssets(this);
   },
   input(e: WechatMiniprogram.Input) {
-    this.setData({ script: e.detail.value });
+    this.setData({ script: e.detail.value, scriptBefore: "" });
+  },
+  async rewrite() {
+    await rewriteScript(this);
+  },
+  undoRewrite() {
+    undoRewrite(this);
   },
   option(e: WechatMiniprogram.TouchEvent) {
     this.setData({
@@ -140,9 +154,16 @@ Page({
     const field = e.currentTarget.dataset.field as string;
     this.setFeature(field, !(this.data as Record<string, unknown>)[field]);
   },
+  // 语音转文字 subtitles the videos' own speech: it keeps their sound and
+  // never goes with 配音, which replaces it, nor with 按文案配画面.
   setFeature(field: string, on: boolean) {
-    this.setData({ [field]: on, on: { ...this.data.on, [field]: on } });
-    if (field === "narration" && on) this.setData({ keepOriginalAudio: false });
+    const next: Record<string, unknown> = { [field]: on };
+    const tiles = { ...this.data.on, [field]: on };
+    if (field === "narration" && on) Object.assign(next, { keepOriginalAudio: false, transcribe: false }), (tiles.transcribe = false);
+    if (field === "transcribe" && on) Object.assign(next, { keepOriginalAudio: true, narration: false, arrange: false }), (tiles.narration = tiles.arrange = false);
+    if (field === "arrange" && on) (next.transcribe = false), (tiles.transcribe = false);
+    if (field === "keepOriginalAudio" && !on) (next.transcribe = false), (tiles.transcribe = false);
+    this.setData({ ...next, on: tiles });
   },
   closed() {
     if (this.data.config?.enabled) return false;

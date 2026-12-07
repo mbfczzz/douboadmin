@@ -36,3 +36,38 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   track("generate_submit", "create", j.id);
   return j;
 }
+
+// submitBatch: count versions of one input (AI混剪 批量多版本), their price
+// confirmed once; each is its own job (version i: mix.batch, mix.variant i).
+// The versions sent are remembered: a retry sends only the rest (under the
+// same keys), and a changed price is confirmed again for those alone.
+export async function submitBatch(input: Input, count: number, channel: string) {
+  const storage = "pending-" + channel;
+  const fingerprint = JSON.stringify([input, count]);
+  let pending = wx.getStorageSync(storage) as { fingerprint: string; key: string; sent?: number; input?: Input } | undefined;
+  if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, key: uid(), sent: 0 };
+  const sent = pending.sent || 0;
+  if (!pending.input) {
+    pending.input = await confirmBudget(input, false, undefined, count - sent);
+    wx.setStorageSync(storage, pending);
+  }
+  const { key, input: approved } = pending as { key: string; input: Input };
+  const jobs: Job[] = [];
+  for (let i = sent; i < count; i++) {
+    const version = { ...approved, mix: { ...approved.mix!, batch: key, variant: i } };
+    try {
+      jobs.push(await request<Job>("/jobs", "POST", version, key + "-" + i));
+    } catch (e) {
+      // A new price: the versions left are confirmed again (the sent ones stay).
+      if (e instanceof RequestError && e.status === 409 && e.message.includes("积分价格")) pending.input = undefined;
+      throw e;
+    } finally {
+      wx.setStorageSync(storage, pending);
+    }
+    pending.sent = i + 1;
+    wx.setStorageSync(storage, pending);
+  }
+  wx.removeStorageSync(storage);
+  if (jobs.length) track("generate_submit", "create", jobs[0].id);
+  return jobs;
+}

@@ -6,6 +6,10 @@ export interface MixConfig {
   model?: { id: string; durations: number[]; resolutions: string[]; ratios: string[] };
   voiceModels?: { id: string; name: string; voices: string[] }[];
   scriptLimit?: number;
+  transcribe?: boolean; // 语音转文字 offered (火山语音识别 set up)
+  rewrite?: boolean; // AI 改写文案 offered (a chat model set up)
+  maxVariants?: number; // 批量多版本: versions per submission, at most
+  arrange?: boolean; // 按文案配画面 offered (视频理解 and a chat model set up)
 }
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -14,15 +18,18 @@ const choices = {
     { value: "rhythm", label: "快节奏", icon: "chart-bar", image: "" },
     { value: "cinematic", label: "电影色调", icon: "movie-clapper", image: "" },
   ],
+  counts: [1, 3, 5], // 批量多版本: how many versions one submission makes
   ratios: [
     { value: "9:16", shape: "portrait" },
     { value: "16:9", shape: "wide" },
     { value: "1:1", shape: "square" },
   ],
-  // 语音转文字 and AI 改写文案 come later; only what the cut does is offered.
+  // 语音转文字 and 按文案配画面 show only where offered (AI 改写文案 is a link).
   features: [
+    { field: "transcribe", label: "语音转文字", glyph: "mic" },
     { field: "narration", label: "AI 配音", glyph: "voice" },
     { field: "captions", label: "自动字幕", glyph: "subtitle" },
+    { field: "arrange", label: "按文案配画面", glyph: "video" },
   ],
 };
 export const mixState = {
@@ -30,17 +37,22 @@ export const mixState = {
   config: null as MixConfig | null,
   assets: [] as Array<Row<Asset> & { isImage: boolean }>,
   script: "",
+  scriptBefore: "", // what AI 改写 replaced, for 撤销
+  rewriting: false,
   style: "clean",
   ratio: "9:16",
   resolution: "720p",
   duration: 30,
   durations: [30] as number[], // the lengths offered; the slider picks one
   durationIndex: 0,
+  count: 1,
   scriptLimit: 1000,
+  transcribe: false,
+  arrange: false,
   narration: false,
   captions: false,
   // Mirrors the feature flags for the tiles (WXML can't index data).
-  on: { narration: false, captions: false } as Record<string, boolean>,
+  on: { transcribe: false, narration: false, captions: false, arrange: false } as Record<string, boolean>,
   keepOriginalAudio: true,
   musicVolume: 20,
   voices: [] as string[],

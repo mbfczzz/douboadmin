@@ -28,7 +28,7 @@ test("closed: the page says so and nothing is submitted, whatever was left enabl
   page.setData({ assets: [{ id: "image", data: { type: "image/jpeg" } }] });
   await page.generate();
   assert.equal(submits, 0);
-  assert.deepEqual(page.data.features.map((f) => f.field), ["narration", "captions"], "语音转文字 / AI 改写 are not offered yet");
+  assert.deepEqual(JSON.parse(JSON.stringify(page.data.features.map((f) => f.field))), ["narration", "captions"], "语音转文字 not offered here; AI 改写 is a link, not a tile");
 });
 
 test("open: lengths, voices and every choice go into one mix job, then its task opens", async () => {
@@ -56,7 +56,7 @@ test("open: lengths, voices and every choice go into one mix job, then its task 
   assert.equal(channel, "mix");
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), {
     kind: "mix", model: "ai-mix", prompt: "春天来了。", assets: ["v1", "p1"], ratio: "9:16", resolution: "720p", duration: 45, voice: "沉稳男声",
-    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, music: "asset:song", musicVolume: 0.3 },
+    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, transcribe: false, arrange: false, music: "asset:song", musicVolume: 0.3 },
   });
   await settle();
   assert.equal(page.data.busy, false);
@@ -113,4 +113,78 @@ test("a capability response arriving after leaving cannot update the page", asyn
   finish(open);
   await task;
   assert.equal(page.data.config, null);
+});
+
+// 语音转文字 shows only where it is offered; it keeps the videos' sound and
+// never goes with 配音; its subtitles need no script.
+test("语音转文字 is offered by the server, excludes 配音 and needs no script", async () => {
+  const h = harness(), page = h.page("mix"), toasts = [];
+  let sent;
+  h.api.request = async () => open;
+  h.api.error = (e) => toasts.push(e.message);
+  h.api.submitInput = async (input) => ((sent = input), { id: "job-1" });
+  await page.load();
+  assert.deepEqual(JSON.parse(JSON.stringify(page.data.features.map((f) => f.field))), ["narration", "captions"], "not offered: no tile");
+  h.api.request = async () => ({ ...open, transcribe: true });
+  await page.load();
+  assert.equal(page.data.features[0].field, "transcribe");
+  page.setFeature("narration", true);
+  page.setFeature("transcribe", true);
+  assert.deepEqual([page.data.transcribe, page.data.narration, page.data.keepOriginalAudio, page.data.on.narration], [true, false, true, false]);
+  page.toggle({ currentTarget: { dataset: { field: "keepOriginalAudio" } }, detail: { value: false } });
+  assert.deepEqual([page.data.transcribe, page.data.on.transcribe], [false, false], "no sound kept: nothing to hear");
+  page.setFeature("transcribe", true);
+  page.setFeature("captions", true);
+  page.setData({ assets: [{ id: "v1", data: { type: "video/mp4" } }] });
+  await page.generate();
+  assert.deepEqual(toasts, []);
+  assert.deepEqual(JSON.parse(JSON.stringify([sent.prompt, sent.mix.transcribe, sent.mix.captions, sent.mix.keepOriginalAudio, sent.mix.narration])), ["", true, true, true, false]);
+});
+
+// AI 改写文案 is a link where it is offered: the text and the length go to
+// the server, the lines replace the text, 撤销 brings it back until an edit.
+test("AI 改写 rewrites the text for the length and can be undone", async () => {
+  const h = harness(), page = h.page("mix"), toasts = [], posted = [];
+  h.api.error = (e) => toasts.push(e.message);
+  h.api.request = async (path, method, body) => (path === "/mix/config" ? { ...open, rewrite: true } : (posted.push([path, method, body]), { script: "新店开业啦！第二杯半价。" }));
+  await page.load();
+  assert.equal(page.data.config.rewrite, true);
+  await page.rewrite();
+  assert.deepEqual([toasts, posted], [["先写下想说的内容或关键词"], []]);
+  page.input({ detail: { value: "新店开业 第二杯半价" } });
+  await page.rewrite();
+  assert.deepEqual(JSON.parse(JSON.stringify(posted)), [["/mix/rewrite", "POST", { script: "新店开业 第二杯半价", duration: 30 }]]);
+  assert.deepEqual([page.data.script, page.data.scriptBefore, page.data.rewriting], ["新店开业啦！第二杯半价。", "新店开业 第二杯半价", false]);
+  page.undoRewrite();
+  assert.deepEqual([page.data.script, page.data.scriptBefore], ["新店开业 第二杯半价", ""]);
+  await page.rewrite();
+  page.input({ detail: { value: "自己改过" } });
+  assert.equal(page.data.scriptBefore, "", "an edit ends 撤销");
+});
+
+// 按文案配画面 shows where it is offered, needs the script, and never goes
+// with 语音转文字 (either way round).
+test("按文案配画面 is offered by the server, needs the text and excludes 语音转文字", async () => {
+  const h = harness(), page = h.page("mix"), toasts = [];
+  let sent;
+  h.api.error = (e) => toasts.push(e.message);
+  h.api.submitInput = async (input) => ((sent = input), { id: "job-1" });
+  h.api.request = async () => ({ ...open, transcribe: true, arrange: true });
+  await page.load();
+  assert.deepEqual(JSON.parse(JSON.stringify(page.data.features.map((f) => f.field))), ["transcribe", "narration", "captions", "arrange"]);
+  page.setFeature("transcribe", true);
+  page.setFeature("arrange", true);
+  assert.deepEqual([page.data.arrange, page.data.transcribe, page.data.on.transcribe], [true, false, false]);
+  page.setFeature("transcribe", true);
+  assert.deepEqual([page.data.arrange, page.data.on.arrange], [false, false]);
+  page.setFeature("arrange", true);
+  page.setData({ assets: [{ id: "v1", data: { type: "video/mp4" } }] });
+  await page.generate();
+  assert.deepEqual(toasts, ["按文案配画面需要填写文案"]);
+  page.setData({ script: "新店开业。" });
+  await page.generate();
+  assert.equal(sent.mix.arrange, true);
+  h.api.request = async () => open;
+  await page.load();
+  assert.deepEqual([page.data.arrange, page.data.features.length], [false, 2], "no longer offered: off");
 });

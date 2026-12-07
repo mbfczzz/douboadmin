@@ -36,7 +36,9 @@ export const orderStates: Record<string, string> = {
 // editor's or the Agent's references by name); without them, from the input.
 export type { BudgetDetails } from "./generation-confirm";
 
-export async function confirmBudget(input: Input, quietPerToken = false, details?: BudgetDetails): Promise<Input> {
+// count: that many jobs of this input go together (AI混剪 批量多版本): the
+// price shown and checked is all of them; each job keeps its own.
+export async function confirmBudget(input: Input, quietPerToken = false, details?: BudgetDetails, count = 1): Promise<Input> {
   const q = await request<{
     units: number;
     billingEnabled: boolean;
@@ -46,6 +48,9 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     perToken?: boolean; // 按量: units is the most it can cost (chat, 火山方舟 Seedance / Seedream)
     referenceUnits?: number;
   }>("/jobs/quote", "POST", input);
+  const each = q.units;
+  q.units *= count;
+  q.sufficient = q.sufficient && q.units <= q.availableUnits;
   const made = input.kind === "image" || input.kind === "video";
   const approve = async (ok: Promise<boolean>) => {
     if (!(await ok)) throw new AuthCancelledError();
@@ -60,7 +65,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     );
   }
   // An Agent message: the composer shows the price, so no dialog per message.
-  if (quietPerToken) return { ...input, expectedCostUnits: q.units };
+  if (quietPerToken) return { ...input, expectedCostUnits: each };
   const available = { label: "当前可用", value: `${points(q.availableUnits)} 积分` };
   if (q.perToken) {
     const mode = { label: "计费方式", value: input.kind === "image" ? "按量 · 按实际生成张数扣除" : "按量 · 按实际用量扣除" };
@@ -68,13 +73,14 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     await approve(made
       ? confirmGeneration(input, { caption: "本次最多使用", amount: points(q.units), rows: [mode, { label: "积分余额", value: available.value }], footer }, details)
       : ask({ title: "本次最多使用", amount: points(q.units), unit: "积分", rows: [mode, available], content: footer, confirmText: "确认", icon: "star" }));
-    return { ...input, expectedCostUnits: q.units };
+    return { ...input, expectedCostUnits: each };
   }
   const seconds = input.kind === "video" && q.perSecond ? input.duration || 0 : 0;
   const referenceUnits = Math.max(0, Math.min(q.referenceUnits || 0, q.units));
   const generationUnits = q.units - referenceUnits;
   const rows = [
     { label: "计费方式", value: seconds ? `按秒 · 每秒 ${points(Math.round(generationUnits / seconds))} × ${seconds} 秒` : "按次" },
+    ...(count > 1 ? [{ label: "生成数量", value: `${count} 条 · 每条 ${points(each)} 积分` }] : []),
     ...(referenceUnits ? [{ label: "参考视频附加", value: `${points(referenceUnits)} 积分` }] : []),
     available,
     { label: "确认后剩余", value: `${points(q.availableUnits - q.units)} 积分` },
@@ -84,6 +90,6 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
   const balance = { label: "积分余额", value: `${points(q.availableUnits)} → ${points(q.availableUnits - q.units)} 积分` };
   await approve(made
     ? confirmGeneration(input, { caption: "本次将使用", amount: points(q.units), rows: [...rows.slice(0, rows.length - 2), balance], footer }, details)
-    : ask({ title: "本次将使用", amount: points(q.units), unit: "积分", rows, content: footer, confirmText: "确认生成", icon: "star" }));
-  return { ...input, expectedCostUnits: q.units };
+    : ask({ title: "本次将使用", amount: points(q.units), unit: "积分", rows, content: count > 1 ? "提交后扣除，每条单独生成，失败的那条自动退回" : footer, confirmText: "确认生成", icon: "star" }));
+  return { ...input, expectedCostUnits: each };
 }

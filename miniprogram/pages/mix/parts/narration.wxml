@@ -1,5 +1,11 @@
 <view class="biz-card">
-  <text class="mix-label">文案与配音</text>
+  <view class="row mix-label">
+    <text>文案与配音</text>
+    <view wx:if="{{config.rewrite}}" class="row">
+      <text wx:if="{{scriptBefore}}" class="biz-link mix-undo" bindtap="undoRewrite">撤销</text>
+      <text class="biz-link" bindtap="rewrite">{{rewriting?'改写中…':'AI 改写 ›'}}</text>
+    </view>
+  </view>
   <textarea class="biz-input textarea" always-embed value="{{script}}" maxlength="{{scriptLimit}}" placeholder="输入旁白或字幕文案…" bindinput="input" />
   <view class="mix-features">
     <view wx:for="{{features}}" wx:key="field" class="mix-feature {{on[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="flip" aria-role="switch" aria-label="{{item.label}}">
@@ -16,5 +22,5 @@
       <view class="biz-row biz-picker-row"><text>音色</text><text class="accent">{{voices[voiceIndex]}} ›</text></view>
     </picker>
   </block>
-  <text wx:if="{{captions}}" class="biz-note">按文案分句生成字幕，按句子长短铺满整条视频。</text>
+  <text wx:if="{{captions}}" class="biz-note">{{transcribe?'字幕为视频里说的话。':narration?'按文案分句生成字幕，跟着配音逐句出现。':'按文案分句生成字幕，按句子长短铺满整条视频。'}}</text>
 </view>
