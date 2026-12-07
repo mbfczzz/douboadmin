@@ -14,6 +14,8 @@ type Router struct {
 	// models); nil when not set up.
 	ArkVideo *ArkVideo
 	ArkImage *ArkImage
+	// AI混剪, rendered on this server (core/mix.go); nil when not set up.
+	Mix *Mix
 }
 
 func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
@@ -25,6 +27,12 @@ func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	if !core.IsGeneration(j.Input.Kind) {
 		return "", fmt.Errorf("该任务类型已停止支持")
+	}
+	if j.Input.Kind == "mix" { // never the relay
+		if p.Mix == nil {
+			return "", fmt.Errorf("AI混剪尚未配置")
+		}
+		return p.Mix.Generate(ctx, j)
 	}
 	if ark, err := p.ArkVideo.Route(ctx, j); err != nil {
 		return "", ErrPending

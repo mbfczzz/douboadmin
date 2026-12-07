@@ -41,8 +41,8 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 		// The fixed Seedance / Seedream models are made at 火山方舟, relay or not
 		// (Available only while its key is set).
 		if json.Unmarshal(row.Data, &m) == nil && m.Usable() && (a.Relay.Ready() || directChat(m) || core.ArkDirect(m.Key)) {
-			if !clientSupportsModel(r, m) {
-				continue
+			if !clientSupportsModel(r, m) || core.MixModel(m.Key) {
+				continue // AI混剪 is offered by /api/mix/config (older clients do not know it)
 			}
 			m = m.Effective()
 			if !m.Usable() {

@@ -38,5 +38,5 @@ type Share struct {
 func IsWork(kind string) bool { return kind == "image" || kind == "video" || kind == "mix" }
 
 func IsGeneration(kind string) bool {
-	return kind == "image" || kind == "video" || kind == "chat" || kind == "audio"
+	return kind == "image" || kind == "video" || kind == "chat" || kind == "audio" || kind == "mix"
 }

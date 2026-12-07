@@ -1,7 +1,11 @@
 import type { Row, Asset } from "../../services/types";
+// GET /mix/config: AI混剪, rendered on the server (server api/mix.go).
 export interface MixConfig {
   enabled: boolean;
   message?: string;
+  model?: { id: string; durations: number[]; resolutions: string[]; ratios: string[] };
+  voiceModels?: { id: string; name: string; voices: string[] }[];
+  scriptLimit?: number;
 }
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -15,9 +19,8 @@ const choices = {
     { value: "16:9", shape: "wide" },
     { value: "1:1", shape: "square" },
   ],
+  // 语音转文字 and AI 改写文案 come later; only what the cut does is offered.
   features: [
-    { field: "transcribe", label: "语音转文字", glyph: "mic" },
-    { field: "rewrite", label: "AI 改写文案", glyph: "rewrite" },
     { field: "narration", label: "AI 配音", glyph: "voice" },
     { field: "captions", label: "自动字幕", glyph: "subtitle" },
   ],
@@ -31,13 +34,13 @@ export const mixState = {
   ratio: "9:16",
   resolution: "720p",
   duration: 30,
-  autoScenes: true,
-  transcribe: false,
-  rewrite: false,
+  durations: [30] as number[], // the lengths offered; the slider picks one
+  durationIndex: 0,
+  scriptLimit: 1000,
   narration: false,
   captions: false,
-  // Mirrors the four feature flags for the tiles (WXML can't index data).
-  on: { transcribe: false, rewrite: false, narration: false, captions: false } as Record<string, boolean>,
+  // Mirrors the feature flags for the tiles (WXML can't index data).
+  on: { narration: false, captions: false } as Record<string, boolean>,
   keepOriginalAudio: true,
   musicVolume: 20,
   voices: [] as string[],

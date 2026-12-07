@@ -8,6 +8,7 @@ import (
 	"doubo/server/internal/hotvideo"
 	"doubo/server/internal/llm"
 	"doubo/server/internal/media"
+	"doubo/server/internal/mixrender"
 	"doubo/server/internal/objectstore"
 	"doubo/server/internal/payments"
 	"doubo/server/internal/provider"
@@ -18,6 +19,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 func integrations(ctx context.Context, app *api.Server, values settings.Values) (provider.Provider, error) {
@@ -62,9 +65,28 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	if err := arkimage.Ensure(ctx, app.Store, app.ArkVideo.Ready()); err != nil {
 		slog.Warn("火山方舟图片模型登记失败", "error", err)
 	}
+	mix := localMix(ctx, app, values, ai)
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
 	seedream := &provider.ArkImage{ArkVideo: seedance} // the same key, records and saving
-	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chatModels(ctx, app, values), ArkVideo: seedance, ArkImage: seedream}, nil
+	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chatModels(ctx, app, values), ArkVideo: seedance, ArkImage: seedream, Mix: mix}, nil
+}
+
+// localMix renders AI混剪 on this server (FFmpeg) and lists it in 模型管理;
+// MIX_CONCURRENCY (default 1, at most 8) bounds the mixes rendering at once
+// per process. Its 配音 is a relay tts-* turn (provider.Narration).
+func localMix(ctx context.Context, app *api.Server, values settings.Values, relay *provider.Relay) *provider.Mix {
+	app.MixTools = mixrender.Find()
+	if !app.MixTools.Ready() {
+		slog.Warn("AI混剪 is unavailable on this server", "missing", strings.Join(app.MixTools.Missing, ", "))
+	}
+	if err := mixrender.Ensure(ctx, app.Store, app.MixTools.Ready()); err != nil {
+		slog.Warn("AI混剪登记失败", "error", err)
+	}
+	slots, err := strconv.Atoi(env("MIX_CONCURRENCY", "1"))
+	if err != nil || slots < 1 || slots > 8 {
+		slots = 1
+	}
+	return &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots)}
 }
 
 // chatModels sets up DeepSeek / 豆包 (服务接入配置 → 对话模型) and lists their

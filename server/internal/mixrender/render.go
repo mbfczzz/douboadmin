@@ -1,0 +1,184 @@
+package mixrender
+
+import (
+	"context"
+	"fmt"
+	"math"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"doubo/server/internal/mixplan"
+)
+
+// Job is one cut to render, every file local.
+type Job struct {
+	Pieces        []mixplan.Piece // for Render; the worker segments them itself
+	Width, Height int
+	Style         string
+	KeepOriginal  bool              // the videos' own sound (quieter under a 配音)
+	Narration     string            // 配音 file, from the start
+	Music         string            // looped under the whole cut
+	MusicVolume   float64           // 0–1
+	Captions      []mixplan.Caption // subtitle lines and their times
+	Dir           string            // scratch files go here
+}
+
+const (
+	fps     = 30
+	threads = "2" // per FFmpeg run: one mix never takes the whole server
+)
+
+// Render writes the cut to out and returns its length: every piece made a
+// segment, then joined. (The worker calls Segment and Join itself, fetching
+// one material at a time.)
+func (t Tools) Render(ctx context.Context, j Job, out string) (float64, error) {
+	if len(j.Pieces) == 0 {
+		return 0, fmt.Errorf("没有可用的素材片段")
+	}
+	segs, lengths := make([]string, len(j.Pieces)), make([]float64, len(j.Pieces))
+	for i, p := range j.Pieces {
+		segs[i] = filepath.Join(j.Dir, fmt.Sprintf("seg%03d.mp4", i))
+		d, err := t.Segment(ctx, p, j, segs[i])
+		if err != nil {
+			return 0, err
+		}
+		lengths[i] = d
+	}
+	return t.Join(ctx, j, segs, lengths, out)
+}
+
+// Segment makes one piece a uniform segment at out and returns its length.
+func (t Tools) Segment(ctx context.Context, p mixplan.Piece, j Job, out string) (float64, error) {
+	if err := t.run(ctx, segmentArgs(p, j, t.HasAudio(ctx, p.Clip.Path), out)...); err != nil {
+		return 0, err
+	}
+	return t.Duration(ctx, out)
+}
+
+// Join makes the cut from the segments (lengths as measured) and returns
+// its length.
+func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64, out string) (float64, error) {
+	if len(segs) == 0 || len(segs) != len(lengths) {
+		return 0, fmt.Errorf("没有可用的素材片段")
+	}
+	fade := mixplan.Styles[j.Style].Fade
+	total := 0.0
+	for _, d := range lengths {
+		total += d
+	}
+	if n := len(lengths); n > 1 {
+		total -= fade * float64(n-1)
+	}
+	subs := ""
+	if len(j.Captions) > 0 {
+		subs = filepath.Join(j.Dir, "subtitles.ass")
+		if err := writeASS(subs, t.Font, j.Captions, j.Width, j.Height); err != nil {
+			return 0, err
+		}
+	}
+	if err := t.run(ctx, finalArgs(j, segs, lengths, total, subs, t.FontsDir, out)...); err != nil {
+		return 0, err
+	}
+	return t.Duration(ctx, out)
+}
+
+// segmentArgs makes one piece a uniform segment: the frame filled (cropped,
+// never stretched or barred), 30 fps, stereo 44.1 kHz sound (its own, or
+// silence for a picture, a muted video or one without sound).
+func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
+	d := num(p.Seconds())
+	args := []string{}
+	if p.Clip.Image {
+		args = append(args, "-loop", "1", "-framerate", strconv.Itoa(fps), "-t", d, "-i", p.Clip.Path)
+	} else {
+		if p.Clip.Seconds > 0 {
+			args = append(args, "-ss", num(p.In), "-t", d)
+		}
+		args = append(args, "-i", p.Clip.Path)
+	}
+	args = append(args, "-f", "lavfi", "-t", d, "-i", "anullsrc=r=44100:cl=stereo")
+	video := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=%d,format=yuv420p[v]", j.Width, j.Height, j.Width, j.Height, fps)
+	audio := "1:a"
+	if j.KeepOriginal && hasAudio && !p.Clip.Image {
+		audio = "0:a:0"
+	}
+	return append(args, "-filter_complex", video, "-map", "[v]", "-map", audio, "-t", d,
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-threads", threads,
+		"-c:a", "aac", "-ar", "44100", "-ac", "2", "-b:a", "128k", out)
+}
+
+// finalArgs joins the segments (cut, or cross-faded for 电影色调), grades
+// 电影色调, burns the subtitles in and mixes the sound: the segments' own
+// (quieter under a 配音), the 配音 and the looped music, all to the cut's
+// length.
+func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fontsDir, out string) []string {
+	args, graph := []string{}, []string{}
+	for _, s := range segs {
+		args = append(args, "-i", s)
+	}
+	n := len(segs)
+	fade := mixplan.Styles[j.Style].Fade
+	switch {
+	case n == 1:
+		graph = append(graph, "[0:v]null[vc]", "[0:a]anull[ac]")
+	case fade > 0:
+		v, a, offset := "[0:v]", "[0:a]", 0.0
+		for i := 1; i < n; i++ {
+			offset += lengths[i-1] - fade
+			nv, na := fmt.Sprintf("[v%d]", i), fmt.Sprintf("[a%d]", i)
+			if i == n-1 {
+				nv, na = "[vc]", "[ac]"
+			}
+			graph = append(graph, fmt.Sprintf("%s[%d:v]xfade=transition=fade:duration=%s:offset=%s%s", v, i, num(fade), num(offset), nv),
+				fmt.Sprintf("%s[%d:a]acrossfade=d=%s%s", a, i, num(fade), na))
+			v, a = nv, na
+		}
+	default:
+		inputs := ""
+		for i := range segs {
+			inputs += fmt.Sprintf("[%d:v][%d:a]", i, i)
+		}
+		graph = append(graph, fmt.Sprintf("%sconcat=n=%d:v=1:a=1[vc][ac]", inputs, n))
+	}
+	look := []string{}
+	if j.Style == "cinematic" { // 灰橙: a little more contrast, less colour, warm highlights and cool shadows
+		look = append(look, "eq=contrast=1.06:saturation=0.82:gamma=0.97", "colorbalance=rs=-0.03:bs=0.04:rh=0.05:bh=-0.05")
+	}
+	if subs != "" {
+		sub := "subtitles=filename=" + filterPath(subs)
+		if fontsDir != "" { // the font's own file: no fontconfig needed
+			sub += ":fontsdir=" + filterPath(fontsDir)
+		}
+		look = append(look, sub)
+	}
+	if len(look) == 0 {
+		look = []string{"null"}
+	}
+	graph = append(graph, "[vc]"+strings.Join(look, ",")+"[vout]")
+	mix, next := []string{"[ac]"}, n
+	if j.Narration != "" {
+		args = append(args, "-i", j.Narration)
+		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,atrim=0:%s,asetpts=PTS-STARTPTS[nar]", next, num(total)))
+		mix, next = append(mix, "[nar]"), next+1
+		if j.KeepOriginal {
+			graph = append(graph, "[ac]volume=0.35[acq]")
+			mix[0] = "[acq]"
+		}
+	}
+	if j.Music != "" {
+		args = append(args, "-stream_loop", "-1", "-i", j.Music)
+		fadeOut := math.Min(2, total/4)
+		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,atrim=0:%s,asetpts=PTS-STARTPTS,volume=%s,afade=t=out:st=%s:d=%s[mus]",
+			next, num(total), num(math.Max(0, math.Min(1, j.MusicVolume))), num(math.Max(0, total-fadeOut)), num(fadeOut)))
+		mix = append(mix, "[mus]")
+	}
+	if len(mix) == 1 {
+		graph = append(graph, mix[0]+"anull[aout]")
+	} else {
+		graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0[aout]", strings.Join(mix, ""), len(mix)))
+	}
+	return append(args, "-filter_complex", strings.Join(graph, ";"), "-map", "[vout]", "-map", "[aout]", "-t", num(total),
+		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", threads, "-pix_fmt", "yuv420p",
+		"-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", out)
+}

@@ -1,6 +1,6 @@
 <view class="biz-card">
   <text class="mix-label">文案与配音</text>
-  <textarea class="biz-input textarea" always-embed value="{{script}}" maxlength="20000" placeholder="输入旁白或字幕文案，也可以从原声识别…" bindinput="input" />
+  <textarea class="biz-input textarea" always-embed value="{{script}}" maxlength="{{scriptLimit}}" placeholder="输入旁白或字幕文案…" bindinput="input" />
   <view class="mix-features">
     <view wx:for="{{features}}" wx:key="field" class="mix-feature {{on[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="flip" aria-role="switch" aria-label="{{item.label}}">
       <image class="gl gl-22" src="/assets/glyphs/{{item.glyph}}{{on[item.field]?'':'-muted'}}.png" />
@@ -10,11 +10,11 @@
   </view>
   <block wx:if="{{narration}}">
     <picker range="{{modelNames}}" value="{{modelIndex}}" bindchange="model">
-      <view class="biz-row biz-picker-row"><text>配音模型</text><text class="accent">{{modelNames[modelIndex]||'默认'}} ›</text></view>
+      <view class="biz-row biz-picker-row"><text>配音模型</text><text class="accent">{{modelNames[modelIndex]||'暂无可用配音'}} ›</text></view>
     </picker>
     <picker wx:if="{{voices.length}}" range="{{voices}}" value="{{voiceIndex}}" bindchange="voice">
       <view class="biz-row biz-picker-row"><text>音色</text><text class="accent">{{voices[voiceIndex]}} ›</text></view>
     </picker>
   </block>
-  <text wx:if="{{captions}}" class="biz-note">有识别时间轴时沿用时间轴；手动或改写文案按时长分句生成字幕。</text>
+  <text wx:if="{{captions}}" class="biz-note">按文案分句生成字幕，按句子长短铺满整条视频。</text>
 </view>

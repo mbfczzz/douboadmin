@@ -29,10 +29,14 @@ func TestRetiredMixAPIsDoNotCreateJobsOrReservePoints(t *testing.T) {
 	if err != nil || wallet.Available != 1000 || wallet.Held != 0 {
 		t.Fatalf("wallet changed: %+v %v", wallet, err)
 	}
-	for _, path := range []string{"/api/mix/config", "/api/music", "/api/admin/music"} {
+	for _, path := range []string{"/api/music", "/api/admin/music"} {
 		if w := call(a, "GET", path, user, "", nil); w.Code != 404 {
 			t.Fatalf("retired endpoint %s returned %d", path, w.Code)
 		}
+	}
+	// AI混剪 is back (rendered on this server); until it can render, its page says so.
+	if w := call(a, "GET", "/api/mix/config", user, "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"enabled":false`) {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }
 
@@ -58,6 +62,8 @@ func TestMixPageGetsUnavailableCapabilityAndNoRetiredSettings(t *testing.T) {
 	}
 }
 
+// A mix job of the removed earlier engine (model local-mix) stays as it is:
+// the new AI混剪 never retries, resumes or cuts it.
 func TestRetiredMixJobCannotBeRetriedOrResumed(t *testing.T) {
 	a, user, _ := setup(t)
 	ctx := context.Background()

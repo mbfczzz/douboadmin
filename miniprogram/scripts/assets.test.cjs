@@ -56,7 +56,7 @@ test("every bundled picture is used somewhere", () => {
 
 test("mix feature glyphs exist in both states", () => {
   const glyphs = [...fs.readFileSync(path.join(root, "pages/mix/state.ts"), "utf8").matchAll(/glyph: "([a-z]+)"/g)].map((m) => m[1]);
-  assert.equal(glyphs.length, 4);
+  assert.equal(glyphs.length, 2); // AI 配音, 自动字幕
   for (const g of glyphs) for (const f of [`${g}.png`, `${g}-muted.png`]) assert.ok(files.includes(`glyphs/${f}`), f);
 });
 

@@ -130,8 +130,8 @@ func (a *Server) syncModels(w http.ResponseWriter, r *http.Request) {
 				conflicts++
 				continue
 			}
-			if core.ArkDirect(prev.Key) {
-				continue // a fixed Seedance / Seedream row is never overwritten by the relay
+			if core.ArkDirect(prev.Key) || core.MixModel(prev.Key) {
+				continue // a fixed Seedance / Seedream / AI混剪 row is never overwritten by the relay
 			}
 			m.Name = prev.Name
 			m.Published = prev.Published
@@ -175,8 +175,8 @@ func (a *Server) syncModels(w http.ResponseWriter, r *http.Request) {
 		if _, _, direct := core.DirectChat(m.Key); direct {
 			continue // DeepSeek / 豆包 are listed by 对话模型 settings, not the relay
 		}
-		if core.ArkDirect(m.Key) {
-			continue // the fixed Seedance / Seedream models never follow the relay catalog
+		if core.ArkDirect(m.Key) || core.MixModel(m.Key) {
+			continue // the fixed Seedance / Seedream / AI混剪 models never follow the relay catalog
 		}
 		m.Available = false
 		if _, e := a.Store.Put(ctx, "models", core.Record{ID: row.ID, Data: core.Data(m)}, row.Version); e != nil {

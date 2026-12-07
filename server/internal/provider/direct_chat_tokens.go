@@ -2,9 +2,10 @@ package provider
 
 import "doubo/server/internal/billing"
 
-// ChatInputError (an execution's errorType): a chat turn failed for what the
-// user sent (pictures, length, content); its message says how to fix it and
-// is shown to them as written (api presentJob), not as a system error.
+// ChatInputError (an execution's errorType): a chat turn (or an AI混剪)
+// failed for what the user sent (pictures, length, content, materials); its
+// message says how to fix it and is shown to them as written (api
+// presentJob), not as a system error.
 const ChatInputError = "chat_input"
 
 // estimateTokens bounds a request's tokens by the characters of its

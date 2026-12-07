@@ -1,0 +1,147 @@
+package api
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/media"
+	"doubo/server/internal/store"
+	"encoding/json"
+	"fmt"
+	"math"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// mixReady: AI混剪 can be submitted (this server renders, its row is on
+// sale, and results can be kept: OSS in production).
+func (a *Server) mixReady(ctx context.Context) (core.Model, bool) {
+	m, err := a.model(ctx, core.MixModelID)
+	return m, err == nil && core.MixModel(m.Key) && m.Usable() && a.MixTools.Ready() && (a.Objects != nil || !a.Config.Production)
+}
+
+// validateMix checks an AI混剪 job (kind "mix") in full: the fixed row, 1–10
+// of the user's own pictures and videos, a listed length and frame, the
+// style, the user's own music and, with 配音, a relay tts model and voice.
+func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput) error {
+	m, ready := a.mixReady(ctx)
+	if !ready || in.Model != m.ID {
+		return fmt.Errorf("AI混剪暂未开放")
+	}
+	mix := in.Mix
+	switch {
+	case mix == nil:
+		return fmt.Errorf("混剪参数缺失，请重新打开 AI混剪")
+	case !slices.Contains(core.MixStyles, mix.Style):
+		return fmt.Errorf("请选择剪辑风格")
+	case !slices.Contains(m.Durations, in.Duration):
+		return fmt.Errorf("请选择可用的目标时长")
+	case !slices.Contains(m.Resolutions, in.Resolution) || !slices.Contains(m.Ratios, in.Ratio):
+		return fmt.Errorf("请选择可用的分辨率和画面比例")
+	case len(in.Assets) == 0:
+		return fmt.Errorf("先添加图片或视频素材")
+	case len(in.Assets) > core.MixMaxMaterials:
+		return fmt.Errorf("最多添加 %d 个素材", core.MixMaxMaterials)
+	case utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit:
+		return fmt.Errorf("文案最多 %d 字", core.MixScriptLimit)
+	case (mix.Narration || mix.Captions) && strings.TrimSpace(in.Prompt) == "":
+		return fmt.Errorf("开启配音或字幕时请填写文案")
+	}
+	for _, id := range in.Assets {
+		if err := a.mixAsset(ctx, user, id, "image", "video"); err != nil {
+			return err
+		}
+	}
+	if mix.Music != "" {
+		if !strings.HasPrefix(mix.Music, "asset:") {
+			return fmt.Errorf("请重新上传背景音乐")
+		}
+		if err := a.mixAsset(ctx, user, mix.MusicAsset(), "audio"); err != nil {
+			return err
+		}
+		mix.MusicVolume = math.Max(0, math.Min(1, mix.MusicVolume))
+	} else {
+		mix.MusicVolume = 0
+	}
+	if mix.Narration {
+		voices, ok := a.voiceModel(ctx, mix.TTSModel)
+		if !ok {
+			return fmt.Errorf("请选择可用的配音模型")
+		}
+		if len(voices) > 0 && !slices.Contains(voices, in.Voice) {
+			return fmt.Errorf("请选择配音音色")
+		}
+	} else {
+		mix.TTSModel, in.Voice = "", ""
+	}
+	in.Mode, in.Quality, in.TemplateID, in.SessionID = "", "", "", ""
+	return nil
+}
+
+// mixAsset: one of the user's own files of a kind, not refused by 内容安全.
+func (a *Server) mixAsset(ctx context.Context, user, id string, kinds ...string) error {
+	r, err := a.Store.Get(ctx, "assets", id)
+	if err != nil || r.Owner != user {
+		return fmt.Errorf("素材不存在或不属于当前用户")
+	}
+	var asset media.Asset
+	_ = json.Unmarshal(r.Data, &asset)
+	if asset.SecCheck == "risky" {
+		return fmt.Errorf("有素材未通过内容安全检测，请更换后重试")
+	}
+	for _, k := range kinds {
+		if strings.HasPrefix(asset.Type, k+"/") {
+			return nil
+		}
+	}
+	if slices.Contains(kinds, "audio") {
+		return fmt.Errorf("背景音乐需要上传音频文件")
+	}
+	return fmt.Errorf("AI混剪只能使用图片和视频素材")
+}
+
+// voiceModel: a usable relay 配音 model and its voices.
+func (a *Server) voiceModel(ctx context.Context, id string) ([]string, bool) {
+	m, err := a.model(ctx, id)
+	if err != nil || m.Kind != "audio" || !m.Usable() || !a.Relay.Ready() || core.ArkDirect(m.Key) {
+		return nil, false
+	}
+	var schema struct {
+		Voice []string `json:"voice"`
+	}
+	_ = json.Unmarshal(m.ParamsSchema, &schema)
+	return schema.Voice, true
+}
+
+// GET /api/mix/config: what the AI混剪 page offers. Older mini-programs read
+// /api/config's mixAvailable, which stays false: they cannot submit a mix.
+func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	m, ready := a.mixReady(ctx)
+	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{}}
+	if !ready {
+		out["message"] = "AI混剪暂未开放"
+		reply(w, 200, out)
+		return
+	}
+	out["model"] = map[string]any{"id": m.ID, "name": m.Name, "durations": m.Durations, "resolutions": m.Resolutions, "ratios": m.Ratios}
+	rows, err := store.AllRecords(ctx, a.Store, "models", "")
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	voices := []map[string]any{}
+	for _, row := range rows {
+		var vm core.Model
+		if json.Unmarshal(row.Data, &vm) != nil || vm.Kind != "audio" {
+			continue
+		}
+		if list, ok := a.voiceModel(ctx, row.ID); ok && len(list) > 0 {
+			voices = append(voices, map[string]any{"id": row.ID, "name": vm.Name, "voices": list, "sort": vm.Sort})
+		}
+	}
+	slices.SortStableFunc(voices, func(x, y map[string]any) int { return x["sort"].(int) - y["sort"].(int) })
+	out["voiceModels"] = voices
+	reply(w, 200, out)
+}

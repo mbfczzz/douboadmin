@@ -1,13 +1,14 @@
 import { showArt } from "../../utils/ui-art";
-import { loadConfig } from "../../utils/config-cache";
 import { request, error, enterPage, openPage, openTab } from "../../utils/api";
-import type { Row, Asset, Input, Config } from "../../services/types";
+import type { Row, Asset, Input } from "../../services/types";
 import {
   restoreEditorAssets,
   clearEditorAssets,
 } from "../../utils/editor-assets";
 import { mixState } from "./state";
+import type { MixConfig } from "./state";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
+import { startMix } from "./submit";
 
 Page({
   data: mixState,
@@ -38,18 +39,25 @@ Page({
       wx.removeStorageSync("mix-source-text");
       if (text && !this.data.script) this.setData({ script: text });
     }
+    // 再编辑 / 修改后再试 from 任务详情: the job's own choices.
     const draft = wx.getStorageSync("mix-draft") as Input;
     if (draft) {
       wx.removeStorageSync("mix-draft");
+      const mix = draft.mix;
       this.setData({
-        script: draft.prompt,
+        script: draft.prompt || "",
         ratio: draft.ratio,
         resolution: draft.resolution,
         duration: draft.duration,
-        style: draft.style || "clean",
-        ...(draft.mix || {}),
-        selectedVoice: draft.mix?.voice || "",
-        musicVolume: Math.round((draft.mix?.musicVolume ?? 0.2) * 100),
+        style: mix?.style || "clean",
+        keepOriginalAudio: mix?.keepOriginalAudio ?? true,
+        narration: !!mix?.narration,
+        captions: !!mix?.captions,
+        on: { narration: !!mix?.narration, captions: !!mix?.captions },
+        musicId: mix?.music || "",
+        musicVolume: Math.round((mix?.musicVolume ?? 0.2) * 100),
+        ttsModel: mix?.ttsModel || "",
+        selectedVoice: draft.voice || "",
       });
       void this.restoreAssets(draft.assets);
     }
@@ -67,21 +75,32 @@ Page({
     this.assetRevision++;
     this.revision++;
   },
+  // What AI混剪 offers now (GET /mix/config); a choice it no longer has
+  // falls back to the first it does.
   async load() {
     const version = ++this.revision;
     try {
-      const config = await loadConfig();
+      const config = await request<MixConfig>("/mix/config", "GET", undefined, undefined, false);
       if (version !== this.revision || !this.visible || this.destroyed) return;
+      const d = this.data, model = config.model;
+      const pick = <T>(list: T[] | undefined, value: T) => (!list?.length || list.includes(value) ? value : list[0]);
+      const durations = model?.durations?.length ? model.durations : [d.duration];
+      const duration = durations.includes(d.duration) ? d.duration : durations.find((n) => n >= 30) || durations[durations.length - 1];
+      const voiceModels = config.voiceModels || [];
+      const modelIndex = Math.max(0, voiceModels.findIndex((m) => m.id === d.ttsModel));
+      const voices = voiceModels[modelIndex]?.voices || [];
       this.setData({
-        config: {
-          enabled: config.mixAvailable,
-          message: config.mixMessage || "混剪功能暂未开放",
-        },
-        transcribe: false,
-        rewrite: false,
-        narration: false,
-        captions: false,
-        on: { transcribe: false, rewrite: false, narration: false, captions: false },
+        config: { ...config, message: config.message || (config.enabled ? "" : "AI混剪暂未开放") },
+        ratio: pick(model?.ratios, d.ratio),
+        resolution: pick(model?.resolutions, d.resolution),
+        durations,
+        duration,
+        durationIndex: durations.indexOf(duration),
+        scriptLimit: config.scriptLimit || 1000,
+        modelNames: voiceModels.map((m) => m.name),
+        modelIndex,
+        voices,
+        voiceIndex: Math.max(0, voices.indexOf(d.selectedVoice)),
         loadError: "",
       });
       void restoreMusic(this, version);
@@ -127,20 +146,24 @@ Page({
   },
   closed() {
     if (this.data.config?.enabled) return false;
-    error(new Error(this.data.config?.message || "混剪功能暂未开放"));
+    error(new Error(this.data.config?.message || "AI混剪暂未开放"));
     return true;
   },
+  // The slider steps through the lengths offered.
   duration(e: { detail: { value: number | string } }) {
-    this.setData({ duration: Number(e.detail.value) });
+    const i = Math.min(this.data.durations.length - 1, Math.max(0, Number(e.detail.value) || 0));
+    this.setData({ durationIndex: i, duration: this.data.durations[i] });
   },
   volume(e: WechatMiniprogram.SliderChange) {
     this.setData({ musicVolume: e.detail.value });
   },
   model(e: WechatMiniprogram.PickerChange) {
-    this.setData({ modelIndex: Number(e.detail.value) });
+    const i = Number(e.detail.value), m = this.data.config?.voiceModels?.[i];
+    this.setData({ modelIndex: i, ttsModel: m?.id || "", voices: m?.voices || [], voiceIndex: 0, selectedVoice: m?.voices[0] || "" });
   },
   voice(e: WechatMiniprogram.PickerChange) {
-    this.setData({ voiceIndex: Number(e.detail.value) });
+    const i = Number(e.detail.value);
+    this.setData({ voiceIndex: i, selectedVoice: this.data.voices[i] || "" });
   },
   chooseMusic() {
     this.setData({ musicIndex: 0, musicId: "", musicLabel: "不使用背景音乐" });
@@ -163,6 +186,6 @@ Page({
     openPage(this, { url: "/pages/hot-videos/index" });
   },
   async generate() {
-    error(new Error(this.data.config?.message || "混剪功能暂未开放"));
+    await startMix(this);
   },
 });

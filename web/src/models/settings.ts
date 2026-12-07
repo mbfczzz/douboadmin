@@ -22,21 +22,26 @@ export const modelKinds: Record<string, string> = {
   audio: "音频",
   "3d": "3D",
   upscale: "超分",
+  mix: "混剪",
 };
 // Where a model comes from: the fixed 火山方舟 Seedance / Seedream rows
 // (arkvideo: / arkimage:, never changed by 同步上游), the directly called
 // chat models (deepseek: / ark:, listed by 对话模型 settings), or the relay.
 export const officialModel = (m: Pick<Model, "key">) =>
   /^ark(video|image):/.test(m.key);
+// AI混剪, rendered on this server (FFmpeg), also fixed.
+export const mixModel = (m: Pick<Model, "key">) => m.key === "local:mix";
 export function modelSource(m: Pick<Model, "key">) {
   if (officialModel(m)) return "火山方舟官方直连，不随同步上游变化";
+  if (mixModel(m)) return "本站服务器剪辑，不随同步上游变化";
   if (/^(deepseek|ark):/.test(m.key)) return "对话模型直连，按服务接入配置列出";
   return "中转站模型目录，随同步上游更新";
 }
 
 export const supportedModel = (m: Model) =>
   ["chat", "image", "video"].includes(m.kind) ||
-  (m.kind === "audio" && m.key.startsWith("tts-"));
+  (m.kind === "audio" && m.key.startsWith("tts-")) ||
+  mixModel(m);
 export const modeLabels: Record<string, string> = {
   t2i: "文生图",
   i2i: "图生图",

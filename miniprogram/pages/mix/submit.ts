@@ -1,0 +1,64 @@
+import { error, submitInput, openTask, isNavigating } from "../../utils/api";
+import type { Row, Asset, Input } from "../../services/types";
+import type { mixState, MixConfig } from "./state";
+
+type Page = {
+  data: typeof mixState;
+  visible: boolean;
+  destroyed: boolean;
+  setData(data: Record<string, unknown>): void;
+};
+
+// The AI混剪 job the page describes (server api/mix.go checks it again).
+export function mixInput(d: typeof mixState): Input {
+  const config = d.config as MixConfig;
+  const voices = config.voiceModels?.[d.modelIndex];
+  return {
+    kind: "mix",
+    model: config.model?.id || "",
+    prompt: d.script,
+    assets: d.assets.map((a: Row<Asset>) => a.id),
+    ratio: d.ratio,
+    resolution: d.resolution,
+    duration: d.duration,
+    voice: d.narration ? voices?.voices[d.voiceIndex] || "" : "",
+    mix: {
+      style: d.style,
+      keepOriginalAudio: d.keepOriginalAudio,
+      narration: d.narration,
+      ttsModel: d.narration ? voices?.id || "" : "",
+      captions: d.captions,
+      music: d.musicId,
+      musicVolume: d.musicVolume / 100,
+    },
+  };
+}
+
+// 开始混剪: what is missing is said first; the price is confirmed (按秒)
+// before the job goes, then its 任务详情 opens.
+export async function startMix(page: Page) {
+  const d = page.data;
+  if (d.busy || d.uploading || d.restoring || isNavigating(page)) return;
+  const missing = !d.config?.enabled
+    ? d.config?.message || "AI混剪暂未开放"
+    : !d.assets.length
+      ? "先添加图片或视频素材"
+      : d.restoreError
+        ? d.restoreError
+        : (d.narration || d.captions) && !d.script.trim()
+          ? "开启配音或字幕时请填写文案"
+          : d.narration && !d.config.voiceModels?.length
+            ? "暂无可用的配音，请关闭 AI 配音后再试"
+            : "";
+  if (missing) return error(new Error(missing));
+  page.setData({ busy: true });
+  try {
+    const job = await submitInput(mixInput(d), "mix");
+    if (page.visible && !page.destroyed) openTask(job.id, page);
+    else wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
+  } catch (e) {
+    error(e);
+  } finally {
+    if (!page.destroyed) page.setData({ busy: false });
+  }
+}

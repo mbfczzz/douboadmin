@@ -1,5 +1,5 @@
 import type { Model } from "../api";
-import { officialModel, supportedModel } from "./settings";
+import { mixModel, officialModel, supportedModel } from "./settings";
 
 // Publish switch plus the state label shown in the model table.
 export default function ModelState({
@@ -31,7 +31,9 @@ export default function ModelState({
           : !model.available
             ? officialModel(model)
               ? "未配置火山方舟 Key" // fixed Seedance / Seedream models: not the relay's
-              : "上游不可用"
+              : mixModel(model)
+                ? "服务器缺少剪辑组件"
+                : "上游不可用"
             : !supportedModel(model)
               ? "未开放创作"
               : model.published

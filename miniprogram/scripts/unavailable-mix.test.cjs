@@ -29,11 +29,11 @@ test("the full mix form works locally; only service actions say it is not open",
     page = h.page("mix"),
     toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
-  page.setData({ config: { enabled: false, message: "混剪功能暂未开放" } });
+  page.setData({ config: { enabled: false, message: "混剪功能暂未开放" }, durations: [10, 15, 30, 45, 60] });
   // Settings respond even while the service is closed.
   page.option({ currentTarget: { dataset: { field: "style", value: "rhythm" } } });
   page.flip({ currentTarget: { dataset: { field: "narration" } } });
-  page.duration({ detail: { value: 45 } });
+  page.duration({ detail: { value: 3 } }); // the slider steps through the lengths offered
   assert.equal(page.data.style, "rhythm");
   assert.equal(page.data.narration, true);
   assert.equal(page.data.on.narration, true);

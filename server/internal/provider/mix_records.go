@@ -1,0 +1,125 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/media"
+	"doubo/server/internal/mixplan"
+	"doubo/server/internal/mixrender"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+)
+
+// recordLength prices the cut on its real length: shorter materials than
+// the target cost less (at most the hold). Free or settled jobs are left alone.
+func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) error {
+	row, err := p.Store.Get(ctx, "job_billing", j.ID)
+	if errors.Is(err, core.ErrNotFound) || seconds <= 0 || j.Input.Duration <= 0 {
+		return nil
+	}
+	var bill core.JobBilling
+	if err == nil {
+		err = json.Unmarshal(row.Data, &bill)
+	}
+	if err != nil || bill.State != "reserved" || bill.UsedUnits != nil {
+		return err
+	}
+	share := math.Min(1, math.Ceil(seconds)/float64(j.Input.Duration))
+	used := int64(math.Ceil(float64(bill.Units) * share))
+	bill.UsedUnits = &used
+	row.Data = core.Data(bill)
+	_, err = p.Store.Put(ctx, "job_billing", row, row.Version)
+	return err
+}
+
+// narrationFailed ends the mix with the 配音's own reason (its code read
+// from the tts turn's record: content review, an unusable voice …).
+func (p *Mix) narrationFailed(ctx context.Context, j core.Job, row *core.Record, e Execution, err error) error {
+	code := 0
+	if r, e2 := p.Store.Get(ctx, "executions", Narration(j).ID); e2 == nil {
+		var tts Execution
+		if json.Unmarshal(r.Data, &tts) == nil {
+			code = tts.ErrorCode
+		}
+	}
+	return p.fail(ctx, row, e, code, "配音生成失败，请修改文案或换个音色后再试", "配音："+err.Error())
+}
+
+// fail ends the job; code is the relay-style code the user's message comes
+// from (5002 审核, 5003 参数, 5103 素材无法解析; 0 a system error). The
+// user's to fix is shown as written.
+func (p *Mix) fail(ctx context.Context, row *core.Record, e Execution, code int, message, cause string) error {
+	e.Phase, e.Error, e.ErrorCode, e.ErrorCause = "failed", message, code, cause
+	e.ErrorEditable, e.ErrorRetryable = code != 0, code == 0
+	if code != 0 {
+		e.ErrorType = ChatInputError
+	}
+	if p.checkpoint(context.WithoutCancel(ctx), row, e) != nil {
+		return ErrPending
+	}
+	return errors.New(message)
+}
+
+func (p *Mix) checkpoint(ctx context.Context, row *core.Record, e Execution) error {
+	v, err := p.Store.Put(ctx, "executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
+	if err == nil {
+		*row = v
+	}
+	return err
+}
+
+func (p *Mix) note(ctx context.Context, row *core.Record, e Execution, note string) {
+	if e.Note != note {
+		e.Note = note
+		_ = p.checkpoint(context.WithoutCancel(ctx), row, e)
+	}
+}
+
+var errMaterialGone = errors.New("素材不可用")
+
+// fetch is a small file of the user's (music, 配音) as a local path.
+func (p *Mix) fetch(ctx context.Context, j core.Job, id, dir string, kinds ...string) (string, error) {
+	a, err := p.Media.MixAsset(ctx, j.UserID, id, kinds...)
+	if err != nil {
+		return "", err
+	}
+	path, _, err := p.Media.MixFetch(ctx, a, dir)
+	return path, err
+}
+
+// cut makes every piece a segment, one material at a time (fetched, its
+// pieces cut, then removed: one original on disk at most), and joins them.
+func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []media.MixAsset, pieces []mixplan.Piece, out string) (float64, error) {
+	segs, lengths := make([]string, len(pieces)), make([]float64, len(pieces))
+	for i, a := range assets {
+		key := fmt.Sprint(i)
+		var path string
+		var temp bool
+		for k, piece := range pieces {
+			if piece.Clip.Path != key {
+				continue
+			}
+			if path == "" {
+				var err error
+				if path, temp, err = p.Media.MixFetch(ctx, a, job.Dir); err != nil {
+					return 0, fmt.Errorf("%w：%v", errMaterialGone, err)
+				}
+			}
+			piece.Clip.Path, segs[k] = path, filepath.Join(job.Dir, fmt.Sprintf("seg%03d.mp4", k))
+			d, err := p.Renderer.Segment(ctx, piece, job, segs[k])
+			if err != nil {
+				return 0, err
+			}
+			lengths[k] = d
+		}
+		if temp {
+			_ = os.Remove(path)
+		}
+		_ = p.Store.Progress(ctx, j, 20+60*(i+1)/len(assets), "正在剪辑…")
+	}
+	return p.Renderer.Join(ctx, job, segs, lengths, out)
+}

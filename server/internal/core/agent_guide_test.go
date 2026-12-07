@@ -20,8 +20,8 @@ func TestTheAgentKnowsHowDouboIsUsed(t *testing.T) {
 			t.Error("the guide goes with the fixed part, before the skill")
 		}
 	}
-	if !strings.Contains(agentGuide, "AI混剪、数字人") { // AI混剪's page opens, but it does not generate yet
-		t.Error("AI混剪 told as available")
+	if !strings.Contains(agentGuide, "AI混剪（上传 1–10 个图片和视频") || !strings.Contains(agentGuide, "暂未开放时就是还不能用") { // open while the server can render it
+		t.Error("AI混剪 not told as it is")
 	}
 	for _, never := range []string{"中转", "上游", "购买积分", "去充值"} {
 		if strings.Contains(agentGuide, never) {

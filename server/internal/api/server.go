@@ -8,6 +8,7 @@ import (
 	"doubo/server/internal/billing"
 	"doubo/server/internal/hotvideo"
 	"doubo/server/internal/media"
+	"doubo/server/internal/mixrender"
 	"doubo/server/internal/partners"
 	"doubo/server/internal/payments"
 	"doubo/server/internal/relay"
@@ -68,6 +69,8 @@ type Server struct {
 	// ArkVideo generates the fixed Seedance models at 火山方舟 (worker side);
 	// the API checks it is set up before taking a job for them.
 	ArkVideo *arkvideo.Client
+	// MixTools render AI混剪 on this server (FFmpeg); not Ready when absent.
+	MixTools mixrender.Tools
 	// errorRules caches 错误归档 for failure views (error_rules.go).
 	errorRules errorRules
 	featured   featuredLists // 优秀作品's list, kept a minute (featured_cache.go)

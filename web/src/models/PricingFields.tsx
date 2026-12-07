@@ -10,7 +10,7 @@ import VideoTokenPricing from "./VideoTokenPricing";
 export default function PricingFields({ model: m, onChange }: SettingsProps) {
   const s = m.settings,
     e = effectiveModel(m),
-    video = m.kind === "video",
+    video = m.kind === "video" || m.kind === "mix", // priced by length (AI混剪: per second of the cut)
     resolutionOrder = video ? videoResolutions : imageResolutions,
     resolutions = s.hideResolution
       ? []

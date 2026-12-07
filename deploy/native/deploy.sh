@@ -14,7 +14,9 @@ done
 # 一键复刻 cuts the original to the model's reference limit, without sound,
 # with ffmpeg; without it the whole original is sent (works, but long videos
 # can exceed the model's limit).
-command -v ffmpeg >/dev/null || echo "Warning: ffmpeg is not installed (apt-get install -y ffmpeg); 一键复刻 will send whole original videos." >&2
+command -v ffmpeg >/dev/null || echo "Warning: ffmpeg is not installed (apt-get install -y ffmpeg); 一键复刻 will send whole original videos and AI混剪 is unavailable." >&2
+# AI混剪 burns subtitles in with a CJK font.
+command -v fc-list >/dev/null && fc-list :lang=zh | grep -q . || echo "Warning: no Chinese font found (apt-get install -y fonts-noto-cjk); AI混剪 subtitles would not show." >&2
 
 mkdir -p "$base/shared/media" "$base/shared/web/assets" /etc/doubo
 exec 9> "$base/deploy.lock"

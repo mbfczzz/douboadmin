@@ -62,12 +62,13 @@ func QuoteDetail(model core.Model, input core.JobInput) (int64, bool, error) {
 	price, perSecond := model.Points, false
 	s := model.Settings
 	visibleGrid := len(model.Resolutions) > 0 && (input.Kind != "video" || s.VideoBillingMode == "per_request" || len(model.Durations) > 0)
-	if !s.HideResolution && visibleGrid && (input.Kind == "image" || input.Kind == "video") {
+	timed := input.Kind == "video" || input.Kind == "mix" // priced by length: a row per duration
+	if !s.HideResolution && visibleGrid && (input.Kind == "image" || timed) {
 		row := input.Quality
 		if row == "" || s.HideQuality || len(model.Qualities) == 0 {
 			row = "default"
 		}
-		if input.Kind == "video" {
+		if timed {
 			row = strconv.Itoa(input.Duration) + "s"
 		}
 		if input.Kind == "video" && s.VideoBillingMode == "per_request" {
@@ -75,7 +76,7 @@ func QuoteDetail(model core.Model, input core.JobInput) (int64, bool, error) {
 				price = p
 			}
 		} else if p, configured := s.PriceMatrix[row][input.Resolution]; configured {
-			price, perSecond = p, input.Kind == "video" && input.Duration > 0
+			price, perSecond = p, timed && input.Duration > 0
 		}
 	}
 	units, err := core.PointUnits(price)

@@ -20,6 +20,7 @@ func New(region, bucket, key, secret string) *OSS {
 	cfg := oss.LoadDefaultConfig().WithRegion(region).WithCredentialsProvider(credentials.NewStaticCredentialsProvider(key, secret)).WithReadWriteTimeout(60 * time.Second)
 	return &OSS{client: oss.NewClient(cfg), bucket: bucket}
 }
+
 func (o *OSS) Put(ctx context.Context, key string, body io.Reader, contentType string) error {
 	_, err := o.client.PutObject(ctx, &oss.PutObjectRequest{Bucket: oss.Ptr(o.bucket), Key: oss.Ptr(key), Body: body, ContentType: oss.Ptr(contentType), Acl: oss.ObjectACLPrivate, ForbidOverwrite: oss.Ptr("true")})
 	return err

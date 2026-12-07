@@ -69,6 +69,8 @@ type JobInput struct {
 	// Source "upload" marks a finished video an administrator uploaded for
 	// the user: a work, but never a generation (no model, billing or stats).
 	Source string `json:"source,omitempty"`
+	// Mix: an AI混剪 job's choices (kind "mix", core/cloud_mix.go).
+	Mix *MixInput `json:"mix,omitempty"`
 }
 
 // Uploaded reports a work uploaded through 作品管理 rather than generated.

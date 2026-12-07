@@ -89,18 +89,15 @@ export interface Input {
   purpose?: string;
   feature?: string; // the 创作 preset it came from, for 功能使用 statistics
   sourceId?: string;
+  // AI混剪 (kind "mix"): prompt is the 旁白 / 字幕 text, voice the 配音 voice.
   mix?: {
-    autoScenes: boolean;
-    transcribe: boolean;
-    rewrite: boolean;
-    narration: boolean;
-    voice: string;
-    ttsModel: string;
-    rewriteModel: string;
-    captions: boolean;
-    musicId: string;
-    musicVolume: number;
+    style: string;
     keepOriginalAudio: boolean;
+    narration: boolean;
+    ttsModel?: string;
+    captions: boolean;
+    music?: string; // "asset:<id>", the user's own audio file
+    musicVolume: number; // 0–1
   };
   quality?: string;
   mode?: string;

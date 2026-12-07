@@ -11,11 +11,13 @@ export const modelSections = {
 } as const;
 export type ModelSection = keyof typeof modelSections;
 
-// Chat models are priced per token; audio has no pricing of its own.
+// Chat models are priced per token; audio has no pricing of its own;
+// AI混剪 by the second of the cut (a row per target length).
 export const sectionsFor = (model: Model) =>
   (Object.keys(modelSections) as ModelSection[]).filter(
     (key) =>
-      key !== "pricing" || ["image", "video", "chat"].includes(model.kind),
+      key !== "pricing" ||
+      ["image", "video", "chat", "mix"].includes(model.kind),
   );
 
 // Labels for the change summary of a model save.

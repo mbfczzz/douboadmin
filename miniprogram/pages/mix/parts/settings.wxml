@@ -7,10 +7,6 @@
       <text>{{item.label}}</text>
     </view>
   </view>
-  <view class="biz-row mix-switch-row">
-    <text>自动识别镜头</text>
-    <switch checked="{{autoScenes}}" color="#00c8dc" data-field="autoScenes" bindchange="toggle" />
-  </view>
   <text class="mix-label">画面比例</text>
   <view class="mix-tiles">
     <view wx:for="{{ratios}}" wx:key="value" class="mix-tile {{ratio===item.value?'on':''}}" data-field="ratio" data-value="{{item.value}}" bindtap="option" aria-role="button" aria-label="{{item.value+(ratio===item.value?'，已选中':'')}}">
@@ -24,5 +20,5 @@
     <view class="{{resolution==='1080p'?'selected':''}}" data-field="resolution" data-value="1080p" bindtap="option">1080p</view>
   </view>
   <view class="row mix-label"><text>目标时长</text><text class="mix-value">{{duration}} 秒</text></view>
-  <slider class="mix-slider" min="5" max="120" step="5" value="{{duration}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="duration" bindchange="duration" />
+  <slider class="mix-slider" min="0" max="{{durations.length-1}}" step="1" value="{{durationIndex}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="duration" bindchange="duration" />
 </view>

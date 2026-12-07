@@ -55,7 +55,10 @@ export const groupMeta: Record<
     capability: "subscription",
   },
   site: { icon: Globe, desc: "分享页与回调使用的公开地址" },
-  alerts: { icon: Siren, desc: "算力余额、生成报错、开通申请、充值到账推送到企业微信群" },
+  alerts: {
+    icon: Siren,
+    desc: "算力余额、生成报错、开通申请、充值到账推送到企业微信群",
+  },
 };
 
 // A group counts as configured when the platform reports the capability, or

@@ -7,7 +7,7 @@
 - React 页面按路由懒加载；只请求当前页面数据；切换页面取消旧请求。禁止恢复一个入口文件包含所有页面的结构。
 - 小程序保持微信原生 + TypeScript + TDesign；TDesign 组件按页面声明，使用现有 SDK，发布时排除测试、文档、开发工具和未使用文件。
 - Go 优先使用标准库与小型专用依赖。接口按业务域拆文件，保持数据库幂等、版本校验和租约保护。
-- Agent 的文字回复、素材理解和创作方案可使用直连的 DeepSeek / 火山方舟对话模型。所有图片、视频及其他媒体生成必须调用豆播 `/api/jobs/quote` 与 `/api/jobs`；除下面的例外，都走「视频站点配置」的中转创作链路，不得从 Agent、小程序或豆播服务器直接调用任何第三方图片/视频生成接口。仅有的例外：模型管理里固定的火山方舟 Seedance 视频模型（`arkvideo:` 开头，见 `server/internal/arkvideo`）和 Seedream 图片模型（`arkimage:` 开头，见 `server/internal/arkimage`），由 Worker 用「火山方舟官方生成」的独立 Key 调用方舟官方接口；它们同样只能经由 `/api/jobs` 提交（Agent 只能出方案，经「确认生成」走创作接口），不得新增其他直连生成模型。
+- Agent 的文字回复、素材理解和创作方案可使用直连的 DeepSeek / 火山方舟对话模型。所有图片、视频及其他媒体生成必须调用豆播 `/api/jobs/quote` 与 `/api/jobs`；除下面的例外，都走「视频站点配置」的中转创作链路，不得从 Agent、小程序或豆播服务器直接调用任何第三方图片/视频生成接口。仅有的例外：模型管理里固定的火山方舟 Seedance 视频模型（`arkvideo:` 开头，见 `server/internal/arkvideo`）和 Seedream 图片模型（`arkimage:` 开头，见 `server/internal/arkimage`），由 Worker 用「火山方舟官方生成」的独立 Key 调用方舟官方接口；它们同样只能经由 `/api/jobs` 提交（Agent 只能出方案，经「确认生成」走创作接口），不得新增其他直连生成模型。AI混剪不属于生成：Worker 在本站服务器上用 FFmpeg 剪辑用户自己的素材（`local:mix`，见 `server/internal/mixplan`、`server/internal/mixrender`），不调用任何第三方剪辑或生成接口，同样只能经由 `/api/jobs`（kind `mix`）提交；它的配音走中转站的 tts 模型。
 - 新依赖先确认必要性、维护状态和兼容性；不为“最新”引入预览版或不必要的库。锁文件必须保留，构建工具放 devDependencies。
 - 运行 `node scripts/check-structure.mjs`、相关工程构建及对应回归测试。Web 按 `docs/web-performance-budget.md` 检查真实首屏、按需模块与基线增量；总体积用于趋势提醒。禁止自动刷新基线、跳过性能检查或仅提高上限掩盖回归；有意增长须说明原因并提交基线差异。小程序源码估算与微信最终上传包分开验证。
 - 包体积报告明确区分：首屏静态依赖、全部异步块、源码依赖估算、微信最终上传包。不得以 node_modules 大小冒充线上包体积。

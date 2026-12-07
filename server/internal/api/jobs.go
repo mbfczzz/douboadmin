@@ -127,6 +127,10 @@ func (a *Server) retry(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "只有失败任务可以重试")
 		return
 	}
+	if core.RetiredMix(j.Input) {
+		fail(w, 409, "旧版混剪任务已停止支持，请重新创作")
+		return
+	}
 	if !j.Retryable {
 		fail(w, 409, "该任务结果正在核实，请稍后查看或联系客服")
 		return

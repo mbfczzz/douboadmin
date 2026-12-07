@@ -58,7 +58,7 @@ func (a *Server) resumeJob(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "任务已超过处理时限，请重新创作")
 		return
 	}
-	if !core.IsGeneration(job.Input.Kind) && job.Input.Kind != "import" {
+	if !core.IsGeneration(job.Input.Kind) && job.Input.Kind != "import" || core.RetiredMix(job.Input) {
 		fail(w, 409, "该任务类型已停止支持，不能恢复执行")
 		return
 	}
