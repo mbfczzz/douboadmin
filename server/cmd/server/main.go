@@ -108,6 +108,17 @@ func run() error {
 	cfg.WeChatCodeVersion = env("WECHAT_CODE_VERSION", "trial")
 	cfg.RequireActivation = true
 	app := api.New(s, api.NewSessions(rc), cfg)
+	if command == "serve" { // one device per account: sign-ins from before it come under it
+		go func() {
+			c, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			if users, ended, err := app.Sessions.AdoptSignIns(c); err != nil {
+				slog.Warn("单设备登录：整理已有登录失败（下次启动再试）", "error", err)
+			} else if users > 0 {
+				slog.Info("单设备登录：已整理已有登录", "users", users, "ended", ended)
+			}
+		}()
+	}
 	if command == "serve" {
 		bootstrapCtx, bootstrapCancel := context.WithTimeout(ctx, 10*time.Second)
 		changed, bootstrapErr := app.SyncInitialAdmin(bootstrapCtx)

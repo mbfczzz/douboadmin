@@ -77,6 +77,7 @@ func TestPhoneClaimSettlesPreviousPendingBind(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	session.Token = signedIn(t, w.Body.Bytes()) // the sign-in before has ended
 	_, registration, e := recordOf[core.Registration](t.Context(), a.Store, "registrations", session.UserID)
 	if e != nil || registration.Status != "approved" {
 		t.Fatal("pending review remains", e)

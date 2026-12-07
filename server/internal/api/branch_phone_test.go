@@ -69,7 +69,7 @@ func TestVerifiedBranchPhoneSkipsScanAndKeepsChildren(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if access := accessOf(t, a, session.Token); access.Active {
+	if access := accessOf(t, a, signedIn(t, w.Body.Bytes())); access.Active {
 		t.Fatal("login undid admin unbind")
 	}
 }
@@ -94,7 +94,7 @@ func TestBranchPhoneRequiresVerifiedOwnershipEvenWhenSMSProfileDisabled(t *testi
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if access := accessOf(t, a, session.Token); !access.Active || access.PartnerID != branch.ID {
+	if access := accessOf(t, a, signedIn(t, w.Body.Bytes())); !access.Active || access.PartnerID != branch.ID {
 		t.Fatal(access)
 	}
 }

@@ -41,10 +41,13 @@ func TestDeleteIncludesUniqueCurrentUsersAndRevokesAllClientSessions(t *testing.
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	for _, token := range []string{first, second} {
-		if w = call(a, "GET", "/api/me", token, "", nil); w.Code != 403 {
-			t.Fatal("old session accepted", w.Code)
-		}
+	// The first device was already signed out by the second sign-in (one
+	// device per account); the live one is refused as the account is deleted.
+	if w = call(a, "GET", "/api/me", first, "", nil); w.Code != 401 {
+		t.Fatal("old session accepted", w.Code)
+	}
+	if w = call(a, "GET", "/api/me", second, "", nil); w.Code != 403 {
+		t.Fatal("the live session accepted after deletion", w.Code)
 	}
 	for _, user := range []string{"user-a", "owner"} {
 		_, data, e := recordOf[map[string]any](t.Context(), a.Store, "users", user)

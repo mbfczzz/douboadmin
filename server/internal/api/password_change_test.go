@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 修改密码 needs a code texted to the account's verified phone; the first
@@ -49,9 +50,11 @@ func TestChangingAPasswordNeedsACodeToTheVerifiedPhone(t *testing.T) {
 	if _, c, _ := recordOf[smsCode](t.Context(), a.Store, "sms_codes", "user-a"); c.Attempts != 1 {
 		t.Fatal("a wrong guess is counted", c.Attempts)
 	}
-	if w := passwordLoginAs(a, "13800138000", "Abc12345"); w.Code != 200 {
+	w := passwordLoginAs(a, "13800138000", "Abc12345")
+	if w.Code != 200 {
 		t.Fatal("unchanged until the code is right", w.Code)
 	}
+	user = signedIn(t, w.Body.Bytes()) // this device from now on (the sign-in before has ended)
 	if got := change(sms.code); got != "ok" {
 		t.Fatal(got)
 	}
@@ -62,9 +65,11 @@ func TestChangingAPasswordNeedsACodeToTheVerifiedPhone(t *testing.T) {
 	if w := passwordLoginAs(a, "13800138000", "Abc12345"); w.Code != 401 {
 		t.Fatal("the old password still works", w.Code)
 	}
-	if w := passwordLoginAs(a, "13800138000", "Newpas99"); w.Code != 200 {
+	w = passwordLoginAs(a, "13800138000", "Newpas99")
+	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	user = signedIn(t, w.Body.Bytes())
 	// A code texted to another number (registration) does not change it.
 	resetRateLimits(a)
 	if w := call(a, "POST", "/api/access/sms", user, "", map[string]string{"phone": "13700137000"}); w.Code != 200 || sms.phone != "13700137000" {
@@ -98,22 +103,34 @@ func passwordSession(t *testing.T, a *Server, password string) string {
 	return s.Token
 }
 
-// 修改密码 ends the other password sign-ins, not the one that changed it nor
-// those of 手机号授权 / 验证码.
+// 修改密码 keeps the session that changed it (the account's only one: a
+// sign-in, by password or any other way, ends the one before); the new
+// password signs in, ending it in turn.
 func TestChangingThePasswordEndsOtherPasswordSessions(t *testing.T) {
 	a, wechat, _ := passwordFixture(t)
 	setPasswordAs(t, a, wechat, "Abc12345")
-	mine, other := passwordSession(t, a, "Abc12345"), passwordSession(t, a, "Abc12345")
+	mine := passwordSession(t, a, "Abc12345")
 	changePasswordAs(t, a, mine, "Newpas99")
-	for token, want := range map[string]int{mine: 200, other: 401, wechat: 200} {
+	for token, want := range map[string]int{mine: 200, wechat: 401} {
 		if w := call(a, "GET", "/api/me/password", token, "", nil); w.Code != want {
-			t.Fatal(token == other, w.Code, w.Body.String())
+			t.Fatal(token == wechat, w.Code, w.Body.String())
 		}
 	}
-	if w := call(a, "GET", "/api/me", other, "", nil); w.Code != 401 || !strings.Contains(w.Body.String(), "密码已修改，请重新登录") {
+	if w := call(a, "GET", "/api/me", passwordSession(t, a, "Newpas99"), "", nil); w.Code != 200 {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := call(a, "GET", "/api/me", passwordSession(t, a, "Newpas99"), "", nil); w.Code != 200 {
+	if w := call(a, "GET", "/api/me", mine, "", nil); w.Code != 401 || !strings.Contains(w.Body.String(), "其他设备登录") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	// A password changed under a password session (by any path) still ends it.
+	current := passwordSession(t, a, "Newpas99")
+	row, pw, _ := recordOf[userPassword](t.Context(), a.Store, "user_passwords", "user-a")
+	pw.ChangedAt = pw.ChangedAt.Add(time.Second)
+	row.Data = core.Data(pw)
+	if _, e := a.Store.Put(t.Context(), "user_passwords", row, row.Version); e != nil {
+		t.Fatal(e)
+	}
+	if w := call(a, "GET", "/api/me", current, "", nil); w.Code != 401 || !strings.Contains(w.Body.String(), "密码已修改，请重新登录") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
@@ -140,7 +157,8 @@ func TestPasswordSessionCannotMoveThePhone(t *testing.T) {
 	if w := edit(token); w.Code != 403 || !strings.Contains(w.Body.String(), passwordSessionPhone) {
 		t.Fatal(w.Code, w.Body.String())
 	}
-	if w := edit(wechat); w.Code != 200 {
+	other, _ := a.Sessions.Create(t.Context(), "user-a", "user") // signed in by 手机号授权 instead
+	if w := edit(other); w.Code != 200 {
 		t.Fatal("other sign-ins keep their rules", w.Code, w.Body.String())
 	}
 }

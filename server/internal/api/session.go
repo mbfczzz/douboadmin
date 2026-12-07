@@ -18,6 +18,8 @@ type Identity struct {
 	PasswordVersion string `json:"passwordVersion,omitempty"`
 	Account         string `json:"account,omitempty"`
 	AdminRole       string `json:"adminRole,omitempty"`
+	// Replaced: a sign-in elsewhere ended this session (session_single.go).
+	Replaced bool `json:"replaced,omitempty"`
 	// Resolved per request from the account and role; never persisted in the session.
 	PartnerID string    `json:"-"`
 	Menus     []string  `json:"-"`
@@ -29,6 +31,7 @@ type Sessions struct {
 	Redis  *redis.Client
 	mu     sync.Mutex
 	local  map[string]Identity
+	users  map[string]string // a user's live session (by token key), without Redis
 	limits map[string]bucket
 }
 type bucket struct {
@@ -37,7 +40,7 @@ type bucket struct {
 }
 
 func NewSessions(r *redis.Client) *Sessions {
-	return &Sessions{Redis: r, local: map[string]Identity{}, limits: map[string]bucket{}}
+	return &Sessions{Redis: r, local: map[string]Identity{}, users: map[string]string{}, limits: map[string]bucket{}}
 }
 func tokenKey(t string) string {
 	h := sha256.Sum256([]byte(t))
@@ -65,6 +68,9 @@ func passwordVersion(t time.Time) string {
 }
 func (s *Sessions) create(ctx context.Context, v Identity) (string, error) {
 	token := core.NewID() + core.NewID()
+	if v.Role == "user" { // one device per account
+		return token, s.createUser(ctx, token, v)
+	}
 	if s.Redis != nil {
 		b, _ := json.Marshal(v)
 		return token, s.Redis.Set(ctx, tokenKey(token), b, 24*time.Hour).Err()
@@ -82,18 +88,16 @@ func (s *Sessions) create(ctx context.Context, v Identity) (string, error) {
 
 // update rewrites a live session in place, keeping its expiry; a session
 // already gone stays gone.
+// A session ended by a sign-in elsewhere stays ended (checked in the same
+// step as the write: a sign-in cannot slip between them).
 func (s *Sessions) update(ctx context.Context, t string, v Identity) error {
 	if s.Redis != nil {
 		b, _ := json.Marshal(v)
-		err := s.Redis.SetArgs(ctx, tokenKey(t), b, redis.SetArgs{Mode: "XX", KeepTTL: true}).Err()
-		if errors.Is(err, redis.Nil) {
-			return nil
-		}
-		return err
+		return s.Redis.Eval(ctx, updateScript, []string{tokenKey(t)}, b).Err()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if _, ok := s.local[tokenKey(t)]; ok {
+	if old, ok := s.local[tokenKey(t)]; ok && !old.Replaced {
 		s.local[tokenKey(t)] = v
 	}
 	return nil
@@ -112,6 +116,9 @@ func (s *Sessions) Get(ctx context.Context, t string) (Identity, error) {
 		if err == nil && !v.Expires.After(time.Now()) {
 			return v, core.ErrNotFound
 		}
+		if err == nil && v.Replaced {
+			return v, errSessionReplaced
+		}
 		return v, err
 	}
 	s.mu.Lock()
@@ -119,6 +126,9 @@ func (s *Sessions) Get(ctx context.Context, t string) (Identity, error) {
 	v, ok := s.local[tokenKey(t)]
 	if !ok || v.Expires.Before(time.Now()) {
 		return v, core.ErrNotFound
+	}
+	if v.Replaced {
+		return v, errSessionReplaced
 	}
 	return v, nil
 }

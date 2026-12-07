@@ -112,8 +112,9 @@ func TestPasswordLoginWorksOnceTheOwnerSetsOne(t *testing.T) {
 	if row, _ := a.Store.Get(t.Context(), "users", "user-a"); strings.Contains(string(row.Data), "$2a$") || strings.Contains(me.Body.String(), "$2a$") || strings.Contains(w.Body.String(), "$2a$") {
 		t.Fatal("the hash left user_passwords")
 	}
-	// Changing it: the old one stops working.
-	changePasswordAs(t, a, user, "Newpas99")
+	// Changing it (on this device: the password sign-in ended the one
+	// before): the old one stops working.
+	changePasswordAs(t, a, s.Token, "Newpas99")
 	if w := passwordLoginAs(a, "13800138000", "Abc12345"); w.Code != 401 {
 		t.Fatal("the old password still works", w.Code)
 	}
@@ -153,6 +154,7 @@ func TestPasswordLoginLocksAfterFiveTries(t *testing.T) {
 		}
 	}
 	// Signed in another way, changing it (the phone verified again) unlocks it.
+	user, _ = a.Sessions.Create(t.Context(), "user-a", "user") // signed in again (the password sign-in ended it)
 	changePasswordAs(t, a, user, "Abc12345")
 	resetRateLimits(a)
 	if w := passwordLoginAs(a, "13800138000", "Abc12345"); w.Code != 200 {

@@ -56,7 +56,9 @@ func (a *Server) auth(role string, h http.HandlerFunc) http.HandlerFunc {
 		}
 		v, err := a.Sessions.Get(r.Context(), t)
 		if err != nil {
-			if errors.Is(err, core.ErrNotFound) {
+			if errors.Is(err, errSessionReplaced) {
+				reply(w, 401, map[string]string{"code": "SESSION_REPLACED", "error": replacedMessage})
+			} else if errors.Is(err, core.ErrNotFound) {
 				fail(w, 401, "请先登录")
 			} else {
 				dbError(w, err)
