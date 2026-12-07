@@ -5,6 +5,7 @@ import { trialDebug } from "./trial-debug";
 import { clientCapabilityHeaders } from "./client-capabilities";
 
 import type { AccessStatus } from "./access-types";
+import { sessionReplaced } from "./session-notice";
 export type { AccessStatus } from "./access-types";
 
 let redirecting = false;
@@ -47,12 +48,14 @@ export function accessStatus(): Promise<AccessStatus> {
               reject(new AuthCancelledError());
               return;
             }
+            const data = r.data as AccessStatus & { error?: string; code?: string };
             if (r.statusCode === 401) {
               clearSession();
+              // Signed in on another device: say so (the login page follows).
+              if (data?.code === "SESSION_REPLACED") sessionReplaced(token, data.error);
               resolve({ active: false, status: "login" });
               return;
             }
-            const data = r.data as AccessStatus & { error?: string; code?: string };
             if (r.statusCode === 403 && data.code === "ACCOUNT_DELETED") {
               forgetDeletedAccount();
               resolve({ active: false, status: "login" });

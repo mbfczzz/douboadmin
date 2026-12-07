@@ -4,6 +4,7 @@ import {
   AuthCancelledError,
   SessionExpiredError,
   RequestError,
+  sessionEnded,
 } from "./errors";
 import { media } from "./media";
 import type { Row, Asset, ResponseMeta } from "./types";
@@ -11,6 +12,7 @@ import { requestPurpose } from "./login-context";
 import { activationRedirect } from "./access";
 import { trialDebug } from "./trial-debug";
 import { clientCapabilityHeaders } from "./client-capabilities";
+import { sessionReplaced } from "./session-notice";
 function accountFailure(meta: ResponseMeta, status: number) {
   if (status !== 403 || !["ACCOUNT_DELETED", "ACCOUNT_DISABLED"].includes(meta?.code || "")) return;
   if (meta.code === "ACCOUNT_DELETED") forgetDeletedAccount();
@@ -66,10 +68,11 @@ export function request<T>(
             const blocked = accountFailure(meta, res.statusCode);
             if (blocked) { reject(blocked); return; }
             if (auth && res.statusCode === 401) {
+              if (meta?.code === "SESSION_REPLACED" && sentToken) sessionReplaced(sentToken, meta.error);
               if (storedToken() === sentToken) clearSession();
               if (wx.getStorageSync("activation-required"))
                 activationRedirect();
-              reject(new SessionExpiredError());
+              reject(sessionEnded(meta));
               return;
             }
             if (
@@ -148,7 +151,10 @@ export function upload(
               if (storedToken() !== sentToken) throw new AuthCancelledError();
               if (r.statusCode === 401) {
                 if (storedToken() === sentToken) clearSession();
-                throw new SessionExpiredError();
+                let meta: ResponseMeta | undefined;
+                try { meta = JSON.parse(r.data); } catch { meta = undefined; }
+                if (meta?.code === "SESSION_REPLACED") sessionReplaced(sentToken, meta.error);
+                throw sessionEnded(meta);
               }
               const d = JSON.parse(r.data);
               const blocked = accountFailure(d, r.statusCode);
