@@ -27,6 +27,16 @@ func TestTheScriptIsRewrittenForTheCut(t *testing.T) {
 	if _ = json.Unmarshal(call(a, "GET", "/api/mix/config", "", "", nil).Body.Bytes(), &cfg); !cfg.Rewrite {
 		t.Fatal("not offered")
 	}
+	// AI混剪 closed (下架 in 模型管理): no 改写 either.
+	off, offUser := mixFixture(t, false)
+	off.ChatReady, off.Ask = true, a.Ask
+	if w := call(off, "POST", "/api/mix/rewrite", offUser, "", body); w.Code != 400 || !strings.Contains(w.Body.String(), "暂不可用") || asked != "" {
+		t.Fatal("rewritten while AI混剪 is closed", w.Code, w.Body.String())
+	}
+	_ = json.Unmarshal(call(off, "GET", "/api/mix/config", "", "", nil).Body.Bytes(), &cfg)
+	if cfg.Rewrite {
+		t.Fatal("offered while AI混剪 is closed")
+	}
 	if w := call(a, "POST", "/api/mix/rewrite", user, "", map[string]any{"script": " "}); w.Code != 400 || !strings.Contains(w.Body.String(), "先写下") {
 		t.Fatal(w.Code, w.Body.String())
 	}

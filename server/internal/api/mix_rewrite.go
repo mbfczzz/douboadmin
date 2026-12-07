@@ -25,8 +25,16 @@ const rewriteSystem = `你是短视频口播文案编辑。把用户给的文案
 4. 保留原文里的店名、商品名、价格、时间、地址等事实，不编造原文没有的事实、数字或承诺，不使用绝对化用语（如“最”“第一”“100%”）。
 5. 只输出文案本身：不要标题、序号、引号、话题标签、表情符号、分镜说明或任何解释。`
 
-// rewriteReady: AI 改写文案 is offered (a direct chat model is set up).
-func (a *Server) rewriteReady() bool { return a.Ask != nil && a.ChatReady }
+// rewriteReady: AI 改写文案 is offered: AI混剪 is open (it is part of it:
+// closed, nothing the platform pays for is offered) and a direct chat
+// model is set up.
+func (a *Server) rewriteReady(ctx context.Context) bool {
+	if a.Ask == nil || !a.ChatReady {
+		return false
+	}
+	_, open := a.mixReady(ctx)
+	return open
+}
 
 // POST /api/mix/rewrite: AI 改写文案 — what the user wrote, rewritten as
 // spoken lines for a cut of the given length by a direct chat model (text
@@ -42,7 +50,7 @@ func (a *Server) rewriteMix(w http.ResponseWriter, r *http.Request) {
 	}
 	text := strings.TrimSpace(v.Script)
 	switch {
-	case !a.rewriteReady():
+	case !a.rewriteReady(r.Context()):
 		fail(w, 400, "AI 改写暂不可用")
 		return
 	case text == "":

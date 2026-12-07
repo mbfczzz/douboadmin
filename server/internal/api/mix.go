@@ -146,7 +146,7 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	m, ready := a.mixReady(ctx)
 	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{},
 		"transcribe":    a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
-		"rewrite":       a.rewriteReady(),                     // AI 改写文案 offered
+		"rewrite":       a.rewriteReady(ctx),                  // AI 改写文案 offered (with AI混剪 open)
 		"maxVariants":   core.MixMaxVariants,                  // 批量多版本: versions per submission
 		"arrange":       a.arrangeReady(),                     // 按文案配画面 offered
 		"captionStyles": core.MixCaptionStyles}                // 字幕样式 offered
