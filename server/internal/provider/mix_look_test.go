@@ -5,6 +5,7 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
 	"doubo/server/internal/vision"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +20,11 @@ const threeShots = `{"choices":[{"message":{"content":"{\"summary\":\"门店探�
 func lookFixture(t *testing.T, reply string) (*Mix, *store.Memory, *fakeRenderer, *int, *int) {
 	t.Helper()
 	watches, asks := 0, 0
-	eye := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	eye := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if body, _ := io.ReadAll(r.Body); strings.Contains(string(body), "image_url") { // the picture: what it shows
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"一杯奶茶摆在柜台上"}}]}`))
+			return
+		}
 		watches++
 		_, _ = w.Write([]byte(threeShots))
 	}))
@@ -54,6 +59,9 @@ func TestTheBestShotIsCut(t *testing.T) {
 	piece := r.pieces[0]
 	if math.Abs((piece.In+piece.Out)/2-9) > 0.01 || piece.Clip.Shots[1].Score != 9 {
 		t.Fatal("the middle of the 6–12 s shot", piece)
+	}
+	if p.Media.(*fakeMixMedia).coverAt <= 0 {
+		t.Fatal("the cover is not the best shot")
 	}
 	if e := execution(t, s, j.ID); !strings.Contains(string(e.MixShots), `"Score":9`) || *watches != 1 || *asks != 1 {
 		t.Fatal(string(e.MixShots), *watches, *asks)

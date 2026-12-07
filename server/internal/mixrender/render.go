@@ -21,6 +21,7 @@ type Job struct {
 	Music         string            // looped under the whole cut
 	MusicVolume   float64           // 0–1
 	Captions      []mixplan.Caption // subtitle lines and their times
+	CaptionStyle  string            // classic (""), box or bold (subtitles.go)
 	Dir           string            // scratch files go here
 }
 
@@ -73,7 +74,7 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 	subs := ""
 	if len(j.Captions) > 0 {
 		subs = filepath.Join(j.Dir, "subtitles.ass")
-		if err := writeASS(subs, t.Font, j.Captions, j.Width, j.Height); err != nil {
+		if err := writeASS(subs, t.Font, j.CaptionStyle, j.Captions, j.Width, j.Height); err != nil {
 			return 0, err
 		}
 	}
@@ -98,7 +99,7 @@ func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
 		args = append(args, "-i", p.Clip.Path)
 	}
 	args = append(args, "-f", "lavfi", "-t", d, "-i", "anullsrc=r=44100:cl=stereo")
-	video := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,setsar=1,fps=%d,format=yuv420p[v]", j.Width, j.Height, j.Width, j.Height, fps)
+	video := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,%s,setsar=1,fps=%d,format=yuv420p[v]", j.Width, j.Height, cropFilter(p, j.Width, j.Height), fps)
 	audio := "1:a"
 	if j.KeepOriginal && hasAudio && !p.Clip.Image {
 		audio = "0:a:0"

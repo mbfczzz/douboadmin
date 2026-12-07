@@ -48,3 +48,29 @@ func TestThumbnailUsesStoredAssetKeyAndNeverProcessesUnknownURLs(t *testing.T) {
 		t.Fatal("signing failure lost")
 	}
 }
+
+type coverStore struct {
+	thumbnailStore
+	ms int
+}
+
+func (s *coverStore) ThumbnailAt(_ context.Context, key string, ms int) (string, error) {
+	s.key, s.ms = key, ms
+	return "https://fixture.test/at", nil
+}
+
+// An AI混剪's cover is its best moment (coverAt), kept when it is saved;
+// a result without one keeps its first frame.
+func TestAMixCoverIsItsBestMoment(t *testing.T) {
+	s := store.NewMemory()
+	objects := &coverStore{}
+	service := &Service{Store: s, Objects: objects}
+	_, _ = s.Put(t.Context(), "assets", core.Record{ID: "mix", Data: core.Data(Asset{Key: "results/m.mp4", Type: "video/mp4", CoverAt: 7.5})}, 0)
+	if url, err := service.Thumbnail(t.Context(), "asset:mix", "mix"); err != nil || url != "https://fixture.test/at" || objects.ms != 7500 {
+		t.Fatal(url, err, objects.ms)
+	}
+	_, _ = s.Put(t.Context(), "assets", core.Record{ID: "plain", Data: core.Data(Asset{Key: "results/p.mp4", Type: "video/mp4"})}, 0)
+	if url, _ := service.Thumbnail(t.Context(), "asset:plain", "video"); url != "https://fixture.test/preview" {
+		t.Fatal(url)
+	}
+}

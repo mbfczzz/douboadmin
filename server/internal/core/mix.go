@@ -25,6 +25,9 @@ func MixModel(key string) bool { return key == MixKey }
 // never retried, resumed or cut again.
 func RetiredMix(in JobInput) bool { return in.Kind == "mix" && in.Model != MixModelID }
 
+// MixCaptionStyles: 白字黑边, 黑底白字, 黄色大字.
+var MixCaptionStyles = []string{"classic", "box", "bold"}
+
 // MixStyles: 自然剪辑, 快节奏, 电影色调 (mixplan.Styles).
 var MixStyles = []string{"clean", "rhythm", "cinematic"}
 
@@ -46,6 +49,8 @@ type MixInput struct {
 	// Trim (去停顿和口癖, with Transcribe) cuts the talking videos down to
 	// what is said, in order: no pauses, no lone fillers.
 	Trim bool `json:"trim,omitempty"`
+	// CaptionStyle is how the subtitles look: MixCaptionStyles ("": classic).
+	CaptionStyle string `json:"captionStyle,omitempty"`
 	// Arrange (按文案配画面) shows each sentence of Prompt over the shot that
 	// fits it best (the videos watched), instead of the user's order.
 	Arrange bool `json:"arrange,omitempty"`

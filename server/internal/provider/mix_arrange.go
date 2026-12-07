@@ -9,7 +9,7 @@ import (
 
 // 按文案配画面: the scorer also picks a shot for each sentence of the script.
 const arrangeSystem = `
-另外，下面给出文案分句。请为每一句挑一个画面最贴合这句话内容的镜头（可以重复使用，但尽量让相邻两句用不同的镜头、整体用到不同的视频），在同一个 JSON 对象里加上 "lines"，按句子顺序给出：{"videos":[...],"lines":[{"video":1,"shot":2},{"video":2,"shot":1}]}。video、shot 都从 1 开始编号，句数必须与文案分句一致。`
+另外，下面给出文案分句。请为每一句挑一个画面最贴合这句话内容的镜头（可以重复使用，但尽量让相邻两句用不同的镜头、整体用到不同的视频），在同一个 JSON 对象里加上 "lines"，按句子顺序给出：{"videos":[...],"lines":[{"video":1,"shot":2},{"video":2,"shot":1}]}。video 是素材编号（图片也算），shot 是镜头编号（图片填 1），都从 1 开始，句数必须与文案分句一致。`
 
 // arrangeLines: the sentences to show over their shots, none unless 按文案配画面.
 func arrangeLines(j core.Job) []string {

@@ -20,7 +20,7 @@ const (
 	lookPerShot = 120 // characters per shot told to the scorer
 )
 
-const lookSystem = `你是短视频剪辑助手。下面是用户上传的几段视频，每段已由视频理解模型拆成镜头（时间、画面、动作、台词）。请给每个镜头打 0–10 分，表示放进成片的价值：
+const lookSystem = `你是短视频剪辑助手。下面是用户上传的素材，按"视频1、视频2…"编号：视频已由视频理解模型拆成镜头（时间、画面、动作、台词），图片只有一个画面、当作一个镜头。请给每个镜头打 0–10 分，表示放进成片的价值：
 - 画面清楚好看、主体明确、动作或表情有看点：高分；
 - 空镜头、黑屏、模糊、严重晃动、手指挡镜头、拍到无关内容、无意义的过渡：低分；
 - 有文案时，与文案内容相关的镜头加分。
@@ -62,9 +62,23 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, lookAtOnce)
 	for i, id := range j.Input.Assets {
+		if pic, err := p.Media.MixAsset(ctx, j.UserID, id, "image"); err == nil { // a picture: what it shows
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				slots <- struct{}{}
+				defer func() { <-slots }()
+				if shot, ok := p.pictureShot(ctx, j, pic); ok {
+					mu.Lock()
+					shots[i] = []mixplanShot{shot}
+					mu.Unlock()
+				}
+			}()
+			continue
+		}
 		a, err := p.Media.MixAsset(ctx, j.UserID, id, "video")
 		if err != nil || a.Size > videoMaxBytes {
-			continue // a picture, or too large to watch
+			continue // too large to watch
 		}
 		wg.Add(1)
 		go func(i int, a media.MixAsset) {
@@ -104,6 +118,10 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 			continue
 		}
 		order = append(order, i)
+		if shots[i][0].picture {
+			fmt.Fprintf(&ask, "视频%d（图片，只有一个画面）：\n1. %s\n", len(order), clipRunes(shots[i][0].said, lookPerShot))
+			continue
+		}
 		fmt.Fprintf(&ask, "视频%d：\n", len(order))
 		for k, s := range shots[i] {
 			fmt.Fprintf(&ask, "%d. %g–%g秒 %s\n", k+1, s.Start, s.End, clipRunes(s.said, lookPerShot))
@@ -128,7 +146,8 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 
 type mixplanShot struct {
 	mixplan.Shot
-	said string
+	said    string
+	picture bool // a picture's one "shot"
 }
 
 // scores reads the scorer's reply strictly: a video's scores are used only

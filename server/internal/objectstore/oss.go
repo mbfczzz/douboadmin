@@ -100,6 +100,17 @@ func (o *OSS) Thumbnail(ctx context.Context, key, kind string) (string, error) {
 	return o.presign(ctx, key, process, 15*time.Minute)
 }
 
+// ThumbnailAt is a video's frame at ms as its cover (an AI混剪's best moment).
+func (o *OSS) ThumbnailAt(ctx context.Context, key string, ms int) (string, error) {
+	// The exact frame (not m_fast, which takes the keyframe before it: often
+	// the first frame of a cut with cross-fades).
+	process := fmt.Sprintf("video/snapshot,t_%d,f_jpg,w_640,h_0", max(ms, 0))
+	if o.cdn != nil {
+		return o.cdn.sign(key, process), nil
+	}
+	return o.presign(ctx, key, process, 15*time.Minute)
+}
+
 // CheckURL is a file as WeChat's 内容安全 fetches it (signed for 2 hours,
 // within its size limit): an image scaled to 1280, a video's frame at ms,
 // an audio file as it is.

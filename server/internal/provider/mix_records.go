@@ -106,8 +106,14 @@ func (p *Mix) fetch(ctx context.Context, j core.Job, id, dir string, kinds ...st
 
 // cut makes every piece a segment, one material at a time (fetched, its
 // pieces cut, then removed: one original on disk at most), and joins them.
-func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []media.MixAsset, pieces []mixplan.Piece, out string) (float64, error) {
+// Fetching and FFmpeg have renderLimit, besides the time spent placing
+// subjects (ctx allows renderLimit+focusTime).
+func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []media.MixAsset, pieces []mixplan.Piece, focus *focuser, out string) (float64, error) {
 	segs, lengths := make([]string, len(pieces)), make([]float64, len(pieces))
+	started := time.Now()
+	limited := func() (context.Context, context.CancelFunc) {
+		return context.WithDeadline(ctx, started.Add(renderLimit+focus.spent))
+	}
 	for i, a := range assets {
 		key := fmt.Sprint(i)
 		var path string
@@ -118,12 +124,18 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 			}
 			if path == "" {
 				var err error
-				if path, temp, err = p.Media.MixFetch(ctx, a, job.Dir); err != nil {
+				fetch, cancel := limited()
+				path, temp, err = p.Media.MixFetch(fetch, a, job.Dir)
+				cancel()
+				if err != nil {
 					return 0, fmt.Errorf("%w：%v", errMaterialGone, err)
 				}
 			}
+			piece.Focus = p.focus(ctx, job, path, piece, key, focus)
 			piece.Clip.Path, segs[k] = path, filepath.Join(job.Dir, fmt.Sprintf("seg%03d.mp4", k))
-			d, err := p.Renderer.Segment(ctx, piece, job, segs[k])
+			seg, cancel := limited()
+			d, err := p.Renderer.Segment(seg, piece, job, segs[k])
+			cancel()
 			if err != nil {
 				return 0, err
 			}
@@ -134,7 +146,9 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 		}
 		_ = p.Store.Progress(ctx, j, 20+60*(i+1)/len(assets), "正在剪辑…")
 	}
-	return p.Renderer.Join(ctx, job, segs, lengths, out)
+	join, cancel := limited()
+	defer cancel()
+	return p.Renderer.Join(join, job, segs, lengths, out)
 }
 
 // mixSeed: the job's own arrangement, the same every time it renders.

@@ -24,15 +24,26 @@ const describeProduct = "这张图片中的商品将替换进一段视频。只�
 // face, anything else a product's look. The fallback model reads when this
 // one cannot be used.
 func (c *Client) Describe(ctx context.Context, imageURL, kind string) (string, error) {
-	if !c.own() {
-		if c != nil && c.Fallback.own() {
-			return c.Fallback.Describe(ctx, imageURL, kind)
-		}
-		return "", fmt.Errorf("视频理解未配置")
-	}
 	ask := describeProduct
 	if kind == "person" {
 		ask = describePerson
+	}
+	text, err := c.Picture(ctx, imageURL, ask, 300)
+	if err != nil {
+		return "", err
+	}
+	return clip(strings.Trim(text, "。.\"“”"), 100), nil
+}
+
+// Picture asks one question about one picture (a link, or a data: URL)
+// and returns the answer as written. The fallback model answers when this
+// one is not set up.
+func (c *Client) Picture(ctx context.Context, imageURL, ask string, maxTokens int) (string, error) {
+	if !c.own() {
+		if c != nil && c.Fallback.own() {
+			return c.Fallback.Picture(ctx, imageURL, ask, maxTokens)
+		}
+		return "", fmt.Errorf("视频理解未配置")
 	}
 	body := map[string]any{
 		"model": c.Model,
@@ -41,7 +52,7 @@ func (c *Client) Describe(ctx context.Context, imageURL, kind string) (string, e
 			map[string]any{"type": "text", "text": ask},
 		}}},
 		"temperature": 0.2,
-		"max_tokens":  300,
+		"max_tokens":  maxTokens,
 	}
 	if strings.HasPrefix(c.Model, "doubao-seed") {
 		body["thinking"] = map[string]string{"type": "disabled"}
@@ -76,5 +87,5 @@ func (c *Client) Describe(ctx context.Context, imageURL, kind string) (string, e
 	if json.Unmarshal(data, &reply) != nil || len(reply.Choices) == 0 {
 		return "", fmt.Errorf("图片描述返回格式无效")
 	}
-	return clip(strings.Trim(strings.TrimSpace(reply.Choices[0].Message.Content), "。.\"“”"), 100), nil
+	return strings.TrimSpace(reply.Choices[0].Message.Content), nil
 }

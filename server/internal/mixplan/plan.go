@@ -18,6 +18,9 @@ type Clip struct {
 	Seconds float64
 	Shots   []Shot // scored by the 视频理解 model (shots.go); none: cut by length
 	Words   []Word // what is said in it (speech.go), for 语音转文字
+	// Used: the parts the user's earlier mixes showed (跨任务去重): a piece
+	// goes where it repeats them least.
+	Used [][2]float64
 }
 
 // Style is how a cut is made (cut.go): a picture's time on screen, the
@@ -41,6 +44,9 @@ var Styles = map[string]Style{
 type Piece struct {
 	Clip    Clip
 	In, Out float64
+	// Focus is where its subject is (0–1 from the left and the top): a
+	// crop to the cut's shape keeps it in frame. nil: the middle.
+	Focus *[2]float64
 }
 
 func (p Piece) Seconds() float64 { return p.Out - p.In }

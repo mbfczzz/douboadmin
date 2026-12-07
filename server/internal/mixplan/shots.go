@@ -39,7 +39,7 @@ func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand, lane in
 	})
 	if n == 1 {
 		best := shots[0]
-		start := math.Max(from, math.Min(to-d, best.Start+(best.End-best.Start-d)*place(rng, lane, true)))
+		start := math.Max(from, math.Min(to-d, avoid(c, best.Start, best.End-best.Start-d, d, place(rng, lane, true), lane)))
 		return []Piece{{Clip: c, In: start, Out: start + d}}, true
 	}
 	counts, left := make([]int, len(shots)), n
@@ -60,7 +60,7 @@ func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand, lane in
 		}
 		slot := (s.End - s.Start) / float64(counts[i])
 		for k := range counts[i] {
-			start := s.Start + float64(k)*slot + (slot-d)*place(rng, lane, false)
+			start := avoid(c, s.Start+float64(k)*slot, slot-d, d, place(rng, lane, false), lane)
 			out = append(out, Piece{Clip: c, In: start, Out: start + d})
 		}
 	}

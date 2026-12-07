@@ -81,7 +81,7 @@ func TestWhatIsSaidBecomesTheSubtitles(t *testing.T) {
 		t.Fatal("decided once", string(e.MixWords))
 	}
 	other := listenJob(t, s)
-	if _, err := p.Generate(t.Context(), other); err != nil || f.submits != 1 || len(r.got.Captions) != 1 {
+	if _, err := p.Generate(t.Context(), other); err != nil || f.submits != 1 { // (it shows another part: 跨任务去重)
 		t.Fatal("heard again", f.submits, err)
 	}
 }

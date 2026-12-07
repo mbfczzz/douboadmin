@@ -27,5 +27,10 @@ func (s *Service) Thumbnail(ctx context.Context, result, kind string) (string, e
 	if json.Unmarshal(row.Data, &asset) != nil || asset.Key == "" {
 		return "", fmt.Errorf("invalid result asset")
 	}
+	if at, ok := s.Objects.(interface {
+		ThumbnailAt(context.Context, string, int) (string, error)
+	}); ok && asset.CoverAt > 0 && kind != "image" {
+		return at.ThumbnailAt(ctx, asset.Key, int(asset.CoverAt*1000))
+	}
 	return signer.Thumbnail(ctx, asset.Key, kind)
 }

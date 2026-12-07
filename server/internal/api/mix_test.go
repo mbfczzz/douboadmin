@@ -109,6 +109,7 @@ func TestAMixIsOfferedCheckedPricedAndSubmitted(t *testing.T) {
 		"请选择可用的目标时长":     func(in *core.JobInput) { in.Duration = 25 },
 		"请选择可用的分辨率和画面比例": func(in *core.JobInput) { in.Ratio = "4:3" },
 		"请选择剪辑风格":        func(in *core.JobInput) { in.Mix.Style = "vlog" },
+		"请选择字幕样式":        func(in *core.JobInput) { in.Mix.CaptionStyle = "neon" },
 		"混剪参数缺失":         func(in *core.JobInput) { in.Mix = nil },
 		"AI混剪暂未开放":       func(in *core.JobInput) { in.Model = "demo-image" },
 	}

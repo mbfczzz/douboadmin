@@ -80,3 +80,29 @@ func TestEverySentenceIsTimedForArranging(t *testing.T) {
 		t.Fatal(caps)
 	}
 }
+
+// A picture is described once (kept in video_notes) and asked about with
+// the videos' shots: a sentence can show it.
+func TestAPictureIsSeenAndCanBePicked(t *testing.T) {
+	p, s, r, _, _ := lookFixture(t, `{"videos":[{"video":1,"scores":[1,9,6]},{"video":2,"scores":[8]}],"lines":[{"video":2,"shot":1},{"video":1,"shot":2}]}`)
+	r.cut = map[string]mixplan.Piece{}
+	j := lookJob(t, s)
+	j.Input.Mix.Arrange = true
+	ask := p.Ask
+	p.Ask = func(ctx context.Context, system, user string) (string, error) {
+		if !strings.Contains(user, "视频2（图片，只有一个画面）：\n1. 一杯奶茶摆在柜台上") {
+			t.Errorf("the picture not told: %q", user)
+		}
+		return ask(ctx, system, user)
+	}
+	if _, err := p.Generate(t.Context(), j); err != nil {
+		t.Fatal(err)
+	}
+	if row, err := s.Get(t.Context(), "video_notes", "p"); err != nil || !strings.Contains(string(row.Data), "奶茶") {
+		t.Fatal("not kept", err)
+	}
+	first := inCutOrder(r.cut)[0]
+	if e := execution(t, s, j.ID); !strings.Contains(string(e.MixShots), `"1":[{"Start":0,"End":0,"Score":8}]`) || first[0] != 0 {
+		t.Fatal(string(e.MixShots), first)
+	}
+}

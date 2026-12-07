@@ -49,6 +49,8 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("语音转文字暂不可用，请关闭后再试")
 	case mix.Transcribe && (!mix.KeepOriginalAudio || mix.Narration):
 		return fmt.Errorf("语音转文字需要保留素材原声，且不能同时使用 AI 配音")
+	case mix.CaptionStyle != "" && !slices.Contains(core.MixCaptionStyles, mix.CaptionStyle):
+		return fmt.Errorf("请选择字幕样式")
 	case mix.Trim && !mix.Transcribe:
 		return fmt.Errorf("去掉停顿和口癖需要开启语音转文字")
 	case mix.Arrange && !a.arrangeReady():
@@ -143,10 +145,11 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m, ready := a.mixReady(ctx)
 	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{},
-		"transcribe":  a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
-		"rewrite":     a.rewriteReady(),                     // AI 改写文案 offered
-		"maxVariants": core.MixMaxVariants,
-		"arrange":     a.arrangeReady()} // 按文案配画面 offered                  // 批量多版本: versions per submission
+		"transcribe":    a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
+		"rewrite":       a.rewriteReady(),                     // AI 改写文案 offered
+		"maxVariants":   core.MixMaxVariants,                  // 批量多版本: versions per submission
+		"arrange":       a.arrangeReady(),                     // 按文案配画面 offered
+		"captionStyles": core.MixCaptionStyles}                // 字幕样式 offered
 	if !ready {
 		out["message"] = "AI混剪暂未开放"
 		reply(w, 200, out)

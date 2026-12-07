@@ -70,4 +70,7 @@ type Execution struct {
 	// MixPicks: the shot for each sentence (按文案配画面), decided with the
 	// shots' scores ("[]" when none).
 	MixPicks json.RawMessage `json:"mixPicks,omitempty"`
+	// MixFocus: where each cropped piece's subject is ("material@in" →
+	// x, y), kept so a render again crops the same.
+	MixFocus json.RawMessage `json:"mixFocus,omitempty"`
 }

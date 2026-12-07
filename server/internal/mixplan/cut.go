@@ -144,7 +144,7 @@ func split(c Clip, budget, piece float64, rng *rand.Rand, lane int) []Piece {
 	}
 	out := make([]Piece, n)
 	for k := range out {
-		start := from + float64(k)*slot + (slot-d)*place(rng, lane, n == 1)
+		start := avoid(c, from+float64(k)*slot, slot-d, d, place(rng, lane, n == 1), lane)
 		out[k] = Piece{Clip: c, In: start, Out: start + d}
 	}
 	return out

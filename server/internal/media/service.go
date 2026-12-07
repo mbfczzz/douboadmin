@@ -30,6 +30,9 @@ type Asset struct {
 	Height int `json:"height,omitempty"`
 	// SecCheck is present on user uploads after asynchronous content review.
 	SecCheck string `json:"secCheck,omitempty"`
+	// CoverAt is the second of a video result its cover is taken from (an
+	// AI混剪's best moment); 0: the first frame.
+	CoverAt float64 `json:"coverAt,omitempty"`
 }
 type Service struct {
 	Store      store.Store

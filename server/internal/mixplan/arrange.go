@@ -42,6 +42,11 @@ func Arrange(clips []Clip, picks []Pick, caps []Caption, target float64, style S
 			continue
 		}
 		c := clips[pick.Clip]
+		if c.Image { // a picture holds for as long as the sentence
+			shown[pick.Clip] = true
+			pieces = append(pieces, Piece{Clip: c, Out: d})
+			continue
+		}
 		lo, hi := usable(c)
 		if hi-lo < d+style.Fade {
 			return nil, 0, false

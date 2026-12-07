@@ -65,3 +65,13 @@ func TestShortSentencesNeverRunOffTheVideo(t *testing.T) {
 		t.Fatal(pieces)
 	}
 }
+
+// A picture picked for a sentence holds for all of it.
+func TestAPictureCanShowASentence(t *testing.T) {
+	pic := Clip{Path: "pic", Image: true, Shots: []Shot{{Score: 7}}}
+	shop := Clip{Path: "shop", Seconds: 20, Shots: []Shot{{Start: 2, End: 10}}}
+	pieces, _, ok := Arrange([]Clip{shop, pic}, []Pick{{1, 0}, {0, 0}}, []Caption{{In: 0, Out: 7}, {In: 7, Out: 10}}, 10, Styles["clean"], 1)
+	if !ok || pieces[0].Clip.Path != "pic" || pieces[0].Seconds() != 7 || pieces[1].In != 2 {
+		t.Fatal(pieces)
+	}
+}

@@ -1,6 +1,9 @@
 package mixplan
 
-import "math/rand/v2"
+import (
+	"math"
+	"math/rand/v2"
+)
 
 // lanes: where in its slot each version of a batch puts its piece (of the
 // room the piece can move in): the first version the middle, then the
@@ -20,4 +23,32 @@ func place(rng *rand.Rand, lane int, single bool) float64 {
 		return 0.5
 	}
 	return rng.Float64()
+}
+
+// avoid places a piece of d seconds in room (from at): where placed, or,
+// when that repeats what the user's earlier mixes showed, wherever in the
+// room repeats least (the same place when none is better). A batch's
+// version (lane > 0) keeps its own place: moving it could put it on
+// another version's.
+func avoid(c Clip, at, room, d, placed float64, lane int) float64 {
+	best := at + room*placed
+	if len(c.Used) == 0 || room <= 0 || lane > 0 {
+		return best
+	}
+	least := shownBefore(c, best, best+d)
+	for _, f := range lanes {
+		if s := at + room*f; shownBefore(c, s, s+d) < least-1e-9 {
+			best, least = s, shownBefore(c, s, s+d)
+		}
+	}
+	return best
+}
+
+// shownBefore: seconds of [in, out] the earlier mixes showed.
+func shownBefore(c Clip, in, out float64) float64 {
+	total := 0.0
+	for _, u := range c.Used {
+		total += math.Max(0, math.Min(out, u[1])-math.Max(in, u[0]))
+	}
+	return total
 }

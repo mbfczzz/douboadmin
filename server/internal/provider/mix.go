@@ -25,7 +25,7 @@ type MixMedia interface {
 	MixInputURL(ctx context.Context, a media.MixAsset) (string, error)
 	MixPutAudio(ctx context.Context, a media.MixAsset, path string) (string, error)
 	MixFetch(ctx context.Context, a media.MixAsset, dir string) (path string, temp bool, err error)
-	SaveMix(ctx context.Context, j core.Job, path string) (string, error)
+	SaveMix(ctx context.Context, j core.Job, path string, coverAt float64) (string, error)
 }
 
 // MixRenderer renders on this server (mixrender.Tools, FFmpeg).
@@ -35,6 +35,7 @@ type MixRenderer interface {
 	Beats(ctx context.Context, path string, seconds float64) ([]float64, error)
 	HasAudio(ctx context.Context, path string) bool
 	ExtractAudio(ctx context.Context, video, out string) error
+	Frame(ctx context.Context, path string, at float64, image bool, out string) (w, h int, err error)
 	Segment(ctx context.Context, p mixplan.Piece, j mixrender.Job, out string) (float64, error)
 	Join(ctx context.Context, j mixrender.Job, segs []string, lengths []float64, out string) (float64, error)
 }
@@ -158,7 +159,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		return "", ErrRetryLater
 	}
 	defer os.RemoveAll(dir)
-	job := mixrender.Job{Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, Dir: dir}
+	job := mixrender.Job{Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Dir: dir}
 	job.Width, job.Height = core.MixSize(j.Input.Resolution, j.Input.Ratio)
 	assets, clips := []media.MixAsset{}, []mixplan.Clip{}
 	for i, id := range j.Input.Assets {
@@ -166,7 +167,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		if err != nil {
 			return "", p.fail(ctx, row, e, 5103, "素材已删除或无法读取，请重新上传后再试", err.Error())
 		}
-		assets, clips = append(assets, a), append(clips, mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds, Shots: shots[i], Words: words[i]})
+		assets, clips = append(assets, a), append(clips, mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds, Shots: shots[i], Words: words[i], Used: p.used(ctx, j, a.ID)})
 	}
 	if id := mix.MusicAsset(); id != "" {
 		path, err := p.fetch(ctx, j, id, dir, "audio")
@@ -185,10 +186,13 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
 		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
 	}
-	run, cancel := context.WithTimeout(ctx, renderLimit)
+	run, cancel := context.WithTimeout(ctx, renderLimit+focusTime) // FFmpeg's own limit is in cut
 	defer cancel()
 	out := filepath.Join(dir, "mix.mp4")
-	seconds, err := p.cut(run, j, job, assets, pieces, out)
+	focus := map[string][2]float64{} // 主体裁切: decided once, kept with the result
+	_ = json.Unmarshal(e.MixFocus, &focus)
+	seconds, err := p.cut(run, j, job, assets, pieces, newFocuser(focus), out)
+	e.MixFocus = core.Data(focus)
 	var input *mixrender.InputError
 	switch {
 	case err != nil && ctx.Err() != nil: // the round ended (not the mix): render again next round
@@ -204,11 +208,13 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		return "", ErrRetryLater
 	}
 	_ = p.Store.Progress(ctx, j, 95, "正在保存…")
-	result, err := p.Media.SaveMix(ctx, j, out)
+	cover := max(0, min(mixplan.CoverAt(pieces, mixplan.Styles[mix.Style].Fade), seconds-0.5)) // within what was made
+	result, err := p.Media.SaveMix(ctx, j, out, cover)
 	if err != nil {
 		p.note(ctx, row, e, "结果保存失败，将重新剪辑："+err.Error())
 		return "", ErrRetryLater
 	}
+	p.remember(ctx, j, assets, pieces) // 跨任务去重: the next mix shows other parts
 	e.Phase, e.Note, e.Result = "succeeded", "", result
 	if p.checkpoint(ctx, row, e) != nil {
 		return "", ErrPending

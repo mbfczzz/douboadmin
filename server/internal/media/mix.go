@@ -129,7 +129,24 @@ func download(ctx context.Context, url, path string) error {
 
 // SaveMix keeps a rendered cut as the job's result (the same asset a retry
 // finds again).
-func (s *Service) SaveMix(ctx context.Context, j core.Job, path string) (string, error) {
+func (s *Service) SaveMix(ctx context.Context, j core.Job, path string, coverAt float64) (string, error) {
+	ref, err := s.saveMix(ctx, j, path)
+	if err != nil || coverAt <= 0 {
+		return ref, err
+	}
+	// The cover: the cut's best moment (best effort; else its first frame).
+	if row, e := s.Store.Get(ctx, "assets", strings.TrimPrefix(ref, "asset:")); e == nil {
+		var a Asset
+		if json.Unmarshal(row.Data, &a) == nil && a.CoverAt == 0 {
+			a.CoverAt = coverAt
+			row.Data = core.Data(a)
+			_, _ = s.Store.Put(ctx, "assets", row, row.Version)
+		}
+	}
+	return ref, nil
+}
+
+func (s *Service) saveMix(ctx context.Context, j core.Job, path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err

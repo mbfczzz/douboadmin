@@ -33,7 +33,7 @@ func init() {
 		Table{Name: "assets", Comment: "上传文件与生成结果文件", Owner: "上传者或任务所属用户", Cols: []Col{
 			c("name", Short), c("url", Text), c("key", Text), c("type", Short), c("size", Int),
 			c("sourceUrl", Text), c("sourceVideoId", Key), c("duration", Float), c("width", Int), c("height", Int), c("looks", JSON),
-			c("secCheck", Key), c("secReason", Short),
+			c("secCheck", Key), c("secReason", Short), c("coverAt", Float),
 		}},
 		Table{Name: "content_checks", Comment: "微信内容安全的异步检测；id = trace_id", Owner: "提交内容的用户", Cols: []Col{
 			c("target", Key), c("targetId", Key), c("kind", Key), c("status", Key), c("suggest", Key), c("label", Int),
@@ -43,13 +43,16 @@ func init() {
 			c("estimatedCostMicros", Int), c("result", Long), c("error", Text), c("errorCause", Text), c("note", Text),
 			c("errorCode", Int), c("errorType", Key), c("errorAction", Text), c("upstreamCode", Short), c("upstreamType", Short), c("errorRetryable", Bool), c("errorEditable", Bool),
 			c("inputTokens", Int), c("outputTokens", Int), c("cachedTokens", Int), c("partial", Long),
-			c("images", Int), c("inputImages", Int), c("mixShots", JSON), c("mixWords", JSON), c("mixPicks", JSON),
+			c("images", Int), c("inputImages", Int), c("mixShots", JSON), c("mixWords", JSON), c("mixPicks", JSON), c("mixFocus", JSON),
 		}},
 		Table{Name: "video_notes", Comment: "对话中视频的观看结果（视频理解模型整理）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("model", Short), c("status", Key), c("note", Long), c("shots", JSON), c("error", Text), c("startedAt", Time), c("at", Time),
 		}},
 		Table{Name: "speech_notes", Comment: "AI混剪「语音转文字」：视频里说的话（火山语音识别）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("status", Key), c("taskId", Short), c("lines", JSON), c("error", Text), c("submittedAt", Time), c("at", Time),
+		}},
+		Table{Name: "mix_usage", Comment: "AI混剪跨任务去重：用户的每个视频素材在以往混剪中用过的片段；id = 用户与素材的摘要", Owner: "用户", Cols: []Col{
+			c("uses", JSON),
 		}},
 		Table{Name: "error_rules", Comment: "错误归档：上游失败原文中的片段 → 给用户看的提示", Cols: []Col{
 			c("contains", Text), c("message", Short), c("action", Short), c("deleted", Bool),
