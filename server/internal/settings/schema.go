@@ -101,6 +101,10 @@ var definitions = []Group{
 		{Key: "ARK_VIDEO_BASE_URL", Label: "API 地址", Kind: "url", Default: "https://ark.cn-beijing.volces.com/api/v3"},
 		{Key: "ARK_VIDEO_API_KEY", Label: "火山方舟 API Key", Kind: "secret", Hint: "独立于「对话模型」「视频理解」的 Key。"},
 	}},
+	{ID: "speech", Name: "火山语音识别", Hint: "AI混剪的「语音转文字」用火山引擎豆包语音的录音文件识别 2.0 听出视频里说的话，生成和原声对齐的字幕，剪辑时也不会把话从中间切断。在豆播语音控制台「开通管理」开通录音文件识别 2.0，在「API Key 管理」创建 Key 填到这里（与火山方舟的 Key 不同）。按音频时长计费（约 0.8 元/小时），由平台承担。需要 OSS 存储。留空则不提供语音转文字。保存后重启服务生效。", Fields: []Field{
+		{Key: "SPEECH_API_KEY", Label: "API Key", Kind: "secret"},
+		{Key: "SPEECH_RESOURCE_ID", Label: "资源 ID", Kind: "text", Default: "volc.seedasr.auc", Hint: "录音文件识别 2.0 标准版为 volc.seedasr.auc；1.0 为 volc.bigasr.auc。"},
+	}},
 	{ID: "notifications", Name: "完成订阅通知", Hint: "需先配置微信登录，并在微信后台取得订阅消息模板。", Fields: []Field{
 		{Key: "WECHAT_COMPLETION_TEMPLATE_ID", Label: "订阅模板 ID", Kind: "text"},
 		{Key: "WECHAT_COMPLETION_FIELDS", Label: "模板字段映射", Kind: "mapping", Default: "{}", Hint: "例如 thing1 对应 {{title}}；字段名以微信模板为准。", Limit: 30, Columns: []Column{

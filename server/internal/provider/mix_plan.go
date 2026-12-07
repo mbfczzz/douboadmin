@@ -1,0 +1,63 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/mixplan"
+	"doubo/server/internal/mixrender"
+	"strings"
+)
+
+// plan makes the cut and its subtitles (on job): with 按文案配画面 each
+// sentence over its shot, timed by the 配音 (as heard, else by length);
+// otherwise the materials in order (a batch's version starting elsewhere),
+// the cuts onto the music's beats and never mid-word.
+func (p *Mix) plan(ctx context.Context, j core.Job, job *mixrender.Job, clips []mixplan.Clip, picks []mixplan.Pick, words bool, read []mixplan.Word) []mixplan.Piece {
+	mix, target := j.Input.Mix, float64(j.Input.Duration)
+	style, seed := mixplan.Styles[mix.Style], mixSeed(j.ID)
+	pieces, length, arranged := []mixplan.Piece(nil), 0.0, false
+	if len(picks) > 0 {
+		pieces, length, arranged = mixplan.Arrange(clips, picks, p.lines(ctx, j, job.Narration, read, target, true), target, style, seed)
+	}
+	if !arranged {
+		if n := mix.Variant % len(clips); n > 0 { // 批量多版本: each version starts from another material
+			clips = append(clips[n:], clips[:n]...)
+		}
+		pieces, length = mixplan.Cut(clips, target, style, seed)
+		if job.Music != "" { // 卡点: the cuts onto the music's beats
+			pieces = mixplan.Snap(pieces, p.beats(ctx, job.Music, length), style.Fade)
+		}
+		if words { // nobody cut off mid-word (before the beat)
+			pieces = mixplan.KeepWords(pieces)
+		}
+	}
+	length = mixplan.Length(pieces, style.Fade)
+	if mix.Transcribe { // 语音转文字: what is said, where it is said
+		job.Captions = mixplan.SpeechCaptions(pieces, style.Fade)
+	}
+	if mix.Captions && len(job.Captions) == 0 {
+		job.Captions = p.lines(ctx, j, job.Narration, read, length, false)
+	}
+	return pieces
+}
+
+// lines are the script's sentences and when they show: while the 配音
+// reads them (as heard, else by each sentence's length), else over the
+// whole of until. every: one for each sentence (按文案配画面 shows them
+// all), by length when the 配音 as heard runs past until.
+func (p *Mix) lines(ctx context.Context, j core.Job, narration string, read []mixplan.Word, until float64, every bool) []mixplan.Caption {
+	if strings.TrimSpace(j.Input.Prompt) == "" {
+		return nil
+	}
+	span := until
+	if narration != "" {
+		if d, err := p.Renderer.Duration(ctx, narration); err == nil {
+			span = min(d, until)
+		}
+	}
+	sentences := mixplan.Sentences(j.Input.Prompt)
+	if caps := mixplan.AlignCaptions(sentences, read, span); len(caps) > 0 && (!every || len(caps) == len(sentences)) {
+		return caps
+	}
+	return mixplan.Captions(sentences, 0, span)
+}

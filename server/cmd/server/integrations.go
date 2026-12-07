@@ -14,6 +14,7 @@ import (
 	"doubo/server/internal/provider"
 	"doubo/server/internal/settings"
 	"doubo/server/internal/sms"
+	"doubo/server/internal/speech"
 	"doubo/server/internal/virtualpay"
 	"doubo/server/internal/vision"
 	"log/slog"
@@ -65,17 +66,21 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	if err := arkimage.Ensure(ctx, app.Store, app.ArkVideo.Ready()); err != nil {
 		slog.Warn("火山方舟图片模型登记失败", "error", err)
 	}
-	mix := localMix(ctx, app, values, ai)
+	chat := chatModels(ctx, app, values)
+	app.Ask = chat.Ask // AI 改写文案
+	mix := localMix(ctx, app, values, ai, chat)
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
 	seedream := &provider.ArkImage{ArkVideo: seedance} // the same key, records and saving
-	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chatModels(ctx, app, values), ArkVideo: seedance, ArkImage: seedream, Mix: mix}, nil
+	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chat, ArkVideo: seedance, ArkImage: seedream, Mix: mix}, nil
 }
 
 // localMix renders AI混剪 on this server (FFmpeg) and lists it in 模型管理;
 // MIX_CONCURRENCY (default 1, at most 8) bounds the mixes rendering at once
-// per process. Its 配音 is a relay tts-* turn (provider.Narration).
-func localMix(ctx context.Context, app *api.Server, values settings.Values, relay *provider.Relay) *provider.Mix {
+// per process. Its 配音 is a relay tts-* turn (provider.Narration); its
+// videos are watched by 视频理解 and their shots scored by a direct chat model.
+func localMix(ctx context.Context, app *api.Server, values settings.Values, relay *provider.Relay, chat *provider.DirectChat) *provider.Mix {
 	app.MixTools = mixrender.Find()
+	app.Speech = &speech.Client{Key: values["SPEECH_API_KEY"], Resource: values.Get("SPEECH_RESOURCE_ID", speech.DefaultResource)}
 	if !app.MixTools.Ready() {
 		slog.Warn("AI混剪 is unavailable on this server", "missing", strings.Join(app.MixTools.Missing, ", "))
 	}
@@ -86,7 +91,9 @@ func localMix(ctx context.Context, app *api.Server, values settings.Values, rela
 	if err != nil || slots < 1 || slots > 8 {
 		slots = 1
 	}
-	return &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots)}
+	return &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots),
+		Vision: app.Vision, Ask: chat.Ask, // the best shots of each video first
+		Speech: app.Speech} // 语音转文字
 }
 
 // chatModels sets up DeepSeek / 豆包 (服务接入配置 → 对话模型) and lists their

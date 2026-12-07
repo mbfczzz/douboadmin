@@ -5,56 +5,6 @@ import (
 	"testing"
 )
 
-var materials = []Clip{{Path: "v1", Seconds: 20}, {Path: "p1", Image: true}, {Path: "v2", Seconds: 10}}
-
-func paths(pieces []Piece) []string {
-	out := []string{}
-	for _, p := range pieces {
-		out = append(out, p.Clip.Path)
-	}
-	return out
-}
-
-// 自然剪辑: every material once, in order, the videos shortened alike to the
-// target; materials shorter than the target are all used, the cut shorter.
-func TestANaturalCutKeepsEveryMaterialAndTheTarget(t *testing.T) {
-	pieces, length := Cut(materials, 15, Styles["clean"])
-	if !reflect.DeepEqual(paths(pieces), []string{"v1", "p1", "v2"}) || length < 14.9 || length > 15.01 {
-		t.Fatal(paths(pieces), length)
-	}
-	if pieces[0].In != 0 || pieces[0].Out <= 0 || pieces[0].Out >= 20 {
-		t.Fatal("v1 is shortened from its start", pieces[0])
-	}
-	if _, short := Cut(materials, 60, Styles["clean"]); short != 33 {
-		t.Fatal("short", short)
-	}
-}
-
-// 快节奏: two-second pieces, every material in turn, a video going on where
-// it stopped, until the target.
-func TestAFastCutTakesShortPiecesInTurn(t *testing.T) {
-	pieces, length := Cut(materials, 10, Styles["rhythm"])
-	if !reflect.DeepEqual(paths(pieces), []string{"v1", "p1", "v2", "v1", "v2", "v1"}) || length != 10 {
-		t.Fatal(paths(pieces), length)
-	}
-	for _, p := range pieces {
-		if p.Seconds() > 2.001 {
-			t.Fatal("a long piece", p)
-		}
-	}
-	if pieces[3].In != 2 || pieces[3].Out != 4 {
-		t.Fatal("the next piece of v1 follows on", pieces[3])
-	}
-}
-
-// 电影色调: each fade overlaps two pieces, so the cut is that much shorter.
-func TestACinematicCutCountsItsFades(t *testing.T) {
-	pieces, length := Cut(materials, 15, Styles["cinematic"])
-	if want := 15 - 0.6*float64(len(pieces)-1); length != Round(want) {
-		t.Fatal(len(pieces), length, want)
-	}
-}
-
 // Subtitles follow the 配音 (shown while it is read, not spread over a
 // longer cut); a long sentence breaks at its commas.
 func TestCaptionsFollowTheVoice(t *testing.T) {

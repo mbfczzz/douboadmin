@@ -43,10 +43,13 @@ func init() {
 			c("estimatedCostMicros", Int), c("result", Long), c("error", Text), c("errorCause", Text), c("note", Text),
 			c("errorCode", Int), c("errorType", Key), c("errorAction", Text), c("upstreamCode", Short), c("upstreamType", Short), c("errorRetryable", Bool), c("errorEditable", Bool),
 			c("inputTokens", Int), c("outputTokens", Int), c("cachedTokens", Int), c("partial", Long),
-			c("images", Int), c("inputImages", Int),
+			c("images", Int), c("inputImages", Int), c("mixShots", JSON), c("mixWords", JSON), c("mixPicks", JSON),
 		}},
 		Table{Name: "video_notes", Comment: "对话中视频的观看结果（视频理解模型整理）；id = 素材 id", Owner: "用户", Cols: []Col{
-			c("model", Short), c("status", Key), c("note", Long), c("error", Text), c("startedAt", Time), c("at", Time),
+			c("model", Short), c("status", Key), c("note", Long), c("shots", JSON), c("error", Text), c("startedAt", Time), c("at", Time),
+		}},
+		Table{Name: "speech_notes", Comment: "AI混剪「语音转文字」：视频里说的话（火山语音识别）；id = 素材 id", Owner: "用户", Cols: []Col{
+			c("status", Key), c("taskId", Short), c("lines", JSON), c("error", Text), c("submittedAt", Time), c("at", Time),
 		}},
 		Table{Name: "error_rules", Comment: "错误归档：上游失败原文中的片段 → 给用户看的提示", Cols: []Col{
 			c("contains", Text), c("message", Short), c("action", Short), c("deleted", Bool),

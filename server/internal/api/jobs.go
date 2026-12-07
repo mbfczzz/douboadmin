@@ -146,5 +146,9 @@ func (a *Server) retry(w http.ResponseWriter, r *http.Request) {
 		in.ExpectedCostUnits = approval.ExpectedCostUnits
 	}
 	in.ParentID = j.ID
+	if in.Mix != nil { // a retried version of a batch reads its own 配音 (the batch's may have failed)
+		mix := *in.Mix
+		mix.Batch, in.Mix = "", &mix
+	}
 	a.submit(w, r, in)
 }

@@ -51,6 +51,7 @@ func TestReadOnlyBrowserCannotUseWriteOrPaidOperations(t *testing.T) {
 		{"POST", "/api/feedback"}, {"POST", "/api/notifications/read-all"}, {"DELETE", "/api/works/any"},
 		{"GET", "/api/provider"}, {"GET", "/api/promo"}, {"POST", "/api/provider/password"},
 		{"GET", "/api/hot/videos?q=test"}, {"GET", "/api/hot/videos/123"}, {"POST", "/api/hot/videos/123/import"},
+		{"POST", "/api/mix/rewrite"},
 	} {
 		w := call(a, check.method, check.path, user, "readonly-test-command", in)
 		var denied struct {

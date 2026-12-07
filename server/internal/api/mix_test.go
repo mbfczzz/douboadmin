@@ -4,6 +4,7 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixrender"
 	"doubo/server/internal/relay"
+	"doubo/server/internal/speech"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -150,5 +151,40 @@ func TestTheRelaySyncLeavesAIMixAlone(t *testing.T) {
 	}
 	if m, err := a.model(t.Context(), core.MixModelID); err != nil || !m.Available || !m.Usable() {
 		t.Fatal("the sync hid AI混剪", m.Available, err)
+	}
+}
+
+// 语音转文字 is offered once 火山语音识别 is set up; it keeps the videos' own
+// sound, never goes with 配音, and needs no script for its subtitles.
+func TestTranscribingIsOfferedAndChecked(t *testing.T) {
+	a, user := mixFixture(t, true)
+	talk := func(edit func(*core.JobInput)) core.JobInput {
+		return mixInput(func(in *core.JobInput) {
+			in.Prompt, in.Mix.Narration, in.Mix.KeepOriginalAudio, in.Mix.Captions, in.Mix.Transcribe = "", false, true, true, true
+			if edit != nil {
+				edit(in)
+			}
+		})
+	}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", talk(nil)); w.Code != 400 || !strings.Contains(w.Body.String(), "语音转文字暂不可用") {
+		t.Fatal("offered without 语音识别", w.Code, w.Body.String())
+	}
+	a.Speech = &speech.Client{Key: "k"}
+	var cfg struct{ Transcribe bool }
+	if _ = json.Unmarshal(call(a, "GET", "/api/mix/config", "", "", nil).Body.Bytes(), &cfg); !cfg.Transcribe {
+		t.Fatal("not offered")
+	}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", talk(nil)); w.Code != 200 {
+		t.Fatal("subtitles from speech need no script", w.Code, w.Body.String())
+	}
+	for _, edit := range []func(*core.JobInput){
+		func(in *core.JobInput) { in.Mix.KeepOriginalAudio = false },
+		func(in *core.JobInput) {
+			in.Mix.Narration, in.Prompt, in.Voice, in.Mix.TTSModel = true, "旁白", "温柔女声", "tts"
+		},
+	} {
+		if w := call(a, "POST", "/api/jobs/quote", user, "", talk(edit)); w.Code != 400 || !strings.Contains(w.Body.String(), "需要保留素材原声") {
+			t.Fatal(w.Code, w.Body.String())
+		}
 	}
 }

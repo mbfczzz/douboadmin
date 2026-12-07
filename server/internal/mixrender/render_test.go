@@ -56,7 +56,7 @@ func TestEveryStyleRendersTheCutAsPlanned(t *testing.T) {
 		{"rhythm", 720, 720, false, true},
 		{"cinematic", 1280, 720, true, true},
 	} {
-		pieces, length := mixplan.Cut(clips, 10, mixplan.Styles[c.style])
+		pieces, length := mixplan.Cut(clips, 10, mixplan.Styles[c.style], 1)
 		j := Job{Pieces: pieces, Width: c.w, Height: c.h, Style: c.style, KeepOriginal: c.keep, Music: music, MusicVolume: 0.3, Dir: t.TempDir()}
 		span := length
 		if c.narrate {

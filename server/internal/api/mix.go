@@ -45,7 +45,19 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("最多添加 %d 个素材", core.MixMaxMaterials)
 	case utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit:
 		return fmt.Errorf("文案最多 %d 字", core.MixScriptLimit)
-	case (mix.Narration || mix.Captions) && strings.TrimSpace(in.Prompt) == "":
+	case mix.Transcribe && (!a.Speech.Ready() || a.Objects == nil):
+		return fmt.Errorf("语音转文字暂不可用，请关闭后再试")
+	case mix.Transcribe && (!mix.KeepOriginalAudio || mix.Narration):
+		return fmt.Errorf("语音转文字需要保留素材原声，且不能同时使用 AI 配音")
+	case mix.Arrange && !a.arrangeReady():
+		return fmt.Errorf("按文案配画面暂不可用，请关闭后再试")
+	case mix.Arrange && mix.Transcribe:
+		return fmt.Errorf("按文案配画面不能与语音转文字同时使用")
+	case mix.Arrange && strings.TrimSpace(in.Prompt) == "":
+		return fmt.Errorf("按文案配画面需要填写文案")
+	case mix.Variant < 0 || mix.Variant >= core.MixMaxVariants || !batchID(mix.Batch):
+		return fmt.Errorf("批量生成参数无效，请重新提交")
+	case (mix.Narration || mix.Captions && !mix.Transcribe) && strings.TrimSpace(in.Prompt) == "":
 		return fmt.Errorf("开启配音或字幕时请填写文案")
 	}
 	for _, id := range in.Assets {
@@ -77,6 +89,15 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	}
 	in.Mode, in.Quality, in.TemplateID, in.SessionID = "", "", "", ""
 	return nil
+}
+
+// arrangeReady: 按文案配画面 is offered (videos watched by 视频理解, shots
+// picked by a chat model).
+func (a *Server) arrangeReady() bool { return a.Vision.Ready() && a.ChatReady }
+
+// batchID: none, or a short id of letters, digits and dashes.
+func batchID(s string) bool {
+	return len(s) <= 40 && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") == ""
 }
 
 // mixAsset: one of the user's own files of a kind, not refused by 内容安全.
@@ -119,7 +140,11 @@ func (a *Server) voiceModel(ctx context.Context, id string) ([]string, bool) {
 func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m, ready := a.mixReady(ctx)
-	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{}}
+	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{},
+		"transcribe":  a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
+		"rewrite":     a.rewriteReady(),                     // AI 改写文案 offered
+		"maxVariants": core.MixMaxVariants,
+		"arrange":     a.arrangeReady()} // 按文案配画面 offered                  // 批量多版本: versions per submission
 	if !ready {
 		out["message"] = "AI混剪暂未开放"
 		reply(w, 200, out)

@@ -14,6 +14,8 @@ const (
 	MixMaxMaterials = 10
 	// MixScriptLimit: the 旁白 / 字幕 text, in characters.
 	MixScriptLimit = 1000
+	// MixMaxVariants: at most this many versions per 批量多版本 submission.
+	MixMaxVariants = 5
 )
 
 // MixModel reports the fixed AI混剪 row.
@@ -38,9 +40,20 @@ type MixInput struct {
 	TTSModel  string `json:"ttsModel,omitempty"`
 	// Captions shows Prompt as subtitles.
 	Captions bool `json:"captions"`
+	// Transcribe (语音转文字) subtitles what is said in the videos instead,
+	// and keeps cuts between words; it needs their own sound kept and no 配音.
+	Transcribe bool `json:"transcribe,omitempty"`
+	// Arrange (按文案配画面) shows each sentence of Prompt over the shot that
+	// fits it best (the videos watched), instead of the user's order.
+	Arrange bool `json:"arrange,omitempty"`
 	// Music is the user's own audio file ("asset:<id>"), looped under the cut.
 	Music       string  `json:"music,omitempty"`
 	MusicVolume float64 `json:"musicVolume"` // 0–1
+	// Batch groups the versions of one 批量多版本 submission (several jobs,
+	// one 配音 between them); Variant is this one's place in it, from 0:
+	// each starts from another material.
+	Batch   string `json:"batch,omitempty"`
+	Variant int    `json:"variant,omitempty"`
 }
 
 // MusicAsset is the music file's asset id, "" for none.

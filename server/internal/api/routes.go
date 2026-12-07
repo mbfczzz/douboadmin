@@ -32,6 +32,7 @@ func (a *Server) routes() {
 	})
 	m.HandleFunc("GET /api/config", a.config)
 	m.HandleFunc("GET /api/mix/config", a.mixConfig)
+	m.HandleFunc("POST /api/mix/rewrite", a.auth("user", a.rewriteMix))
 	m.HandleFunc("GET /api/legal/{document}", a.legal)
 	m.HandleFunc("GET /api/branding", a.branding)
 	m.HandleFunc("GET /api/brand-icon", a.brandIconFile)

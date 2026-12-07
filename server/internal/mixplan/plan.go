@@ -16,10 +16,12 @@ type Clip struct {
 	Path    string
 	Image   bool
 	Seconds float64
+	Shots   []Shot // scored by the 视频理解 model (shots.go); none: cut by length
+	Words   []Word // what is said in it (speech.go), for 语音转文字
 }
 
-// Style is how a cut is made: a picture's time on screen, the longest piece
-// of a video (0: every video once, shortened alike), and the cross-fade
+// Style is how a cut is made (cut.go): a picture's time on screen, the
+// length of a video's pieces (0: one piece per video), and the cross-fade
 // between pieces (it overlaps them, so the cut is that much shorter).
 type Style struct{ Image, Piece, Fade float64 }
 
@@ -30,8 +32,6 @@ var Styles = map[string]Style{
 	"cinematic": {Image: 4, Piece: 6, Fade: 0.6},
 }
 
-const unknownSeconds = 5
-
 // Piece is a part of a material: a video from In to Out, a picture for Out.
 type Piece struct {
 	Clip    Clip
@@ -39,70 +39,6 @@ type Piece struct {
 }
 
 func (p Piece) Seconds() float64 { return p.Out - p.In }
-
-// Cut takes pieces in the user's order until the target is reached, and the
-// cut's length (pieces less their fades). A video longer than its share is
-// trimmed (自然剪辑) or taken a piece at a time, every material in turn.
-func Cut(clips []Clip, target float64, style Style) ([]Piece, float64) {
-	total := 0.0
-	for _, c := range clips {
-		total += length(c, style.Image)
-	}
-	share := 1.0
-	if style.Piece == 0 && total > target && target > 0 {
-		share = target / total
-	}
-	out, used, cursor := []Piece{}, 0.0, make([]float64, len(clips))
-	for more := true; more && used < target-0.05; {
-		more = false
-		for i, c := range clips {
-			left := target - used
-			if left < 0.5 {
-				break
-			}
-			if c.Image || c.Seconds <= 0 {
-				if cursor[i] > 0 {
-					continue // a picture, or a video of unknown length, shows once
-				}
-				d := math.Min(length(c, style.Image)*share, left)
-				out, used, cursor[i] = append(out, Piece{Clip: c, Out: d}), used+d, 1
-				continue
-			}
-			rest := c.Seconds - cursor[i]
-			if rest < 0.5 {
-				continue
-			}
-			d := math.Min(rest*share, left)
-			if style.Piece > 0 {
-				d = math.Min(d, style.Piece)
-			}
-			out = append(out, Piece{Clip: c, In: cursor[i], Out: cursor[i] + d})
-			used, cursor[i] = used+d, cursor[i]+d
-			more = more || style.Piece > 0 && c.Seconds-cursor[i] >= 0.5
-		}
-	}
-	for i := range out {
-		out[i].In, out[i].Out = Round(out[i].In), Round(out[i].Out)
-	}
-	cut := 0.0
-	for _, p := range out {
-		cut += p.Seconds()
-	}
-	if n := len(out); n > 1 {
-		cut -= style.Fade * float64(n-1)
-	}
-	return out, Round(cut)
-}
-
-func length(c Clip, image float64) float64 {
-	switch {
-	case c.Image:
-		return image
-	case c.Seconds <= 0:
-		return unknownSeconds
-	}
-	return c.Seconds
-}
 
 // Caption is one subtitle line and when it shows.
 type Caption struct {

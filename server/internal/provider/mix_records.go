@@ -12,6 +12,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 )
 
 // recordLength prices the cut on its real length: shorter materials than
@@ -48,6 +50,17 @@ func (p *Mix) narrationFailed(ctx context.Context, j core.Job, row *core.Record,
 	}
 	return p.fail(ctx, row, e, code, "配音生成失败，请修改文案或换个音色后再试", "配音："+err.Error())
 }
+
+// narrationSending: the batch's shared 配音 is being sent by another of its
+// versions (not yet known to the relay): this one waits for it, a few
+// minutes at most (that worker may have stopped: then it ends as uncertain).
+func (p *Mix) narrationSending(ctx context.Context, j core.Job) bool {
+	r, err := p.Store.Get(ctx, "executions", Narration(j).ID)
+	var tts Execution
+	return err == nil && json.Unmarshal(r.Data, &tts) == nil && tts.Phase == "submitting" && time.Since(tts.StartedAt) < narrationSend
+}
+
+const narrationSend = 3 * time.Minute
 
 // fail ends the job; code is the relay-style code the user's message comes
 // from (5002 审核, 5003 参数, 5103 素材无法解析; 0 a system error). The
@@ -122,4 +135,24 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 		_ = p.Store.Progress(ctx, j, 20+60*(i+1)/len(assets), "正在剪辑…")
 	}
 	return p.Renderer.Join(ctx, job, segs, lengths, out)
+}
+
+// mixSeed: the job's own arrangement, the same every time it renders.
+func mixSeed(id string) uint64 {
+	seed, _ := strconv.ParseUint(core.Digest(id)[:16], 16, 64)
+	return seed
+}
+
+// beats are the music's beats over the cut (the music loops), none when it
+// has no clear beat or cannot be read: the cut is then left as planned.
+func (p *Mix) beats(ctx context.Context, music string, length float64) []float64 {
+	once, err := p.Renderer.Duration(ctx, music)
+	if err != nil {
+		return nil
+	}
+	beats, err := p.Renderer.Beats(ctx, music, min(once, length+2))
+	if err != nil {
+		return nil
+	}
+	return mixplan.Loop(beats, once, length+1)
 }

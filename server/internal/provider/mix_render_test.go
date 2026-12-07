@@ -49,7 +49,7 @@ func TestAMixIsRenderedForRealAndKept(t *testing.T) {
 	if err != nil || json.Unmarshal(row.Data, &a) != nil || a.Type != "video/mp4" || row.Owner != "u" {
 		t.Fatal(err, a)
 	}
-	if math.Abs(a.Duration-9.4) > 0.3 || a.Width != 720 || a.Height != 1280 { // 6 s video + a 4 s picture (电影色调), less one 0.6 s fade
+	if math.Abs(a.Duration-8.8) > 0.3 || a.Width != 720 || a.Height != 1280 { // the 6 s video less its shaky ends (5.4 s) + a 4 s picture, less one 0.6 s fade
 		t.Fatalf("%+v", a)
 	}
 	if _, err := os.Stat(filepath.Join(dir, a.Key)); err != nil {

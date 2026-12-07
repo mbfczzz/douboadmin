@@ -5,7 +5,6 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/vision"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -24,12 +23,13 @@ const (
 )
 
 type videoNote struct {
-	Model     string    `json:"model"`
-	Status    string    `json:"status"` // running | done | failed
-	Note      string    `json:"note"`
-	Error     string    `json:"error"`
-	StartedAt time.Time `json:"startedAt"`
-	At        time.Time `json:"at"`
+	Model     string        `json:"model"`
+	Status    string        `json:"status"` // running | done | failed
+	Note      string        `json:"note"`
+	Shots     []vision.Shot `json:"shots,omitempty"` // for AI混剪 (video_watch.go)
+	Error     string        `json:"error"`
+	StartedAt time.Time     `json:"startedAt"`
+	At        time.Time     `json:"at"`
 }
 
 // videoNote is what the chat model is told about one video.
@@ -38,99 +38,22 @@ func (p *DirectChat) videoNote(ctx context.Context, j core.Job, assetID, url str
 	if !p.Vision.Ready() {
 		return "【" + label + "】暂时看不到这个视频的画面；请告诉用户暂时无法查看视频，并请用户描述视频内容，不要提及任何配置或服务原因。"
 	}
-	modelID := p.Vision.ModelID()
 	size, seconds := assetSize(ctx, p, assetID)
 	if size > videoMaxBytes {
 		return "【" + label + "】视频超过 512MB，无法观看；请告诉用户剪短或压缩后重新上传。"
 	}
-	for {
-		row, err := p.Store.Get(ctx, "video_notes", assetID)
-		var n videoNote
-		if err == nil {
-			_ = json.Unmarshal(row.Data, &n)
-			// Notes saved before status existed are finished ones too.
-			if n.Model == modelID && (n.Status == "done" || n.Status == "") && n.Note != "" {
-				return videoNoteText(label, n.Note)
-			}
-			if n.Model == modelID && n.Status == "failed" && time.Since(n.At) < videoNoteRetry {
-				return videoNoteFailure(label)
-			}
-			if n.Model == modelID && n.Status == "running" && time.Since(n.StartedAt) < videoNoteStale {
-				select {
-				case <-ctx.Done():
-					return videoNoteFailure(label)
-				case <-time.After(videoNotePoll):
-				}
-				continue
-			}
-		} else if !errors.Is(err, core.ErrNotFound) {
-			return videoNoteFailure(label)
-		}
-		claim := videoNote{Model: modelID, Status: "running", StartedAt: time.Now().UTC()}
-		claimed, err := p.Store.Put(ctx, "video_notes", core.Record{ID: assetID, Owner: j.UserID, Data: core.Data(claim)}, row.Version)
-		if errors.Is(err, core.ErrConflict) {
-			continue
-		}
-		if err != nil {
-			return videoNoteFailure(label)
-		}
-		video := vision.Link(url, size)
-		video.Seconds = seconds
-		return p.watchVideoNote(ctx, j, label, video, claimed, claim)
-	}
-}
-
-func (p *DirectChat) watchVideoNote(ctx context.Context, j core.Job, label string, video vision.Video, row core.Record, n videoNote) string {
-	_ = p.Store.Progress(ctx, j, 5, "正在观看"+label+"…")
-	b, err := p.Vision.Breakdown(ctx, video)
+	watched := false
+	n, err := videoWatcher{Vision: p.Vision, Store: p.Store}.watch(ctx, j.UserID, assetID, url, size, seconds, func() {
+		watched = true
+		_ = p.Store.Progress(ctx, j, 5, "正在观看"+label+"…")
+	})
 	if err != nil {
-		n.Status, n.Error, n.At = "failed", err.Error(), time.Now().UTC()
-		p.saveVideoNote(ctx, row, n)
 		return videoNoteFailure(label)
 	}
-	lines := []string{"概要：" + b.Summary, "开头：" + b.Hook, "结构：" + b.Structure, "风格：" + b.Style}
-	if b.Music != "" {
-		lines = append(lines, "声音："+b.Music)
+	if watched {
+		_ = p.Store.Progress(ctx, j, 10, "")
 	}
-	if len(b.SellingPoints) > 0 {
-		lines = append(lines, "亮点："+strings.Join(b.SellingPoints, "；"))
-	}
-	// Looks are written once per subject; the shots name them as 【称呼】.
-	if len(b.Subjects) > 0 {
-		cast := make([]string, len(b.Subjects))
-		for i, s := range b.Subjects {
-			cast[i] = s.Name
-			if s.Look != "" {
-				cast[i] += "（" + s.Look + "）"
-			}
-		}
-		lines = append(lines, "人物与商品："+strings.Join(cast, "；"))
-	}
-	for _, s := range b.Shots {
-		shot := fmt.Sprintf("%g–%g秒 %s，%s", s.Start, s.End, s.Scene, s.Action)
-		if s.Speech != "" {
-			shot += "（台词：" + s.Speech + "）"
-		}
-		if s.Caption != "" {
-			shot += "（画面文字：" + s.Caption + "）"
-		}
-		lines = append(lines, shot)
-	}
-	note := []rune(strings.NewReplacer("【", "", "】", "").Replace(strings.Join(lines, "\n")))
-	if len(note) > videoNoteRunes {
-		note = note[:videoNoteRunes]
-	}
-	n.Status, n.Note, n.Error, n.At = "done", string(note), "", time.Now().UTC()
-	p.saveVideoNote(ctx, row, n)
-	_ = p.Store.Progress(ctx, j, 10, "")
 	return videoNoteText(label, n.Note)
-}
-
-func (p *DirectChat) saveVideoNote(ctx context.Context, row core.Record, n videoNote) {
-	done, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	row.Data = core.Data(n)
-	_, _ = p.Store.Put(done, "video_notes", row, row.Version)
 }
 
 func videoNoteText(label, note string) string {

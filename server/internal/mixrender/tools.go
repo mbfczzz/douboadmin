@@ -147,3 +147,9 @@ func tail(s string, n int) string {
 }
 
 func num(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+
+// ExtractAudio writes a video's sound as small mono AAC (16 kHz) for
+// 语音识别, which takes audio only.
+func (t Tools) ExtractAudio(ctx context.Context, video, out string) error {
+	return t.run(ctx, "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "48k", out)
+}

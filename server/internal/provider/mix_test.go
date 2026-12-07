@@ -9,6 +9,10 @@ import (
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -26,7 +30,20 @@ func (m *fakeMixMedia) MixAsset(_ context.Context, _, id string, kinds ...string
 	if id == m.missing {
 		return media.MixAsset{}, errors.New("素材不可用")
 	}
+	kind := map[bool]string{true: "image", false: "video"}[id == "p"]
+	if id == "bgm" || id == "voice" {
+		kind = "audio"
+	}
+	if !slices.Contains(kinds, kind) {
+		return media.MixAsset{}, errors.New("素材类型不支持")
+	}
 	return media.MixAsset{ID: id, Key: "k/" + id, Image: id == "p", Seconds: map[string]float64{"v": 20}[id]}, nil
+}
+func (m *fakeMixMedia) MixInputURL(_ context.Context, a media.MixAsset) (string, error) {
+	return "https://oss.test/" + a.ID, nil
+}
+func (m *fakeMixMedia) MixPutAudio(_ context.Context, a media.MixAsset, _ string) (string, error) {
+	return "https://oss.test/mix-audio/" + a.ID + ".m4a", nil
 }
 func (m *fakeMixMedia) MixFetch(_ context.Context, a media.MixAsset, dir string) (string, bool, error) {
 	if a.ID == m.gone {
@@ -47,14 +64,27 @@ type fakeRenderer struct {
 	voice    float64
 	fail     error
 	produced float64
+	beats    []float64
+	cut      map[string]mixplan.Piece
+	mute     bool // the videos have no sound track
 }
 
 func (r *fakeRenderer) Ready() bool { return true }
 func (r *fakeRenderer) Duration(context.Context, string) (float64, error) {
 	return r.voice, nil
 }
-func (r *fakeRenderer) Segment(_ context.Context, p mixplan.Piece, _ mixrender.Job, _ string) (float64, error) {
+func (r *fakeRenderer) HasAudio(context.Context, string) bool { return !r.mute }
+func (r *fakeRenderer) ExtractAudio(context.Context, string, string) error {
+	return nil
+}
+func (r *fakeRenderer) Beats(context.Context, string, float64) ([]float64, error) {
+	return r.beats, nil
+}
+func (r *fakeRenderer) Segment(_ context.Context, p mixplan.Piece, _ mixrender.Job, out string) (float64, error) {
 	r.pieces = append(r.pieces, p)
+	if r.cut != nil {
+		r.cut[filepath.Base(out)] = p // the segment's number is its place in the cut
+	}
 	return p.Seconds(), r.fail
 }
 func (r *fakeRenderer) Join(_ context.Context, j mixrender.Job, segs []string, _ []float64, _ string) (float64, error) {
@@ -196,17 +226,18 @@ func (r *cancelRenderer) Segment(ctx context.Context, _ mixplan.Piece, _ mixrend
 	return 0, ctx.Err()
 }
 
-// Only the materials the plan uses are fetched; a mix waiting for its 配音
-// holds no render slot; a render the round cut short is tried again, not
-// failed.
-func TestAMixFetchesOnlyWhatItUsesAndSurvivesARoundEnding(t *testing.T) {
+// Each material is fetched once however many pieces it gives; a mix
+// waiting for its 配音 holds no render slot; a render the round cut short is
+// tried again, not failed.
+func TestAMixFetchesEachMaterialOnceAndSurvivesARoundEnding(t *testing.T) {
 	m, r := &fakeMixMedia{}, &fakeRenderer{produced: 10}
-	short := mixJob(t, store.NewMemory())
-	short.Input.Assets, short.Input.Duration, short.Input.Mix.Style = []string{"p", "v", "spare"}, 10, "cinematic" // 4 s picture + 6 s video reach 10 s
-	short.Input.Mix.Narration, short.Input.Mix.Music = false, ""
-	m3, s3 := &fakeMixMedia{}, store.NewMemory()
-	if _, err := (&Mix{Renderer: &fakeRenderer{produced: 9.4}, Store: s3, Media: m3}).Generate(t.Context(), short); err != nil || strings.Join(m3.fetched, ",") != "p,v" {
-		t.Fatal("the spare material is never fetched", m3.fetched, err)
+	// 快节奏 cuts several pieces from each video: each is fetched once.
+	several := mixJob(t, store.NewMemory())
+	several.Input.Assets, several.Input.Duration, several.Input.Mix.Style = []string{"p", "v"}, 10, "rhythm"
+	several.Input.Mix.Narration, several.Input.Mix.Music = false, ""
+	m3, r3 := &fakeMixMedia{}, &fakeRenderer{produced: 10}
+	if _, err := (&Mix{Renderer: r3, Store: store.NewMemory(), Media: m3}).Generate(t.Context(), several); err != nil || strings.Join(m3.fetched, ",") != "p,v" || len(r3.pieces) < 3 {
+		t.Fatal("each material fetched once", m3.fetched, len(r3.pieces), err)
 	}
 	// Waiting for the 配音 with every slot busy: no slot asked for yet.
 	busy := make(chan struct{}, 1)
@@ -225,5 +256,40 @@ func TestAMixFetchesOnlyWhatItUsesAndSurvivesARoundEnding(t *testing.T) {
 	cut := &Mix{Renderer: &cancelRenderer{cancel: cancel}, Store: s5, Media: &fakeMixMedia{}}
 	if _, err := cut.Generate(ctx, j5); !errors.Is(err, ErrRetryLater) || execution(t, s5, j5.ID).Phase == "failed" {
 		t.Fatal("a round ending failed the mix", err, execution(t, s5, j5.ID))
+	}
+}
+
+// With music, the cuts land on its beats (卡点); without, they stay planned.
+func TestAMixCutsOnTheMusicsBeat(t *testing.T) {
+	run := func(music string) []mixplan.Piece {
+		s := store.NewMemory()
+		r := &fakeRenderer{produced: 10, voice: 30, cut: map[string]mixplan.Piece{}} // the music lasts 30 s
+		for b := 0.0; b < 30; b += 0.5 {
+			r.beats = append(r.beats, b) // 120 BPM
+		}
+		j := mixJob(t, s)
+		j.Input.Duration, j.Input.Mix.Style, j.Input.Mix.Narration, j.Input.Mix.Music = 10, "rhythm", false, music
+		if _, err := (&Mix{Renderer: r, Store: s, Media: &fakeMixMedia{}}).Generate(t.Context(), j); err != nil {
+			t.Fatal(err)
+		}
+		inOrder := []mixplan.Piece{}
+		for k := 0; k < len(r.cut); k++ {
+			inOrder = append(inOrder, r.cut[fmt.Sprintf("seg%03d.mp4", k)])
+		}
+		return inOrder
+	}
+	offBeat := func(pieces []mixplan.Piece) (n int) {
+		at := 0.0
+		for _, p := range pieces[:len(pieces)-1] {
+			at += p.Seconds()
+			if math.Abs(at-math.Round(at*2)/2) > 0.001 {
+				n++
+			}
+		}
+		return n
+	}
+	snapped, plain := run("asset:bgm"), run("")
+	if len(snapped) < 4 || len(snapped) != len(plain) || offBeat(snapped) != 0 || offBeat(plain) == 0 {
+		t.Fatal(len(snapped), len(plain), offBeat(snapped), offBeat(plain))
 	}
 }

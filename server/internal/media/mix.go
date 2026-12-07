@@ -22,6 +22,7 @@ type MixAsset struct {
 	ID, Key string
 	Image   bool
 	Seconds float64 // a video's length, measured on upload (0 not known)
+	Size    int64
 }
 
 // MixAsset is one of the owner's files of a kind (image, video, audio).
@@ -40,10 +41,33 @@ func (s *Service) MixAsset(ctx context.Context, owner, id string, kinds ...strin
 	}
 	for _, k := range kinds {
 		if strings.HasPrefix(a.Type, k+"/") {
-			return MixAsset{ID: id, Key: a.Key, Image: strings.HasPrefix(a.Type, "image/"), Seconds: a.Duration}, nil
+			return MixAsset{ID: id, Key: a.Key, Image: strings.HasPrefix(a.Type, "image/"), Seconds: a.Duration, Size: a.Size}, nil
 		}
 	}
 	return MixAsset{}, fmt.Errorf("素材类型不支持")
+}
+
+// MixInputURL is the material as the 视频理解 model fetches it (signed).
+func (s *Service) MixInputURL(ctx context.Context, a MixAsset) (string, error) {
+	return s.InputURL(ctx, a.Key)
+}
+
+// MixPutAudio keeps a video's extracted sound (mix-audio/, removable by an
+// OSS lifecycle rule once heard) and returns it as 语音识别 fetches it.
+func (s *Service) MixPutAudio(ctx context.Context, a MixAsset, path string) (string, error) {
+	if s.Objects == nil {
+		return "", fmt.Errorf("语音转文字需要 OSS 存储")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	key := "mix-audio/" + a.ID + ".m4a"
+	if err := s.Objects.Put(ctx, key, f, "audio/mp4"); err != nil && !strings.Contains(err.Error(), "FileAlreadyExists") {
+		return "", err
+	}
+	return s.InputURL(ctx, key)
 }
 
 // MixFetch is the material as a local file: copied from storage into dir

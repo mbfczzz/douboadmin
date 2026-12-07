@@ -5,6 +5,7 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/relay"
 	"doubo/server/internal/store"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -60,4 +61,13 @@ type Execution struct {
 	// InputImages -1: not reported).
 	Images      int `json:"images,omitempty"`
 	InputImages int `json:"inputImages,omitempty"`
+	// MixShots: an AI混剪's scored shots by material ("{}" when none),
+	// decided once so every round renders the same cut (mix_look.go).
+	MixShots json.RawMessage `json:"mixShots,omitempty"`
+	// MixWords: what is said in each material (语音转文字), decided once
+	// (mix_listen.go).
+	MixWords json.RawMessage `json:"mixWords,omitempty"`
+	// MixPicks: the shot for each sentence (按文案配画面), decided with the
+	// shots' scores ("[]" when none).
+	MixPicks json.RawMessage `json:"mixPicks,omitempty"`
 }

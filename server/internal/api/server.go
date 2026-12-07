@@ -13,6 +13,7 @@ import (
 	"doubo/server/internal/payments"
 	"doubo/server/internal/relay"
 	"doubo/server/internal/settings"
+	"doubo/server/internal/speech"
 	"doubo/server/internal/store"
 	"doubo/server/internal/virtualpay"
 	"doubo/server/internal/vision"
@@ -71,28 +72,33 @@ type Server struct {
 	ArkVideo *arkvideo.Client
 	// MixTools render AI混剪 on this server (FFmpeg); not Ready when absent.
 	MixTools mixrender.Tools
+	// Speech hears the videos' words for AI混剪 语音转文字; nil or no key: off.
+	Speech *speech.Client
 	// errorRules caches 错误归档 for failure views (error_rules.go).
 	errorRules errorRules
 	featured   featuredLists // 优秀作品's list, kept a minute (featured_cache.go)
 	ChatReady  bool          // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
-	Billing    *billing.Service
-	Pay        *payments.Client
-	Virtual    *virtualpay.Service
-	Objects    Objects
-	Relay      *relay.Client
-	Media      *media.Service
-	WeChat     *wechat.Client
-	WecomHTTP  wecom.HTTPDoer // 企业微信通知's robot calls (nil: the default client)
-	SMS        SMSSender
-	Store      store.Store
-	Sessions   *Sessions
-	Config     Config
-	Mux        *http.ServeMux
+	// Ask is one text question to that chat model (AI混剪's AI 改写文案).
+	Ask       func(ctx context.Context, system, user string) (string, error)
+	Billing   *billing.Service
+	Pay       *payments.Client
+	Virtual   *virtualpay.Service
+	Objects   Objects
+	Relay     *relay.Client
+	Media     *media.Service
+	WeChat    *wechat.Client
+	WecomHTTP wecom.HTTPDoer // 企业微信通知's robot calls (nil: the default client)
+	SMS       SMSSender
+	Store     store.Store
+	Sessions  *Sessions
+	Config    Config
+	Mux       *http.ServeMux
 	// Audit queues operation logs; nil when the store cannot keep them.
-	Audit      *audit.Writer
-	statsCache auditStatsCache
-	visitLimit visitLimit
-	clickLimit visitLimit // 功能使用 taps (clicksPerMinute)
+	Audit        *audit.Writer
+	statsCache   auditStatsCache
+	visitLimit   visitLimit
+	clickLimit   visitLimit // 功能使用 taps (clicksPerMinute)
+	rewriteLimit visitLimit // AI 改写文案 per user (rewritesPerMinute)
 }
 type ctxKey int
 
@@ -106,6 +112,7 @@ func New(s store.Store, sessions *Sessions, c Config) *Server {
 	a.Activity = &analytics.Recorder{Store: s}
 	a.Visits = &analytics.Visits{Store: s}
 	a.clickLimit.max = clicksPerMinute
+	a.rewriteLimit.max = rewritesPerMinute
 	if logs, ok := s.(store.AuditLogs); ok {
 		a.Audit = audit.NewWriter(logs, a.auditName)
 		a.Relay.Observe = a.modelLog

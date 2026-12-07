@@ -6,12 +6,15 @@ import (
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
 	"doubo/server/internal/mixrender"
+	"doubo/server/internal/speech"
 	"doubo/server/internal/store"
+	"doubo/server/internal/vision"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -19,6 +22,8 @@ import (
 // (media/mix.go).
 type MixMedia interface {
 	MixAsset(ctx context.Context, owner, id string, kinds ...string) (media.MixAsset, error)
+	MixInputURL(ctx context.Context, a media.MixAsset) (string, error)
+	MixPutAudio(ctx context.Context, a media.MixAsset, path string) (string, error)
 	MixFetch(ctx context.Context, a media.MixAsset, dir string) (path string, temp bool, err error)
 	SaveMix(ctx context.Context, j core.Job, path string) (string, error)
 }
@@ -27,6 +32,9 @@ type MixMedia interface {
 type MixRenderer interface {
 	Ready() bool
 	Duration(ctx context.Context, path string) (float64, error)
+	Beats(ctx context.Context, path string, seconds float64) ([]float64, error)
+	HasAudio(ctx context.Context, path string) bool
+	ExtractAudio(ctx context.Context, video, out string) error
 	Segment(ctx context.Context, p mixplan.Piece, j mixrender.Job, out string) (float64, error)
 	Join(ctx context.Context, j mixrender.Job, segs []string, lengths []float64, out string) (float64, error)
 }
@@ -41,18 +49,30 @@ const renderLimit = 8 * time.Minute
 // round cut short simply renders again. Slots bounds the mixes rendering at
 // once, so they never crowd out the other jobs on the worker; materials are
 // fetched one at a time and removed once cut, so a mix never holds more
-// than one original on disk.
+// than one original on disk. Each video's shots are watched and scored
+// first (mix_look.go), so its best ones are cut.
 type Mix struct {
 	Renderer MixRenderer
 	Store    store.Store
 	Media    MixMedia
 	Narrate  func(context.Context, core.Job) (string, error)
 	Slots    chan struct{} // nil: no bound
+	// Vision watches the videos and Ask scores their shots (mix_look.go):
+	// a video's best shots are cut first. Either missing: cut by length.
+	Vision *vision.Client
+	Ask    func(ctx context.Context, system, user string) (string, error)
+	// Speech hears what is said in the videos for 语音转文字 (mix_listen.go).
+	Speech *speech.Client
 }
 
 // Narration is the 配音 turn of a mix: the script read by its tts model.
+// The versions of one batch share it (one turn, made once).
 func Narration(j core.Job) core.Job {
-	tts := core.Job{ID: j.ID + "-tts", UserID: j.UserID, CreatedAt: j.CreatedAt, Status: "running"}
+	id, mix := j.ID+"-tts", j.Input.Mix
+	if mix.Batch != "" {
+		id = "mix-tts-" + core.Digest(strings.Join([]string{j.UserID, mix.Batch, mix.TTSModel, j.Input.Voice, j.Input.Prompt}, "\x00"))[:24]
+	}
+	tts := core.Job{ID: id, UserID: j.UserID, CreatedAt: j.CreatedAt, Status: "running"}
 	tts.Input = core.JobInput{Kind: "audio", Model: j.Input.Mix.TTSModel, Prompt: j.Input.Prompt, Voice: j.Input.Voice, Assets: []string{}}
 	return tts
 }
@@ -93,6 +113,9 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix.Narration { // read before a slot is taken: waiting for it holds none
 		_ = p.Store.Progress(ctx, j, 5, "正在配音…")
 		ref, err := p.Narrate(ctx, Narration(j))
+		if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.narrationSending(ctx, j) {
+			return "", ErrPending // another version of the batch is sending it
+		}
 		if errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain) {
 			return "", err
 		}
@@ -100,6 +123,15 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", p.narrationFailed(ctx, j, &row, e, err)
 		}
 		voice = ref
+	}
+	shots, picks, ok := p.look(ctx, j, &row, &e) // network, not CPU: before a slot too
+	if !ok {
+		return "", ErrRetryLater
+	}
+	words, heard := p.listen(ctx, j, &row, &e, voice)
+	if !heard {
+		p.note(ctx, &row, e, map[bool]string{true: "正在识别原声", false: "正在对齐字幕"}[j.Input.Mix.Transcribe])
+		return "", ErrPending
 	}
 	if p.Slots != nil {
 		select {
@@ -110,11 +142,12 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", ErrPending
 		}
 	}
-	return p.render(ctx, j, &row, e, voice)
+	return p.render(ctx, j, &row, e, voice, shots, words, picks)
 }
 
-func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execution, voice string) (string, error) {
-	mix := j.Input.Mix
+func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execution, voice string, shots map[int][]mixplan.Shot, words map[int][]mixplan.Word, picks []mixplan.Pick) (string, error) {
+	mix, read := j.Input.Mix, words[voiceKey] // the 配音 as heard
+	delete(words, voiceKey)
 	e.Phase, e.Note = "rendering", ""
 	if p.checkpoint(ctx, row, e) != nil {
 		return "", ErrPending
@@ -133,11 +166,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		if err != nil {
 			return "", p.fail(ctx, row, e, 5103, "素材已删除或无法读取，请重新上传后再试", err.Error())
 		}
-		assets, clips = append(assets, a), append(clips, mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds})
-	}
-	pieces, length := mixplan.Cut(clips, float64(j.Input.Duration), mixplan.Styles[mix.Style])
-	if length < 1 {
-		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
+		assets, clips = append(assets, a), append(clips, mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds, Shots: shots[i], Words: words[i]})
 	}
 	if id := mix.MusicAsset(); id != "" {
 		path, err := p.fetch(ctx, j, id, dir, "audio")
@@ -152,14 +181,9 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 			return "", ErrRetryLater
 		}
 	}
-	if mix.Captions {
-		span := length // shown while the 配音 reads them, else over the whole cut
-		if job.Narration != "" {
-			if d, err := p.Renderer.Duration(ctx, job.Narration); err == nil {
-				span = min(d, length)
-			}
-		}
-		job.Captions = mixplan.Captions(mixplan.Sentences(j.Input.Prompt), 0, span)
+	pieces := p.plan(ctx, j, &job, clips, picks, len(words) > 0, read)
+	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
+		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
 	}
 	run, cancel := context.WithTimeout(ctx, renderLimit)
 	defer cancel()
