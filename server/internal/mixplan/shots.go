@@ -19,7 +19,7 @@ type Shot struct {
 // when the better ones are full, each shot split into slots so pieces never
 // overlap. ok is false when the shots cannot hold them (the caller spreads
 // the pieces over the whole video instead).
-func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand) ([]Piece, bool) {
+func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand, lane int) ([]Piece, bool) {
 	shots := []Shot{}
 	for _, s := range c.Shots {
 		s.Start, s.End = math.Max(s.Start, from), math.Min(s.End, to)
@@ -39,7 +39,7 @@ func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand) ([]Piec
 	})
 	if n == 1 {
 		best := shots[0]
-		start := math.Max(from, math.Min(to-d, (best.Start+best.End)/2-d/2))
+		start := math.Max(from, math.Min(to-d, best.Start+(best.End-best.Start-d)*place(rng, lane, true)))
 		return []Piece{{Clip: c, In: start, Out: start + d}}, true
 	}
 	counts, left := make([]int, len(shots)), n
@@ -60,7 +60,7 @@ func inShots(c Clip, from, to float64, n int, d float64, rng *rand.Rand) ([]Piec
 		}
 		slot := (s.End - s.Start) / float64(counts[i])
 		for k := range counts[i] {
-			start := s.Start + float64(k)*slot + (slot-d)*rng.Float64()
+			start := s.Start + float64(k)*slot + (slot-d)*place(rng, lane, false)
 			out = append(out, Piece{Clip: c, In: start, Out: start + d})
 		}
 	}

@@ -10,14 +10,22 @@ import (
 
 // plan makes the cut and its subtitles (on job): with 按文案配画面 each
 // sentence over its shot, timed by the 配音 (as heard, else by length);
-// otherwise the materials in order (a batch's version starting elsewhere),
-// the cuts onto the music's beats and never mid-word.
+// with 去停顿和口癖 the talking videos cut to what is said; otherwise the
+// materials in order (a batch's version starting elsewhere), the cuts onto
+// the music's beats and never mid-word.
 func (p *Mix) plan(ctx context.Context, j core.Job, job *mixrender.Job, clips []mixplan.Clip, picks []mixplan.Pick, words bool, read []mixplan.Word) []mixplan.Piece {
 	mix, target := j.Input.Mix, float64(j.Input.Duration)
 	style, seed := mixplan.Styles[mix.Style], mixSeed(j.ID)
+	if mix.Batch != "" { // 批量多版本: each version from its own part of every video
+		style.Lane = mix.Variant + 1
+	}
 	pieces, length, arranged := []mixplan.Piece(nil), 0.0, false
 	if len(picks) > 0 {
 		pieces, length, arranged = mixplan.Arrange(clips, picks, p.lines(ctx, j, job.Narration, read, target, true), target, style, seed)
+	}
+	if !arranged && mix.Trim && words { // 去停顿和口癖: no beats, no other order
+		pieces, length = mixplan.Trim(clips, target, style, seed)
+		pieces, arranged = mixplan.KeepWords(pieces), true // (Trim's own edges are in silence)
 	}
 	if !arranged {
 		if n := mix.Variant % len(clips); n > 0 { // 批量多版本: each version starts from another material

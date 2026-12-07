@@ -43,6 +43,9 @@ type MixInput struct {
 	// Transcribe (语音转文字) subtitles what is said in the videos instead,
 	// and keeps cuts between words; it needs their own sound kept and no 配音.
 	Transcribe bool `json:"transcribe,omitempty"`
+	// Trim (去停顿和口癖, with Transcribe) cuts the talking videos down to
+	// what is said, in order: no pauses, no lone fillers.
+	Trim bool `json:"trim,omitempty"`
 	// Arrange (按文案配画面) shows each sentence of Prompt over the shot that
 	// fits it best (the videos watched), instead of the user's order.
 	Arrange bool `json:"arrange,omitempty"`

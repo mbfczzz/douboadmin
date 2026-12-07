@@ -49,6 +49,8 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("语音转文字暂不可用，请关闭后再试")
 	case mix.Transcribe && (!mix.KeepOriginalAudio || mix.Narration):
 		return fmt.Errorf("语音转文字需要保留素材原声，且不能同时使用 AI 配音")
+	case mix.Trim && !mix.Transcribe:
+		return fmt.Errorf("去掉停顿和口癖需要开启语音转文字")
 	case mix.Arrange && !a.arrangeReady():
 		return fmt.Errorf("按文案配画面暂不可用，请关闭后再试")
 	case mix.Arrange && mix.Transcribe:

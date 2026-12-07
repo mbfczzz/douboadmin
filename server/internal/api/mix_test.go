@@ -187,4 +187,11 @@ func TestTranscribingIsOfferedAndChecked(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
+	// 去掉停顿和口癖 goes with 语音转文字 only.
+	if w := call(a, "POST", "/api/jobs/quote", user, "", talk(func(in *core.JobInput) { in.Mix.Trim = true })); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", mixInput(func(in *core.JobInput) { in.Mix.Trim = true })); w.Code != 400 || !strings.Contains(w.Body.String(), "需要开启语音转文字") {
+		t.Fatal(w.Code, w.Body.String())
+	}
 }

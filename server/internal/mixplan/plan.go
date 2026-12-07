@@ -23,7 +23,12 @@ type Clip struct {
 // Style is how a cut is made (cut.go): a picture's time on screen, the
 // length of a video's pieces (0: one piece per video), and the cross-fade
 // between pieces (it overlaps them, so the cut is that much shorter).
-type Style struct{ Image, Piece, Fade float64 }
+// Lane (批量多版本, 1–5: the version's place + 1; 0 alone) keeps the
+// versions of a batch to different parts of each slot (lanes.go).
+type Style struct {
+	Image, Piece, Fade float64
+	Lane               int
+}
 
 // Styles: 自然剪辑, 快节奏, 电影色调.
 var Styles = map[string]Style{
