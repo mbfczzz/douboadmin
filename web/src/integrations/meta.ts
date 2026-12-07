@@ -7,6 +7,7 @@ import {
   Globe,
   MessageCircle,
   MessagesSquare,
+  Mic,
   Plug,
   ScanEye,
   Siren,
@@ -48,6 +49,11 @@ export const groupMeta: Record<
     icon: Clapperboard,
     desc: "Seedance 视频、Seedream 图片直连火山方舟",
     capability: "seedance",
+  },
+  speech: {
+    icon: Mic,
+    desc: "AI混剪「语音转文字」听出视频里说的话",
+    capability: "speech",
   },
   notifications: {
     icon: Bell,
