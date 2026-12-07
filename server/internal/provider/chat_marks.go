@@ -10,6 +10,7 @@ import (
 // markedPlan: a project's reply with its plan's material mentions written
 // as @ references (core.MarkMaterials), so 确认生成 sends those materials.
 func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) string {
+	reply = core.RepairPlan(reply) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID == "" {
 		return reply
 	}

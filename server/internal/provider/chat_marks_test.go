@@ -3,6 +3,8 @@ package provider
 import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
+	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -45,5 +47,17 @@ func TestRelayChatIsToldTheAttachmentsProjectNames(t *testing.T) {
 	nameAttachments(ctx, s, j, plain)
 	if plain["messages"].([]any)[0].(map[string]any)["content"] != "看看" {
 		t.Fatal("a message outside a project changed")
+	}
+}
+
+// A reply whose plan the model broke (straight quotes in a value) is kept
+// repaired, so every mini-program shows the plan card.
+func TestAReplyIsKeptWithItsPlanRepaired(t *testing.T) {
+	content := "好的。\n```plan\n{\"title\":\"古装探店\",\"prompt\":\"古装女子说\"欢迎光临\"，镜头推近\"}\n```"
+	reply, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}})
+	_, p, j, _ := directFixture(t, string(reply), 200)
+	got, err := p.Generate(t.Context(), j)
+	if err != nil || !strings.Contains(got, `"prompt":"古装女子说“欢迎光临”，镜头推近"`) {
+		t.Fatal(got, err)
 	}
 }
