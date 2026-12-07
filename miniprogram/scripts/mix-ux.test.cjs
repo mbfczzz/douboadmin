@@ -56,7 +56,7 @@ test("open: lengths, voices and every choice go into one mix job, then its task 
   assert.equal(channel, "mix");
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), {
     kind: "mix", model: "ai-mix", prompt: "春天来了。", assets: ["v1", "p1"], ratio: "9:16", resolution: "720p", duration: 45, voice: "沉稳男声",
-    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, transcribe: false, trim: false, arrange: false, music: "asset:song", musicVolume: 0.3 },
+    mix: { style: "cinematic", keepOriginalAudio: false, narration: true, ttsModel: "tts-a", captions: true, music: "asset:song", musicVolume: 0.3 },
   });
   await settle();
   assert.equal(page.data.busy, false);
@@ -203,4 +203,26 @@ test("去掉停顿和口癖 is a switch under 语音转文字 and goes with it",
   assert.deepEqual([sent.mix.transcribe, sent.mix.trim], [true, true]);
   page.setFeature("narration", true);
   assert.deepEqual([page.data.transcribe, page.data.trim], [false, false], "语音转文字 off: so is the trim");
+});
+
+// 字幕样式 shows with 自动字幕 where the server offers it and goes with the job.
+test("字幕样式 is chosen with 自动字幕 and sent", async () => {
+  const h = harness(), page = h.page("mix");
+  let sent;
+  h.api.submitInput = async (input) => ((sent = input), { id: "job-1" });
+  h.api.request = async () => ({ ...open, captionStyles: ["classic", "box", "bold"] });
+  await page.load();
+  page.setFeature("captions", true);
+  page.option({ currentTarget: { dataset: { field: "captionStyle", value: "box" } } });
+  page.setData({ assets: [{ id: "v1", data: { type: "video/mp4" } }], script: "开业啦。" });
+  await page.generate();
+  assert.equal(sent.mix.captionStyle, "box");
+  const h2 = harness(), older = h2.page("mix"); // an older server: not sent
+  h2.api.submitInput = async (input) => ((sent = input), { id: "job-2" });
+  h2.api.request = async () => open;
+  await older.load();
+  older.setFeature("captions", true);
+  older.setData({ assets: [{ id: "v1", data: { type: "video/mp4" } }], script: "开业啦。", captionStyle: "box" });
+  await older.generate();
+  assert.equal(sent.mix.captionStyle, undefined);
 });

@@ -55,12 +55,14 @@ Page({
         keepOriginalAudio: mix?.keepOriginalAudio ?? true,
         transcribe: !!mix?.transcribe,
         trim: !!mix?.trim,
+        captionStyle: mix?.captionStyle || "classic",
         arrange: !!mix?.arrange,
         narration: !!mix?.narration,
         captions: !!mix?.captions,
         on: { transcribe: !!mix?.transcribe, narration: !!mix?.narration, captions: !!mix?.captions, arrange: !!mix?.arrange },
         musicId: mix?.music || "",
-        musicVolume: Math.round((mix?.musicVolume ?? 0.2) * 100),
+        // A job without music kept 0: its volume starts at the default again.
+        musicVolume: mix?.music ? Math.round(mix.musicVolume * 100) : 20,
         ttsModel: mix?.ttsModel || "",
         selectedVoice: draft.voice || "",
       });
@@ -106,6 +108,7 @@ Page({
         transcribe: d.transcribe && !!config.transcribe,
         trim: d.trim && d.transcribe && !!config.transcribe,
         arrange: d.arrange && !!config.arrange,
+        count: Math.max(1, ...mixState.counts.filter((n) => n <= d.count && n <= (config.maxVariants || 1))),
         on: { ...d.on, transcribe: d.on.transcribe && !!config.transcribe, arrange: d.on.arrange && !!config.arrange },
         modelNames: voiceModels.map((m) => m.name),
         modelIndex,
@@ -170,7 +173,8 @@ Page({
   },
   closed() {
     if (this.data.config?.enabled) return false;
-    error(new Error(this.data.config?.message || "AI混剪暂未开放"));
+    const d = this.data;
+    error(new Error(d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")));
     return true;
   },
   // The slider steps through the lengths offered.

@@ -26,5 +26,11 @@
       <view class="biz-row biz-picker-row"><text>音色</text><text class="accent">{{voices[voiceIndex]}} ›</text></view>
     </picker>
   </block>
+  <block wx:if="{{captions&&config.captionStyles}}">
+    <text class="mix-label">字幕样式</text>
+    <view class="biz-tabs">
+      <view wx:for="{{captionLooks}}" wx:key="value" class="{{captionStyle===item.value?'selected':''}}" data-field="captionStyle" data-value="{{item.value}}" bindtap="option">{{item.label}}</view>
+    </view>
+  </block>
   <text wx:if="{{captions}}" class="biz-note">{{transcribe?'字幕为视频里说的话。':narration?'按文案分句生成字幕，跟着配音逐句出现。':'按文案分句生成字幕，按句子长短铺满整条视频。'}}</text>
 </view>

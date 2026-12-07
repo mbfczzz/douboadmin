@@ -28,9 +28,12 @@ export function mixInput(d: typeof mixState): Input {
       narration: d.narration,
       ttsModel: d.narration ? voices?.id || "" : "",
       captions: d.captions,
-      transcribe: d.transcribe,
-      trim: d.transcribe && d.trim,
-      arrange: d.arrange,
+      // Newer choices go only when on: a server older than them refuses any
+      // field it does not know.
+      ...(d.transcribe ? { transcribe: true } : {}),
+      ...(d.transcribe && d.trim ? { trim: true } : {}),
+      ...(d.captions && d.config?.captionStyles ? { captionStyle: d.captionStyle } : {}),
+      ...(d.arrange ? { arrange: true } : {}),
       music: d.musicId,
       musicVolume: d.musicVolume / 100,
     },
@@ -41,9 +44,9 @@ export function mixInput(d: typeof mixState): Input {
 // before the job goes, then its 任务详情 opens.
 export async function startMix(page: Page) {
   const d = page.data;
-  if (d.busy || d.uploading || d.restoring || isNavigating(page)) return;
+  if (d.busy || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
   const missing = !d.config?.enabled
-    ? d.config?.message || "AI混剪暂未开放"
+    ? d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")
     : !d.assets.length
       ? "先添加图片或视频素材"
       : d.restoreError

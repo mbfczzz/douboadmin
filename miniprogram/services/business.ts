@@ -75,9 +75,9 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
       : ask({ title: "本次最多使用", amount: points(q.units), unit: "积分", rows: [mode, available], content: footer, confirmText: "确认", icon: "star" }));
     return { ...input, expectedCostUnits: each };
   }
-  const seconds = input.kind === "video" && q.perSecond ? input.duration || 0 : 0;
-  const referenceUnits = Math.max(0, Math.min(q.referenceUnits || 0, q.units));
-  const generationUnits = q.units - referenceUnits;
+  const seconds = (input.kind === "video" || input.kind === "mix") && q.perSecond ? input.duration || 0 : 0;
+  const referenceUnits = Math.max(0, Math.min(q.referenceUnits || 0, each));
+  const generationUnits = each - referenceUnits; // per job (a batch: per version)
   const rows = [
     { label: "计费方式", value: seconds ? `按秒 · 每秒 ${points(Math.round(generationUnits / seconds))} × ${seconds} 秒` : "按次" },
     ...(count > 1 ? [{ label: "生成数量", value: `${count} 条 · 每条 ${points(each)} 积分` }] : []),

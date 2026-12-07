@@ -99,6 +99,7 @@ export interface Input {
     transcribe?: boolean; // 语音转文字: subtitles of the videos' own speech
     arrange?: boolean; // 按文案配画面: each sentence over the shot that fits it
     trim?: boolean; // 去掉停顿和口癖 (with transcribe): the talk only
+    captionStyle?: string; // classic | box | bold
     music?: string; // "asset:<id>", the user's own audio file
     musicVolume: number; // 0–1
     batch?: string; // 批量多版本: the submission's versions share it (one 配音)

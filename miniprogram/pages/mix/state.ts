@@ -10,6 +10,7 @@ export interface MixConfig {
   rewrite?: boolean; // AI 改写文案 offered (a chat model set up)
   maxVariants?: number; // 批量多版本: versions per submission, at most
   arrange?: boolean; // 按文案配画面 offered (视频理解 and a chat model set up)
+  captionStyles?: string[]; // 字幕样式 offered
 }
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -19,6 +20,11 @@ const choices = {
     { value: "cinematic", label: "电影色调", icon: "movie-clapper", image: "" },
   ],
   counts: [1, 3, 5], // 批量多版本: how many versions one submission makes
+  captionLooks: [
+    { value: "classic", label: "白字黑边" },
+    { value: "box", label: "黑底白字" },
+    { value: "bold", label: "黄色大字" },
+  ],
   ratios: [
     { value: "9:16", shape: "portrait" },
     { value: "16:9", shape: "wide" },
@@ -49,6 +55,7 @@ export const mixState = {
   scriptLimit: 1000,
   transcribe: false,
   trim: false, // 去掉停顿和口癖 (with 语音转文字)
+  captionStyle: "classic",
   arrange: false,
   narration: false,
   captions: false,

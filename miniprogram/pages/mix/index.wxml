@@ -11,7 +11,7 @@
   <include src="./parts/sound.wxml" />
   <view class="mix-submit">
     <text class="mix-summary">{{assets.length}} 个素材 · {{duration}} 秒 · {{ratio}}</text>
-    <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring}}" bindtap="generate">开始混剪</button>
+    <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring||rewriting}}" bindtap="generate">开始混剪</button>
   </view>
 </view>
 <ui-dialog id="ui-dialog" />

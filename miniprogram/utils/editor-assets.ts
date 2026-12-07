@@ -21,7 +21,8 @@ export async function restoreEditorAssets(
 ) {
   const revision = ++page.assetRevision;
   page.restoreIds = [...ids];
-  page.setData({ assets: [], restoring: ids.length > 0, restoreError: "" });
+  // Restoring replaces the list: an upload in flight is cancelled with it.
+  page.setData({ assets: [], restoring: ids.length > 0, uploading: false, restoreError: "" });
   try {
     const rows = await Promise.all(ids.map(read));
     if (page.assetRevision !== revision) return;
