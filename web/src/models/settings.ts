@@ -35,7 +35,7 @@ export function modelSource(m: Pick<Model, "key">) {
   if (officialModel(m)) return "火山方舟官方直连，不随同步上游变化";
   if (mixModel(m)) return "本站服务器剪辑，不随同步上游变化";
   if (/^(deepseek|ark):/.test(m.key)) return "对话模型直连，按服务接入配置列出";
-  return "中转站模型目录，随同步上游更新";
+  return "中转站模型目录；同步上游只新增模型，不改已有模型";
 }
 
 export const supportedModel = (m: Model) =>

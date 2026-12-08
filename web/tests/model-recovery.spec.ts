@@ -25,7 +25,7 @@ for (const width of [1440, 390]) {
     });
     await page.route("**/api/admin/models/sync", (route) =>
       route.fulfill({
-        json: { created: 0, updated: 23, hidden: 23, conflicts: 0 },
+        json: { created: 0, kept: 23, conflicts: 0 },
       }),
     );
     await page.route("**/api/admin/models", (route) => {
@@ -38,7 +38,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText("还没有模型", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "同步上游", exact: true }).click();
     await confirmSubmission(page);
-    await expect(page.getByText(/23 个已删除模型保持隐藏/)).toBeVisible();
+    await expect(page.getByText(/已有 23 个保持不变/)).toBeVisible();
     await page.getByLabel("模型范围", { exact: true }).selectOption("deleted");
     await expect(page.getByText("视频模型条目", { exact: true })).toBeVisible();
     await expect(page.getByRole("switch")).toHaveCount(0);

@@ -57,7 +57,7 @@ test("upstream sync finishing after a category switch refreshes the visible cate
     arrived = true;
     await pending;
     synced = true;
-    await route.fulfill({ json: { created: 0, updated: 1, conflicts: 0 } });
+    await route.fulfill({ json: { created: 0, kept: 1, conflicts: 0 } });
   });
   await expect(page.getByText("图片模型条目", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "同步上游", exact: true }).click();

@@ -27,8 +27,8 @@ func TestDeletedModelVisibilitySyncAndExplicitRestore(t *testing.T) {
 	}
 	w := call(a, "POST", "/api/admin/models/sync", admin, "", nil)
 	var sync map[string]int
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &sync) != nil || sync["updated"] != 1 || sync["hidden"] != 1 || sync["created"] != 0 {
-		t.Fatal("hidden updates are not explained", w.Body.String())
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &sync) != nil || sync["kept"] != 1 || sync["created"] != 0 {
+		t.Fatal("a deleted model (it exists) is neither kept nor left as it is", w.Body.String())
 	}
 	page := func(query string) core.RecordPage {
 		t.Helper()

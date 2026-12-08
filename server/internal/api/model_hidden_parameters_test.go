@@ -29,13 +29,7 @@ func TestHiddenModelParametersSurviveSaveAndSyncWithoutBreakingGeneration(t *tes
 		t.Fatal(w.Body.String())
 	}
 	w := call(a, "GET", "/api/config", "", "", nil)
-	var config struct {
-		Models []core.Model `json:"models"`
-	}
-	if err := json.Unmarshal(w.Body.Bytes(), &config); err != nil || len(config.Models) != 1 {
-		t.Fatal(w.Body.String(), err)
-	}
-	visible := config.Models[0]
+	visible := catalogModel(t, w.Body.Bytes(), id)
 	if !visible.Settings.HideQuality || !visible.Settings.HideResolution || !visible.Usable() {
 		t.Fatal("hidden flags lost or model made unavailable", visible)
 	}

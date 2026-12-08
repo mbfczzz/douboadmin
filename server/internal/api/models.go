@@ -118,72 +118,31 @@ func (a *Server) syncModels(w http.ResponseWriter, r *http.Request) {
 		fail(w, 502, err.Error())
 		return
 	}
-	var added, updated, hidden, conflicts int
-	seen := map[string]bool{}
+	// Only models 豆播 does not have yet are added (上架 when supported);
+	// a model already here, by its ID, is left exactly as it is: its name,
+	// shelf state, prices, capabilities and availability are the operator's.
+	var added, kept, conflicts int
 	for _, m := range models {
-		seen[m.ID] = true
-		old, e := a.Store.Get(ctx, "models", m.ID)
-		version := int64(0)
-		if e == nil {
-			var prev core.Model
-			if json.Unmarshal(old.Data, &prev) != nil {
-				conflicts++
-				continue
-			}
-			if core.ArkDirect(prev.Key) || core.MixModel(prev.Key) {
-				continue // a fixed Seedance / Seedream / AI混剪 row is never overwritten by the relay
-			}
-			m.Name = prev.Name
-			m.Published = prev.Published
-			m.Points = prev.Points
-			m.Sort = prev.Sort
-			m.Deleted = prev.Deleted
-			m.Settings = prev.Settings
-			version = old.Version
-		} else if !errors.Is(e, core.ErrNotFound) {
+		if _, _, direct := core.DirectChat(m.Key); direct || core.ArkDirect(m.Key) || core.MixModel(m.Key) {
+			continue // a relay key looking like a built-in model's is never taken for one
+		}
+		_, e := a.Store.Get(ctx, "models", m.ID)
+		switch {
+		case e == nil:
+			kept++
+			continue
+		case !errors.Is(e, core.ErrNotFound):
 			dbError(w, e)
 			return
-		} else {
-			m.Published = m.Supported()
 		}
-		if _, e = a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, version); e != nil {
+		m.Published = m.Supported()
+		if _, e = a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, 0); e != nil {
 			conflicts++
 			continue
 		}
-		if version == 0 {
-			added++
-		} else {
-			updated++
-			if m.Deleted {
-				hidden++
-			}
-		}
+		added++
 	}
-	rows, err := store.AllRecords(ctx, a.Store, "models", "")
-	if err != nil {
-		dbError(w, err)
-		return
-	}
-	for _, row := range rows {
-		if seen[row.ID] {
-			continue
-		}
-		var m core.Model
-		if json.Unmarshal(row.Data, &m) != nil {
-			continue
-		}
-		if _, _, direct := core.DirectChat(m.Key); direct {
-			continue // DeepSeek / 豆包 are listed by 对话模型 settings, not the relay
-		}
-		if core.ArkDirect(m.Key) || core.MixModel(m.Key) {
-			continue // the fixed Seedance / Seedream / AI混剪 models never follow the relay catalog
-		}
-		m.Available = false
-		if _, e := a.Store.Put(ctx, "models", core.Record{ID: row.ID, Data: core.Data(m)}, row.Version); e != nil {
-			conflicts++
-		}
-	}
-	reply(w, 200, map[string]int{"total": len(models), "created": added, "updated": updated, "hidden": hidden, "conflicts": conflicts})
+	reply(w, 200, map[string]int{"total": len(models), "created": added, "kept": kept, "conflicts": conflicts})
 }
 
 func (a *Server) deleteRecord(ns string) http.HandlerFunc {

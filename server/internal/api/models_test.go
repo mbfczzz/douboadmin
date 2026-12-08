@@ -66,8 +66,10 @@ func TestSyncUsesRealCatalogAndPreservesOperatorChoices(t *testing.T) {
 		Demo   bool         `json:"demo"`
 	}
 	_ = json.Unmarshal(w.Body.Bytes(), &config)
-	if config.Demo || len(config.Models) != 0 {
-		t.Fatal("disabled models leaked into public catalog")
+	for _, m := range config.Models {
+		if config.Demo || m.ID == id {
+			t.Fatal("disabled models leaked into public catalog")
+		}
 	}
 }
 
@@ -143,4 +145,22 @@ func TestPublishedTemplateRequiresRealModelAndParameters(t *testing.T) {
 	if call(a, "GET", "/api/templates/created", "", "", nil).Code != 404 {
 		t.Fatal("deleted template public")
 	}
+}
+
+// catalogModel is one model of the public catalog (/api/config), by ID.
+func catalogModel(t *testing.T, body []byte, id string) core.Model {
+	t.Helper()
+	var config struct {
+		Models []core.Model `json:"models"`
+	}
+	if json.Unmarshal(body, &config) != nil {
+		t.Fatal(string(body))
+	}
+	for _, m := range config.Models {
+		if m.ID == id {
+			return m
+		}
+	}
+	t.Fatal("not in the public catalog", id, string(body))
+	return core.Model{}
 }

@@ -65,13 +65,7 @@ func TestPromptLimitSavedExposedAndPreservedBySync(t *testing.T) {
 			t.Fatal("sync lost prompt settings")
 		}
 		w = call(a, "GET", "/api/config", "", "", nil)
-		var config struct {
-			Models []core.Model `json:"models"`
-		}
-		if json.Unmarshal(w.Body.Bytes(), &config) != nil || len(config.Models) != 1 {
-			t.Fatal(w.Body.String())
-		}
-		if config.Models[0].Settings.MaxPromptChars != model.Settings.PromptLimit("image") {
+		if catalogModel(t, w.Body.Bytes(), id).Settings.MaxPromptChars != model.Settings.PromptLimit("image") {
 			t.Fatal("public limit differs from submission validation")
 		}
 	}

@@ -26,11 +26,11 @@ func TestSyncKeepsLocalNamesByUpstreamIDDespiteReorderedCatalog(t *testing.T) {
 	a, _, _ := setup(t)
 	a.Relay = relay.New(upstream.URL+"/managed", "fixture-key")
 	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
-	sync := func(created, updated int) {
+	sync := func(created, kept int) {
 		t.Helper()
 		w := call(a, "POST", "/api/admin/models/sync", admin, "", nil)
 		var result map[string]int
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result["created"] != created || result["updated"] != updated || result["conflicts"] != 0 {
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result["created"] != created || result["kept"] != kept || result["conflicts"] != 0 {
 			t.Fatal("unexpected sync counts", w.Code, w.Body.String())
 		}
 	}
@@ -56,7 +56,7 @@ func TestSyncKeepsLocalNamesByUpstreamIDDespiteReorderedCatalog(t *testing.T) {
 	sync(0, 2)
 	fresh, err := a.Store.Get(t.Context(), "models", idA)
 	var model core.Model
-	if err != nil || json.Unmarshal(fresh.Data, &model) != nil || fresh.Version != row.Version+1 || model.Name != "本地自定义名称" || model.ID != idA || model.Key != edited.Key {
+	if err != nil || json.Unmarshal(fresh.Data, &model) != nil || fresh.Version != row.Version || model.Name != "本地自定义名称" || model.ID != idA || model.Key != edited.Key {
 		t.Fatal("sync renamed the model after the relay", fresh, err)
 	}
 	if model.Points != edited.Points || model.Sort != edited.Sort || model.Published || model.Deleted || !reflect.DeepEqual(model.Settings, edited.Settings) {
@@ -66,7 +66,13 @@ func TestSyncKeepsLocalNamesByUpstreamIDDespiteReorderedCatalog(t *testing.T) {
 	var public struct {
 		Models []core.Model `json:"models"`
 	}
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &public) != nil || len(public.Models) != 1 || public.Models[0].ID != idB || public.Models[0].Name != "同名模型" {
+	shown := map[string]string{}
+	if w.Code == 200 && json.Unmarshal(w.Body.Bytes(), &public) == nil {
+		for _, m := range public.Models {
+			shown[m.ID] = m.Name
+		}
+	}
+	if _, hidden := shown[idA]; hidden || shown[idB] != "同名模型" {
 		t.Fatal("miniapp catalog shows the relay's new name", w.Body.String())
 	}
 	// A model first seen without an upstream name is named by its ID.

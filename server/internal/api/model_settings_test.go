@@ -28,14 +28,7 @@ func TestModelConfigurationReachesPublicCapabilitiesAndSurvivesSync(t *testing.T
 		t.Fatal("sync discarded configuration")
 	}
 	w = call(a, "GET", "/api/config", "", "", nil)
-	var public struct {
-		Models []core.Model `json:"models"`
-	}
-	_ = json.Unmarshal(w.Body.Bytes(), &public)
-	if len(public.Models) != 1 {
-		t.Fatal(w.Body.String())
-	}
-	v := public.Models[0]
+	v := catalogModel(t, w.Body.Bytes(), id)
 	if len(v.Qualities) != 1 || v.Qualities[0] != "high" || len(v.Modes) != 1 || len(v.ReferenceTypes) != 0 {
 		t.Fatal("public restrictions missing", v)
 	}

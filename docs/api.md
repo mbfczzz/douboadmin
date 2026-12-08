@@ -27,7 +27,7 @@
 | GET | /admin/overview | 兼容的近期记录概览，附 scope |
 | GET | /admin/dashboard | 每日新增/活跃/支付/退款/生成、行为事件、模型估算成本 |
 | GET / POST | /admin/models | 模型目录 / 按 `{key}` 核验并导入上游模型 |
-| POST | /admin/models/sync | 同步上游，返回 created / updated / conflicts / total |
+| POST | /admin/models/sync | 同步上游：只新增豆播没有的模型，已有模型不改；返回 created / kept / conflicts / total |
 | PUT | /admin/models/{id} | `{version,data}`，编辑显示名称、排序、积分配置、上架状态 |
 | DELETE | /admin/models/{id} | `{version}`，软删除，不影响已有任务记录 |
 | GET | /admin/templates | 全部未删除的视频模板 |

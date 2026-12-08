@@ -49,14 +49,14 @@ export default function Models({ notify }: PageProps) {
     if (busy) return;
     setBusy("sync");
     try {
+      // Only new models are added; existing ones are left as they are.
       const r = await api<{
         created: number;
-        updated: number;
+        kept: number;
         conflicts: number;
-        hidden?: number;
       }>("/admin/models/sync", { method: "POST" });
       notify(
-        `同步完成：新增 ${r.created}，更新 ${r.updated}${r.hidden ? `（其中 ${r.hidden} 个已删除模型保持隐藏，可在“已删除模型”中恢复）` : ""}${r.conflicts ? `，${r.conflicts} 项发生冲突，请刷新后重试` : ""}`,
+        `同步完成：新增 ${r.created}，已有 ${r.kept} 个保持不变${r.conflicts ? `，${r.conflicts} 项发生冲突，请刷新后重试` : ""}`,
       );
       await resource.reload();
     } catch (e) {
@@ -165,7 +165,7 @@ export default function Models({ notify }: PageProps) {
               className="secondary"
               onClick={sync}
               disabled={!!busy}
-              title="从中转站同步模型目录；火山方舟官方模型不受影响"
+              title="只新增中转站里豆播还没有的模型；已有模型（名称、上架、价格、参数）一律不改"
             >
               <RefreshCw size={15} className={busy === "sync" ? "spin" : ""} />
               {busy === "sync" ? "同步中…" : "同步上游"}
