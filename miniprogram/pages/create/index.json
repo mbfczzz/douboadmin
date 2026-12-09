@@ -7,6 +7,7 @@
     "showcase": "/components/showcase/index",
     "media-viewer": "/components/media-viewer/index",
     "prompt-editor": "/components/prompt-editor/index",
-    "model-picker": "/components/model-picker/index"
+    "model-picker": "/components/model-picker/index",
+    "audio-recorder": "/components/audio-recorder/index"
   }
 }

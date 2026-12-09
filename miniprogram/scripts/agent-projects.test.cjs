@@ -181,6 +181,7 @@ test("several pictures upload in one pick and attach to the message", async () =
   await h.api.signIn();
   const page = h.page("agent");
   let picked;
+  h.wx.showActionSheet = (o) => o.success({ tapIndex: 0 }); // 从手机相册选择
   h.wx.chooseMedia = async (o) => ((picked = o.count), { tempFiles: [{ tempFilePath: "a.jpg", size: 1 }, { tempFilePath: "b.jpg", size: 1 }] });
   let n = 0;
   h.api.upload = async () => ({ id: "u" + ++n, data: { type: "image/jpeg", url: "/m/u" + n + ".jpg" } });

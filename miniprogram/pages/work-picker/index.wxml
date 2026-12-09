@@ -1,0 +1,28 @@
+<nav-bar title="我的作品" back />
+<view class="subpage picker-page">
+  <view wx:if="{{tabs.length>1}}" class="work-filters">
+    <view wx:for="{{tabs}}" wx:key="key" class="work-filter {{tab===item.key?'active':''}}" data-value="{{item.key}}" bindtap="choose">{{item.text}}</view>
+  </view>
+  <view wx:if="{{loading&&!items.length}}" class="pick-grid" aria-label="正在加载作品">
+    <view wx:for="{{[1,2,3,4,5,6]}}" wx:key="*this" class="pick-item skeleton" />
+  </view>
+  <view wx:elif="{{loadError&&!items.length}}" class="error-box" bindtap="retry">{{loadError}} · 点击重试</view>
+  <view wx:elif="{{!items.length}}" class="empty pick-empty">
+    <text class="title">{{tab==='image'?'还没有图片作品':tab==='video'?'还没有视频作品':'还没有可用的作品'}}</text>
+    <text class="desc">生成成功的图片和视频会出现在这里。</text>
+  </view>
+  <view wx:else class="pick-grid">
+    <view wx:for="{{items}}" wx:key="id" class="pick-item {{picked[item.id]?'on':''}} {{count>=max&&!picked[item.id]?'dim':''}}" data-id="{{item.id}}" bindtap="toggle" aria-role="checkbox" aria-checked="{{!!picked[item.id]}}" aria-label="{{item.name}}">
+      <image wx:if="{{item.cover}}" class="pick-cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
+      <image wx:else class="gl gl-32" src="/assets/glyphs/play-muted-lg.png" />
+      <text wx:if="{{item.length}}" class="pick-length">{{item.length}}</text>
+      <view class="pick-mark">{{picked[item.id]||''}}</view>
+    </view>
+  </view>
+  <text wx:if="{{loadingMore}}" class="pick-note">正在加载…</text>
+  <text wx:elif="{{loadError&&items.length}}" class="pick-note" bindtap="retryMore">加载失败，点击重试</text>
+  <view class="pick-bar">
+    <text class="pick-count">已选 {{count}} / {{max}}</text>
+    <button class="biz-action pick-add" disabled="{{!count}}" bindtap="confirm">添加</button>
+  </view>
+</view>

@@ -28,6 +28,7 @@
     { "root": "pages/upload-preview", "pages": ["index"] },
     { "root": "pages/login", "pages": ["index"] },
     { "root": "pages/works", "pages": ["index"] },
+    { "root": "pages/work-picker", "pages": ["index"] },
     { "root": "pages/wallet", "pages": ["index"] },
     { "root": "pages/orders", "pages": ["index"] },
     { "root": "pages/notifications", "pages": ["index"] },

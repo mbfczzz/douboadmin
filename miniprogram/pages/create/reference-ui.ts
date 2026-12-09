@@ -4,6 +4,8 @@ import { openReferencePreview, closeViewer } from "./reference-preview";
 import { positionMention } from "./mention-position";
 import { replaceReference, removeOrReplace } from "./replace";
 import { playVideo } from "../../utils/play-video";
+import { addWorkReferences } from "../../services/creation/work-references";
+import { addAudio, useRecording } from "../../services/creation/record-reference";
 
 type Editor = VisibleEditor & ReferenceEditor & { removeAsset(id: string): void };
 type Tap = WechatMiniprogram.TouchEvent;
@@ -16,6 +18,12 @@ const imageNumber = (page: Editor, id: string) =>
 export const referenceHandlers = {
   onPageScroll(this: Editor) { if (this.data.mentionOpen) positionMention(this); },
   holdMentionTap() {},
+  // 从我的作品选择 in the 添加参考 sheet.
+  pickWorks(this: Editor) { return addWorkReferences(this); },
+  // The 音频 tile: 录音 or a file; the 录音 sheet's 使用 and close.
+  addAudio(this: Editor) { return addAudio(this); },
+  useRecording(this: Editor, e: WechatMiniprogram.CustomEvent<{ path: string; duration: number }>) { return useRecording(this, e.detail); },
+  closeRecord(this: Editor) { this.setData({ recordOpen: false }); },
   // Typing again closes an open @ picker.
   focusPrompt(this: Editor) { cancelMention(this); this.setData({ promptFocus: true }); },
   blurPrompt(this: Editor) { this.setData({ promptFocus: false }); },

@@ -118,6 +118,7 @@ test("several files at once: one failing keeps the others", async () => {
   const page = h.page("agent");
   const { puts } = slowProject(h, page);
   const api = h.service("../utils/api");
+  h.wx.showActionSheet = (o) => o.success({ tapIndex: 0 }); // 从手机相册选择
   api.chooseReferenceFiles = async () => [{ path: "1" }, { path: "2" }, { path: "3" }];
   api.upload = async (path) => {
     if (path === "2") throw new Error("网络中断");

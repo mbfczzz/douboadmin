@@ -7,12 +7,17 @@ import {
   checkUploadSize,
 } from "../../utils/api";
 import type { Row, Asset } from "../../services/types";
+import { chooseSource, pickWorks } from "../../utils/work-picker";
 
 import type { MixEditor as Editor } from "../../services/page-contracts";
 
 export async function addAssets(page: Editor) {
   if (!page.data.config?.enabled) return;
   if (page.data.uploading || page.data.restoring || page.data.busy) return;
+  if (page.data.assets.length >= 10) return error(new Error("最多添加 10 个素材"));
+  const source = await chooseSource();
+  if (!source || page.data.uploading || page.data.restoring || page.data.busy) return;
+  if (source === "works") return addWorks(page);
   const revision = page.assetRevision;
   page.setData({ uploading: true });
   try {
@@ -40,6 +45,17 @@ export async function addAssets(page: Editor) {
   } finally {
     if (revision === page.assetRevision) page.setData({ uploading: false });
   }
+}
+
+// 从我的作品选择: pictures and videos made before join as uploads would
+// (none twice), up to 10 in all.
+async function addWorks(page: Editor) {
+  const revision = page.assetRevision;
+  const rows = await pickWorks(page, ["image", "video"], 10 - page.data.assets.length);
+  if (revision !== page.assetRevision || !rows.length) return;
+  const have = new Set(page.data.assets.map((a: Row<Asset>) => a.id));
+  const added = rows.filter((r) => !have.has(r.id)).map((r) => ({ ...r, isImage: r.data.type.startsWith("image/") }));
+  page.setData({ assets: [...page.data.assets, ...added].slice(0, 10) });
 }
 
 export async function uploadMusic(page: Editor) {

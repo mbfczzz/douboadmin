@@ -1,4 +1,5 @@
 import { chooseReferenceFiles, upload, cancelled, error } from "../../utils/api";
+import { chooseSource, pickWorks } from "../../utils/work-picker";
 import { createSession, updateSession, sessionDetail } from "../../services/agent";
 import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
@@ -81,7 +82,14 @@ export const materialHandlers = {
     this.setData({ uploading: true });
     try {
       const kind = e.currentTarget.dataset.kind === "video" ? "video" : "image";
-      const files = await chooseReferenceFiles(kind, room); // pictures several at a time
+      const source = await chooseSource();
+      if (!source) return;
+      // 我的作品: made before, nothing to upload (none the project has already).
+      const picked = source === "works" ? await pickWorks(this, [kind], room) : [];
+      const works = picked.filter((r) => !this.data.materials.some((m) => m.id === r.id));
+      if (picked.length && !works.length) return void wx.showToast({ title: "已在本项目素材中，可直接 @ 引用", icon: "none" });
+      if (source === "works" && !works.length) return;
+      const files = source === "album" ? await chooseReferenceFiles(kind, room) : []; // pictures several at a time
       if (!this.data.session) {
         const row = await createSession("general"); // a first upload starts a free project
         remember(row.id); // and is the one shown next visit
@@ -90,7 +98,7 @@ export const materialHandlers = {
       }
       const session = this.data.session!; // the project the files are for, even if the user switches
       // Each file on its own: one failing keeps the ones already uploaded.
-      const added: Material[] = [];
+      const added: Material[] = works.map(editorAsset);
       let failed = 0;
       for (const file of files) {
         try {

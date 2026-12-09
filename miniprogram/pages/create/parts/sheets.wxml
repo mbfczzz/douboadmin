@@ -75,9 +75,15 @@
     <view class="source-grid">
       <view wx:if="{{allowImage}}" class="source-tile" data-kind="image" bindtap="addAsset" hover-class="source-pressed"><image wx:if="{{sourceArt.image}}" class="source-photo" src="{{sourceArt.image}}" mode="aspectFill" /><view wx:else class="source-glyph glyph-image"><t-icon name="image" size="26" /></view><text class="source-name">图片</text><text class="source-hint">人物 · 商品 · 场景</text></view>
       <view wx:if="{{allowVideo}}" class="source-tile" data-kind="video" bindtap="addAsset" hover-class="source-pressed"><image wx:if="{{sourceArt.video}}" class="source-photo" src="{{sourceArt.video}}" mode="aspectFill" /><view wx:else class="source-glyph glyph-video"><t-icon name="video-camera" size="26" /></view><text class="source-name">视频</text><text class="source-hint">动作 · 运镜参考</text></view>
-      <view wx:if="{{allowAudio}}" class="source-tile" data-kind="audio" bindtap="addAsset" hover-class="source-pressed"><image wx:if="{{sourceArt.audio}}" class="source-photo" src="{{sourceArt.audio}}" mode="aspectFill" /><view wx:else class="source-glyph glyph-audio"><t-icon name="sound" size="26" /></view><text class="source-name">音频</text><text class="source-hint">配乐 · 人声</text></view>
+      <view wx:if="{{allowAudio}}" class="source-tile" data-kind="audio" bindtap="addAudio" hover-class="source-pressed"><image wx:if="{{sourceArt.audio}}" class="source-photo" src="{{sourceArt.audio}}" mode="aspectFill" /><view wx:else class="source-glyph glyph-audio"><t-icon name="sound" size="26" /></view><text class="source-name">音频</text><text class="source-hint">配乐 · 人声</text></view>
+    </view>
+    <view wx:if="{{allowImage||allowVideo}}" class="source-row" bindtap="pickWorks" hover-class="source-pressed" aria-role="button" aria-label="从我的作品选择">
+      <view class="source-row-icon"><t-icon name="folder-open" size="20" /></view>
+      <view class="source-row-copy"><text class="source-name">从我的作品选择</text><text class="source-hint">用生成过的图片和视频，不用重新上传</text></view>
+      <t-icon name="chevron-right" size="18" />
     </view>
     <text class="source-note">已添加 {{assets.length}} / {{maxReferences}}</text>
   </view>
 </t-popup>
 <media-viewer show="{{viewerOpen}}" items="{{viewerItems}}" current="{{viewerIndex}}" bind:close="closeViewer" bind:mention="viewerMention" bind:replace="viewerReplace" bind:remove="viewerRemove" />
+<audio-recorder show="{{recordOpen}}" max="{{recordMax}}" min="{{recordMin}}" bind:close="closeRecord" bind:done="useRecording" />

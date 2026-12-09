@@ -124,6 +124,10 @@ export function referenceError(
     // 火山方舟 Seedance counts the videos together (arkvideo.CheckReferences).
     if (seconds && model.key?.startsWith("arkvideo:") && videos.reduce((n, a) => n + (a.data.duration || 0), 0) > seconds + 0.1)
       return `${model.name} 的参考视频总时长不能超过 ${seconds} 秒`;
+    if (type === "audio") {
+      const problem = audioLengthError(model.name, rule, assets);
+      if (problem) return problem;
+    }
   }
   return "";
 }
@@ -183,4 +187,29 @@ export async function addReference(page: Editor, kind: string) {
   } finally {
     if (revision === page.assetRevision) page.setData({ uploading: false });
   }
+}
+
+// Reference audio (the server's audioLengthsError, worded alike): each at
+// least minSeconds and at most maxSeconds, all together at most maxSeconds
+// (0.3 s more: an MP3 measures a little longer than it sounds).
+// Audio whose length is not known yet (before it uploads) passes.
+export function audioLengthError(name: string, rule: { maxSeconds?: number; minSeconds?: number } | undefined, assets: Row<Asset>[]) {
+  const max = rule?.maxSeconds || 0, least = rule?.minSeconds || 0;
+  const lengths = assets.filter((a) => a.data.type.startsWith("audio/")).map((a) => a.data.duration || 0);
+  const round = (n: number) => Math.ceil(n * 10) / 10;
+  for (let i = 0; i < lengths.length; i++) {
+    if (lengths[i] && least && lengths[i] < least) return `参考音频${i + 1} 只有 ${Math.floor(lengths[i] * 10) / 10} 秒，${name} 的参考音频至少 ${least} 秒`;
+    if (lengths[i] && max && lengths[i] > max + 0.3) return `参考音频${i + 1} 时长 ${round(lengths[i])} 秒，${name} 最长只能参考 ${max} 秒，请剪短后再提交`;
+  }
+  const total = lengths.reduce((n, d) => n + d, 0);
+  if (max && total > max + 0.3) return `参考音频总时长 ${round(total)} 秒，${name} 的参考音频加起来不能超过 ${max} 秒`;
+  return "";
+}
+
+// How long a new recording may be: what the model takes in all, less the
+// audio already added; and its shortest.
+export function audioRoom(model: Model, assets: Row<Asset>[]) {
+  const rule = model.referenceRules?.omni_ref?.audio;
+  const used = assets.filter((a) => a.data.type.startsWith("audio/")).reduce((n, a) => n + (a.data.duration || 0), 0);
+  return { max: Math.floor(Math.max(0, (rule?.maxSeconds || 15) - used)), min: rule?.minSeconds || 2 };
 }

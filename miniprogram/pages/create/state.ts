@@ -4,6 +4,10 @@ import type { ModelChoice } from "./editor-types";
 export const creationData = {
   maxPromptChars: 20000,
   maxReferences: 0,
+  // 录音 (a reference audio): open, and its longest and shortest, seconds.
+  recordOpen: false,
+  recordMax: 15,
+  recordMin: 2,
   kind: "video",
   runningTasks: 0,
   prompt: "",

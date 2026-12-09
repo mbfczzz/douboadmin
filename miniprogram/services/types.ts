@@ -150,7 +150,8 @@ export interface Model {
   resolutionByMode?: Record<string, string[]>;
   referenceRules?: Record<
     string,
-    Record<string, { minCount?: number; maxCount: number; maxSizeMB: number; maxSeconds?: number }>
+    // maxSeconds: a reference video's longest, or audio's (each and together; minSeconds its shortest)
+    Record<string, { minCount?: number; maxCount: number; maxSizeMB: number; maxSeconds?: number; minSeconds?: number }>
   >;
   icon?: string;
   settings?: {

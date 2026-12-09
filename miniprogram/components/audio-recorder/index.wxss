@@ -1,0 +1,126 @@
+@import "../../styles/glyphs.wxss";
+@import "../../styles/sheets.wxss";
+/* 录音: one big button (record, stop, play back), the time against what
+   the model takes, then 重录 / 使用 at its sides. */
+.rec-sheet {
+  padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+}
+.rec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+.rec-close {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-muted);
+}
+.rec-time {
+  margin-top: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.rec-now {
+  font-size: 34px;
+  font-weight: 600;
+  color: var(--ui-text);
+}
+.rec-limit {
+  font-size: 15px;
+  color: var(--ui-muted);
+}
+.rec-bar {
+  height: 4px;
+  margin: 14px 24px 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--ui-selected);
+}
+.rec-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ui-brand);
+  transition: width 0.1s linear;
+}
+.rec-fill.recording {
+  background: #ff4d4f;
+}
+.rec-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  margin-top: 28px;
+}
+.rec-button {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: #ff4d4f;
+  box-shadow: 0 0 0 6px #ff4d4f33;
+}
+.rec-button.recording {
+  animation: rec-pulse 1.2s ease-in-out infinite;
+}
+.rec-button.done {
+  background: var(--ui-brand);
+  box-shadow: 0 0 0 6px var(--ui-selected);
+}
+.rec-stop {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: #fff;
+}
+@keyframes rec-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 6px #ff4d4f33;
+  }
+  50% {
+    box-shadow: 0 0 0 14px #ff4d4f1a;
+  }
+}
+.rec-side {
+  width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.rec-side.hidden {
+  visibility: hidden;
+}
+.rec-side-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-text);
+  background: var(--ui-field);
+}
+.rec-side.primary .rec-side-icon {
+  color: #fff;
+  background: var(--ui-brand);
+}
+.rec-hint {
+  display: block;
+  margin-top: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
