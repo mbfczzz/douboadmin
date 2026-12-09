@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -60,6 +61,15 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 	n, _ := file.Read(head)
 	_, _ = file.Seek(0, 0)
 	typ := http.DetectContentType(head[:n])
+	sniffed := false
+	if typ == "application/octet-stream" {
+		more := make([]byte, 4096)
+		m, _ := io.ReadFull(file, more)
+		_, _ = file.Seek(0, 0)
+		if sniffed = media.SniffMP3(more[:m]); sniffed {
+			typ = "audio/mpeg" // an MP3 without an ID3 tag (a recording)
+		}
+	}
 	if avatar && !slices.Contains([]string{"image/jpeg", "image/png", "image/webp"}, typ) {
 		fail(w, 400, "图片仅支持 JPG、PNG 和 WebP")
 		return
@@ -80,6 +90,15 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		if w, h, err := media.MP4Shape(file); err == nil {
 			facts["width"], facts["height"] = w, h
+		}
+		_, _ = file.Seek(0, 0)
+	} else if strings.HasPrefix(typ, "audio/") {
+		length, err := media.AudioDuration(file, typ)
+		if err == nil && length > 0 {
+			facts["duration"] = length // 参考音频 lengths are checked on submit
+		} else if sniffed { // taken for an MP3 by its first frames, yet no length: not one
+			fail(w, 400, "支持 JPG、PNG、WebP、MP4、MP3 和 WAV")
+			return
 		}
 		_, _ = file.Seek(0, 0)
 	} else if strings.HasPrefix(typ, "image/") {

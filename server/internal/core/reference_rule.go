@@ -10,6 +10,26 @@ type ReferenceRule struct {
 	// MaxSeconds: the longest reference video the model takes (全能参考 video
 	// only); 一键复刻 cuts the original to it.
 	MaxSeconds int `json:"maxSeconds,omitempty"`
+	// MinSeconds: the shortest reference audio the model takes (全能参考
+	// audio: 2 s); MaxSeconds is then also the audio's total.
+	MinSeconds int `json:"minSeconds,omitempty"`
+}
+
+// MinRefAudioSeconds: 火山方舟 Seedance takes no reference audio shorter.
+const MinRefAudioSeconds = 2
+
+// RefAudioSeconds is how long the reference audio may be for this model,
+// each and all together: the operator's setting (模型配置 → 全能参考 · 参考
+// 音频时长), else the official limit of the family (火山方舟: Seedance 2.5
+// 30 s, 2.0 15 s), else 15 s.
+func RefAudioSeconds(m Model) int {
+	if n := m.Settings.RefLimits["omniRef.audioSeconds"]; n > 0 {
+		return int(n)
+	}
+	if seedance25(m) {
+		return 30
+	}
+	return 15
 }
 
 // RefVideoSeconds is how long a reference video may be for this model: the
@@ -20,9 +40,14 @@ func RefVideoSeconds(m Model) int {
 	if n := m.Settings.RefLimits["omniRef.videoSeconds"]; n > 0 {
 		return int(n)
 	}
-	name := strings.ToLower(m.Name + " " + m.Key)
-	if strings.Contains(name, "2.5") && (strings.Contains(name, "seedance") || strings.Contains(name, "sd")) {
+	if seedance25(m) {
 		return 30
 	}
 	return 15
+}
+
+// seedance25: a Seedance 2.5 model, by its name or key (方舟 ids: …-2-5-…).
+func seedance25(m Model) bool {
+	name := strings.ToLower(m.Name + " " + m.Key)
+	return (strings.Contains(name, "2.5") || strings.Contains(name, "2-5")) && (strings.Contains(name, "seedance") || strings.Contains(name, "sd"))
 }

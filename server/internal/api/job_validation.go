@@ -151,6 +151,17 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if slices.Contains([]string{"t2i", "t2v"}, mode) && len(in.Assets) > 0 {
 		return fmt.Errorf("纯文本生成不接受参考素材，请切换生成方式")
 	}
+	if in.Kind == "video" && mode == "omni_ref" && counts["audio"] > 0 {
+		lengths := []float64{}
+		for _, r := range references {
+			if r.kind == "audio" {
+				lengths = append(lengths, r.asset.Duration)
+			}
+		}
+		if err := audioLengthsError(m, lengths); err != nil {
+			return err
+		}
+	}
 	if in.Kind == "video" && counts["video"] > 0 {
 		if err := a.checkReferenceLengths(ctx, m, *in); err != nil {
 			return err

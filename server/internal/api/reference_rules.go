@@ -68,6 +68,9 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 			if mode == "omni_ref" && typ == "video" {
 				rule.MaxSeconds = core.RefVideoSeconds(m)
 			}
+			if mode == "omni_ref" && typ == "audio" {
+				rule.MinSeconds, rule.MaxSeconds = core.MinRefAudioSeconds, core.RefAudioSeconds(m)
+			}
 			rules[typ] = rule
 		}
 		out[mode] = rules

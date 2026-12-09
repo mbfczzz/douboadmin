@@ -84,6 +84,17 @@ function ReferenceLimits({
                       onChange={(n) => set("omniRef.videoSeconds", n)}
                     />
                   )}
+                  {prefix === "omniRef" && typ === "audio" && (
+                    <NumberField
+                      label="全能参考 · 参考音频时长（秒）"
+                      span={2}
+                      integer
+                      max={60}
+                      hint="每段和所有音频加起来的上限，小程序录音也以此为准；每段至少 2 秒；0 按官方上限（Seedance 2.5 为 30 秒，其他 15 秒）"
+                      value={limits["omniRef.audioSeconds"] || 0}
+                      onChange={(n) => set("omniRef.audioSeconds", n)}
+                    />
+                  )}
                 </div>
               )}
             </div>
