@@ -25,12 +25,12 @@ func validParameterOptions(values []string) bool {
 }
 
 func validDurationOptions(values []int) bool {
-	if len(values) > 30 {
+	if len(values) > MaxVideoSeconds {
 		return false
 	}
 	seen := map[int]bool{}
 	for _, v := range values {
-		if v < 1 || v > 30 || seen[v] {
+		if v < 1 || v > MaxVideoSeconds || seen[v] {
 			return false
 		}
 		seen[v] = true

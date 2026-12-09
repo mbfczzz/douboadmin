@@ -22,7 +22,7 @@ func TestAgentKnowsTheVideoLengths(t *testing.T) {
 	put("off", core.Model{Kind: "video", Published: false, Available: true, Durations: []int{25}})
 	put("pic", core.Model{Kind: "image", Published: true, Available: true, Durations: []int{2}})
 	got := videoLengths(videoModels(t.Context(), s))
-	if !strings.Contains(got, "（秒）：4–15、20、21、30。") {
+	if !strings.Contains(got, "（秒）：4–15、20、21、30、60。") {
 		t.Fatal(got)
 	}
 	if lengthRuns([]int{5}) != "5" || lengthRuns([]int{3, 1, 2}) != "1–3" {

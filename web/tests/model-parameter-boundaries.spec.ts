@@ -12,7 +12,7 @@ for (const legacyEmpty of [false, true]) {
       ...row.data,
       resolutions: ["768p"],
       ratios: ["16:9"],
-      durations: legacyEmpty ? [60] : [6, 15],
+      durations: legacyEmpty ? [121] : [6, 15], // past the 120 s offered
     };
     await openModels(page, (route) =>
       route.fulfill({ json: { ...modelPage("video"), items: [row] } }),

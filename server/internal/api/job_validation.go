@@ -53,8 +53,13 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if strings.TrimSpace(in.Prompt) == "" {
 		return fmt.Errorf("请输入创作描述")
 	}
+	if in.Kind == "video" && in.Duration == 0 && len(m.Durations) > 0 {
+		// An older mini-program shows lengths up to 30 s only: a model offering
+		// only longer ones gets no length from it.
+		return fmt.Errorf("当前小程序版本不支持此模型的时长，请关闭小程序重新打开（更新到最新版）后再试")
+	}
 	if !core.ParameterValuesAllowed(in.Kind, in.Resolution, in.Ratio, in.Quality, in.Duration) {
-		return fmt.Errorf("请选择已开放的参数，视频时长需为 1–30 秒")
+		return fmt.Errorf("请选择已开放的参数，视频时长需为 1–%d 秒", core.MaxVideoSeconds)
 	}
 	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {
 		return fmt.Errorf("此模型的提示词最多 %d 字", limit)

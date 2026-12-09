@@ -5,7 +5,7 @@ import {
   imageResolutions,
   parameterRatios,
   videoResolutions,
-  videoDurations,
+  maxVideoSeconds,
 } from "./parameter-options";
 
 import type { ModelSettings } from "./types";
@@ -86,7 +86,11 @@ export function effectiveModel(m: Model): Model {
       m.kind === "image" ? filterOptions(qualities, imageQualities) : qualities,
     durations:
       m.kind === "video"
-        ? videoDurations.filter((v) => durations.includes(v))
+        ? [...new Set(durations)]
+            .filter(
+              (v) => Number.isInteger(v) && v >= 1 && v <= maxVideoSeconds,
+            )
+            .sort((a, b) => a - b)
         : durations,
   };
 }

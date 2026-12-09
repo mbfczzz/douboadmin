@@ -37,7 +37,7 @@ func videoLengths(models []core.Model) string {
 	seen := []int{}
 	for _, m := range models {
 		for _, d := range m.Durations {
-			if d >= 1 && d <= 30 && !slices.Contains(seen, d) {
+			if d >= 1 && d <= core.MaxVideoSeconds && !slices.Contains(seen, d) {
 				seen = append(seen, d)
 			}
 		}
@@ -62,7 +62,7 @@ func referenceLengths(models []core.Model) string {
 	lines, anyVideo := []string{}, false
 	for _, m := range models[:min(len(models), 10)] {
 		parts := []string{}
-		lengths := slices.DeleteFunc(slices.Clone(m.Durations), func(d int) bool { return d < 1 || d > 30 })
+		lengths := slices.DeleteFunc(slices.Clone(m.Durations), func(d int) bool { return d < 1 || d > core.MaxVideoSeconds })
 		if len(lengths) > 0 {
 			parts = append(parts, lengthRuns(lengths)+" 秒")
 		}

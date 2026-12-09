@@ -74,7 +74,7 @@ for (const kind of ["image", "video"]) {
         dialog
           .getByRole("group", { name: "支持时长", exact: true })
           .locator(".config-chips button"),
-      ).toHaveCount(30);
+      ).toHaveCount(48); // every second to 30, then every 5 to 120
       await dialog
         .getByRole("button", { name: "全选时长", exact: true })
         .click();
@@ -93,6 +93,7 @@ for (const kind of ["image", "video"]) {
       expect(row.data.settings?.resolutions).toContain("768p");
     expect(row.data.settings?.ratios).toContain("21:9");
     if (kind === "video")
+      // 全选: every length to 30 s (and those the relay lists), not every 5 s to 120.
       expect(row.data.settings?.durations).toEqual(
         Array.from({ length: 30 }, (_, i) => i + 1),
       );

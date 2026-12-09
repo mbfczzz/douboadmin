@@ -23,6 +23,11 @@ func fixedOptions(values, allowed []string) []string {
 	return out
 }
 
+// MaxVideoSeconds is the longest video length 豆播 offers (a model's own
+// lengths, as the operator picks them, up to this; the relay checks what
+// each model really supports).
+const MaxVideoSeconds = 120
+
 func (m Model) fixedParameters() Model {
 	if m.Kind == "image" {
 		m.Resolutions = fixedOptions(m.Resolutions, imageResolutionOptions)
@@ -32,7 +37,7 @@ func (m Model) fixedParameters() Model {
 		m.Resolutions = fixedOptions(m.Resolutions, videoResolutionOptions)
 		out := []int{}
 		for _, n := range m.Durations {
-			if n >= 1 && n <= 30 && !slices.Contains(out, n) {
+			if n >= 1 && n <= MaxVideoSeconds && !slices.Contains(out, n) {
 				out = append(out, n)
 			}
 		}
@@ -75,5 +80,5 @@ func ParameterValuesAllowed(kind, resolution, ratio, quality string, duration in
 	if kind == "image" && quality != "" && !slices.Contains(imageQualityOptions, strings.ToLower(quality)) {
 		return false
 	}
-	return kind != "video" || duration >= 1 && duration <= 30
+	return kind != "video" || duration >= 1 && duration <= MaxVideoSeconds
 }

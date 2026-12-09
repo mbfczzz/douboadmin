@@ -52,11 +52,12 @@ test("legacy video durations are distinct and sorted like the mini program slide
   const m = {
     ...model,
     kind: "video",
-    durations: [30, 1, 15, 1, 31, 0],
+    durations: [30, 1, 15, 1, 45, 0, 121],
     settings: {},
   };
-  assert.deepEqual(effectiveModel(m).durations, [1, 15, 30]);
-  assert.deepEqual(modelDraft(m).settings.durations, [1, 15, 30]);
+  // Up to 120 seconds (server core.MaxVideoSeconds); 0 and longer dropped.
+  assert.deepEqual(effectiveModel(m).durations, [1, 15, 30, 45]);
+  assert.deepEqual(modelDraft(m).settings.durations, [1, 15, 30, 45]);
 });
 
 test("conflict rebase preserves independently edited pricing cells", () => {
@@ -133,4 +134,13 @@ test("the fixed 火山方舟 rows are marked official and say sync leaves them a
   }
   assert.match(modelSource({ key: "deepseek:deepseek-chat" }), /对话模型直连/);
   assert.match(modelSource({ key: "doubao-seedream-5-5" }), /中转站模型目录/);
+});
+
+test("a length the relay lists off the grid (47 s) is offered, up to 120 s", async () => {
+  const { durationChoices, maxVideoSeconds } = await import(optionsURL);
+  const choices = durationChoices([47, 4, 121], [45]);
+  assert.equal(maxVideoSeconds, 120);
+  assert.ok(choices.includes(47) && choices.includes(45) && choices.includes(120));
+  assert.ok(!choices.includes(121) && !choices.includes(0));
+  assert.deepEqual(choices, [...choices].sort((a, b) => a - b));
 });
