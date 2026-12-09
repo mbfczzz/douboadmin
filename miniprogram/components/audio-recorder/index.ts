@@ -82,7 +82,12 @@ Component({
       if (this.data.state === "done") return this.play();
       active = this;
       this.started = Date.now();
-      recorder().start({ duration: this.data.max * 1000, format: "mp3", sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 128000 });
+      try {
+        recorder().start({ duration: this.data.max * 1000, format: "mp3", sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 128000 });
+      } catch (e) {
+        this.failed((e as Error).message);
+        return;
+      }
       awake(true);
       buzz();
       // The bar is one CSS transition to the end over max seconds; the
@@ -111,6 +116,14 @@ Component({
       active = null;
       awake(false);
       this.reset();
+      if (/privacy agreement|scope is not declared/i.test(message)) {
+        this.setData({ hint: "录音功能尚未完成微信隐私配置，请联系管理员" });
+        return void wx.showModal({
+          title: "录音功能暂不可用",
+          content: "当前小程序尚未在微信《用户隐私保护指引》中声明录音用途，请联系管理员完成配置后再试。",
+          showCancel: false,
+        });
+      }
       if (/auth|permission|deny/i.test(message))
         return void wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && wx.openSetting({}) });
       this.setData({ hint: "录音没有成功，请重试" });

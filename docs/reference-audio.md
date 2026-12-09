@@ -19,4 +19,5 @@
 ## 上线前必须做
 
 - 微信公众平台「设置 → 服务内容声明 → 用户隐私保护指引」里勾选并说明「录音」（用途：录制创作用的参考音频）。不声明的话，微信会直接拒绝录音接口，用户点录音没有反应或报错。
+- 小程序 `app.json` 同时声明 `permission.scope.record` 的用途说明。平台指引缺失时，微信会返回 `start:fail api scope is not declared in the privacy agreement`；这不是用户拒绝麦克风权限，客户端明确提示联系管理员，不引导用户反复打开系统设置。
 - 隐私政策「权限与设备能力调用」已加上麦克风录音（服务端 `api/legal.go` 和小程序离线副本 `pages/library/legal-documents.ts` 同步修改，未删除原有内容）。

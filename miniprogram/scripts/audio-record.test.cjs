@@ -7,6 +7,11 @@ const audio = (id, duration) => ({ id, data: { type: "audio/mpeg", url: "/m/" + 
 // A model taking reference audio as 火山方舟 Seedance 2.0 does: 2–15 s each, 15 s in all.
 const model = { id: "sd", name: "Seedance 2.0", kind: "video", modes: ["omni_ref"], referenceTypes: ["image", "video", "audio"], referenceRules: { omni_ref: { audio: { maxCount: 3, maxSizeMB: 15, minSeconds: 2, maxSeconds: 15 } } }, settings: {} };
 
+test("the app declares why it requests the recording permission", () => {
+  const app = require("../app.json");
+  assert.match(app.permission?.["scope.record"]?.desc || "", /创作.*参考音频/);
+});
+
 // The lengths the model takes, as the server words them; what a new
 // recording may still be.
 test("reference audio lengths follow the model", () => {
@@ -58,6 +63,24 @@ test("the recorder keeps to the model's length", () => {
   c.pageLifetimes.hide.call(c); // the app goes to the background while recording
   assert.equal(stops, 2);
   assert.equal(done[done.length - 1][0], "close");
+});
+
+test("a missing WeChat privacy declaration is distinct from a denied microphone", () => {
+  const h = harness();
+  const modals = [];
+  h.wx.showModal = (options) => modals.push(options);
+  h.wx.getRecorderManager = () => ({
+    onStop() {}, onError() {}, onInterruptionBegin() {},
+    start() { throw new Error("start:fail api scope is not declared in the privacy agreement"); },
+    stop() {},
+  });
+  const c = h.component("components/audio-recorder");
+  c.toggle();
+  assert.equal(c.data.state, "idle");
+  assert.match(c.data.hint, /微信隐私配置/);
+  assert.equal(modals[0].title, "录音功能暂不可用");
+  assert.match(modals[0].content, /用户隐私保护指引.*录音用途/);
+  assert.equal(modals[0].showCancel, false);
 });
 
 // 创作's 音频 tile: 录音 opens the sheet with what the model still takes;
