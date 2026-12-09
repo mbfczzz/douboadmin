@@ -39,3 +39,19 @@ func TestFixedParameterCatalogAllowsRequestedOptionsAndFiltersLegacyValues(t *te
 		t.Fatal("request validation differs from catalog")
 	}
 }
+
+// The lengths a model offers, as said to its users: runs, in order, once.
+func TestLengthRuns(t *testing.T) {
+	for want, lengths := range map[string][]int{
+		"45": {45}, "4–30、45": append(func() (l []int) {
+			for n := 30; n >= 4; n-- {
+				l = append(l, n)
+			}
+			return
+		}(), 45), "5、6、10": {10, 6, 5, 5}, "": nil,
+	} {
+		if got := LengthRuns(lengths); got != want {
+			t.Fatalf("%v: %q, want %q", lengths, got, want)
+		}
+	}
+}

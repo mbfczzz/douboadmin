@@ -78,14 +78,17 @@ func (a *Server) validateTemplate(r *http.Request, t *core.Template) error {
 	if len(t.ImageSlots) > 0 && t.ExpandedPromptChars() > m.Settings.PromptLimit(m.Kind) {
 		return fmt.Errorf("模板完整提示词超出所选模型的字数上限")
 	}
+	if t.Kind == "video" && !slices.Contains(m.Durations, t.Duration) {
+		if len(m.Durations) == 0 {
+			return fmt.Errorf("模板所选模型暂未开放可选的视频时长")
+		}
+		return fmt.Errorf("模板视频时长需为所选模型支持的时长：%s 秒", core.LengthRuns(m.Durations))
+	}
 	if !core.ParameterValuesAllowed(t.Kind, t.Resolution, t.Ratio, t.Quality, t.Duration) {
-		return fmt.Errorf("模板参数超出已开放选项，视频时长需为 1–%d 秒", core.MaxVideoSeconds)
+		return fmt.Errorf("模板参数超出已开放选项")
 	}
 	if (len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, t.Resolution)) || (len(m.Ratios) > 0 && !slices.Contains(m.Ratios, t.Ratio)) || (len(m.Qualities) > 0 && !slices.Contains(m.Qualities, t.Quality)) {
 		return fmt.Errorf("模板参数与模型不匹配")
-	}
-	if t.Kind == "video" && !slices.Contains(m.Durations, t.Duration) {
-		return fmt.Errorf("模板视频时长无效")
 	}
 	mode := t.Mode
 	if mode == "" {

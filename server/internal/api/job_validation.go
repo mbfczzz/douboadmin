@@ -58,8 +58,11 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		// only longer ones gets no length from it.
 		return fmt.Errorf("当前小程序版本不支持此模型的时长，请关闭小程序重新打开（更新到最新版）后再试")
 	}
+	if in.Kind == "video" && !slices.Contains(m.Durations, in.Duration) {
+		return lengthError(m.Durations)
+	}
 	if !core.ParameterValuesAllowed(in.Kind, in.Resolution, in.Ratio, in.Quality, in.Duration) {
-		return fmt.Errorf("请选择已开放的参数，视频时长需为 1–%d 秒", core.MaxVideoSeconds)
+		return fmt.Errorf("请选择已开放的参数")
 	}
 	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {
 		return fmt.Errorf("此模型的提示词最多 %d 字", limit)
@@ -71,9 +74,6 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		if len(m.Qualities) > 0 && !slices.Contains(m.Qualities, in.Quality) {
 			return fmt.Errorf("请选择该模型支持的质量档位")
 		}
-	}
-	if in.Kind == "video" && !slices.Contains(m.Durations, in.Duration) {
-		return fmt.Errorf("该模型不支持所选时长")
 	}
 	if in.Kind == "audio" {
 		var schema struct {
@@ -218,4 +218,13 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	}
 	in.Mode = mode
 	return nil
+}
+
+// lengthError says the lengths the model is configured with (模型管理), not
+// the most 豆播 allows.
+func lengthError(lengths []int) error {
+	if len(lengths) == 0 {
+		return fmt.Errorf("该模型暂未开放可选的视频时长，请换一个模型")
+	}
+	return fmt.Errorf("该模型支持的视频时长为 %s 秒，请重新选择", core.LengthRuns(lengths))
 }

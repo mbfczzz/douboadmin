@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
@@ -81,4 +82,28 @@ func ParameterValuesAllowed(kind, resolution, ratio, quality string, duration in
 		return false
 	}
 	return kind != "video" || duration >= 1 && duration <= MaxVideoSeconds
+}
+
+// LengthRuns writes lengths (seconds) as runs, e.g. 4–30、45.
+func LengthRuns(lengths []int) string {
+	lengths = slices.Clone(lengths)
+	slices.Sort(lengths)
+	lengths = slices.Compact(lengths)
+	parts := []string{}
+	for i := 0; i < len(lengths); {
+		j := i
+		for j+1 < len(lengths) && lengths[j+1] == lengths[j]+1 {
+			j++
+		}
+		switch {
+		case j == i:
+			parts = append(parts, fmt.Sprint(lengths[i]))
+		case j == i+1:
+			parts = append(parts, fmt.Sprint(lengths[i]), fmt.Sprint(lengths[j]))
+		default:
+			parts = append(parts, fmt.Sprintf("%d–%d", lengths[i], lengths[j]))
+		}
+		i = j + 1
+	}
+	return strings.Join(parts, "、")
 }

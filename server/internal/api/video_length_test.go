@@ -9,7 +9,7 @@ import (
 )
 
 // Lengths past 30 s (here the 45 s HappyWan makes) are quoted like any;
-// past the most 豆播 offers they are refused; an older mini-program, which
+// a length the model is not configured with is refused naming its own; an older mini-program, which
 // sends no length for a model offering only long ones, is told to update.
 func TestLongVideoLengthsAreOffered(t *testing.T) {
 	a, user, m := estimateFixture(t)
@@ -23,9 +23,13 @@ func TestLongVideoLengthsAreOffered(t *testing.T) {
 	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
 		t.Fatal("45 s refused", w.Code, w.Body.String())
 	}
-	in.Duration = core.MaxVideoSeconds + 1
-	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 400 || !strings.Contains(w.Body.String(), "1–120 秒") {
-		t.Fatal(w.Code, w.Body.String())
+	// Any other length is refused in the model's own terms (45 s here), not
+	// the most 豆播 allows.
+	for _, d := range []int{30, 60, core.MaxVideoSeconds, core.MaxVideoSeconds + 1} {
+		in.Duration = d
+		if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 400 || !strings.Contains(w.Body.String(), "该模型支持的视频时长为 45 秒") {
+			t.Fatal(d, w.Code, w.Body.String())
+		}
 	}
 	in.Duration = 0
 	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 400 || !strings.Contains(w.Body.String(), "更新到最新版") {

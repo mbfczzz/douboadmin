@@ -111,23 +111,4 @@ func references(m core.Model) []string {
 }
 
 // lengthRuns: 4,5,…,15,30 → 4–15、30.
-func lengthRuns(lengths []int) string {
-	slices.Sort(lengths)
-	parts := []string{}
-	for i := 0; i < len(lengths); {
-		j := i
-		for j+1 < len(lengths) && lengths[j+1] == lengths[j]+1 {
-			j++
-		}
-		switch {
-		case j == i:
-			parts = append(parts, fmt.Sprint(lengths[i]))
-		case j == i+1:
-			parts = append(parts, fmt.Sprint(lengths[i]), fmt.Sprint(lengths[j]))
-		default:
-			parts = append(parts, fmt.Sprintf("%d–%d", lengths[i], lengths[j]))
-		}
-		i = j + 1
-	}
-	return strings.Join(parts, "、")
-}
+func lengthRuns(lengths []int) string { return core.LengthRuns(lengths) }
