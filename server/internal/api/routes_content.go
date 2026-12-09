@@ -9,6 +9,7 @@ func (a *Server) contentRoutes() {
 	m.HandleFunc("POST /api/notifications/read-all", a.auth("user", a.readAllNotifications))
 	m.HandleFunc("PUT /api/notifications/{id}/read", a.auth("user", a.readNotification))
 	m.HandleFunc("GET /api/works", a.auth("user", a.works))
+	m.HandleFunc("GET /api/works/materials", a.auth("user", a.workMaterials))
 	m.HandleFunc("DELETE /api/works/{id}", a.auth("user", a.deleteWork))
 	m.HandleFunc("GET /api/admin/works", a.auth("admin", a.works))
 	m.HandleFunc("POST /api/admin/works", a.superAdmin(a.uploadWork))

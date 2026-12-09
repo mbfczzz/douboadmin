@@ -132,6 +132,9 @@ func (a *Server) mediaChecked(ctx context.Context, payload string) error {
 			e = a.markRecord(ctx, "assets", c.TargetID, "", map[string]any{"secCheck": "risky", "secReason": reason})
 		case "work":
 			e = a.markRecord(ctx, "work_meta", c.TargetID, row.Owner, map[string]any{"blocked": true, "blockReason": reason})
+			if e == nil { // nor used again as a material (我的作品)
+				e = a.blockWorkFiles(ctx, c.TargetID, reason)
+			}
 		}
 		if e != nil {
 			return e

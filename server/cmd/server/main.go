@@ -112,6 +112,11 @@ func run() error {
 		go func() {
 			c, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
+			if n, err := app.BlockTakenDownWorkFiles(c); err != nil {
+				slog.Warn("作品素材：标记已下架作品的文件失败（下次启动再试）", "error", err)
+			} else if n > 0 {
+				slog.Info("作品素材：已下架作品的文件不再能用作素材", "works", n)
+			}
 			if users, ended, err := app.Sessions.AdoptSignIns(c); err != nil {
 				slog.Warn("单设备登录：整理已有登录失败（下次启动再试）", "error", err)
 			} else if users > 0 {

@@ -180,7 +180,8 @@ func TestUploadIsJudgedAndARiskyOneCannotBeUsed(t *testing.T) {
 func TestRiskyWorkIsTakenDownFromSharesAndFeatured(t *testing.T) {
 	a, _, _ := secFixture(t)
 	j := core.NewJob("user-a", "work-key", core.JobInput{Kind: "image", Model: "demo-image", Prompt: "猫"})
-	j.Status = "succeeded"
+	j.Status, j.Result = "succeeded", "asset:work-pic"
+	_, _ = a.Store.Put(t.Context(), "assets", core.Record{ID: "work-pic", Owner: "user-a", Data: core.Data(map[string]any{"key": "results/work-pic", "type": "image/png"})}, 0)
 	_, _ = a.Store.Put(t.Context(), "users", core.Record{ID: "user-a", Owner: "user-a", Data: core.Data(map[string]any{"nickname": "甲"})}, 0)
 	if _, err := a.Store.CreateJob(t.Context(), j); err != nil {
 		t.Fatal(err)
@@ -196,6 +197,10 @@ func TestRiskyWorkIsTakenDownFromSharesAndFeatured(t *testing.T) {
 	}
 	if err := a.checkShareAccess(t.Context(), j); err == nil {
 		t.Fatal("a risky work is still shown")
+	}
+	// Nor used again as a material (我的作品).
+	if row, _ := a.Store.Get(t.Context(), "assets", "work-pic"); !strings.Contains(string(row.Data), `"secCheck":"risky"`) {
+		t.Fatal("its file can still be used", string(row.Data))
 	}
 	// 作品管理 marks it, and lists it under 违规下架.
 	shown := j
