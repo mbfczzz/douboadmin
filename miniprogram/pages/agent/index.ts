@@ -3,6 +3,7 @@ import { error, tab, submitInput, openPage } from "../../utils/api";
 import type { Job } from "../../services/types";
 import type { ChatMessage } from "../../utils/chat";
 import { chatMessages } from "../../utils/chat";
+import { loadConfig } from "../../utils/config-cache";
 import { navBottom } from "../../utils/nav-metrics";
 import { createSession } from "../../services/agent";
 import type { Skill, SessionDetail } from "../../services/agent";
@@ -93,6 +94,12 @@ Page({
     showArt(this, (art) => ({ art: { product: art.skillProduct, store: art.skillStore, image: art.skillImage, general: art.skillGeneral } }));
     tab(this, 3);
     void this.loadModels().catch(() => undefined);
+    // The models (模型管理) cap each plan's length: plans shown before they
+    // arrived are shown again as soon as they do (not after the price hint).
+    void loadConfig().then(
+      () => !this.destroyed && this.history.length && this.setData({ messages: chatMessages(this.history, this.partials) }),
+      () => undefined,
+    );
     void this.loadSession()
       .catch((e: Error) => !this.destroyed && this.setData({ projectsError: e.message || "加载失败" }))
       .then(() => this.load())

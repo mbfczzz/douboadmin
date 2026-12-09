@@ -46,3 +46,54 @@ test("a draft's length (编辑, 去编辑页精调) is kept on a 按次 model", 
   await page.loadModels();
   assert.deepEqual([page.data.model, page.data.duration, page.data.durationChosen], ["per-request", 5, true]);
 });
+
+// Lengths past 30 s (HappyWan's 45) are offered, up to 120 s (server
+// core.MaxVideoSeconds); an Agent plan of 90 s stays 90.
+test("long lengths are offered and a long plan keeps its length", () => {
+  const h = harness();
+  const { modelSettings } = h.service("creation/models");
+  const long = video("long", { durations: [5, 45, 47, 121] });
+  const s = modelSettings(long, { resolution: "", ratio: "9:16", duration: 45 });
+  assert.deepEqual(JSON.parse(JSON.stringify([s.durations, s.duration])), [[5, 45, 47], 45]);
+  const { splitReply } = h.service("../utils/agent-plan");
+  const plan = splitReply("```plan\n" + JSON.stringify({ kind: "video", title: "长片", duration: 90, prompt: "一段长视频" }) + "\n```").plan;
+  assert.equal(plan.duration, 90);
+  const tooLong = splitReply("```plan\n" + JSON.stringify({ kind: "video", title: "超长", duration: 300, prompt: "超长视频" }) + "\n```").plan;
+  assert.equal(tooLong.duration, 120, "before the config is read: 120 s at most");
+  // Configured in 模型管理: the longest a video model makes is 45 s, so a
+  // 90 s plan is 45.
+  h.service("model-names").rememberModels([video("happywan", { durations: [4, 30, 45] }), video("short", { durations: [5, 10] }), { id: "chat", kind: "chat", durations: [] }]);
+  assert.equal(splitReply("```plan\n" + JSON.stringify({ kind: "video", title: "长片", duration: 90, prompt: "一段长视频" }) + "\n```").plan.duration, 45);
+  assert.equal(splitReply("```plan\n" + JSON.stringify({ kind: "video", title: "短片", duration: 20, prompt: "短视频" }) + "\n```").plan.duration, 20);
+});
+
+// The Agent page shows its history before the models arrive: once they do,
+// a plan's length is capped by them (no stale 90 s card).
+test("plans shown before the models arrive are capped once they do", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const page = h.page("agent");
+  const config = { models: [video("happywan", { durations: [4, 30, 45] }), { id: "chat", key: "deepseek:flash", name: "DeepSeek", kind: "chat", durations: [] }] };
+  const list = [{ id: "s1", version: 1, data: { title: "项目", skill: "store", assets: [], activeAt: "2026-12-09T00:00:00Z" } }];
+  const reply = { id: "c1", status: "succeeded", createdAt: "2026-12-09T00:00:00Z", input: { kind: "chat", prompt: "做一个视频", sessionId: "s1", assets: [] }, result: "```plan\n" + JSON.stringify({ kind: "video", title: "长片", duration: 90, prompt: "一段长视频" }) + "\n```" };
+  let release;
+  h.wx.request = (o) => {
+    const path = o.url.split("/api")[1].split("?")[0];
+    const ok = (data) => o.success({ statusCode: 200, data });
+    if (path === "/config") return (release = () => ok(config));
+    if (path === "/agent/sessions") return ok(list);
+    if (path === "/agent/skills") return ok([{ id: "store", name: "探店视频" }]);
+    if (path === "/agent/sessions/s1") return ok({ ...list[0], assets: [] });
+    if (path === "/jobs/quote") return; // the chat price never answers: the plans do not wait for it
+    return ok({ items: [reply], total: 1 });
+  };
+  page.onShow();
+  for (let i = 0; i < 40 && !page.data.messages.some((m) => m.plan); i++) await new Promise(setImmediate);
+  const before = page.data.messages.find((m) => m.plan);
+  assert.ok(before, "the history shows before the models arrive");
+  assert.ok(release, "the models were asked for");
+  release();
+  for (let i = 0; i < 40; i++) await new Promise(setImmediate);
+  assert.equal(page.data.messages.find((m) => m.plan).plan.duration, 45, "was " + before.plan.duration);
+  page.onUnload();
+});

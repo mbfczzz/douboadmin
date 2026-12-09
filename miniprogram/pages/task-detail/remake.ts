@@ -1,5 +1,6 @@
 import { openPage, openTask, error, submitInput } from "../../utils/api";
 import { loadConfig } from "../../utils/config-cache";
+import { longestVideo } from "../../services/model-names";
 import { rememberRows } from "../../utils/view-cache";
 import { readBreakdown } from "../../services/hot-breakdown";
 import { remakeBrief, remakeHandoff, remakeOriginal } from "../../services/hot-import";
@@ -83,8 +84,9 @@ async function remakeInput(job: Job, swapRows: SwapRow[], pictureAssets: AssetVi
   // The original goes without its sound; the server writes the description meanwhile.
   const [clip, brief] = await Promise.all([
     referenceClip(job.resultAssetId!, model),
-    // A model listing no lengths still has the original's (within 60 s) to write for.
-    remakeBrief(job.id, s.duration || Math.min(60, Math.round(original.duration) || 5), Math.min(s.maxPromptChars, 20000), pictures.length, swaps, pictures),
+    // The model's own length for the original (s.duration); a model listing no
+    // lengths: the original's, no longer than the video models make.
+    remakeBrief(job.id, s.duration || Math.min(longestVideo() || 120, Math.round(original.duration) || 5), Math.min(s.maxPromptChars, 20000), pictures.length, swaps, pictures),
   ]);
   // The original's shape as the server read it from the file, else as its cover (first frame) shows it.
   const ratio = nearestRatio(model.ratios, brief.width && brief.height ? brief : shape);

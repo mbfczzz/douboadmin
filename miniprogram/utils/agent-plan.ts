@@ -1,4 +1,5 @@
 import type { Row, Asset, Plan, PlanView, Shot } from "../services/types";
+import { longestVideo } from "../services/model-names";
 export type { Plan, PlanView } from "../services/types";
 
 // A reply ends with a ```plan JSON block (core.agentContract). The text
@@ -66,7 +67,9 @@ function parsePlan(body: string): PlanView | undefined {
   })).filter((s) => s.scene || s.line);
   const kind = v.kind === "image" || v.kind === "图片" ? "image" : "video";
   const said = timeline([prompt, ...shots.map((s) => s.time)].join("\n")) || parseInt(str(v.duration, 8), 10) || 15;
-  const duration = Math.min(60, Math.max(1, said));
+  // No longer than the video models make (模型管理), 120 s at most before
+  // the config is read (server core.MaxVideoSeconds).
+  const duration = Math.min(longestVideo() || 120, Math.max(1, said));
   const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), resolution: resolutionOf(v.resolution), prompt, shots };
   return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || "", asks: planAsks(plan) };
 }

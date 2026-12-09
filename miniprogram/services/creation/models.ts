@@ -75,7 +75,8 @@ export function modelSettings(
     assets?: Row<Asset>[];
   },
 ) {
-  const durations = [...new Set(model.durations || [])].filter((n) => Number.isInteger(n) && n >= 1 && n <= 30).sort((a, b) => a - b);
+  // Up to 120 s (server core.MaxVideoSeconds), as the model offers.
+  const durations = [...new Set(model.durations || [])].filter((n) => Number.isInteger(n) && n >= 1 && n <= 120).sort((a, b) => a - b);
   // No length asked for (0): a 按次 model starts at its longest (a longer
   // video costs no more), any other at its shortest. An unsupported length
   // (a draft, a remade video) takes the closest one.

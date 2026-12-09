@@ -9,3 +9,6 @@ export const rememberModels = (models?: Model[]) => {
   if (models?.length) known = models;
 };
 export const knownModels = () => known;
+// The longest length the video models make, as configured in 模型管理 (an
+// Agent plan or 生成同款 never asks for more); 0 before the config is read.
+export const longestVideo = () => Math.max(0, ...known.filter((m) => m.kind === "video").flatMap((m) => m.durations || []));
