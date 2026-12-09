@@ -170,3 +170,32 @@ test("the picker does not get stuck short of a screen", async () => {
   await settle();
   assert.ok(asked.length > before || !picker.data.hasMore);
 });
+
+// Every 后台 limit left at 0 means "not set", as on the server: the defaults
+// apply (20 a type, 50 MB, a reference video 15 s, no total); a type the
+// relay declares none of (its rule 0) is not offered.
+test("limits set to 0 fall back to the defaults", async () => {
+  const h = harness();
+  const { addWorkReferences } = h.service("creation/work-references");
+  const zero = { "omniRef.imageCount": 0, "omniRef.imageSizeMB": 0, "omniRef.videoCount": 0, "omniRef.videoSizeMB": 0, "omniRef.videoSeconds": 0 };
+  const rules = { omni_ref: { image: { maxCount: 20, maxSizeMB: 50 }, video: { maxCount: 20, maxSizeMB: 50, maxSeconds: 15 } } };
+  const model = { id: "m", name: "模型", kind: "video", modes: ["omni_ref"], referenceTypes: ["image", "video"], referenceRules: rules, settings: { refLimits: zero, referenceVideoTotalEnabled: false, referenceVideoTotalSeconds: 0 } };
+  let opened = "";
+  const errors = [];
+  h.api.error = (e) => errors.push(e.message);
+  h.wx.navigateTo = (o) => { opened = o.url; setImmediate(() => o.events.picked([])); };
+  await addWorkReferences(editor(model, [pic("p0")]));
+  assert.ok(opened.includes("&image=19,50,0,20,0,0") && opened.includes("&video=20,50,15,20,0,0"), opened);
+  const image = { id: "i", name: "图片模型", kind: "image", modes: ["i2i"], referenceTypes: ["image"], settings: { maxRefImages: 0, maxRefImageSizeMB: 0 } };
+  const page = editor(image, []);
+  page.data.maxReferences = 20;
+  await addWorkReferences(page);
+  assert.ok(opened.includes("&image=20,50,0,20,0,0"), opened);
+  const none = { ...model, referenceRules: { omni_ref: { image: { maxCount: 0, maxSizeMB: 50 }, video: rules.omni_ref.video } } };
+  await addWorkReferences(editor(none, []));
+  assert.ok(opened.includes("kinds=video&") && !opened.includes("&image="), opened);
+  opened = "";
+  await addWorkReferences(editor({ ...none, referenceTypes: ["image"] }, []));
+  assert.equal(opened, "");
+  assert.deepEqual(errors, ["此模型不支持参考图片，请移除或更换模型"]);
+});

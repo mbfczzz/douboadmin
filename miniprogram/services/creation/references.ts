@@ -123,7 +123,7 @@ export function referenceError(
       return `此模型至少需要 ${rule.minCount} 个参考${labels[type]}`;
     const { count: countLimit, sizeMB: sizeLimit } = typeLimits(model, mode, type);
     if (counts[type] > countLimit)
-      return `此模型最多支持 ${countLimit} 个参考${labels[type]}`;
+      return countLimit ? `此模型最多支持 ${countLimit} 个参考${labels[type]}` : `此模型不支持参考${labels[type]}，请移除或更换模型`;
     if (
       model.kind === "video" &&
       prefix === "omniRef" &&
