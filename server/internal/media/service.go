@@ -82,7 +82,7 @@ func (s *Service) inputs(ctx context.Context, j core.Job, chat, relay bool) ([]c
 		}
 		if resized, ok := s.Objects.(interface {
 			InputImageURL(context.Context, string) (string, error)
-		}); ok && chat && kind == "image" && a.Size > 0 && a.Size <= 20<<20 { // OSS resizes originals up to 20 MB
+		}); ok && chat && kind == "image" && a.Size > 0 && Resizable(a.Size, a.Width, a.Height) { // OSS resizes originals up to 20 MB
 			if u, err = resized.InputImageURL(ctx, a.Key); err != nil {
 				return nil, fmt.Errorf("无法读取参考素材")
 			}

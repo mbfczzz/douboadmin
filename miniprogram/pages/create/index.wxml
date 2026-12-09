@@ -42,7 +42,7 @@
         <view class="reference" wx:for="{{assets}}" wx:key="id">
           <image
             wx:if="{{item.isImage}}"
-            src="{{item.data.url}}"
+            src="{{item.data.thumbnailUrl||item.data.url}}"
             data-id="{{item.id}}"
             bindtap="previewReference"
             mode="aspectFill"

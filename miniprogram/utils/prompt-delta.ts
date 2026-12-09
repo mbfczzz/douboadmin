@@ -14,7 +14,7 @@ function thumbnails(assets: Ref[]) {
   const map: Record<string, string> = {};
   let image = 0, video = 0;
   for (const a of assets) {
-    if (a.isImage) map["@图片" + ++image] = a.data.url;
+    if (a.isImage) map["@图片" + ++image] = a.data.thumbnailUrl || a.data.url; // scaled, not the original
     else if (a.isVideo) map["@视频" + ++video] = a.data.thumbnailUrl || "";
   }
   return map;

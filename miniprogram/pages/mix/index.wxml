@@ -15,3 +15,4 @@
   </view>
 </view>
 <ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />

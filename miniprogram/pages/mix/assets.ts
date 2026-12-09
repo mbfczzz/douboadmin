@@ -51,7 +51,7 @@ export async function addAssets(page: Editor) {
 // (none twice), up to 10 in all.
 async function addWorks(page: Editor) {
   const revision = page.assetRevision;
-  const rows = await pickWorks(page, ["image", "video"], 10 - page.data.assets.length);
+  const rows = await pickWorks(page, ["image", "video"], 10 - page.data.assets.length, {}, page.data.assets.map((a: Row<Asset>) => a.id));
   if (revision !== page.assetRevision || !rows.length) return;
   const have = new Set(page.data.assets.map((a: Row<Asset>) => a.id));
   const added = rows.filter((r) => !have.has(r.id)).map((r) => ({ ...r, isImage: r.data.type.startsWith("image/") }));

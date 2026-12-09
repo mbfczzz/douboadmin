@@ -1,0 +1,14 @@
+<t-popup visible="{{visible}}" placement="bottom" bind:visible-change="close">
+  <view class="choice-sheet">
+    <view class="sheet-handle" />
+    <view class="choice-head"><text>{{title}}</text><view class="choice-close" bindtap="close" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view></view>
+    <view wx:for="{{items}}" wx:key="key" class="source-row {{item.off?'choice-off':''}}" data-key="{{item.key}}" bindtap="pick" hover-class="source-pressed" aria-role="button" aria-label="{{item.title}}">
+      <view class="source-row-icon">
+        <image wx:if="{{item.glyph}}" class="gl gl-20" src="{{item.glyph}}" />
+        <t-icon wx:else name="{{item.icon}}" size="20" />
+      </view>
+      <view class="source-row-copy"><text class="source-name">{{item.title}}</text><text wx:if="{{item.hint}}" class="source-hint">{{item.hint}}</text></view>
+      <t-icon name="chevron-right" size="18" />
+    </view>
+  </view>
+</t-popup>

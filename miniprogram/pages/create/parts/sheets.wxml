@@ -86,4 +86,5 @@
   </view>
 </t-popup>
 <media-viewer show="{{viewerOpen}}" items="{{viewerItems}}" current="{{viewerIndex}}" bind:close="closeViewer" bind:mention="viewerMention" bind:replace="viewerReplace" bind:remove="viewerRemove" />
+<choice-sheet id="choice-sheet" />
 <audio-recorder show="{{recordOpen}}" max="{{recordMax}}" min="{{recordMin}}" bind:close="closeRecord" bind:done="useRecording" />

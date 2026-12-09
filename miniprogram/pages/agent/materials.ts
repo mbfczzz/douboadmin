@@ -35,7 +35,7 @@ export function materialData(list: Material[]) {
   const thumbs: Record<string, string> = {};
   const files: Record<string, { label: string; thumb: string; video: boolean }> = {};
   for (const m of materials) {
-    const thumb = m.isImage ? m.data.url : m.data.thumbnailUrl || "";
+    const thumb = (m.isImage ? m.data.thumbnailUrl || m.data.url : m.data.thumbnailUrl) || ""; // small: a scaled picture, not the original
     thumbs[m.label] = thumb;
     files[m.id] = { label: m.label, thumb, video: !m.isImage };
   }
@@ -82,10 +82,10 @@ export const materialHandlers = {
     this.setData({ uploading: true });
     try {
       const kind = e.currentTarget.dataset.kind === "video" ? "video" : "image";
-      const source = await chooseSource();
+      const source = await chooseSource(kind === "video" ? "视频" : "图片，可多选");
       if (!source) return;
       // 我的作品: made before, nothing to upload (none the project has already).
-      const picked = source === "works" ? await pickWorks(this, [kind], room) : [];
+      const picked = source === "works" ? await pickWorks(this, [kind], room, {}, this.data.materials.map((m) => m.id)) : [];
       const works = picked.filter((r) => !this.data.materials.some((m) => m.id === r.id));
       if (picked.length && !works.length) return void wx.showToast({ title: "已在本项目素材中，可直接 @ 引用", icon: "none" });
       if (source === "works" && !works.length) return;

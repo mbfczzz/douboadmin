@@ -3,7 +3,7 @@
     ><view class="mix-material" wx:for="{{assets}}" wx:key="id"
       ><image
         wx:if="{{item.isImage}}"
-        src="{{item.data.url}}"
+        src="{{item.data.thumbnailUrl||item.data.url}}"
         mode="aspectFill"
       /><view wx:else class="mix-video"
         ><image class="gl gl-32" src="/assets/glyphs/video-muted-lg.png" /><text

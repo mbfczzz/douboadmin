@@ -1,0 +1,28 @@
+@import "../../styles/glyphs.wxss";
+@import "../../styles/sheets.wxss";
+/* A few ways to go on (录音 / 选择音频文件, 相册 / 我的作品): the rows
+   添加参考 lists its second source with (styles/sheets), under a heading
+   as the app's other sheets have. */
+.choice-sheet {
+  padding: 0 20px calc(20px + env(safe-area-inset-bottom));
+}
+.choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+.choice-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.choice-off {
+  opacity: 0.45;
+}

@@ -13,7 +13,7 @@ const choosing = new WeakMap<object, Snapshot>();
 
 // Images first, then videos, each labelled by its own order.
 export function mentionables(assets: Asset[]) {
-  const label = (kind: string, list: Asset[]) => list.map((a, i) => ({ id: a.id, label: kind + (i + 1), url: a.isImage ? a.data.url : a.data.thumbnailUrl || "", video: !a.isImage }));
+  const label = (kind: string, list: Asset[]) => list.map((a, i) => ({ id: a.id, label: kind + (i + 1), url: (a.isImage ? a.data.thumbnailUrl || a.data.url : a.data.thumbnailUrl) || "", video: !a.isImage }));
   return [...label("图片", assets.filter((a) => a.isImage)), ...label("视频", assets.filter((a) => a.isVideo))];
 }
 

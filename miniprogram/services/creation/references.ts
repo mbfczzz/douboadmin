@@ -49,6 +49,45 @@ export function creationMode(model: Model, assets: Row<Asset>[]): string {
   return "omni_ref";
 }
 
+// What a model takes of one type in a mode (the 后台 settings, narrowed by
+// the model's own rules): how many, how large, how long a video.
+function typeLimits(model: Model, mode: string, type: string) {
+  const settings = model.settings || {}, rule = model.referenceRules?.[mode]?.[type];
+  const prefix = mode === "omni_ref" ? "omniRef" : mode;
+  const configured = model.kind === "image" ? settings.maxRefImages : settings.refLimits?.[prefix + "." + type + "Count"];
+  const configuredMB = model.kind === "image" ? settings.maxRefImageSizeMB : settings.refLimits?.[prefix + "." + type + "SizeMB"];
+  const intrinsic = mode === "i2v" ? 1 : mode === "keyframe" ? 2 : maxAssets;
+  return {
+    count: Math.min(intrinsic, rule?.maxCount ?? (configured || maxAssets)),
+    sizeMB: Math.min(maxFileMB, rule?.maxSizeMB ?? (configuredMB || maxFileMB)),
+    seconds: type === "video" ? rule?.maxSeconds || 0 : 0,
+  };
+}
+
+// How long the reference videos may run together (0: no limit): 火山方舟
+// Seedance's own (arkvideo.CheckReferences) and the 后台「参考视频总时长」
+// (core.ReferenceVideoTotalError), the shorter of the two.
+function videoTotal(model: Model, mode: string) {
+  const s = model.settings || {};
+  const ark = model.key?.startsWith("arkvideo:") ? model.referenceRules?.[mode]?.video?.maxSeconds || 0 : 0;
+  const set = s.referenceVideoTotalEnabled && (s.referenceVideoTotalSeconds || 0) >= 1 ? s.referenceVideoTotalSeconds || 0 : 0;
+  return ark && set ? Math.min(ark, set) : ark || set;
+}
+const videoSeconds = (assets: Row<Asset>[]) => assets.filter((a) => a.data.type.startsWith("video/")).reduce((n, a) => n + (a.data.duration || 0), 0);
+
+// What more of each type the model takes beside the references it has (for
+// 从我的作品选择: how many still, how large, how long; for videos also the
+// seconds left of a total), as one more would be checked.
+export type Room = { count: number; limit: number; sizeMB: number; seconds: number; total: number; left: number }; // count: still, of limit
+export function referenceRoom(model: Model, assets: Row<Asset>[], type: "image" | "video"): Room {
+  const more = [...assets, { id: "new", data: { type: type + "/pending", size: 0 } } as Row<Asset>];
+  const mode = creationMode(model, more), limits = typeLimits(model, mode, type);
+  const have = assets.filter((a) => a.data.type.startsWith(type + "/")).length;
+  const total = type === "video" ? videoTotal(model, mode) : 0;
+  const left = total ? Math.max(0, Math.round((total - videoSeconds(assets)) * 10) / 10) : 0; // the 0.1 s allowed is the picker's
+  return { ...limits, limit: limits.count, count: Math.max(0, limits.count - have), total, left };
+}
+
 export function referenceError(
   model: Model,
   assets: Row<Asset>[],
@@ -82,15 +121,7 @@ export function referenceError(
     const rule = model.referenceRules?.[mode]?.[type];
     if (submitting && rule?.minCount && counts[type] < rule.minCount)
       return `此模型至少需要 ${rule.minCount} 个参考${labels[type]}`;
-    const configured =
-      model.kind === "image"
-        ? settings.maxRefImages
-        : settings.refLimits?.[prefix + "." + type + "Count"];
-    const intrinsic = mode === "i2v" ? 1 : mode === "keyframe" ? 2 : maxAssets;
-    const countLimit = Math.min(
-      intrinsic,
-      rule?.maxCount ?? (configured || maxAssets),
-    );
+    const { count: countLimit, sizeMB: sizeLimit } = typeLimits(model, mode, type);
     if (counts[type] > countLimit)
       return `此模型最多支持 ${countLimit} 个参考${labels[type]}`;
     if (
@@ -99,14 +130,6 @@ export function referenceError(
       settings.omniReferences?.[type] === false
     )
       return `此模型未开启全能参考${labels[type]}`;
-    const configuredMB =
-      model.kind === "image"
-        ? settings.maxRefImageSizeMB
-        : settings.refLimits?.[prefix + "." + type + "SizeMB"];
-    const sizeLimit = Math.min(
-      maxFileMB,
-      rule?.maxSizeMB ?? (configuredMB || maxFileMB),
-    );
     if (
       assets.some(
         (a) =>
@@ -124,6 +147,9 @@ export function referenceError(
     // 火山方舟 Seedance counts the videos together (arkvideo.CheckReferences).
     if (seconds && model.key?.startsWith("arkvideo:") && videos.reduce((n, a) => n + (a.data.duration || 0), 0) > seconds + 0.1)
       return `${model.name} 的参考视频总时长不能超过 ${seconds} 秒`;
+    const set = type === "video" && settings.referenceVideoTotalEnabled ? settings.referenceVideoTotalSeconds || 0 : 0;
+    const sum = videos.reduce((n, a) => n + (a.data.duration || 0), 0);
+    if (set >= 1 && sum > set + 0.1) return `参考视频合计 ${Math.ceil(sum * 10) / 10} 秒，超过此模型的 ${set} 秒上限`;
     if (type === "audio") {
       const problem = audioLengthError(model.name, rule, assets);
       if (problem) return problem;

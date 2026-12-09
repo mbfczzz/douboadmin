@@ -77,7 +77,7 @@ export interface Asset {
   key: string;
   type: string;
   size: number;
-  thumbnailUrl?: string; // videos: signed first-frame cover
+  thumbnailUrl?: string; // signed small cover: a video's first frame, a picture scaled to 640
   duration?: number; // videos: seconds, measured on upload
 }
 export interface Input {
@@ -164,6 +164,8 @@ export interface Model {
     maxRefImageSizeMB?: number;
     refLimits?: Record<string, number>;
     omniReferences?: Record<string, boolean>;
+    referenceVideoTotalEnabled?: boolean; // 后台「参考视频总时长」: the videos together
+    referenceVideoTotalSeconds?: number;
     description?: string;
     estSeconds?: number;
     badges?: { text: string; tone: string }[];

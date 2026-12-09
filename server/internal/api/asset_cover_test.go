@@ -6,13 +6,13 @@ import (
 	"testing"
 )
 
-// Uploaded videos carry a signed first-frame cover so the creation page can
-// show a thumbnail (reference strip and @ mentions); images do not need one.
+// Uploaded videos carry a signed first-frame cover and pictures a scaled one,
+// so reference strips and material rows show a thumbnail, not the original.
 func TestAssetLookupAddsVideoCover(t *testing.T) {
 	a, user, _ := setup(t)
 	a.Objects = &thumbnailObjects{}
-	for id, typ := range map[string]string{"clip": "video/mp4", "photo": "image/png"} {
-		if _, e := a.Store.Put(t.Context(), "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/" + id, "type": typ})}, 0); e != nil {
+	for id, typ := range map[string]string{"clip": "video/mp4", "photo": "image/png", "huge": "image/png"} {
+		if _, e := a.Store.Put(t.Context(), "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/" + id, "type": typ, "size": map[string]int{"huge": 30 << 20}[id]})}, 0); e != nil {
 			t.Fatal(e)
 		}
 	}
@@ -30,8 +30,11 @@ func TestAssetLookupAddsVideoCover(t *testing.T) {
 	if v := read("clip"); v["url"] != "https://fixture.test/original" || v["thumbnailUrl"] != "https://fixture.test/signed-small" {
 		t.Fatal("video asset missing signed cover", v)
 	}
-	if v := read("photo"); v["thumbnailUrl"] != nil {
-		t.Fatal("image asset should not carry a cover", v)
+	if v := read("photo"); v["url"] != "https://fixture.test/original" || v["thumbnailUrl"] != "https://fixture.test/signed-small" {
+		t.Fatal("image asset missing its scaled cover", v)
+	}
+	if v := read("huge"); v["thumbnailUrl"] != nil || v["url"] == nil {
+		t.Fatal("a picture too large for OSS to scale is shown as it is", v)
 	}
 	a.Objects.(*thumbnailObjects).fail = true
 	if v := read("clip"); v["thumbnailUrl"] != nil || v["url"] == nil {

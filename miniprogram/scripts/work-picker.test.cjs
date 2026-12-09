@@ -5,6 +5,7 @@ const { harness } = require("./harness.cjs");
 const json = (v) => JSON.parse(JSON.stringify(v));
 const pic = (id, extra = {}) => ({ id, data: { type: "image/png", url: "https://cdn.test/" + id, thumbnailUrl: "https://cdn.test/s/" + id, name: "作品" + id, ...extra } });
 const clip = (id, duration) => ({ id, data: { type: "video/mp4", url: "https://cdn.test/" + id, thumbnailUrl: "https://cdn.test/c/" + id, duration, name: "视频" + id } });
+const nums = (page) => Object.fromEntries(page.data.items.filter((t) => t.n).map((t) => [t.id, t.n]));
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
 // The picker answers the opener: navigateTo with events, its "picked" called.
 const answer = (h, rows) => (h.wx.navigateTo = (o) => (h.opened = o.url, setImmediate(() => o.events.picked(rows))));
@@ -26,13 +27,16 @@ test("the picker lists works, numbers picks in order and hands them back", async
   assert.deepEqual(json(page.data.items.map((t) => [t.id, t.length])), [["p1", ""], ["p2", ""], ["v1", "1:12"]]);
   const tap = (id) => page.toggle({ currentTarget: { dataset: { id } } });
   tap("v1"), tap("p1"), tap("p2"); // the third is past the most
-  assert.deepEqual(json([page.data.picked, page.data.count]), [{ v1: 1, p1: 2 }, 2]);
+  assert.deepEqual(json([nums(page), page.data.count]), [{ v1: 1, p1: 2 }, 2]);
   page.choose({ currentTarget: { dataset: { value: "video" } } });
   await settle();
   assert.ok(String(asked[1]).includes("kind=video"), String(asked));
   assert.equal(page.data.count, 2, "a tab keeps the picks");
+  assert.deepEqual(nums(page), { v1: 1 }, "numbered on another tab too");
   tap("v1"); // unpicked: the rest move up
-  assert.deepEqual(json(page.data.picked), { p1: 1 });
+  assert.deepEqual(nums(page), {});
+  page.choose({ currentTarget: { dataset: { value: "all" } } }); // kept: shown at once, not asked again
+  assert.deepEqual(json([asked.length, page.data.loading, page.data.items.map((t) => t.id), nums(page)]), [2, false, ["p1", "p2", "v1"], { p1: 1 }]);
   page.confirm();
   page.onUnload();
   assert.deepEqual(emitted.map((e) => [e[0], e[1].map((r) => r.id)]), [["picked", ["p1"]]], "once, in order");
@@ -67,6 +71,7 @@ test("the picker loads more and goes back once", async () => {
   page.onLoad({ kinds: "image", max: "3" });
   await settle();
   assert.equal(page.data.items.length, 13, "page 1 had one: page 2 followed by itself");
+  assert.ok(asked.every((p) => p.includes("size=12")), "a screen or so a page");
   page.onReachBottom();
   await settle();
   assert.deepEqual(asked.map((p) => /page=(\d+)/.exec(p)[1]), ["1", "2", "3"]);
@@ -134,4 +139,39 @@ test("Agent takes works from 我的作品 into the project", async () => {
   assert.deepEqual(json(page.data.attached.map((a) => a.id)), ["p1"]);
   assert.equal(uploads, 0);
   page.onUnload();
+});
+
+// Pages that show next to nothing (works taken down) are followed at most
+// three times by themselves; the rest wait for a scroll.
+test("the picker follows thin pages at most three times", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const asked = [];
+  h.api.request = async (path) => (asked.push(path), { items: [], more: true });
+  const page = h.page("work-picker");
+  page.getOpenerEventChannel = () => ({ emit() {} });
+  page.onLoad({ kinds: "image", max: "3" });
+  await settle();
+  assert.equal(asked.length, 4);
+  assert.equal(page.data.loading, false);
+});
+
+// A long press shows the work whole first (a picture large, a video in the
+// player); the list says when it has no more.
+test("the picker previews a work on a long press and says the end", async () => {
+  const h = harness();
+  await h.api.signIn();
+  h.api.request = async () => ({ items: [pic("p1"), clip("v1", 8)], more: false });
+  const page = h.page("work-picker"), shown = [];
+  page.getOpenerEventChannel = () => ({ emit() {} });
+  h.wx.previewImage = (o) => shown.push(["image", o.current]);
+  h.wx.navigateTo = (o) => shown.push(["video", o.url]);
+  page.onLoad({ kinds: "image,video", max: "3" });
+  await settle();
+  assert.equal(page.data.hasMore, false);
+  page.preview({ currentTarget: { dataset: { id: "p1" } } });
+  page.preview({ currentTarget: { dataset: { id: "v1" } } });
+  assert.deepEqual(shown.map((s) => s[0]), ["image", "video"]);
+  assert.equal(shown[0][1], "https://cdn.test/p1", "the original, not the cover");
+  assert.equal(page.data.count, 0, "a preview picks nothing");
 });

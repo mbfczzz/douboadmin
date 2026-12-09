@@ -164,7 +164,7 @@
     </view>
     <view wx:if="{{attached.length||uploading}}" class="attach-row">
       <view wx:for="{{attached}}" wx:key="id" class="attach" data-id="{{item.id}}" bindtap="attachAction" aria-role="button" aria-label="{{'查看或替换'+item.label}}">
-        <image class="attach-photo" src="{{item.isImage?item.data.url:item.data.thumbnailUrl}}" mode="aspectFill" />
+        <image class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
         <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
         <text class="attach-label">{{item.label}}</text>
         <view class="attach-remove" data-id="{{item.id}}" catchtap="detach" aria-role="button" aria-label="{{'移除'+item.label}}">×</view>
@@ -175,7 +175,7 @@
       <view class="mention-head"><text>引用素材 · 共 {{materials.length}} 个</text><view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</view></view>
       <scroll-view scroll-x enhanced show-scrollbar="{{false}}"><view class="mention-row">
         <view wx:for="{{materials}}" wx:key="id" class="attach" data-index="{{index}}" bindtap="pickMention" hover-class="icon-pressed" aria-role="button" aria-label="{{'引用'+item.label}}">
-          <image class="attach-photo" src="{{item.isImage?item.data.url:item.data.thumbnailUrl}}" mode="aspectFill" />
+          <image class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
           <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
           <text class="attach-label">{{item.label}}</text>
         </view>
@@ -194,3 +194,4 @@
 <include src="./parts/projects.wxml" />
 <include src="./parts/models.wxml" />
 <ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />

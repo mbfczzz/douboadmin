@@ -1,17 +1,17 @@
-<t-popup visible="{{show}}" placement="bottom" bind:visible-change="close">
+<t-popup visible="{{show}}" placement="bottom" close-on-overlay-click="{{state!=='recording'}}" bind:visible-change="close">
   <view class="rec-sheet">
     <view class="sheet-handle" />
     <view class="rec-head"><text>录音</text><view class="rec-close" bindtap="close" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view></view>
     <view class="rec-time"><text class="rec-now">{{clock}}</text><text class="rec-limit"> / {{maxClock}}</text></view>
-    <view class="rec-bar"><view class="rec-fill {{state}}" style="width: {{percent}}%" /></view>
+    <view class="rec-bar"><view class="rec-fill {{state}}" style="width: {{percent}}%; transition-duration: {{run}}s" /></view>
     <view class="rec-main">
-      <view class="rec-side {{state==='done'?'':'hidden'}}" bindtap="redo" aria-role="button" aria-label="重录"><view class="rec-side-icon"><t-icon name="refresh" size="20" /></view><text>重录</text></view>
-      <view class="rec-button {{state}}" bindtap="toggle" aria-role="button" aria-label="{{state==='recording'?'结束录音':state==='done'?(playing?'暂停试听':'试听'):'开始录音'}}">
+      <view class="rec-side {{state==='done'?'':'hidden'}}" bindtap="redo" hover-class="source-pressed" aria-role="button" aria-label="重录"><view class="rec-side-icon"><t-icon name="refresh" size="20" /></view><text>重录</text></view>
+      <view class="rec-button {{state}}" bindtap="toggle" hover-class="source-pressed" aria-role="button" aria-label="{{state==='recording'?'结束录音':state==='done'?(playing?'暂停试听':'试听'):'开始录音'}}">
         <view wx:if="{{state==='recording'}}" class="rec-stop" />
         <t-icon wx:elif="{{state==='done'}}" name="{{playing?'pause':'play'}}" size="30" />
         <image wx:else class="gl gl-32" src="/assets/glyphs/mic.png" />
       </view>
-      <view class="rec-side primary {{state==='done'?'':'hidden'}}" bindtap="use" aria-role="button" aria-label="使用这段录音"><view class="rec-side-icon"><t-icon name="check" size="20" /></view><text>使用</text></view>
+      <view class="rec-side primary {{state==='done'?'':'hidden'}}" bindtap="use" hover-class="source-pressed" aria-role="button" aria-label="使用这段录音"><view class="rec-side-icon"><t-icon name="check" size="20" /></view><text>使用</text></view>
     </view>
     <text class="rec-hint">{{hint}}</text>
   </view>

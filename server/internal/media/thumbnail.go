@@ -7,6 +7,16 @@ import (
 	"strings"
 )
 
+// Resizable: OSS image processing takes the original (up to 20 MB, 30000 px
+// a side, 250 million pixels); a larger one is shown as it is. A size or
+// dimensions not recorded (older files) are not held against it.
+func Resizable(size int64, width, height int) bool {
+	if size < 0 || size > 20<<20 {
+		return false
+	}
+	return width <= 0 || height <= 0 || (width <= 30000 && height <= 30000 && int64(width)*int64(height) <= 250_000_000)
+}
+
 // Thumbnail signs only owned result assets. The original result URL remains
 // available for full previews and for stores without image processing.
 func (s *Service) Thumbnail(ctx context.Context, result, kind string) (string, error) {
@@ -26,6 +36,9 @@ func (s *Service) Thumbnail(ctx context.Context, result, kind string) (string, e
 	var asset Asset
 	if json.Unmarshal(row.Data, &asset) != nil || asset.Key == "" {
 		return "", fmt.Errorf("invalid result asset")
+	}
+	if kind == "image" && !Resizable(asset.Size, asset.Width, asset.Height) {
+		return "", nil // too large to scale: the original is shown
 	}
 	if at, ok := s.Objects.(interface {
 		ThumbnailAt(context.Context, string, int) (string, error)

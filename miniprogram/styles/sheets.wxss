@@ -101,3 +101,7 @@
 .source-row-copy .source-name {
   margin-top: 0;
 }
+.source-row-copy .source-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

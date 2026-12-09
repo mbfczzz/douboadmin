@@ -19,7 +19,6 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ui-muted);
 }
 .rec-time {
   margin-top: 12px;
@@ -46,7 +45,7 @@
   height: 100%;
   border-radius: 2px;
   background: var(--ui-brand);
-  transition: width 0.1s linear;
+  transition: width 0s linear;
 }
 .rec-fill.recording {
   background: #ff4d4f;
@@ -73,6 +72,7 @@
   animation: rec-pulse 1.2s ease-in-out infinite;
 }
 .rec-button.done {
+  color: var(--ui-on-brand);
   background: var(--ui-brand);
   box-shadow: 0 0 0 6px var(--ui-selected);
 }
@@ -113,8 +113,11 @@
   color: var(--ui-text);
   background: var(--ui-field);
 }
+.rec-side.primary {
+  color: var(--ui-text);
+}
 .rec-side.primary .rec-side-icon {
-  color: #fff;
+  color: var(--ui-on-brand);
   background: var(--ui-brand);
 }
 .rec-hint {

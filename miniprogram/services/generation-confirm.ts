@@ -39,7 +39,7 @@ export function generationDetails(input: Input, models: Model[], assets?: Row<As
     const shown = type === "audio" ? [] : used.map((a) => ({
       name: word + (all.indexOf(a) + 1),
       url: media(a.data.url || ""),
-      thumb: media((type === "video" ? a.data.thumbnailUrl : a.data.url) || ""),
+      thumb: media((type === "video" ? a.data.thumbnailUrl : a.data.thumbnailUrl || a.data.url) || ""),
       video: type === "video",
       note: type === "video" && a.data.duration ? tenth(a.data.duration) + " 秒" : "",
     })).filter((m) => m.url);

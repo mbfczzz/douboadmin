@@ -3,6 +3,7 @@ import { error, upload, cancelled } from "../../utils/api";
 import { addReference, audioRoom, referenceError, selectedModel } from "./references";
 import type { ReferenceEditor as Editor } from "../../pages/create/editor-types";
 import type { Row, Asset } from "../types";
+import { choose } from "../choice";
 
 // The 音频 tile: 录音 (the sheet, as long as the model still takes) or a
 // file from WeChat's chats, as before.
@@ -11,14 +12,16 @@ export async function addAudio(page: Editor) {
   if (d.uploading || d.restoring || d.busy || d.modelsLoading || d.modelError) return;
   const model = selectedModel(page);
   if (!model || !(model.referenceTypes || []).includes("audio")) return error(new Error("当前模型不支持此参考素材"));
-  const choice = await new Promise<number>((resolve) =>
-    wx.showActionSheet({ itemList: ["录音", "选择音频文件"], success: (r) => resolve(r.tapIndex), fail: () => resolve(-1) }),
-  );
-  if (choice === 1) return addReference(page, "audio");
-  if (choice !== 0) return;
+  const room = audioRoom(model, page.data.assets);
+  page.setData({ assetsOpen: false }); // one sheet at a time
+  const choice = await choose("添加音频", [
+    { key: "record", title: "录音", hint: room.max >= room.min ? `最长 ${room.max} 秒，最短 ${room.min} 秒` : "参考音频已到上限", off: room.max < room.min, glyph: "/assets/glyphs/mic.png" },
+    { key: "file", title: "选择音频文件", hint: "MP3 或 WAV，从微信聊天中选择", icon: "folder-open" },
+  ]);
+  if (choice === "file") return addReference(page, "audio");
+  if (choice !== "record") return;
   const more = referenceError(model, [...page.data.assets, { id: "new", data: { type: "audio/pending", size: 0 } } as Row<Asset>]);
   if (more) return error(new Error(more));
-  const room = audioRoom(model, page.data.assets);
   if (room.max < room.min) return error(new Error(`${model.name} 的参考音频加起来已到上限，请先移除一段`));
   page.setData({ assetsOpen: false, recordOpen: true, recordMax: room.max, recordMin: room.min });
 }

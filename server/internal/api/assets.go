@@ -163,8 +163,10 @@ func (a *Server) asset(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, row)
 }
 
-// signedAsset signs the file URL and, for videos, a first-frame cover so
-// reference strips and @ mentions can show a thumbnail.
+// signedAsset signs the file URL and a small cover (a video's first frame,
+// a picture scaled to 640) so reference strips and material rows show a
+// thumbnail, not the whole original; previews still use the URL. A picture
+// too large for OSS to scale has none (the original is shown).
 func (a *Server) signedAsset(ctx context.Context, row core.Record) (core.Record, error) {
 	if a.Objects == nil {
 		return row, nil
@@ -179,11 +181,19 @@ func (a *Server) signedAsset(ctx context.Context, row core.Record) (core.Record,
 		return row, err
 	}
 	data["url"] = u
-	if typ, _ := data["type"].(string); strings.HasPrefix(typ, "video/") {
+	typ, _ := data["type"].(string)
+	kind, _, _ := strings.Cut(typ, "/")
+	if kind == "image" {
+		var asset media.Asset
+		if json.Unmarshal(row.Data, &asset) != nil || !media.Resizable(asset.Size, asset.Width, asset.Height) {
+			kind = ""
+		}
+	}
+	if kind == "video" || kind == "image" {
 		if s, ok := a.Objects.(interface {
 			Thumbnail(context.Context, string, string) (string, error)
 		}); ok {
-			if cover, e := s.Thumbnail(ctx, key, "video"); e == nil {
+			if cover, e := s.Thumbnail(ctx, key, kind); e == nil && cover != "" {
 				data["thumbnailUrl"] = cover
 			}
 		}

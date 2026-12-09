@@ -74,3 +74,21 @@ func TestAMixCoverIsItsBestMoment(t *testing.T) {
 		t.Fatal(url)
 	}
 }
+
+func TestResizableWithinOSSLimits(t *testing.T) {
+	for _, c := range []struct {
+		size          int64
+		width, height int
+		want          bool
+	}{
+		{5 << 20, 4000, 3000, true},
+		{0, 0, 0, true}, // not recorded: tried
+		{21 << 20, 0, 0, false},
+		{5 << 20, 30001, 100, false},
+		{5 << 20, 20000, 20000, false}, // 400 million pixels
+	} {
+		if got := Resizable(c.size, c.width, c.height); got != c.want {
+			t.Fatal(c, got)
+		}
+	}
+}
