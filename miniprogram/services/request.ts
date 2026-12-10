@@ -131,9 +131,9 @@ export function upload(
 }
 
 // 语音输入: a recording's words (豆包流式语音识别2.0 on the server; the audio is not kept).
-export function transcribeVoice(path: string): Promise<string> {
+export function transcribeVoice(path: string, expectedToken?: string): Promise<string> {
   // A minute of recorded audio is sent to the streaming service at its real pace.
-  return sendFile<{ text: string }>(path, "/api/speech/transcribe", "upload", 95000, (d) => d).then((d) => d.text || "");
+  return sendFile<{ text: string }>(path, "/api/speech/transcribe", "upload", 95000, (d) => d, expectedToken).then((d) => d.text || "");
 }
 
 // A file posted as "file" with the session, its reply read (errors as a request's).

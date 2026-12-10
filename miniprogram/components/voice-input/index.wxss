@@ -1,109 +1,40 @@
-/* Inline voice recording bar inside the Agent composer: no full-screen dim,
-   so the user can read the conversation and plans while speaking. */
-.voice-bar {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.voice-act {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: 50%;
+.mic {
+  position: relative;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 150ms ease, background 150ms ease, transform 120ms ease;
-}
-.voice-pressed {
-  opacity: 0.72;
-  transform: scale(0.94);
-}
-.voice-cancel {
+  border-radius: 50%;
   color: var(--ui-muted);
-  background: var(--ui-field);
 }
-.voice-done {
-  color: var(--ui-muted);
-  background: var(--ui-field);
-}
-.voice-done.is-ready {
-  color: var(--ui-on-brand);
+.mic.recording {
   background: var(--ui-primary);
+  color: var(--ui-on-brand);
 }
-.voice-act.is-off {
-  opacity: 0.36;
-  pointer-events: none;
-}
-.voice-body {
-  flex: 1;
-  min-width: 0;
-  height: 40px;
-  padding: 0 12px;
-  border-radius: 20px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.mic.cancel {
   background: var(--ui-field);
-}
-.voice-dot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: #ff5c6c;
-  animation: voice-blink 1.2s ease-in-out infinite;
-}
-@keyframes voice-blink {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.voice-wave {
-  flex: 1;
-  min-width: 0;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  overflow: hidden;
-  color: var(--ui-brand);
-}
-.voice-stick {
-  width: 2.5px;
-  flex: none;
-  border-radius: 2px;
-  background: currentColor;
-  animation: voice-beat ease-in-out infinite alternate;
-}
-@keyframes voice-beat {
-  from {
-    transform: scaleY(0.28);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
-.voice-time {
-  flex: none;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ui-muted);
-}
-.voice-time.is-warn {
   color: var(--ui-warning);
 }
-.voice-status {
+.mic-hint {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: 12px;
+  background: var(--ui-field);
+  color: var(--ui-text);
   font-size: 13px;
-  color: var(--ui-muted);
+  white-space: nowrap;
+  pointer-events: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .voice-dot, .voice-stick {
-    animation: none;
-  }
+.mic-time {
+  color: var(--ui-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }

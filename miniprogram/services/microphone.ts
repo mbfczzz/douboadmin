@@ -10,7 +10,11 @@
 // never answer a start or a stop (some phones, an interruption), the
 // microphone is taken back after a few seconds instead of staying stuck.
 export type Recorded = { tempFilePath: string; duration: number; fileSize: number };
-export type Listener = { stopped(res: Recorded): void; failed(message: string): void };
+export type Listener = {
+  stopped(res: Recorded): void;
+  failed(message: string): void;
+  frame?(res: WechatMiniprogram.OnFrameRecordedListenerResult): void;
+};
 
 let holder: Listener | null = null;
 let errorsTo: Listener | null = null; // a dropped one still hears why it failed (no permission)
@@ -20,6 +24,23 @@ const STUCK_MS = 3000;
 let stopWhenStarted = false;
 let wired = false;
 let announcesStart = false; // the recorder says when it has started (onStart)
+let lastFrame = false;
+let pendingStop: Recorded | undefined;
+let frameTimer: ReturnType<typeof setTimeout>;
+
+function release() {
+  clearTimeout(frameTimer);
+  pendingStop = undefined;
+  stopWhenStarted = lastFrame = false;
+  phase = "idle";
+  holder = errorsTo = null;
+}
+
+function finishRecording(res: Recorded) {
+  const who = holder;
+  release();
+  who?.stopped(res);
+}
 
 export function microphone() {
   const r = wx.getRecorderManager();
@@ -33,20 +54,26 @@ export function microphone() {
     });
     r.onStop((res) => {
       if (phase === "idle") return; // late, after an error or being taken back: no one's
-      const who = holder;
-      phase = "idle";
-      holder = errorsTo = null;
-      stopWhenStarted = false;
-      who?.stopped(res as unknown as Recorded);
+      const file = res as unknown as Recorded;
+      if (!holder?.frame || lastFrame) return finishRecording(file);
+      // On some recorders the trailing frame is delivered around onStop.
+      phase = "stopping";
+      since = Date.now();
+      pendingStop = file;
+      frameTimer = setTimeout(() => finishRecording(file), 250);
     });
     r.onError((e) => {
       const who = holder || errorsTo;
-      phase = "idle";
-      holder = errorsTo = null;
-      stopWhenStarted = false;
+      release();
       who?.failed(e.errMsg || "");
     });
     r.onInterruptionBegin(() => holder && stop(holder));
+    r.onFrameRecorded?.((res) => {
+      if (phase === "idle" || !holder?.frame) return;
+      lastFrame ||= res.isLastFrame;
+      holder.frame(res);
+      if (lastFrame && pendingStop) finishRecording(pendingStop);
+    });
   }
   return r;
 }
@@ -57,9 +84,7 @@ export function record(who: Listener, options: WechatMiniprogram.RecorderManager
   if (holder && holder !== who) stop(holder, true);
   // Waiting on WeChat for long (a start or stop never answered): taken back.
   if (phase !== "idle" && (phase !== "live" || !holder) && Date.now() - since > STUCK_MS) {
-    holder = errorsTo = null;
-    stopWhenStarted = false;
-    phase = "idle";
+    release();
   }
   if (phase !== "idle") throw new Error("录音还在结束，请稍后再试");
   holder = errorsTo = who;
@@ -68,8 +93,7 @@ export function record(who: Listener, options: WechatMiniprogram.RecorderManager
   try {
     r.start(options);
   } catch (e) {
-    holder = errorsTo = null; // never started: nothing to deliver
-    phase = "idle";
+    release(); // never started: nothing to deliver
     throw e;
   }
 }

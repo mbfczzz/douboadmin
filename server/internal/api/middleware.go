@@ -20,7 +20,9 @@ func (a *Server) Handler() http.Handler {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
 			u, _ := url.Parse(origin)
-			if !slices.Contains(strings.Split(a.Config.WebOrigin, ","), origin) && (u == nil || u.Host != r.Host) {
+			voiceOrigin := r.Method == "GET" && r.URL.Path == voiceStreamPath &&
+				u != nil && u.Scheme == "https" && slices.Contains(voiceOrigins, u.Host)
+			if !voiceOrigin && !slices.Contains(strings.Split(a.Config.WebOrigin, ","), origin) && (u == nil || u.Host != r.Host) {
 				fail(w, 403, "来源不允许")
 				return
 			}

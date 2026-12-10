@@ -8,7 +8,6 @@ import { editorAsset } from "../../utils/editor-assets";
 import { materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
-import { keyboardBack } from "./voice";
 
 // A draft's unsent attachments leave its project when the user moves on
 // (awaited: once the page shows another project, its list is not this one's).
@@ -77,6 +76,7 @@ export const sessionHandlers = {
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {
+    if (this.data.voiceBusy) return;
     await drop(this);
     remember("new");
     await this.showSession("");
@@ -101,6 +101,7 @@ export const sessionHandlers = {
     this.setData({ projectsOpen: false });
   },
   async switchProject(this: Page, e: WechatMiniprogram.TouchEvent) {
+    if (this.data.voiceBusy) return;
     this.setData({ projectsOpen: false });
     if (e.currentTarget.dataset.id !== this.data.session?.id) await drop(this);
     try {
@@ -113,6 +114,7 @@ export const sessionHandlers = {
   },
   // A skill starts a new project and fills the composer with its opener.
   async newProject(this: Page, e: WechatMiniprogram.TouchEvent) {
+    if (this.data.voiceBusy) return;
     const skill = this.data.skills.find((s) => s.id === e.currentTarget.dataset.id);
     if (!skill) return;
     this.setData({ projectsOpen: false });
@@ -122,7 +124,7 @@ export const sessionHandlers = {
       if (this.destroyed) return;
       remember(row.id);
       // A new project starts with an empty draft (no attachments or edit from the last one).
-      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false, ...(skill.starter ? keyboardBack(this.data) : {}) });
+      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();

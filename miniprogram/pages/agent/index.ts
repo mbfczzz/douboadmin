@@ -22,7 +22,7 @@ import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
 import { mentionHandlers, namedOnly } from "./mention";
 import type { AudioLimit } from "./audio";
-import { voiceHandlers, keyboardBack } from "./voice";
+import { voiceHandlers } from "./voice";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -56,7 +56,6 @@ Page({
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
     voiceReady: false, // 按住说话 can be offered (the server's recognition is set up)
-    voiceMode: false, // the input is 按住 说话 instead of the keyboard
     voiceBusy: false, // held or turning into text: the toggle waits (the words would be lost)
     audio: null as AudioLimit, // what a reference audio may be (the longest a video model takes); null: no 音频 button
     // 录音 / 试听 (components/audio-recorder): listening only when recordMax is 0.
@@ -136,7 +135,7 @@ Page({
   },
   quick(e: WechatMiniprogram.TouchEvent) {
     const prompt = e.currentTarget.dataset.value;
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false, ...keyboardBack(this.data) });
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
@@ -144,7 +143,7 @@ Page({
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
     const prompt = e.currentTarget.dataset.prompt || "";
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false, ...keyboardBack(this.data) });
+    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
   },
   // The composer (components/prompt-editor) shows @图片N as its thumbnail;
   // it cannot be focused from here, so a filled-in text waits for a tap.
@@ -158,7 +157,7 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
   },
   async send() {
-    if (this.data.busy) return;
+    if (this.data.busy || this.data.voiceBusy) return;
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).
     const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;

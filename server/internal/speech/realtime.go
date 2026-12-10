@@ -4,14 +4,16 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"github.com/coder/websocket"
-	"github.com/coder/websocket/wsjson"
 	"io"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 )
 
 const DefaultRealtimeURL = "wss://openspeech.bytedance.com/api/v3/speech-to-text/realtime"
@@ -35,6 +37,33 @@ type realtimeResult struct {
 // offered 流式语音识别2.0 service. The provider requires audio to be sent at
 // its recorded pace; completed segments are returned only after session.closed.
 func (c *Client) Realtime(ctx context.Context, id string, audio []byte, seconds float64) (string, error) {
+	return c.realtime(ctx, id, "high", func(ctx context.Context, appendAudio func([]byte) error) error {
+		return sendRealtimeAudio(ctx, appendAudio, audio, seconds)
+	})
+}
+
+// StreamMP3 forwards audio as the recorder produces it. EOF ends the audio.
+func (c *Client) StreamMP3(ctx context.Context, id string, next func(context.Context) ([]byte, error)) (string, error) {
+	return c.realtime(ctx, id, "medium", func(ctx context.Context, appendAudio func([]byte) error) error {
+		for {
+			frame, err := next(ctx)
+			if err == io.EOF {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			// At the recorder's 48 kbps, 600 bytes is about 100 ms of audio.
+			for start := 0; start < len(frame); start += 600 {
+				if err = appendAudio(frame[start:min(start+600, len(frame))]); err != nil {
+					return err
+				}
+			}
+		}
+	})
+}
+
+func (c *Client) realtime(ctx context.Context, id, delay string, send func(context.Context, func([]byte) error) error) (string, error) {
 	endpoint := c.RealtimeURL
 	if endpoint == "" {
 		endpoint = DefaultRealtimeURL
@@ -50,12 +79,18 @@ func (c *Client) Realtime(ctx context.Context, id string, audio []byte, seconds 
 		return "", fmt.Errorf("连接流式语音识别失败: %w", err)
 	}
 	defer conn.CloseNow()
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
 	conn.SetReadLimit(2 << 20)
 	created := make(chan struct{})
 	result := make(chan realtimeResult, 1)
+	var finishing atomic.Bool
 	go func() {
-		text, err := receiveRealtime(ctx, conn, created)
+		text, err := receiveRealtime(ctx, conn, created, &finishing)
 		result <- realtimeResult{text, err}
+		if err != nil {
+			cancel(err)
+		}
 	}()
 	create := map[string]any{
 		"type": "session.create",
@@ -63,7 +98,7 @@ func (c *Client) Realtime(ctx context.Context, id string, audio []byte, seconds 
 			"id": id, "type": "transcription",
 			"audio": map[string]any{"input": map[string]any{
 				"format":         map[string]any{"type": "mp3", "rate": 16000},
-				"transcription":  map[string]any{"model": "seed-asr-realtime-2.0", "delay": "high"},
+				"transcription":  map[string]any{"model": "seed-asr-realtime-2.0", "delay": delay},
 				"turn_detection": map[string]any{"type": "server_vad", "silence_duration_ms": 800},
 			}},
 		},
@@ -77,20 +112,30 @@ func (c *Client) Realtime(ctx context.Context, id string, audio []byte, seconds 
 	case out := <-result:
 		return "", out.err
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", context.Cause(ctx)
 	}
-	if err = sendRealtimeAudio(ctx, conn, audio, seconds); err != nil {
+	appendAudio := func(frame []byte) error {
+		return wsjson.Write(ctx, conn, map[string]string{"type": "input_audio_buffer.append", "audio": base64.StdEncoding.EncodeToString(frame)})
+	}
+	if err = send(ctx, appendAudio); err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return "", cause
+		}
+		return "", err
+	}
+	finishing.Store(true)
+	if err = wsjson.Write(ctx, conn, map[string]string{"type": "session.close"}); err != nil {
 		return "", err
 	}
 	select {
 	case out := <-result:
 		return out.text, out.err
 	case <-ctx.Done():
-		return "", ctx.Err()
+		return "", context.Cause(ctx)
 	}
 }
 
-func sendRealtimeAudio(ctx context.Context, conn *websocket.Conn, audio []byte, seconds float64) error {
+func sendRealtimeAudio(ctx context.Context, appendAudio func([]byte) error, audio []byte, seconds float64) error {
 	const step = 100 * time.Millisecond
 	parts := max(1, int(seconds*10+.999))
 	chunk := max(1, (len(audio)+parts-1)/parts)
@@ -100,16 +145,12 @@ func sendRealtimeAudio(ctx context.Context, conn *websocket.Conn, audio []byte, 
 			return err
 		}
 		end := min(len(audio), offset+chunk)
-		event := map[string]any{"type": "input_audio_buffer.append", "audio": base64.StdEncoding.EncodeToString(audio[offset:end])}
-		if err := wsjson.Write(ctx, conn, event); err != nil {
+		if err := appendAudio(audio[offset:end]); err != nil {
 			return err
 		}
 		index++
 	}
-	if err := waitRealtime(ctx, started.Add(time.Duration(seconds*float64(time.Second)))); err != nil {
-		return err
-	}
-	return wsjson.Write(ctx, conn, map[string]string{"type": "session.close"})
+	return waitRealtime(ctx, started.Add(time.Duration(seconds*float64(time.Second))))
 }
 
 func waitRealtime(ctx context.Context, until time.Time) error {
@@ -127,7 +168,7 @@ func waitRealtime(ctx context.Context, until time.Time) error {
 	}
 }
 
-func receiveRealtime(ctx context.Context, conn *websocket.Conn, created chan<- struct{}) (string, error) {
+func receiveRealtime(ctx context.Context, conn *websocket.Conn, created chan<- struct{}, finishing *atomic.Bool) (string, error) {
 	parts, ready := []string{}, false
 	for {
 		var event realtimeEvent
@@ -145,8 +186,8 @@ func receiveRealtime(ctx context.Context, conn *websocket.Conn, created chan<- s
 				parts = append(parts, text)
 			}
 		case "session.closed":
-			if !ready {
-				return "", fmt.Errorf("流式语音识别未确认会话创建")
+			if !ready || !finishing.Load() {
+				return "", fmt.Errorf("流式语音识别会话提前结束")
 			}
 			return joinTranscripts(parts), nil
 		case "session.failed", "error":

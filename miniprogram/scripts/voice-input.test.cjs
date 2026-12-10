@@ -1,175 +1,182 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const { harness } = require("./harness.cjs");
 
-const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(setImmediate); };
-// WeChat's recorder: it says when it starts (onStart) and stops (onStop).
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(setImmediate); };
+
 function mic(h, granted = true) {
   const m = { started: [], stops: 0 };
-  h.wx.getRecorderManager = () => ({ onStart: (f) => (m.start = f), onStop: (f) => (m.stop = f), onError: (f) => (m.error = f), onInterruptionBegin: (f) => (m.interrupt = f), start: (o) => m.started.push(o), stop: () => m.stops++ });
+  h.wx.getRecorderManager = () => ({
+    onStart: (f) => { m.start = f; },
+    onStop: (f) => { m.stop = f; },
+    onError: (f) => { m.error = f; },
+    onInterruptionBegin() {},
+    onFrameRecorded: (f) => { m.frame = f; },
+    start: (o) => m.started.push(o),
+    stop: () => m.stops++,
+  });
   h.wx.getSetting = (o) => o.success({ authSetting: { "scope.record": granted } });
   return m;
 }
-function voice(h, c = h.component("components/voice-input")) {
-  const words = [], busy = [];
-  let closed = 0;
-  c.triggerEvent = (name, detail) => (name === "text" ? words.push(detail.text) : name === "close" ? closed++ : busy.push(detail.busy));
-  const remount = () => {
-    c.lifetimes.detached.call(c);
-    c.setData({ state: "starting", clock: "0:00", left: 0 });
-    c.lifetimes.attached.call(c);
-    return settle();
-  };
-  return { c, words, busy, closed: () => closed, mount: () => (c.lifetimes.attached.call(c), settle()), remount };
+function voice(h) {
+  const c = h.component("components/voice-input"), words = [], busy = [];
+  c.triggerEvent = (name, detail) => (name === "text" ? words.push(detail.text) : busy.push(detail.busy));
+  c.lifetimes.attached.call(c);
+  return { c, words, busy };
 }
+function socket(h) {
+  const s = { sent: [], closes: 0 };
+  h.wx.connectSocket = (o) => {
+    s.options = o;
+    return {
+      onOpen: (f) => { s.open = f; },
+      onMessage: (f) => { s.message = f; },
+      onError: (f) => { s.error = f; },
+      onClose: (f) => { s.closed = f; },
+      send: (msg) => { s.sent.push(msg.data); msg.success(); },
+      close: () => s.closes++,
+    };
+  };
+  return s;
+}
+function touch(type, id = 1, y = 200) {
+  const changedTouches = [{ identifier: id, clientY: y }];
+  return { type, changedTouches, touches: changedTouches };
+}
+const recorded = { duration: 2400, tempFilePath: "voice.mp3" };
 
-// Tap-to-record inline bar: starts on mount (up to 60s, 16 kHz MP3); × drops
-// it (swallowing late stop); ✓ stops and turns the words into text; under 1s
-// or empty speech says why and closes.
-test("tap-to-record inline bar turns words into text and supports cancel", async () => {
+test("holding the mic sends frames before release and waits for the final text", async () => {
   const h = harness();
   await h.api.signIn();
-  const m = mic(h);
-  const toasts = [], sent = [];
-  h.wx.showToast = (o) => toasts.push(o.title);
-  h.wx.uploadFile = (o) => (sent.push(o.url), o.success({ statusCode: 200, data: JSON.stringify({ text: "帮我做一条探店视频" }) }));
-
-  const v = voice(h);
-  await v.mount();
+  const m = mic(h), s = socket(h), v = voice(h);
+  assert.equal(m.started.length, 0);
+  await v.c.start(touch("touchstart"));
   m.start();
-  assert.equal(v.c.data.state, "recording");
-  assert.deepEqual([m.started[0].duration, m.started[0].sampleRate], [60000, 16000]);
-  v.c.cancel();
-  assert.deepEqual([v.c.data.state, m.stops, v.closed()], ["", 1, 1]);
-  m.stop({ tempFilePath: "dropped.mp3", duration: 3000 }); // swallowed
-  assert.deepEqual([v.words.length, sent.length], [0, 0]);
-
-  await v.remount();
-  m.start();
-  v.c.finish();
-  m.stop({ tempFilePath: "said.mp3", duration: 3200 });
+  const head = new Uint8Array([1, 2]).buffer, tail = new Uint8Array([3]).buffer;
+  m.frame({ frameBuffer: head, isLastFrame: false });
+  s.open();
+  assert.match(s.options.url, /^wss:\/\/mbygkj\.com\/api\/speech\/stream$/);
+  assert.match(s.options.header.Authorization, /^Bearer /);
+  assert.deepEqual(s.sent, [head]);
+  v.c.end(touch("touchend", 2));
+  assert.equal(m.stops, 0);
+  v.c.end(touch("touchend"));
+  m.stop(recorded);
+  m.frame({ frameBuffer: tail, isLastFrame: true });
+  assert.deepEqual(s.sent, [head, tail, "finish"]);
+  assert.equal(v.c.data.state, "working");
+  assert.deepEqual(v.words, []);
+  s.message({ data: JSON.stringify({ text: "帮我做一条探店视频" }) });
   await settle();
   assert.deepEqual(v.words, ["帮我做一条探店视频"]);
-  assert.match(sent[0], /\/api\/speech\/transcribe$/);
   assert.equal(v.c.data.state, "");
-  assert.equal(v.busy[v.busy.length - 1], false);
-  assert.equal(v.closed(), 2);
-
-  await v.remount();
-  v.c.finish(); // tapped before onStart: stopped as soon as it starts
-  const before = m.stops;
-  m.start();
-  assert.equal(m.stops, before + 1, "the stop asked early is sent on start");
-  m.stop({ tempFilePath: "short.mp3", duration: 400 });
-  assert.equal(toasts.pop(), "说话时间太短");
-  assert.equal(v.closed(), 3);
-
-  h.wx.uploadFile = (o) => o.success({ statusCode: 200, data: JSON.stringify({ text: "" }) });
-  await v.remount();
-  m.start();
-  v.c.finish();
-  m.stop({ tempFilePath: "quiet.mp3", duration: 2000 });
-  await settle();
-  assert.equal(toasts.pop(), "没有听清，请再说一次");
-  assert.equal(v.closed(), 4);
+  assert.equal(v.busy.at(-1), false);
 });
 
-// First tap without permission authorizes and immediately starts recording;
-// refused closes the inline bar and offers settings.
-test("permission granted on first tap starts recording immediately; refused closes bar", async () => {
+test("sliding up cancels the socket and drops a late recorder result", async () => {
   const h = harness();
   await h.api.signIn();
-  const m = mic(h, false);
-  h.wx.authorize = (o) => o.success();
-  const v1 = voice(h);
-  await v1.mount();
-  assert.deepEqual([m.started.length, v1.c.data.state], [1, "recording"]);
-  v1.c.cancel();
-  m.stop({ tempFilePath: "drop.mp3", duration: 1500 });
-
-  const h2 = harness();
-  await h2.api.signIn();
-  const m2 = mic(h2, false);
-  const modals = [];
-  h2.wx.showModal = (o) => modals.push(o.title);
-  h2.wx.authorize = (o) => o.fail({ errMsg: "authorize:fail auth deny" });
-  const v2 = voice(h2);
-  await v2.mount();
-  assert.deepEqual([m2.started.length, modals, v2.closed()], [0, ["需要麦克风权限"], 1]);
+  const m = mic(h), s = socket(h), v = voice(h);
+  await v.c.start(touch("touchstart"));
+  m.start();
+  s.open();
+  v.c.move(touch("touchmove", 1, 115));
+  assert.equal(v.c.data.state, "cancel");
+  v.c.end(touch("touchend", 1, 115));
+  m.stop(recorded);
+  assert.deepEqual([m.stops, s.closes, v.c.data.state, v.words.length], [1, 1, "", 0]);
+  assert.deepEqual(s.sent, []);
 });
 
-// Page hidden while recording drops it and closes the bar; while transcribing
-// it stays open so the recognized words still arrive.
-test("page hide drops active recording but keeps in-flight transcription", async () => {
+test("releasing while permission is pending never starts recording", async () => {
   const h = harness();
   await h.api.signIn();
-  const m = mic(h);
-  let resolveUpload;
-  h.wx.uploadFile = (o) => (resolveUpload = () => o.success({ statusCode: 200, data: JSON.stringify({ text: "后台识别完成" }) }));
-
-  const v = voice(h);
-  await v.mount();
+  const m = mic(h, false), v = voice(h);
+  let allow;
+  h.wx.authorize = (o) => { allow = o.success; };
+  const start = v.c.start(touch("touchstart"));
+  v.c.end(touch("touchend"));
+  allow();
+  await start;
+  assert.equal(m.started.length, 0);
+  await v.c.start(touch("touchstart"));
+  assert.equal(m.started.length, 1);
+  v.c.lifetimes.detached.call(v.c);
   m.start();
-  v.c.pageLifetimes.hide.call(v.c);
-  assert.deepEqual([v.c.data.state, v.closed()], ["", 1]);
-  m.stop({ tempFilePath: "hidden.mp3", duration: 2000 });
-
-  await v.remount();
-  m.start();
-  v.c.finish();
-  m.stop({ tempFilePath: "wait.mp3", duration: 2000 });
-  await settle();
-  assert.equal(v.c.data.state, "busy");
-  v.c.pageLifetimes.hide.call(v.c);
-  assert.equal(v.closed(), 1);
-  resolveUpload();
-  await settle();
-  assert.deepEqual(v.words, ["后台识别完成"]);
-  assert.equal(v.closed(), 2);
+  m.stop(recorded);
 });
 
-// The Agent: mic button shows inside the right side of the composer when
-// voiceReady; tapping it enters inline recording; recognized words append
-// (within the limit) and return to the text input; quick replies return too.
-test("Agent inline voice button appends recognized words into its input", async () => {
+test("a server with no WebSocket route uses the existing audio upload", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const m = mic(h), s = socket(h), v = voice(h);
+  const uploads = [];
+  h.wx.uploadFile = (o) => {
+    uploads.push(o.url);
+    o.success({ statusCode: 200, data: JSON.stringify({ text: "兼容转写" }) });
+  };
+  await v.c.start(touch("touchstart"));
+  m.start();
+  s.error();
+  v.c.end(touch("touchend"));
+  m.frame({ frameBuffer: new Uint8Array([1]).buffer, isLastFrame: true });
+  m.stop(recorded);
+  await settle();
+  assert.match(uploads[0], /\/api\/speech\/transcribe$/);
+  assert.deepEqual(v.words, ["兼容转写"]);
+});
+
+test("page hide cancels a held recording and retains an in-flight final result", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const m = mic(h), s = socket(h), v = voice(h);
+  await v.c.start(touch("touchstart"));
+  m.start();
+  v.c.pageLifetimes.hide.call(v.c);
+  m.stop(recorded);
+  assert.equal(v.c.data.state, "");
+  await v.c.start(touch("touchstart"));
+  m.start();
+  s.open();
+  v.c.end(touch("touchend"));
+  m.frame({ frameBuffer: new Uint8Array([1]).buffer, isLastFrame: true });
+  m.stop(recorded);
+  v.c.pageLifetimes.hide.call(v.c);
+  s.message({ data: JSON.stringify({ text: "识别完成" }) });
+  await settle();
+  assert.deepEqual(v.words, ["识别完成"]);
+});
+
+test("Agent keeps the text composer and appends recognized words without sending", async () => {
   const h = harness();
   await h.api.signIn();
   const page = h.page("agent");
-  const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
-  assert.match(wxml, /wx:if="\{\{voiceReady&&!busy\}\}" class="voice-btn"/);
-  assert.doesNotMatch(wxml, /voice-toggle/);
-
-  page.setData({ prompt: "开场用门头", limit: 12, voiceReady: true, voiceMode: false, typing: true });
-  page.openVoice();
-  assert.deepEqual([page.data.voiceMode, page.data.typing], [true, false]);
+  const wxml = readFileSync("pages/agent/index.wxml", "utf8");
+  assert.match(wxml, /<voice-input.*bind:text="voiceText"/);
+  assert.match(readFileSync("components/voice-input/index.wxml", "utf8"), /catchtouchstart="start".*catchtouchend="end"/);
+  page.setData({ prompt: "开场用门头", limit: 12, voiceReady: true, typing: true });
   page.voiceBusy({ detail: { busy: true } });
+  const before = h.sent.length;
+  await page.send();
+  assert.equal(h.sent.length, before);
   const toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
   page.voiceText({ detail: { text: "再加招牌菜特写" } });
-  assert.deepEqual([page.data.prompt, page.data.voiceMode, page.data.voiceBusy], ["开场用门头 再加招牌菜特", false, false]);
+  assert.equal(page.data.prompt, "开场用门头 再加招牌菜特");
+  assert.equal(page.data.typing, false);
   assert.match(toasts[0], /超出 12 字/);
-
-  page.setData({ voiceMode: true });
-  page.closeVoice();
-  assert.deepEqual([page.data.voiceMode, page.data.voiceBusy], [false, false]);
-
-  page.setData({ voiceMode: true });
-  page.quick({ currentTarget: { dataset: { value: "改成 30 秒" } } });
-  assert.deepEqual([page.data.prompt, page.data.voiceMode], ["改成 30 秒", false]);
 });
 
-// WeChat never answering a stop (some phones, an interruption) does not
-// leave the microphone stuck: after a few seconds it is taken back.
 test("a microphone WeChat never answers is taken back", async () => {
   const h = harness();
-  await h.api.signIn();
   const m = mic(h);
   const { record, stop } = h.service("microphone");
   const one = { stopped() {}, failed() {} }, two = { stopped() {}, failed() {} };
   const now = Date.now;
   record(one, {});
   m.start();
-  stop(one); // asked to stop; no onStop ever comes
+  stop(one);
   assert.throws(() => record(two, {}), /还在结束/);
   Date.now = () => now() + 4000;
   try {
@@ -180,15 +187,12 @@ test("a microphone WeChat never answers is taken back", async () => {
   assert.equal(m.started.length, 2);
 });
 
-// Voice input switched off on the server: the text input comes back.
-test("voice input switched off brings the keyboard back", async () => {
+test("switching off voice hides the mic", async () => {
   const h = harness();
   await h.api.signIn();
   const page = h.page("agent");
-  page.setData({ voiceMode: true, voiceReady: true });
+  page.setData({ voiceReady: true });
   h.api.request = async () => ({ models: [], voiceInput: false });
-  const cache = h.service("../utils/config-cache");
-  cache.clearConfig?.();
   await page.loadModels();
-  assert.deepEqual([page.data.voiceReady, page.data.voiceMode], [false, false]);
+  assert.equal(page.data.voiceReady, false);
 });

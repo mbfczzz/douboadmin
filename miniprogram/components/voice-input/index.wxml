@@ -1,19 +1,10 @@
-<view class="voice-bar {{state}}">
-  <view class="voice-act voice-cancel {{state==='busy'?'is-off':''}}" bindtap="cancel" hover-class="voice-pressed" aria-role="button" aria-label="取消录音">
-    <t-icon name="close" size="18" />
-  </view>
-  <view class="voice-body">
-    <block wx:if="{{state==='busy'}}">
-      <t-loading size="16px" />
-      <text class="voice-status">正在转文字…</text>
-    </block>
-    <block wx:else>
-      <view class="voice-dot" />
-      <view class="voice-wave"><view wx:for="{{bars}}" wx:key="index" class="voice-stick" style="animation-duration: {{item.d}}s; animation-delay: -{{item.o}}s; height: {{item.h}}px" /></view>
-      <text class="voice-time {{left?'is-warn':''}}">{{left?'剩 '+left+'s':clock}}</text>
-    </block>
-  </view>
-  <view class="voice-act voice-done {{state==='recording'?'is-ready':'is-off'}}" bindtap="finish" hover-class="voice-pressed" aria-role="button" aria-label="完成并转文字">
-    <t-icon name="check" size="18" />
+<view class="mic {{state}}" catchtouchstart="start" catchtouchmove="move" catchtouchend="end" catchtouchcancel="cancel"
+  aria-role="button" aria-label="按住麦克风说话">
+  <t-loading wx:if="{{state==='working'||state==='stopping'}}" size="18px" />
+  <t-icon wx:else name="microphone" size="20" />
+  <view wx:if="{{state}}" class="mic-hint" aria-live="polite">
+    <text wx:if="{{state==='working'||state==='stopping'}}">正在识别中</text>
+    <text wx:elif="{{state==='cancel'}}">松手取消</text>
+    <block wx:else><text>松手转文字 · 上滑取消</text><text class="mic-time">{{seconds}}s</text></block>
   </view>
 </view>

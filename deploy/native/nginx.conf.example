@@ -40,6 +40,16 @@ server {
     proxy_send_timeout 900s;
     proxy_read_timeout 900s;
   }
+  location = /api/speech/stream {
+    proxy_pass http://127.0.0.1:5173;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 90s;
+  }
   location ~ ^/(api|media|s|health)/ {
     proxy_pass http://127.0.0.1:5173;
     proxy_http_version 1.1;

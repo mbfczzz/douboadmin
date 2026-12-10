@@ -7,7 +7,7 @@
 ## 部署与配置
 
 - 语音转文字（可选）：在火山引擎豆包语音控制台「开通管理」开通「录音文件识别 2.0」，在「API Key 管理」创建 Key，填到后台「服务接入配置 → 火山语音识别」（与火山方舟的 Key 不同），保存后重启。需要 OSS。建议给 Bucket 的 `mix-audio/` 前缀加一条生命周期规则（如 1 天后删除）。没填 Key 时小程序不显示「语音转文字」。
-- Agent「按住说话」使用同一个 API Key，但需另外开通「流式语音识别 2.0」小时版（`volc.seedasr.sauc.duration`），并在后台把「Agent 按住说话」设为开启后重启 API。小程序录音通过 `/api/speech/transcribe` 发送，服务端按实时节奏转发到 `seed-asr-realtime-2.0`，只返回文字且不保存录音；未开通、未配置或关闭开关时麦克风按钮不显示。
+- Agent「按住说话」使用同一个 API Key。需另外开通「流式语音识别 2.0」小时版（`volc.seedasr.sauc.duration`），在后台开启「Agent 按住说话」并重启 API。小程序按住麦克风时通过 `/api/speech/stream` 发送录音分片，松手后返回定稿文字。服务端转发到 `seed-asr-realtime-2.0`，录音不作为素材保存。WebSocket 不可用时，使用原有的 `/api/speech/transcribe` 上传路径。
 
 1. 运行 Worker 的服务器安装 FFmpeg 和中文字体：`apt-get install -y ffmpeg fonts-noto-cjk`（Docker 镜像已包含 `ffmpeg font-noto-cjk`）。部署脚本缺少时会给出警告。FFmpeg 需带 libx264 和 libass（发行版自带的包都有）。
 2. 「模型管理」里出现固定的「AI混剪」（标记「服务器剪辑」，类型「混剪」）。服务启动时检查 FFmpeg 是否带 libx264、xfade、libass（字幕）以及有没有中文字体，缺任何一项时显示「服务器缺少剪辑组件」（日志里写明缺什么），小程序混剪页提示「AI混剪暂未开放」。字幕直接从字体所在目录加载，静态编译、没有 fontconfig 的 FFmpeg 也能用。在「定价」里按「时长 × 清晰度」设置积分，可用「按秒填充」；默认 720p 每秒 1 积分、1080p 每秒 2 积分。

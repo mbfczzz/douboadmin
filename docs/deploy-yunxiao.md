@@ -155,6 +155,8 @@ curl --fail https://你的测试域名/health/ready
 
 Nginx 将 `/api/`、`/media/`、`/s/`、`/health/` 原路径转给 Go；不把本地上传目录直接公开。静态文件启用 gzip，哈希资源长期缓存，HTML 每次重新验证。旧哈希资源保留在共享目录，防止已打开的网页在更新后加载子页面失败。部署脚本检查的是本机 API / Worker；HTTPS、证书和外部访问必须再按上面的命令验收。
 
+Agent 录音期间转写需要 `/api/speech/stream` 的 WebSocket 代理。已有站点请将对应示例里的同名 `location` 加到在用配置，保留站点原有的域名和证书，再执行 `nginx -t` 和 `systemctl reload nginx`。正式小程序需在微信后台配置本站的 `wss://` socket 合法域名。WebSocket 不可用时体验版会回退为松手后上传整段录音。
+
 ### 临时使用 IP 和 HTTP 端口
 
 临时使用 IP + HTTP 端口访问管理后台时，可使用 `deploy/native/nginx.ip.conf.example` 替换当前站点配置，监听 8088，将 `/api/` 等原路径反代到本机 5173，访问 `http://公网IP:8088`。阿里云安全组和启用的主机防火墙需放行 TCP 8088。后端 `HTTP_ADDR` 保持 `127.0.0.1:5173`，不需要改为测试模式或关闭生产环境校验。
