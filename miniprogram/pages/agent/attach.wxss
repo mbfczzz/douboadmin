@@ -15,21 +15,15 @@
 .composer-row .composer-input {
   margin-left: 6px;
 }
-/* 按住说话 ⇄ keyboard, left of the input. */
-.voice-toggle {
-  width: 40px;
+/* Tap-to-record mic button next to send, right of the input. */
+.voice-btn {
+  width: 36px;
   height: 40px;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ui-text);
-}
-.voice-toggle.off {
-  opacity: 0.4;
-}
-.composer-row .voice-toggle + .composer-input {
-  margin-left: 0;
+  color: var(--ui-muted);
 }
 .composer-voice {
   flex: 1;

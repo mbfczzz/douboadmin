@@ -1,24 +1,25 @@
-// 按住说话 in the Agent's input (components/voice-input): the toggle beside
-// it switches keyboard and voice; the words said join what is written, and
-// the keyboard comes back with them to read and send (never sent by itself).
+// Tap-to-record in the Agent's input (components/voice-input): tapping the mic
+// opens an inline recording bar in place of the composer row; the recognized
+// words join what is written and return to the text input to read/send.
 type Page = {
-  data: { prompt: string; limit: number; voiceMode: boolean; voiceBusy: boolean; mentionOpen: boolean };
+  data: { prompt: string; limit: number; voiceMode: boolean; voiceBusy: boolean; mentionOpen: boolean; busy: boolean };
   setData(data: Record<string, unknown>): void;
   selectComponent?(id: string): { close?(): void } | null;
 };
 
 // Text put in the input from elsewhere (编辑, a quick reply, a skill's
-// opening) is shown: back to the keyboard, unless words are on their way.
+// opening) is shown: back to the text input, unless words are on their way.
 export const keyboardBack = (data: { voiceBusy?: boolean }) => (data.voiceBusy ? {} : { voiceMode: false });
 
 export const voiceHandlers = {
-  toggleVoice(this: Page) {
-    if (this.data.voiceBusy) return; // the words on their way would be lost
-    if (!this.data.voiceMode) {
-      this.selectComponent?.("#composer")?.close?.(); // the keyboard goes down first
-      wx.hideKeyboard?.({ fail() {} });
-    }
-    this.setData({ voiceMode: !this.data.voiceMode, mentionOpen: false, typing: false }); // the input's outline goes with its keyboard
+  openVoice(this: Page) {
+    if (this.data.voiceBusy || this.data.busy || this.data.voiceMode) return;
+    this.selectComponent?.("#composer")?.close?.();
+    wx.hideKeyboard?.({ fail() {} });
+    this.setData({ voiceMode: true, mentionOpen: false, typing: false });
+  },
+  closeVoice(this: Page) {
+    this.setData({ voiceMode: false, voiceBusy: false });
   },
   voiceBusy(this: Page, e: WechatMiniprogram.CustomEvent<{ busy: boolean }>) {
     this.setData({ voiceBusy: e.detail.busy });
