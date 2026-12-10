@@ -104,7 +104,7 @@ var definitions = []Group{
 	{ID: "speech", Name: "火山语音识别", Hint: "AI混剪的「语音转文字」用火山引擎豆包语音的录音文件识别 2.0 听出视频里说的话，生成和原声对齐的字幕，剪辑时也不会把话从中间切断。在豆播语音控制台「开通管理」开通录音文件识别 2.0，在「API Key 管理」创建 Key 填到这里（与火山方舟的 Key 不同）。按音频时长计费（约 0.8 元/小时），由平台承担。需要 OSS 存储。留空则不提供语音转文字和 Agent 按住说话。保存后重启服务生效。", Fields: []Field{
 		{Key: "SPEECH_API_KEY", Label: "API Key", Kind: "secret"},
 		{Key: "SPEECH_RESOURCE_ID", Label: "资源 ID", Kind: "text", Default: "volc.seedasr.auc", Hint: "录音文件识别 2.0 标准版为 volc.seedasr.auc；1.0 为 volc.bigasr.auc。"},
-		{Key: "SPEECH_VOICE_INPUT", Label: "Agent 按住说话", Kind: "select", Default: "on", Options: []Option{{"on", "开启"}, {"off", "关闭"}}, Hint: "小程序 Agent 输入框的语音输入，用同一个 Key 调「录音文件识别极速版」（volc.bigasr.auc_turbo），需在开通管理里另外开通；未开通时选关闭，按钮不会显示。录音只用于转文字，不保存。"},
+		{Key: "SPEECH_VOICE_INPUT", Label: "Agent 按住说话", Kind: "select", Default: "off", Options: []Option{{"on", "开启"}, {"off", "关闭"}}, Hint: "小程序 Agent 输入框的语音输入，用同一个 Key 调「录音文件识别极速版」（volc.bigasr.auc_turbo）。需先在开通管理里另外开通极速版，再选开启；关闭时按钮不显示。录音只用于转文字，不保存。保存后重启服务生效。"},
 	}},
 	{ID: "notifications", Name: "完成订阅通知", Hint: "需先配置微信登录，并在微信后台取得订阅消息模板。", Fields: []Field{
 		{Key: "WECHAT_COMPLETION_TEMPLATE_ID", Label: "订阅模板 ID", Kind: "text"},

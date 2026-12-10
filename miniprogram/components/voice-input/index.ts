@@ -27,8 +27,10 @@ type VoiceSelf = {
   failed(message: string): void;
 };
 const say = (title: string) => void wx.showToast({ title, icon: "none" });
+// The touch of the finger holding the bar among those this event is about
+// (touchend's touches still list the fingers left down: not those).
 const own = (e: WechatMiniprogram.TouchEvent, finger: number) =>
-  [...(e.changedTouches || []), ...(e.touches || [])].find((t) => t.identifier === finger);
+  (e.type === "touchmove" ? e.touches : e.changedTouches || e.touches || []).find((t) => t.identifier === finger);
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 Component({
@@ -104,7 +106,8 @@ Component({
       if (this.data.state === "cancel") return stop(this, true), this.reset();
       if (this.data.state === "recording") stop(this); // its stop brings the words
     },
-    cancel(this: VoiceSelf) {
+    cancel(this: VoiceSelf, e?: WechatMiniprogram.TouchEvent) {
+      if (e?.changedTouches?.length && !own(e, this.finger)) return; // another finger's
       this.pressing = false;
       if (this.data.state === "busy") return;
       stop(this, true);

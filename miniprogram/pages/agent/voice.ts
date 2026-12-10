@@ -25,9 +25,9 @@ export const voiceHandlers = {
   },
   voiceText(this: Page, e: WechatMiniprogram.CustomEvent<{ text: string }>) {
     const before = this.data.prompt, gap = before && !/\s$/.test(before) ? " " : "";
-    const whole = before + gap + e.detail.text;
-    const prompt = whole.slice(0, this.data.limit);
+    const whole = Array.from(before + gap + e.detail.text); // counted as the input counts (by character)
+    const prompt = whole.slice(0, this.data.limit).join("");
     this.setData({ prompt, voiceMode: false, voiceBusy: false });
-    if (prompt.length < whole.length) wx.showToast({ title: `已超出 ${this.data.limit} 字，多出的没有加入`, icon: "none" });
+    if (prompt.length < whole.join("").length) wx.showToast({ title: `已超出 ${this.data.limit} 字，多出的没有加入`, icon: "none" });
   },
 };

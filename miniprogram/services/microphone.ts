@@ -6,13 +6,17 @@
 // WeChat's recorder is slow to start and stop: a stop asked before it has
 // started is kept until it starts, and the stop of a recording given up
 // (dropped) is swallowed, not handed to the next one; a new one waits until
-// the old one has stopped (record throws "录音还在结束").
+// the old one has stopped (record throws "录音还在结束"). Should WeChat
+// never answer a start or a stop (some phones, an interruption), the
+// microphone is taken back after a few seconds instead of staying stuck.
 export type Recorded = { tempFilePath: string; duration: number; fileSize: number };
 export type Listener = { stopped(res: Recorded): void; failed(message: string): void };
 
 let holder: Listener | null = null;
 let errorsTo: Listener | null = null; // a dropped one still hears why it failed (no permission)
 let phase: "idle" | "starting" | "live" | "stopping" = "idle";
+let since = 0; // when the phase last changed (a start or stop asked)
+const STUCK_MS = 3000;
 let stopWhenStarted = false;
 let wired = false;
 let announcesStart = false; // the recorder says when it has started (onStart)
@@ -23,10 +27,12 @@ export function microphone() {
     wired = true;
     announcesStart = typeof r.onStart === "function";
     r.onStart?.(() => {
+      if (phase !== "starting") return; // taken back meanwhile
       phase = "live";
-      if (stopWhenStarted) (stopWhenStarted = false), (phase = "stopping"), r.stop();
+      if (stopWhenStarted) (stopWhenStarted = false), (phase = "stopping"), (since = Date.now()), r.stop();
     });
     r.onStop((res) => {
+      if (phase === "idle") return; // late, after an error or being taken back: no one's
       const who = holder;
       phase = "idle";
       holder = errorsTo = null;
@@ -49,9 +55,16 @@ export function microphone() {
 export function record(who: Listener, options: WechatMiniprogram.RecorderManagerStartOption) {
   const r = microphone();
   if (holder && holder !== who) stop(holder, true);
+  // Waiting on WeChat for long (a start or stop never answered): taken back.
+  if (phase !== "idle" && (phase !== "live" || !holder) && Date.now() - since > STUCK_MS) {
+    holder = errorsTo = null;
+    stopWhenStarted = false;
+    phase = "idle";
+  }
   if (phase !== "idle") throw new Error("录音还在结束，请稍后再试");
   holder = errorsTo = who;
   phase = announcesStart ? "starting" : "live";
+  since = Date.now();
   try {
     r.start(options);
   } catch (e) {
@@ -68,7 +81,7 @@ export function stop(who: Listener, drop = false) {
   if (holder !== who) return;
   if (drop) holder = null;
   if (phase === "starting") stopWhenStarted = true; // stopped as soon as it starts
-  else if (phase === "live") (phase = "stopping"), microphone().stop();
+  else if (phase === "live") (phase = "stopping"), (since = Date.now()), microphone().stop();
 }
 
 // Why recording failed, said the same everywhere: the privacy guide not

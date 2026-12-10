@@ -33,7 +33,7 @@ async function priceHint(model: string): Promise<string> {
 }
 
 type Page = {
-  data: { models: ChatModel[]; model: string; modelPrices: Record<string, string> };
+  data: { models: ChatModel[]; model: string; modelPrices: Record<string, string>; voiceBusy?: boolean };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
 };
@@ -43,7 +43,10 @@ export const agentModels = {
     const config = await loadConfig();
     const models = chatModels(config);
     if (this.destroyed) return;
-    this.setData({ audio: audioLimit(config.models), voiceReady: !!config.voiceInput }); // 音频: only while a video model takes it; 按住说话: while recognition is set up
+    // 音频: only while a video model takes it; 按住说话: while recognition is
+    // set up (switched off meanwhile: the keyboard comes back, unless words are on their way).
+    const voiceReady = !!config.voiceInput;
+    this.setData({ audio: audioLimit(config.models), voiceReady, ...(voiceReady || this.data.voiceBusy ? {} : { voiceMode: false }) });
     const saved = wx.getStorageSync(STORE) as string;
     const current = preferredChat(models, saved);
     const model = current?.id || "";

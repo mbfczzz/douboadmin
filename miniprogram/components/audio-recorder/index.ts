@@ -115,7 +115,7 @@ Component({
       awake(false);
       this.idle();
       const why = microphoneFailed(message);
-      this.setData({ hint: why === "privacy" ? "录音功能尚未完成微信隐私配置，请联系管理员" : why ? this.data.hint : "录音没有成功，请重试" });
+      this.setData({ hint: why === "privacy" ? "录音功能尚未完成微信隐私配置，请联系管理员" : why ? this.data.hint : /还在结束/.test(message) ? message : "录音没有成功，请重试" });
     },
     play(this: RecorderSelf) {
       if (!this.recorded) return;

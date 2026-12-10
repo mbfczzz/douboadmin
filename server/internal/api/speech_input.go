@@ -2,11 +2,13 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
 	"io"
 	"log/slog"
 	"net/http"
+	"time"
 )
 
 // 语音输入: a short recording held to talk (MP3, up to a minute) is turned
@@ -49,7 +51,10 @@ func (a *Server) transcribeVoice(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "一次最多说 60 秒")
 		return
 	}
-	text, err := a.Speech.Flash(r.Context(), core.NewID(), audio, "mp3")
+	// Within the mini-program's 45 s, so its answer (or why not) comes back.
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	text, err := a.Speech.Flash(ctx, core.NewID(), audio, "mp3")
 	if err != nil {
 		slog.Warn("voice input", "user", user, "error", err) // the reason stays in the log
 		fail(w, 502, "没有识别成功，请再说一次")

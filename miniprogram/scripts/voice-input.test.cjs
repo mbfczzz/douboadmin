@@ -133,3 +133,52 @@ test("Agent puts the words said into its input", async () => {
   page.quick({ currentTarget: { dataset: { value: "改成 30 秒" } } });
   assert.deepEqual([page.data.prompt, page.data.voiceMode], ["改成 30 秒", false]);
 });
+
+// As WeChat sends them: touchend's touches still list the fingers left down;
+// a second finger lifting does not end the recording held by the first.
+test("a second finger lifting leaves the recording alone", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const m = mic(h);
+  const { c } = voice(h);
+  await c.start(touch(720, 1));
+  m.start();
+  c.end({ type: "touchend", changedTouches: [{ clientY: 700, identifier: 2 }], touches: [{ clientY: 720, identifier: 1 }] });
+  c.cancel({ type: "touchcancel", changedTouches: [{ clientY: 700, identifier: 2 }], touches: [{ clientY: 720, identifier: 1 }] });
+  assert.deepEqual([c.data.state, m.stops], ["recording", 0]);
+});
+
+// WeChat never answering a stop (some phones, an interruption) does not
+// leave the microphone stuck: after a few seconds it is taken back.
+test("a microphone WeChat never answers is taken back", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const m = mic(h);
+  const { record, stop } = h.service("microphone");
+  const one = { stopped() {}, failed() {} }, two = { stopped() {}, failed() {} };
+  const now = Date.now;
+  record(one, {});
+  m.start();
+  stop(one); // asked to stop; no onStop ever comes
+  assert.throws(() => record(two, {}), /还在结束/);
+  Date.now = () => now() + 4000;
+  try {
+    record(two, {});
+  } finally {
+    Date.now = now;
+  }
+  assert.equal(m.started.length, 2);
+});
+
+// The 按住说话 switched off on the server: the keyboard comes back.
+test("voice input switched off brings the keyboard back", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const page = h.page("agent");
+  page.setData({ voiceMode: true, voiceReady: true });
+  h.api.request = async () => ({ models: [], voiceInput: false });
+  const cache = h.service("../utils/config-cache");
+  cache.clearConfig?.();
+  await page.loadModels();
+  assert.deepEqual([page.data.voiceReady, page.data.voiceMode], [false, false]);
+});
