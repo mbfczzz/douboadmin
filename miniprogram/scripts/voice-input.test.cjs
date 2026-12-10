@@ -2,54 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { harness } = require("./harness.cjs");
-
-const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(setImmediate); };
-
-function mic(h, granted = true) {
-  const m = { started: [], stops: 0 };
-  h.wx.getRecorderManager = () => ({
-    onStart: (f) => { m.start = f; },
-    onStop: (f) => { m.stop = f; },
-    onError: (f) => { m.error = f; },
-    onInterruptionBegin() {},
-    onFrameRecorded: (f) => { m.frame = f; },
-    start: (o) => m.started.push(o),
-    stop: () => m.stops++,
-  });
-  h.wx.getSetting = (o) => o.success({ authSetting: { "scope.record": granted } });
-  return m;
-}
-function voice(h) {
-  const c = h.component("components/voice-input"), words = [], busy = [], modes = [];
-  c.setData({ available: true });
-  c.triggerEvent = (name, detail) => {
-    if (name === "text") words.push(detail.text);
-    if (name === "busy") busy.push(detail.busy);
-    if (name === "mode") modes.push(detail.active);
-  };
-  c.lifetimes.attached.call(c);
-  return { c, words, busy, modes };
-}
-function socket(h) {
-  const s = { sent: [], closes: 0 };
-  h.wx.connectSocket = (o) => {
-    s.options = o;
-    return {
-      onOpen: (f) => { s.open = f; },
-      onMessage: (f) => { s.message = f; },
-      onError: (f) => { s.error = f; },
-      onClose: (f) => { s.closed = f; },
-      send: (msg) => { s.sent.push(msg.data); msg.success(); },
-      close: () => s.closes++,
-    };
-  };
-  return s;
-}
-function touch(type, id = 1, y = 200, x = 300) {
-  const changedTouches = [{ identifier: id, clientX: x, clientY: y }];
-  return { type, changedTouches, touches: changedTouches };
-}
-const recorded = { duration: 2400, tempFilePath: "voice.mp3" };
+const { settle, mic, voice, socket, touch, recorded } = require("./voice-fixture.cjs");
 
 test("holding the mic sends frames before release and waits for the final text", async () => {
   const h = harness();
@@ -66,7 +19,7 @@ test("holding the mic sends frames before release and waits for the final text",
   assert.match(s.options.url, /^wss:\/\/mbygkj\.com\/api\/speech\/stream$/);
   assert.match(s.options.header.Authorization, /^Bearer /);
   assert.deepEqual(s.sent, [head]);
-  v.c.end(touch("touchend", 2));
+  v.c.end(touch("touchend", 2, 200, 300, [1]));
   assert.equal(m.stops, 0);
   v.c.end(touch("touchend"));
   m.stop(recorded);
@@ -86,16 +39,16 @@ test("tapping the mic key changes mode without recording, dragging aborts tap, a
   await h.api.signIn();
   const m = mic(h), s = socket(h), v = voice(h);
   v.c.touchKey(touch("touchstart"));
-  v.c.endKey(touch("touchend"));
+  v.c.end(touch("touchend"));
   assert.deepEqual([v.c.data.mode, m.started.length], [true, 0]);
   v.c.touchKey(touch("touchstart"));
   v.c.move(touch("touchmove", 1, 200, 260));
-  v.c.endKey(touch("touchend", 1, 200, 260));
+  v.c.end(touch("touchend", 1, 200, 260));
   assert.equal(v.c.data.mode, true);
   v.c.touchKey(touch("touchstart"));
-  v.c.endKey(touch("touchend"));
+  v.c.end(touch("touchend"));
   assert.equal(v.c.data.mode, false);
-  v.c.toggleMode();
+  v.c.setMode(true);
   await v.c.start(touch("touchstart"));
   m.start();
   s.open();
@@ -188,7 +141,7 @@ test("Agent keeps the text composer and appends recognized words without sending
   const page = h.page("agent");
   const wxml = readFileSync("pages/agent/index.wxml", "utf8");
   assert.match(wxml, /<voice-input.*bind:text="voiceText"/);
-  assert.match(readFileSync("components/voice-input/index.wxml", "utf8"), /catchtouchstart="start".*catchtouchend="end"/);
+  assert.match(readFileSync("components/voice-input/index.wxml", "utf8"), /class="voice-row" bindtouchend="end" bindtouchcancel="cancel"/);
   page.setData({ prompt: "开场用门头", limit: 12, voiceReady: true, typing: true });
   page.voiceMode({ detail: { active: true } });
   const before = h.sent.length;
@@ -268,7 +221,7 @@ test("missing token clears finger state and agent hides send in voice mode", asy
   assert.equal(v.c.finger, undefined);
   await h.api.signIn();
   v.c.touchKey(touch("touchstart"));
-  v.c.endKey(touch("touchend"));
+  v.c.end(touch("touchend"));
   assert.equal(v.c.data.mode, true);
   assert.equal(m.started.length, 0);
   const wxml = readFileSync("pages/agent/index.wxml", "utf8");

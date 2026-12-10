@@ -107,8 +107,8 @@ test("重新编辑 on a failed reply brings back what its question carried", asy
   assert.equal(page.data.prompt, "分析这张");
   assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["old"]);
   assert.equal(page.data.editing, "q1");
-  // While a reply is written the stop key stays, whatever the composer holds.
-  assert.match(fs.readFileSync("pages/agent/index.wxml", "utf8"), /wx:if="\{\{replying&&!busy\}\}" class="send ready" bindtap="stopReply"/);
+  // A draft does not replace the stop key in the text composer.
+  assert.match(fs.readFileSync("pages/agent/index.wxml", "utf8"), /wx:if="\{\{!voiceMode&&!voiceBusy&&replying&&!busy\}\}" class="send ready" bindtap="stopReply"/);
   page.onUnload();
 });
 

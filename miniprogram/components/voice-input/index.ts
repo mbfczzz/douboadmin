@@ -8,6 +8,7 @@ const MAX_SECONDS = 60;
 const CANCEL_PX = 64;
 const HOLD_MS = 180;
 const TAP_DRIFT_PX = 20;
+const STOP_MS = 3200;
 type VoiceState = "" | "recording" | "cancel" | "stopping" | "working";
 type Touch = WechatMiniprogram.TouchEvent;
 type Finger = { id: number; x: number; y: number; armed: boolean; key?: boolean; moved?: boolean };
@@ -23,29 +24,31 @@ type VoiceSelf = {
   holdTimer: ReturnType<typeof setTimeout>;
   token: string;
   stream?: ReturnType<typeof openVoiceStream>;
-  lastFrame: boolean;
   arm(event: Touch, key?: boolean): boolean;
   holdMic(): Promise<void>;
   begin(): Promise<void>;
   setMode(mode: boolean): void;
-  toggleMode(): void;
   clear(): void;
   abandon(): void;
+  finishHold(cancel?: boolean): void;
   frame(res: WechatMiniprogram.OnFrameRecordedListenerResult): void;
   stopped(res: Recorded): Promise<void>;
   failed(message: string): void;
-  end(event: Touch): void;
 };
 
 const say = (title: string) => void wx.showToast({ title, icon: "none" });
-const own = (event: Touch, id: number | undefined) =>
-  (event.type === "touchmove" ? event.touches : event.changedTouches || []).find((touch) => touch.identifier === id);
+const findTouch = (touches: Touch["touches"] | undefined, id: number) =>
+  touches?.find((touch) => touch.identifier === id);
+const released = (event: Touch, finger: Finger) =>
+  Array.isArray(event.touches) && !findTouch(event.touches, finger.id);
 
 Component({
   properties: {
     disabled: { type: Boolean, value: false },
     available: { type: Boolean, value: true, observer(this: VoiceSelf, available: boolean) {
-      if (!available && this.data.mode) this.setMode(false);
+      if (available) return;
+      if (this.finger) this.abandon();
+      this.setMode(false);
     } },
   },
   data: { state: "" as VoiceState, clock: "0:00", mode: false },
@@ -70,21 +73,21 @@ Component({
       this.setData({ mode });
       this.triggerEvent("mode", { active: mode });
     },
-    toggleMode(this: VoiceSelf) {
-      if (!this.data.state && !this.data.disabled && this.data.available) this.setMode(!this.data.mode);
-    },
     touchKey(this: VoiceSelf, event: Touch) {
       if (!this.arm(event, true)) return;
       if (!this.data.mode) {
-        clearTimeout(this.holdTimer);
         this.holdTimer = setTimeout(() => { void this.holdMic(); }, HOLD_MS);
-      } else if (this.finger) {
-        this.finger.armed = false;
       }
     },
     arm(this: VoiceSelf, event: Touch, key = false) {
       const touch = event.changedTouches?.[0];
-      if (this.finger || this.data.state || this.data.disabled || !this.data.available || !touch) return false;
+      const finger = this.finger;
+      if (finger) {
+        // A new touch cannot be the same press, even if the device reused its ID.
+        if (released(event, finger) || findTouch(event.changedTouches, finger.id)) this.finishHold();
+        return false;
+      }
+      if (this.data.state || this.data.disabled || !this.data.available || !touch) return false;
       this.finger = { id: touch.identifier, x: touch.clientX ?? 0, y: touch.clientY, armed: true, key, moved: false };
       return true;
     },
@@ -115,68 +118,73 @@ Component({
         }
       }
       this.token = token;
-      this.lastFrame = false;
       try {
         record(this, { duration: MAX_SECONDS * 1000, format: "mp3", sampleRate: 16000, numberOfChannels: 1, encodeBitRate: 48000, frameSize: 1 });
       } catch (err) {
         this.failed((err as Error).message || "");
         return;
       }
+      if (!holds(this)) return; // WeChat can report a start failure before returning.
       this.started = Date.now();
       this.stream = openVoiceStream(token);
       this.setData({ state: "recording", clock: "0:00" });
-      this.triggerEvent("busy", { busy: true });
-      wx.vibrateShort?.({ type: "light", fail() {} });
       this.timer = setInterval(() => {
-        const seconds = Math.min(MAX_SECONDS, Math.floor((Date.now() - this.started) / 1000));
+        const seconds = Math.floor((Date.now() - this.started) / 1000);
+        if (seconds >= MAX_SECONDS || !holds(this)) return this.finishHold();
         this.setData({ clock: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` });
       }, 1000);
+      this.triggerEvent("busy", { busy: true });
+      wx.vibrateShort?.({ type: "light", fail() {} });
     },
     move(this: VoiceSelf, event: Touch) {
-      const touch = own(event, this.finger?.id);
-      if (!this.finger || !touch) return;
+      const finger = this.finger;
+      if (!finger) return;
+      const touch = findTouch(event.touches, finger.id);
+      if (!touch) {
+        if (released(event, finger)) this.finishHold();
+        return;
+      }
       if (!holds(this)) {
-        if (this.finger.key && (Math.abs((touch.clientX ?? 0) - this.finger.x) > TAP_DRIFT_PX || Math.abs(touch.clientY - this.finger.y) > TAP_DRIFT_PX)) {
-          this.finger.moved = true;
+        if (finger.key && (Math.abs((touch.clientX ?? 0) - finger.x) > TAP_DRIFT_PX || Math.abs(touch.clientY - finger.y) > TAP_DRIFT_PX)) {
+          finger.moved = true;
           clearTimeout(this.holdTimer);
         }
         return;
       }
-      const state = this.finger.y - touch.clientY > CANCEL_PX ? "cancel" : "recording";
+      const state = finger.y - touch.clientY > CANCEL_PX ? "cancel" : "recording";
       if (state !== this.data.state) this.setData({ state });
     },
-    endKey(this: VoiceSelf, event: Touch) {
-      const touch = own(event, this.finger?.id);
-      if (!this.finger || !touch) return;
+    end(this: VoiceSelf, event: Touch) {
+      const finger = this.finger;
+      if (!finger) return;
+      const touch = findTouch(event.changedTouches, finger.id);
+      if (!touch && !released(event, finger)) return;
+      this.finishHold(touch && Number.isFinite(touch.clientY) ? finger.y - touch.clientY > CANCEL_PX : undefined);
+      if (touch && finger.key && finger.armed && !finger.moved && !this.data.disabled && this.data.available) {
+        this.setMode(!this.data.mode);
+      }
+    },
+    finishHold(this: VoiceSelf, cancel = this.data.state === "cancel") {
       clearTimeout(this.holdTimer);
-      if (!holds(this) && this.finger.key) {
-        const moved = this.finger.moved;
-        this.finger = undefined;
-        if (!moved) this.toggleMode();
+      this.finger = undefined;
+      if (this.data.state === "stopping") return;
+      if (!holds(this)) {
+        if (this.data.state) this.clear();
         return;
       }
-      this.end(event);
-    },
-    end(this: VoiceSelf, event: Touch) {
-      const touch = own(event, this.finger?.id);
-      if (!this.finger || !touch) return;
-      clearTimeout(this.holdTimer);
-      const cancel = this.finger.y - touch.clientY > CANCEL_PX;
-      this.finger = undefined;
-      if (!holds(this)) return;
       if (cancel) return this.abandon();
+      clearInterval(this.timer);
       this.setData({ state: "stopping" });
-      this.stopTimer = setTimeout(() => this.failed(""), 3200);
+      this.stopTimer = setTimeout(() => this.failed(""), STOP_MS);
       stop(this);
     },
     cancel(this: VoiceSelf, event: Touch) {
-      if (event.changedTouches?.length && !own(event, this.finger?.id)) return;
-      clearTimeout(this.holdTimer);
-      if (this.finger) this.abandon();
+      const finger = this.finger;
+      if (finger && (findTouch(event.changedTouches, finger.id) || released(event, finger) ||
+        (!event.changedTouches?.length && !event.touches?.length))) this.abandon();
     },
     frame(this: VoiceSelf, res: WechatMiniprogram.OnFrameRecordedListenerResult) {
       this.stream?.frame(res.frameBuffer);
-      this.lastFrame ||= res.isLastFrame;
     },
     clear(this: VoiceSelf) {
       this.finger = undefined;

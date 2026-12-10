@@ -12,23 +12,28 @@ export function openVoiceStream(token: string) {
   const answer = new Promise<Result>((resolve) => { result = resolve; });
   const queue: Array<string | ArrayBuffer> = [];
   let timer: ReturnType<typeof setTimeout>;
+  const close = () => {
+    try { socket?.close({ code: 1000, fail() {} }); } catch { /* already closed */ }
+  };
   const settle = (value: Result) => {
     if (ended) return;
     ended = true;
     clearTimeout(timer);
     queue.length = 0;
-    socket?.close({ code: 1000, fail() {} });
     result(value);
+    close();
   };
   const disconnected = () => settle("fallback");
   function send() {
     if (!socket || !open || sending || ended || !queue.length) return;
     sending = true;
-    socket.send({
-      data: queue.shift()!,
-      success() { sending = false; send(); },
-      fail: disconnected,
-    });
+    try {
+      socket.send({
+        data: queue.shift()!,
+        success() { sending = false; send(); },
+        fail: disconnected,
+      });
+    } catch { disconnected(); }
   }
   timer = setTimeout(() => settle("fallback"), 4000);
   void trialDebug(async () => {
@@ -39,7 +44,7 @@ export function openVoiceStream(token: string) {
       header: { Authorization: "Bearer " + token },
       fail: disconnected,
     });
-    if (ended) return void socket?.close({ code: 1000, fail() {} });
+    if (ended) return close();
     socket.onOpen(() => {
       if (ended) return;
       clearTimeout(timer);

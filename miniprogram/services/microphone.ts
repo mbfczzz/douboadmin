@@ -42,6 +42,18 @@ function finishRecording(res: Recorded) {
   who?.stopped(res);
 }
 
+function stopRecorder(r: WechatMiniprogram.RecorderManager) {
+  phase = "stopping";
+  since = Date.now();
+  try {
+    r.stop();
+  } catch (e) {
+    const who = holder;
+    release();
+    who?.failed((e as Error).message || "");
+  }
+}
+
 export function microphone() {
   const r = wx.getRecorderManager();
   if (!wired) {
@@ -50,17 +62,22 @@ export function microphone() {
     r.onStart?.(() => {
       if (phase !== "starting") return; // taken back meanwhile
       phase = "live";
-      if (stopWhenStarted) (stopWhenStarted = false), (phase = "stopping"), (since = Date.now()), r.stop();
+      if (stopWhenStarted) {
+        stopWhenStarted = false;
+        stopRecorder(r);
+      }
     });
     r.onStop((res) => {
-      if (phase === "idle") return; // late, after an error or being taken back: no one's
+      if (phase === "idle" || pendingStop) return;
       const file = res as unknown as Recorded;
       if (!holder?.frame || lastFrame) return finishRecording(file);
       // On some recorders the trailing frame is delivered around onStop.
       phase = "stopping";
       since = Date.now();
       pendingStop = file;
-      frameTimer = setTimeout(() => finishRecording(file), 250);
+      frameTimer = setTimeout(() => {
+        if (pendingStop === file) finishRecording(file);
+      }, 250);
     });
     r.onError((e) => {
       const who = holder || errorsTo;
@@ -104,8 +121,11 @@ export const holds = (who: Listener) => holder === who;
 export function stop(who: Listener, drop = false) {
   if (holder !== who) return;
   if (drop) holder = null;
-  if (phase === "starting") stopWhenStarted = true; // stopped as soon as it starts
-  else if (phase === "live") (phase = "stopping"), (since = Date.now()), microphone().stop();
+  if (phase === "starting") {
+    stopWhenStarted = true;
+  } else if (phase === "live") {
+    stopRecorder(microphone());
+  }
 }
 
 // Why recording failed, said the same everywhere: the privacy guide not

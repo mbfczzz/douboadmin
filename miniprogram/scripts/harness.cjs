@@ -68,7 +68,7 @@ function harness(timers = {}) {
         module,
         exports: module.exports,
         wx,
-        Date,
+        Date: timers.Date || Date,
         Math,
         Promise,
         Error,
@@ -85,8 +85,8 @@ function harness(timers = {}) {
         Component: (o) => {
           capturedComponent = o;
         },
-        setInterval: () => 1,
-        clearInterval() {},
+        setInterval: timers.setInterval || (() => 1),
+        clearInterval: timers.clearInterval || (() => {}),
         require: (id) => load(path.resolve(path.dirname(file), id + ".ts")),
       },
       { filename: file },

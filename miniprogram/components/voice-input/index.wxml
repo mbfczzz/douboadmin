@@ -1,7 +1,7 @@
-<view class="voice-row">
+<view class="voice-row" bindtouchend="end" bindtouchcancel="cancel">
   <view class="voice-field {{mode||state?'is-hidden':''}}"><slot /></view>
   <view wx:if="{{mode||state}}" class="voice-pad {{state}}" hover-class="{{state?'none':'voice-pressed'}}"
-    catchtouchstart="start" catchtouchmove="move" catchtouchend="end" catchtouchcancel="cancel"
+    catchtouchstart="start" catchtouchmove="move"
     aria-role="button" aria-disabled="{{disabled||state==='working'||state==='stopping'}}"
     aria-label="{{state==='working'||state==='stopping'?'正在识别中':state==='cancel'?'松开手指，取消语音':state==='recording'?'松手转文字，上滑取消':'按住说话'}}">
     <view class="voice-caption" aria-live="polite">
@@ -22,7 +22,7 @@
     <text wx:if="{{state==='recording'}}" class="voice-hint">松手转文字 · 上滑取消</text>
   </view>
   <view wx:if="{{available||state}}" class="voice-key {{mode?'is-mode':''}} {{state?'is-hidden':''}}" hover-class="{{state||disabled?'none':'voice-pressed'}}"
-    catchtouchstart="touchKey" catchtouchmove="move" catchtouchend="endKey" catchtouchcancel="cancel"
+    catchtouchstart="touchKey" catchtouchmove="move" aria-hidden="{{!!state}}"
     aria-role="button" aria-disabled="{{!!state||disabled}}" aria-label="{{mode?'切换到键盘':'切换到语音输入，也可长按说话'}}">
     <t-icon name="{{mode?'keyboard':'microphone-1'}}" size="20" />
   </view>
