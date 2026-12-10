@@ -5,5 +5,6 @@ export const clientCapabilityHeaders = {
     "visitor-browse-v1",
     "video-token-pricing-v1",
     "image-usage-pricing-v1",
+    "agent-audio-v1", // Agent projects with 音频N (an older client is asked to update)
   ].join(","),
 };

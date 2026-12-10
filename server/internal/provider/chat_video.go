@@ -67,7 +67,7 @@ func videoNoteFailure(label string) string {
 // materialLabel is the name the user sees: 视频2 is the project's second
 // video, 图片3 its third picture (as plans refer to them).
 func materialLabel(ctx context.Context, p *DirectChat, j core.Job, assetID string) string {
-	word := map[string]string{"image": "图片", "video": "视频"}[assetType(ctx, p, assetID)]
+	word := materialWords[assetType(ctx, p, assetID)]
 	if word == "" {
 		word = "素材"
 	}

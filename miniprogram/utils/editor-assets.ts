@@ -11,6 +11,7 @@ export function editorAsset(row: Row<Asset>) {
     data: { ...row.data, url: media(row.data.url), thumbnailUrl: cover ? media(cover) : "" },
     isImage: row.data.type.startsWith("image/"),
     isVideo: row.data.type.startsWith("video/"),
+    isAudio: row.data.type.startsWith("audio/"),
   };
 }
 

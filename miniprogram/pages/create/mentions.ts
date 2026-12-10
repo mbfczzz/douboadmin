@@ -76,7 +76,11 @@ export function appendMention(page: VisibleEditor, label: string) {
 // kind shift down.
 export function promptWithout(text: string, assets: Asset[], id: string) {
   const asset = assets.find((a) => a.id === id);
-  if (!asset || (!asset.isImage && !asset.isVideo)) return text;
-  const same = assets.filter((a) => (asset.isImage ? a.isImage : a.isVideo));
-  return removeMention(text, asset.isImage ? "图片" : "视频", same.findIndex((a) => a.id === id) + 1);
+  if (!asset) return text;
+  // @音频N comes with an Agent plan (去编辑页精调); 创作 itself names none.
+  const kind = (a: Asset) => (a.isImage ? "图片" : a.isVideo ? "视频" : a.data.type.startsWith("audio/") ? "音频" : "");
+  const word = kind(asset);
+  if (!word) return text;
+  const same = assets.filter((a) => kind(a) === word);
+  return removeMention(text, word, same.findIndex((a) => a.id === id) + 1);
 }

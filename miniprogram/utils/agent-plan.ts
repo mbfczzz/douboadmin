@@ -23,7 +23,7 @@ export function planText(p: Plan) {
 
 // "@图片 1"、"图片1、图片2" → "图片1" (the first one named).
 const assetName = (v: unknown) => {
-  const m = /(图片|视频)\s*(\d+)/.exec(str(v, 40));
+  const m = /(图片|视频|音频)\s*(\d+)/.exec(str(v, 40));
   return m ? m[1] + m[2] : "";
 };
 // "1080P" / "1080" → 1080p, "2k" → 2K; anything else is the model's default.
@@ -116,8 +116,8 @@ export const plainReply = (text: string) =>
 
 // "图片2" → the project's second picture (numbered per type, in order).
 export function materialFor(name: string, assets: Row<Asset>[]) {
-  const m = /^(图片|视频)(\d+)$/.exec(name);
+  const m = /^(图片|视频|音频)(\d+)$/.exec(name);
   if (!m) return undefined;
-  const type = m[1] === "图片" ? "image/" : "video/";
+  const type = { 图片: "image/", 视频: "video/", 音频: "audio/" }[m[1]]!;
   return assets.filter((a) => a.data.type.startsWith(type))[Number(m[2]) - 1];
 }

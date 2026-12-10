@@ -44,7 +44,8 @@
           <view wx:if="{{item.files.length}}" class="sent-files">
             <block wx:for="{{item.files}}" wx:for-item="fid" wx:key="*this">
               <view wx:if="{{files[fid]}}" class="attach sent" data-id="{{fid}}" bindtap="previewMaterial" aria-role="button" aria-label="{{'查看'+files[fid].label}}">
-                <image class="attach-photo" src="{{files[fid].thumb}}" mode="aspectFill" />
+                <view wx:if="{{files[fid].audio}}" class="attach-photo attach-audio"><t-icon name="sound" size="20" /></view>
+                <image wx:else class="attach-photo" src="{{files[fid].thumb}}" mode="aspectFill" />
                 <view wx:if="{{files[fid].video}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
                 <text class="attach-label">{{files[fid].label}}</text>
               </view>
@@ -161,11 +162,13 @@
     <view wx:if="{{session}}" class="composer-tools">
       <view class="attach-btn" data-kind="image" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加图片"><image class="gl gl-16" src="/assets/glyphs/image-muted.png" /><text>图片</text></view>
       <view class="attach-btn" data-kind="video" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加视频"><image class="gl gl-16" src="/assets/glyphs/video-muted.png" /><text>视频</text></view>
+      <view wx:if="{{audio}}" class="attach-btn" data-kind="audio" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加音频"><t-icon name="sound" size="16" /><text>音频</text></view>
     </view>
     <view wx:if="{{attached.length||uploading}}" class="attach-row">
-      <view wx:for="{{attached}}" wx:key="id" class="attach" data-id="{{item.id}}" bindtap="attachAction" aria-role="button" aria-label="{{'查看或替换'+item.label}}">
-        <image class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
-        <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
+      <view wx:for="{{attached}}" wx:key="id" class="attach" data-id="{{item.id}}" bindtap="attachAction" aria-role="button" aria-label="{{(item.isAudio?'试听或替换':'查看或替换')+item.label}}">
+        <view wx:if="{{item.isAudio}}" class="attach-photo attach-audio"><t-icon name="sound" size="20" /></view>
+        <image wx:else class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
+        <view wx:if="{{!item.isImage&&!item.isAudio}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
         <text class="attach-label">{{item.label}}</text>
         <view class="attach-remove" data-id="{{item.id}}" catchtap="detach" aria-role="button" aria-label="{{'移除'+item.label}}">×</view>
       </view>
@@ -175,8 +178,9 @@
       <view class="mention-head"><text>引用素材 · 共 {{materials.length}} 个</text><view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</view></view>
       <scroll-view scroll-x enhanced show-scrollbar="{{false}}"><view class="mention-row">
         <view wx:for="{{materials}}" wx:key="id" class="attach" data-index="{{index}}" bindtap="pickMention" hover-class="icon-pressed" aria-role="button" aria-label="{{'引用'+item.label}}">
-          <image class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
-          <view wx:if="{{!item.isImage}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
+          <view wx:if="{{item.isAudio}}" class="attach-photo attach-audio"><t-icon name="sound" size="20" /></view>
+          <image wx:else class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
+          <view wx:if="{{!item.isImage&&!item.isAudio}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
           <text class="attach-label">{{item.label}}</text>
         </view>
       </view></scroll-view>
@@ -195,3 +199,4 @@
 <include src="./parts/models.wxml" />
 <ui-dialog id="ui-dialog" />
 <choice-sheet id="choice-sheet" />
+<audio-recorder show="{{recordOpen}}" max="{{recordMax}}" min="{{recordMin}}" src="{{recordSrc}}" length="{{recordLength}}" bind:close="closeRecord" bind:done="useRecording" />

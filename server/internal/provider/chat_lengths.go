@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"doubo/server/internal/arkvideo"
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
 	"encoding/json"
@@ -59,7 +60,7 @@ func referenceLengths(models []core.Model) string {
 	}
 	models = slices.Clone(models)
 	slices.SortStableFunc(models, func(a, b core.Model) int { return a.Sort - b.Sort })
-	lines, anyVideo := []string{}, false
+	lines, anyVideo, anyAudio := []string{}, false, false
 	for _, m := range models[:min(len(models), 10)] {
 		parts := []string{}
 		lengths := slices.DeleteFunc(slices.Clone(m.Durations), func(d int) bool { return d < 1 || d > core.MaxVideoSeconds })
@@ -78,6 +79,13 @@ func referenceLengths(models []core.Model) string {
 			}
 			refs[slices.Index(refs, "视频")] = fmt.Sprintf("视频（%s最长 %d 秒）", each, core.RefVideoSeconds(m))
 		}
+		if i := slices.Index(refs, "音频"); i >= 0 { // reference_audio.go: each at least 2 s, all together within the limit
+			anyAudio = true
+			refs[i] = fmt.Sprintf("音频（每段至少 %d 秒，合计最长 %d 秒）", core.MinRefAudioSeconds, core.RefAudioSeconds(m))
+			if arkvideo.AudioNeedsOthers(m.Key) {
+				refs[i] = strings.TrimSuffix(refs[i], "）") + "，须同时引用图片或视频）"
+			}
+		}
 		switch {
 		case len(refs) > 0:
 			parts = append(parts, "可参考"+strings.Join(refs, "、"))
@@ -90,6 +98,11 @@ func referenceLengths(models []core.Model) string {
 	}
 	text := "\n现在的视频模型（确认生成时按方案的时长、清晰度和引用的素材自动选用其中最合适的；这份清单供你出方案时参考，不要在回复里罗列，用户问起或超出限制时再说明）：\n" + strings.Join(lines, "\n") +
 		"\n方案的时长、清晰度和引用的素材要能由同一个模型做到：例如要参考 20 秒的视频，时长就要在能参考 20 秒视频的模型的范围内；标「合计」的模型按所有参考视频加起来的时长算。"
+	if !anyAudio {
+		text += "现在没有能参考音频的模型：方案不要引用 @音频，用户要用音频做参考时直接说明。"
+	} else {
+		text += "方案引用的音频要在能参考音频的模型的时长范围内（每段和合计都算）；超过所有模型的上限时，告诉用户是哪段音频、多长、最长能用多少秒，请用户剪短或重录。"
+	}
 	if !anyVideo {
 		return text + "现在没有能参考视频的模型：方案不要引用 @视频，用户要用视频做参考时直接说明。"
 	}

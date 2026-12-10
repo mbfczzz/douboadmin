@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Only the materials a plan references as @图片1 / @视频1 go to the
+// Only the materials a plan references as @图片1 / @视频1 / @音频1 go to the
 // generator, and chat models write them loosely: no @ ("以图片1中的人物"),
 // a space ("@图片 1", "@ 图片1"), full-width digits (图片１) or Chinese
 // numerals (图片二的背景). MarkMaterials writes those mentions inside a
@@ -18,7 +18,7 @@ var (
 	// A Chinese numeral counts only before a word that ends the name
 	// (图片二的、图片三中), so 视频一定 or 图片一张 are not names; digits
 	// followed by a measure word (图片2张、视频3秒) are a count, not a name.
-	mention = regexp.MustCompile(`(@\s*)?(图片|视频)\s*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
+	mention = regexp.MustCompile(`(@\s*)?(图片|视频|音频)\s*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
 )
 
 func MarkMaterials(reply string, have map[string]bool) string {

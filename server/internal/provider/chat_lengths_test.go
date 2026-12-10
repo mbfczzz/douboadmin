@@ -73,3 +73,23 @@ func TestAgentKnowsEachModelsLimits(t *testing.T) {
 		t.Fatal(prompt)
 	}
 }
+
+// Each model's audio limits reach the Agent (each at least 2 s, all within
+// its limit); with no model taking audio, plans are told not to use it.
+func TestReferenceLengthsSayAudioLimits(t *testing.T) {
+	sd := core.Model{Name: "Seedance 2.0", Kind: "video", Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image", "audio"}}
+	if text := referenceLengths([]core.Model{sd}); !strings.Contains(text, "音频（每段至少 2 秒，合计最长 15 秒）") || strings.Contains(text, "没有能参考音频") {
+		t.Fatal(text)
+	}
+	plain := core.Model{Name: "文生", Kind: "video", Modes: []string{"t2v"}}
+	if text := referenceLengths([]core.Model{plain}); !strings.Contains(text, "不要引用 @音频") {
+		t.Fatal(text)
+	}
+}
+
+func TestReferenceLengthsSayAudioNeedsOthers(t *testing.T) {
+	sd := core.Model{Name: "Seedance 2.0", Key: core.ArkVideoPrefix + "doubao-seedance-2-0-260128", Kind: "video", Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image", "audio"}}
+	if text := referenceLengths([]core.Model{sd}); !strings.Contains(text, "合计最长 15 秒，须同时引用图片或视频）") {
+		t.Fatal(text)
+	}
+}

@@ -1,4 +1,6 @@
-import { chooseReferenceFiles, upload, cancelled, error } from "../../utils/api";
+import { chooseReferenceFiles, chooseReferenceFile, upload, cancelled, error } from "../../utils/api";
+import { pickAudio, listen } from "./audio";
+import type { AudioLimit } from "./audio";
 import { chooseSource, pickWorks } from "../../utils/work-picker";
 import { createSession, updateSession, sessionDetail } from "../../services/agent";
 import type { SessionDetail } from "../../services/agent";
@@ -8,15 +10,15 @@ import { remember } from "./remember";
 import { removeMention } from "../../utils/mention-text";
 import { playVideo } from "../../utils/play-video";
 
-// Pictures and videos are attached to the message being written and go
-// with that message only. Each upload is also kept on the project, numbered
-// per type (图片3, 视频1), so plans can still say @图片3 and generate with it.
+// Pictures, videos and audio are attached to the message being written and
+// go with that message only. Each upload is also kept on the project, numbered
+// per type (图片3, 视频1, 音频1), so plans can still say @图片3 and generate with it.
 type Material = ReturnType<typeof editorAsset>;
 // fresh: uploaded for the message being written (not yet named by any plan);
 // mentioned: brought along by an @ pick (mention.ts).
 export type Labelled = Material & { label: string; fresh?: boolean; mentioned?: boolean };
 type Page = {
-  data: { session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean; skills: unknown[]; prompt?: string };
+  data: { session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean; skills: unknown[]; prompt?: string; audio?: AudioLimit };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
   priceLatest?(): Promise<void>;
@@ -24,8 +26,9 @@ type Page = {
 };
 
 export function materialLabels(materials: Material[]): Labelled[] {
-  let images = 0, videos = 0;
-  return materials.map((m) => ({ ...m, label: m.isImage ? "图片" + ++images : "视频" + ++videos }));
+  const counts = { 图片: 0, 视频: 0, 音频: 0 };
+  const word = (m: Material) => (m.isImage ? "图片" : m.isAudio ? "音频" : "视频");
+  return materials.map((m) => ({ ...m, label: word(m) + ++counts[word(m)] }));
 }
 
 // Labels, a label -> picture map the plan cards read (videos: cover), and an
@@ -33,11 +36,11 @@ export function materialLabels(materials: Material[]): Labelled[] {
 export function materialData(list: Material[]) {
   const materials = materialLabels(list);
   const thumbs: Record<string, string> = {};
-  const files: Record<string, { label: string; thumb: string; video: boolean }> = {};
+  const files: Record<string, { label: string; thumb: string; video: boolean; audio: boolean }> = {};
   for (const m of materials) {
-    const thumb = (m.isImage ? m.data.thumbnailUrl || m.data.url : m.data.thumbnailUrl) || ""; // small: a scaled picture, not the original
+    const thumb = (m.isImage ? m.data.thumbnailUrl || m.data.url : m.data.thumbnailUrl) || ""; // small: a scaled picture, not the original; audio: none
     thumbs[m.label] = thumb;
-    files[m.id] = { label: m.label, thumb, video: !m.isImage };
+    files[m.id] = { label: m.label, thumb, video: !m.isImage && !m.isAudio, audio: !!m.isAudio };
   }
   return { materials, thumbs, files };
 }
@@ -81,7 +84,13 @@ export const materialHandlers = {
     if (room <= 0) return error(new Error(this.data.attached.length >= MAX_ATTACHED ? `每条消息最多 ${MAX_ATTACHED} 个素材` : `每个项目最多 ${MAX_MATERIALS} 个素材`));
     this.setData({ uploading: true });
     try {
-      const kind = e.currentTarget.dataset.kind === "video" ? "video" : "image";
+      const asked = e.currentTarget.dataset.kind;
+      if (asked === "audio") {
+        const files = await pickAudio(this); // 录音 comes back by its 使用 (recorded)
+        if (files) await join(this, [], files);
+        return;
+      }
+      const kind = asked === "video" ? "video" : "image";
       const source = await chooseSource(kind === "video" ? "视频" : "图片，可多选");
       if (!source) return;
       // 我的作品: made before, nothing to upload (none the project has already).
@@ -90,27 +99,7 @@ export const materialHandlers = {
       if (picked.length && !works.length) return void wx.showToast({ title: "已在本项目素材中，可直接 @ 引用", icon: "none" });
       if (source === "works" && !works.length) return;
       const files = source === "album" ? await chooseReferenceFiles(kind, room) : []; // pictures several at a time
-      if (!this.data.session) {
-        const row = await createSession("general"); // a first upload starts a free project
-        remember(row.id); // and is the one shown next visit
-        this.setData({ session: { ...row, assets: [] } });
-        void this.load?.(true);
-      }
-      const session = this.data.session!; // the project the files are for, even if the user switches
-      // Each file on its own: one failing keeps the ones already uploaded.
-      const added: Material[] = works.map(editorAsset);
-      let failed = 0;
-      for (const file of files) {
-        try {
-          added.push(editorAsset(await upload(file.path)));
-        } catch {
-          failed++;
-        }
-      }
-      if (this.destroyed) return;
-      if (this.data.session?.id !== session.id) return error(new Error("已切换项目，刚才的素材没有加入，请重新添加"));
-      if (added.length) await save(this, session, (m) => [...m, ...added], (a) => [...a, ...added.map((m) => ({ ...m, label: "", fresh: true }))]);
-      if (failed) error(new Error(`${failed} 个素材上传失败，请重新添加`));
+      await join(this, works.map(editorAsset), files);
     } catch (err) {
       if (!cancelled(err) && !this.destroyed) error(err);
     } finally {
@@ -135,18 +124,38 @@ export const materialHandlers = {
         return m.filter((x) => x.id !== id);
       });
       if (label && !this.destroyed && this.data.session?.id === session.id) {
-        const prompt = removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频", Number(label.slice(2)));
+        const prompt = removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频" | "音频", Number(label.slice(2)));
         if (prompt !== this.data.prompt) this.setData({ prompt, mentionOpen: false }); // an open @ list was for the old text
       }
     } catch (err) {
       error(err);
     }
   },
-  // Tap on a draft attachment: 查看 or 替换.
+  // 录音's 使用: the recording joins as a chosen file would.
+  async useRecording(this: Page, e: WechatMiniprogram.CustomEvent<{ path: string }>) {
+    this.setData({ recordOpen: false, recordSrc: "" });
+    if (this.data.uploading) return;
+    // As the 音频 button checked (a message or the project may have filled meanwhile).
+    if (this.data.attached.length >= MAX_ATTACHED) return error(new Error(`每条消息最多 ${MAX_ATTACHED} 个素材`));
+    if (this.data.materials.length >= MAX_MATERIALS) return error(new Error(`每个项目最多 ${MAX_MATERIALS} 个素材`));
+    this.setData({ uploading: true });
+    try {
+      await join(this, [], [e.detail]);
+    } catch (err) {
+      if (!this.destroyed) error(err);
+    } finally {
+      if (!this.destroyed) this.setData({ uploading: false });
+    }
+  },
+  closeRecord(this: Page) {
+    this.setData({ recordOpen: false, recordSrc: "" });
+  },
+  // Tap on a draft attachment: 查看 (试听) or 替换.
   attachAction(this: Page, e: WechatMiniprogram.TouchEvent) {
     const id = e.currentTarget.dataset.id as string;
+    const audio = this.data.attached.find((m) => m.id === id)?.isAudio;
     wx.showActionSheet({
-      itemList: ["查看", "替换"],
+      itemList: [audio ? "试听" : "查看", "替换"],
       success: (r) => (r.tapIndex === 0 ? materialHandlers.previewMaterial.call(this, e) : void replaceAttachment(this, id)),
     });
   },
@@ -155,9 +164,38 @@ export const materialHandlers = {
     const m = this.data.materials.find((x) => x.id === e.currentTarget.dataset.id);
     if (!m) return;
     if (m.isImage) wx.previewImage({ urls: [m.data.url], current: m.data.url });
+    else if (m.isAudio) listen(this, m);
     else playVideo(this, m.data.url, m.label);
   },
 };
+
+// New materials join the project and the message being written: works as
+// they are, files uploaded each on its own (one failing keeps the others).
+// As with videos, a length is not judged here: the Agent is told each one's
+// length and the models' limits, and 确认生成 checks the model it uses.
+// A first one starts a project.
+async function join(page: Page, works: Material[], files: { path: string }[]) {
+  if (!page.data.session) {
+    const row = await createSession("general"); // a first upload starts a free project
+    remember(row.id); // and is the one shown next visit
+    page.setData({ session: { ...row, assets: [] } });
+    void page.load?.(true);
+  }
+  const session = page.data.session!; // the project the files are for, even if the user switches
+  const added: Material[] = [...works];
+  let failed = 0;
+  for (const file of files) {
+    try {
+      added.push(editorAsset(await upload(file.path)));
+    } catch {
+      failed++;
+    }
+  }
+  if (page.destroyed) return;
+  if (page.data.session?.id !== session.id) return error(new Error("已切换项目，刚才的素材没有加入，请重新添加"));
+  if (added.length) await save(page, session, (m) => [...m, ...added], (a) => [...a, ...added.map((m) => ({ ...m, label: "", fresh: true }))]);
+  if (failed) error(new Error(`${failed} 个素材上传失败，请重新添加`));
+}
 
 // A draft given up for 编辑 or 取消: files uploaded only for it leave the
 // project again (they would shift the numbering and fill the limit).
@@ -181,7 +219,7 @@ async function replaceAttachment(page: Page, id: string) {
   page.setData({ uploading: true });
   try {
     const session = page.data.session;
-    const [file] = await chooseReferenceFiles(old.isImage ? "image" : "video", 1);
+    const [file] = old.isAudio ? [await chooseReferenceFile("audio")] : await chooseReferenceFiles(old.isImage ? "image" : "video", 1);
     const row = editorAsset(await upload(file.path));
     if (page.destroyed || page.data.session?.id !== session.id || !page.data.attached.some((m) => m.id === id)) return;
     const was = page.data.attached.find((m) => m.id === id)?.label || "";

@@ -85,6 +85,13 @@ func (a *Server) agentSession(w http.ResponseWriter, r *http.Request) {
 	assets := []core.Record{}
 	for _, id := range s.Assets {
 		if asset, err := a.Store.Get(r.Context(), "assets", id); err == nil && asset.Owner == row.Owner {
+			var v struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(asset.Data, &v) == nil && strings.HasPrefix(v.Type, "audio/") && !clientCapability(r, capabilityAgentAudio) {
+				fail(w, 409, agentAudioUpdate)
+				return
+			}
 			if asset, err = a.signedAsset(r.Context(), asset); err == nil {
 				assets = append(assets, asset)
 			}
@@ -119,8 +126,13 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.Assets != nil {
-		if err := a.sessionAssets(r.Context(), row.Owner, *in.Assets); err != nil {
+		audio, err := a.sessionAssets(r.Context(), row.Owner, *in.Assets)
+		if err != nil {
 			fail(w, 400, err.Error())
+			return
+		}
+		if audio && !clientCapability(r, capabilityAgentAudio) {
+			fail(w, 409, agentAudioUpdate)
 			return
 		}
 		if err := a.keepsSent(r.Context(), row.Owner, row.ID, s.Assets, *in.Assets); errors.Is(err, errSentMaterials) {
@@ -159,9 +171,11 @@ func (a *Server) ownSession(w http.ResponseWriter, r *http.Request) (core.Record
 	return row, s, true
 }
 
-func (a *Server) sessionAssets(ctx context.Context, user string, ids []string) error {
+// sessionAssets checks a project's materials (pictures, videos and audio
+// the user owns, none twice); audio: whether there is any.
+func (a *Server) sessionAssets(ctx context.Context, user string, ids []string) (audio bool, err error) {
 	if len(ids) > core.MaxAgentAssets {
-		return fmt.Errorf("每个项目最多 %d 个素材", core.MaxAgentAssets)
+		return false, fmt.Errorf("每个项目最多 %d 个素材", core.MaxAgentAssets)
 	}
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -170,14 +184,18 @@ func (a *Server) sessionAssets(ctx context.Context, user string, ids []string) e
 			Type string `json:"type"`
 		}
 		if err != nil || row.Owner != user || seen[id] || json.Unmarshal(row.Data, &v) != nil {
-			return fmt.Errorf("素材不可用")
+			return false, fmt.Errorf("素材不可用")
 		}
-		if t := strings.Split(v.Type, "/")[0]; t != "image" && t != "video" {
-			return fmt.Errorf("项目素材只支持图片和视频")
+		switch strings.Split(v.Type, "/")[0] {
+		case "image", "video":
+		case "audio":
+			audio = true
+		default:
+			return false, fmt.Errorf("项目素材只支持图片、视频和音频")
 		}
 		seen[id] = true
 	}
-	return nil
+	return audio, nil
 }
 
 // Jobs naming a project must name one of the caller's; chat in a project is

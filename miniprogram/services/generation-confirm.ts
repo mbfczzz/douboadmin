@@ -33,8 +33,9 @@ export function generationDetails(input: Input, models: Model[], assets?: Row<As
   for (const [type, word] of KINDS) {
     const all = (assets || []).filter((a) => a.data.type.startsWith(type + "/"));
     const used = all.filter((a) => sent.includes(a));
-    const named = used.map((a) => word + (all.indexOf(a) + 1) + (type === "video" && a.data.duration ? `（${tenth(a.data.duration)} 秒）` : ""));
-    const lines = type === "video" ? named : Array.from({ length: Math.ceil(named.length / 4) }, (_, i) => named.slice(i * 4, i * 4 + 4).join("、"));
+    const timed = type === "video" || type === "audio"; // with their length, one per line
+    const named = used.map((a) => word + (all.indexOf(a) + 1) + (timed && a.data.duration ? `（${tenth(a.data.duration)} 秒）` : ""));
+    const lines = timed ? named : Array.from({ length: Math.ceil(named.length / 4) }, (_, i) => named.slice(i * 4, i * 4 + 4).join("、"));
     // Pictures and videos also small, each tapped to look at whole (videos: their cover).
     const shown = type === "audio" ? [] : used.map((a) => ({
       name: word + (all.indexOf(a) + 1),
@@ -52,6 +53,8 @@ export function generationDetails(input: Input, models: Model[], assets?: Row<As
   const unknown = videos.filter((a) => !a.data.duration).map((a) => "视频" + (assets!.filter((x) => x.data.type.startsWith("video/")).indexOf(a) + 1));
   // 火山方舟 Seedance counts the reference videos together.
   if (limit) notes.push(`${model!.name} 参考视频${model!.key?.startsWith("arkvideo:") ? "合计" : ""}最长 ${limit} 秒` + (unknown.length ? `，${unknown.join("、")} 的时长未读到，超过会被拒绝` : ""));
+  const heard = sent.some((a) => a.data.type.startsWith("audio/")) ? model?.referenceRules?.omni_ref?.audio : undefined;
+  if (heard?.maxSeconds) notes.push(`${model!.name} 参考音频每段至少 ${heard.minSeconds || 2} 秒，合计最长 ${heard.maxSeconds} 秒`);
   return { rows, notes };
 }
 

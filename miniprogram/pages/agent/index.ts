@@ -21,6 +21,7 @@ import { materialHandlers, materialLabels } from "./materials";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
 import { mentionHandlers, namedOnly } from "./mention";
+import type { AudioLimit } from "./audio";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -52,6 +53,13 @@ Page({
     materials: [] as ReturnType<typeof materialLabels>,
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
+    audio: null as AudioLimit, // what a reference audio may be (the longest a video model takes); null: no 音频 button
+    // 录音 / 试听 (components/audio-recorder): listening only when recordMax is 0.
+    recordOpen: false,
+    recordMax: 15,
+    recordMin: 2,
+    recordSrc: "",
+    recordLength: 0,
     generating: false,
     prompt: "",
     limit: 20000, // characters one message may have: the chosen model's (模型管理) once loaded; the default before
@@ -73,7 +81,7 @@ Page({
     expanded: {} as Record<string, boolean>, // earlier plans opened to their full card
     attached: [] as Labelled[], // go with the message being written only
     editing: "", // the sent turn being edited (its job id), asked again on send
-    files: {} as Record<string, { label: string; thumb: string; video: boolean }>, // sent messages' attachments
+    files: {} as Record<string, { label: string; thumb: string; video: boolean; audio: boolean }>, // sent messages' attachments
     art: {} as Record<string, string>,
   },
   timer: 0,
@@ -155,8 +163,11 @@ Page({
     }
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
     const attached = namedOnly(this.data.attached as Labelled[], this.data.prompt); // an @-brought picture goes only while named
-    // Attachments alone ask for an analysis of them.
-    const submitted = this.data.prompt.trim() ? this.data.prompt : attached.length ? (attached.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
+    // Attachments alone ask for an analysis of them; audio alone (the Agent
+    // does not hear it) needs a word on how to use it.
+    const seen = attached.filter((m) => !m.isAudio);
+    if (!this.data.prompt.trim() && attached.length && !seen.length) return error(new Error("说说这段音频怎么用，例如做背景音乐或口播"));
+    const submitted = this.data.prompt.trim() ? this.data.prompt : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
     if (!submitted) {
       error(new Error("请输入要发送的内容"));
       return;

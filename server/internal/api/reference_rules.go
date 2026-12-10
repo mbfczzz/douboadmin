@@ -1,6 +1,7 @@
 package api
 
 import (
+	"doubo/server/internal/arkvideo"
 	"doubo/server/internal/core"
 	"doubo/server/internal/relay"
 	"encoding/json"
@@ -70,6 +71,7 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 			}
 			if mode == "omni_ref" && typ == "audio" {
 				rule.MinSeconds, rule.MaxSeconds = core.MinRefAudioSeconds, core.RefAudioSeconds(m)
+				rule.WithOthers = arkvideo.AudioNeedsOthers(m.Key)
 			}
 			rules[typ] = rule
 		}

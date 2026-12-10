@@ -151,7 +151,7 @@ export interface Model {
   referenceRules?: Record<
     string,
     // maxSeconds: a reference video's longest, or audio's (each and together; minSeconds its shortest)
-    Record<string, { minCount?: number; maxCount: number; maxSizeMB: number; maxSeconds?: number; minSeconds?: number }>
+    Record<string, { minCount?: number; maxCount: number; maxSizeMB: number; maxSeconds?: number; minSeconds?: number; withOthers?: boolean }>
   >;
   icon?: string;
   settings?: {

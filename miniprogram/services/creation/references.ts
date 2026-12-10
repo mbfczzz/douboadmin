@@ -151,6 +151,8 @@ export function referenceError(
     const sum = videos.reduce((n, a) => n + (a.data.duration || 0), 0);
     if (set >= 1 && sum > set + 0.1) return `参考视频合计 ${Math.ceil(sum * 10) / 10} 秒，超过此模型的 ${set} 秒上限`;
     if (type === "audio") {
+      // 火山方舟 Seedance 2.0 takes audio only beside a picture or video (on submit: one may come next).
+      if (submitting && rule?.withOthers && !counts.image && !counts.video) return `${model.name} 参考音频时需同时引用图片或视频`;
       const problem = audioLengthError(model.name, rule, assets);
       if (problem) return problem;
     }

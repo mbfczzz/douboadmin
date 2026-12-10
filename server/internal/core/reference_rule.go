@@ -13,6 +13,8 @@ type ReferenceRule struct {
 	// MinSeconds: the shortest reference audio the model takes (全能参考
 	// audio: 2 s); MaxSeconds is then also the audio's total.
 	MinSeconds int `json:"minSeconds,omitempty"`
+	// WithOthers: audio only beside a picture or video (火山方舟 Seedance 2.0).
+	WithOthers bool `json:"withOthers,omitempty"`
 }
 
 // MinRefAudioSeconds: 火山方舟 Seedance takes no reference audio shorter.

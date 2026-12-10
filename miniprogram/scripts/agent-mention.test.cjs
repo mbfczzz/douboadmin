@@ -83,7 +83,7 @@ test("no list for a pasted or kept @, none without materials, and a stale pick c
   page.setData({ materials: [], prompt: "" });
   type("@");
   assert.equal(page.data.mentionOpen, false);
-  assert.equal(toasts.pop(), "请先添加图片或视频");
+  assert.equal(toasts.pop(), "请先添加素材");
 });
 
 test("a picture an @ brought along leaves with its @, and stays out for a model that cannot see it", async () => {

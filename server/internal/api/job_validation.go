@@ -125,9 +125,12 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 				sizes[typ] = append(sizes[typ], size)
 			}
 		}
-		// DeepSeek / 豆包 hear about videos from 视频理解 (provider/chat_video.go).
+		// DeepSeek / 豆包 hear about videos from 视频理解 (provider/chat_video.go);
+		// audio goes with an Agent project's chat by its name only (音频N),
+		// never to the chat model.
 		_, _, direct := core.DirectChat(m.Key)
-		if watched := in.Kind == "chat" && typ == "video" && direct; !slices.Contains(m.ReferenceTypes, typ) && !watched {
+		named := in.Kind == "chat" && typ == "audio" && in.SessionID != ""
+		if watched := in.Kind == "chat" && typ == "video" && direct; !slices.Contains(m.ReferenceTypes, typ) && !watched && !named {
 			return fmt.Errorf("此模型不支持该类型参考素材")
 		}
 	}

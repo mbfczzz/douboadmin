@@ -1,4 +1,5 @@
 import { loadConfig } from "../../utils/config-cache";
+import { audioLimit } from "./audio";
 import { request } from "../../services/request";
 import { points } from "../../services/business";
 import { hasSession } from "../../utils/api";
@@ -39,8 +40,10 @@ type Page = {
 
 export const agentModels = {
   async loadModels(this: Page) {
-    const models = chatModels(await loadConfig());
+    const config = await loadConfig();
+    const models = chatModels(config);
     if (this.destroyed) return;
+    this.setData({ audio: audioLimit(config.models) }); // 音频: only while a video model takes it
     const saved = wx.getStorageSync(STORE) as string;
     const current = preferredChat(models, saved);
     const model = current?.id || "";

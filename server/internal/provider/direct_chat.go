@@ -202,11 +202,13 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 		if err != nil {
 			return nil, materialError(err)
 		}
-		text, pictures, names := j.Input.Prompt, []any{}, []string{}
+		text, pictures, names, sounds := j.Input.Prompt, []any{}, []string{}, []string{}
 		for i, r := range refs {
 			switch {
 			case r.Type == "video" && i < len(j.Input.Assets): // watched once, cached and told as text
 				text += "\n\n" + p.videoNote(ctx, j, j.Input.Assets[i], r.URL)
+			case r.Type == "audio" && i < len(j.Input.Assets): // named only: the Agent does not hear it
+				sounds = append(sounds, materialLabel(ctx, p, j, j.Input.Assets[i]))
 			case r.Type != "image":
 			case !slices.Contains(m.ReferenceTypes, "image"): // e.g. deepseek-v4-pro
 				return nil, &llm.Error{Message: m.Name + " 不能识别图片，请换用能看图的模型", User: true}
@@ -221,6 +223,9 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 		// say @图片3 for the third picture, not count from this message.
 		if len(names) == len(pictures) && len(names) > 0 {
 			text += "\n\n（这条消息附带的素材依次是：" + strings.Join(names, "、") + "）"
+		}
+		if len(sounds) > 0 {
+			text += "\n\n（这条消息附带的音频：" + strings.Join(sounds, "、") + "；你听不到内容，方案里按名字引用）"
 		}
 		content = text
 		if len(pictures) > 0 {

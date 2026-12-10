@@ -6,6 +6,7 @@
     "t-popup": "tdesign-miniprogram/popup/popup",
     "model-picker": "/components/model-picker/index",
     "prompt-editor": "/components/prompt-editor/index",
-    "choice-sheet": "/components/choice-sheet/index"
+    "choice-sheet": "/components/choice-sheet/index",
+    "audio-recorder": "/components/audio-recorder/index"
   }
 }

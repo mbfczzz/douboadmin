@@ -5,7 +5,7 @@ import type { Model, Row, Asset, Input } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
 import { generationDetails } from "../../services/generation-confirm";
 
-const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : "视频");
+const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : type.startsWith("audio/") ? "音频" : "视频");
 
 // The text a plan generates from (and 去编辑页精调 shows): its prompt, plus
 // the shots — time, scene, material, 台词 — when the prompt does not already
@@ -26,7 +26,7 @@ export function planPrompt(plan: Plan): string {
 // (the project's 图片2 alone becomes @图片1), and a mention of a material the
 // project does not have loses its @ (listed as missing). A plain 图片1 (the
 // @ dropped) is the project's picture too.
-const mention = /(@\s*)?(图片|视频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
+const mention = /(@\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
 // Without its @, 图片2张 is a count; @图片1 张开双臂 still names the picture.
 const counted = (m: string[]) => !m[1] && !!m[4];
 export function sentMaterials(prompt: string, assets: Row<Asset>[]) {
@@ -125,7 +125,7 @@ export function planInput(plan: Plan, models: Model[], assets: Row<Asset>[], ses
     const limit = videoLimit(all[0]), long = used.find((a) => a.data.type.startsWith("video/") && limit && (a.data.duration || 0) > limit);
     throw new Error("暂无能生成这版方案的模型：" + (long
       ? `${projectNames(assets)[long.id]} 时长 ${Math.ceil((long.data.duration || 0) * 10) / 10} 秒，${all[0].name} 最长只能参考 ${limit} 秒，请剪短后重新上传`
-      : planProblem(plan, all[0], sent) || "请减少素材引用后再试"));
+      : audioWhy(plan, all, sent, assets) || planProblem(plan, all[0], sent) || "请减少素材引用后再试"));
   }
   const s = settingsFor(plan, model, used);
   const resolution = sentResolution(plan, s);
@@ -133,6 +133,18 @@ export function planInput(plan: Plan, models: Model[], assets: Row<Asset>[], ses
     kind: plan.kind, model: model.id, resolution, ratio: s.ratio, duration: plan.kind === "video" ? s.duration : 0,
     quality: s.quality, mode: creationMode(model, used), prompt: sent.prompt, assets: used.map((a) => a.id), sessionId: session,
   } as Input;
+}
+
+// Audio sent and no model fits: as the model taking the most audio says it,
+// each piece named as the project names it (a model numbers only what it gets).
+function audioWhy(plan: Plan, all: ModelChoice[], sent: { assets: Row<Asset>[] }, assets: Row<Asset>[]) {
+  const sounds = sent.assets.filter((a) => a.data.type.startsWith("audio/"));
+  if (!sounds.length) return "";
+  const most = (m: Model) => m.referenceRules?.omni_ref?.audio?.maxSeconds || 0;
+  const hearing = all.filter(most).sort((a, b) => most(b) - most(a))[0];
+  if (!hearing) return "现在没有能参考音频的模型，请让 Agent 去掉方案里的音频引用";
+  const names = projectNames(assets);
+  return planProblem(plan, hearing, sent).replace(/参考音频(\d+)/g, (w, n: string) => names[sounds[Number(n) - 1]?.id] || w);
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -161,7 +173,9 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const sent = assets.filter((a) => input.assets.includes(a.id));
   const images = sent.filter((a) => labelOf(a.data.type) === "图片").map((a) => names[a.id]);
   const videos = sent.filter((a) => labelOf(a.data.type) === "视频");
+  const audio = sent.filter((a) => labelOf(a.data.type) === "音频");
   const limit = videos.length ? videoLimit(model || ({} as Model)) : 0;
+  const heard = audio.length ? model?.referenceRules?.omni_ref?.audio?.maxSeconds || 0 : 0;
   const total = model?.key?.startsWith("arkvideo:") ? "合计" : ""; // 火山方舟 counts the videos together
   const seconds = (a: Row<Asset>) => (a.data.duration ? `（${Math.ceil(a.data.duration * 10) / 10} 秒）` : "");
   const ratio = /^\d+:\d+$/.test(input.ratio) ? input.ratio : "自适应比例";
@@ -169,8 +183,8 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const spec = [length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
   // The card names a few; the dialog lists them all.
   const few = (list: string[], unit: string) => (list.length > 4 ? `${list.slice(0, 3).join("、")} 等 ${list.length} ${unit}` : list.join("、"));
-  const refs = [few(images, "张"), few(videos.map((a) => names[a.id] + seconds(a)), "个")].filter(Boolean);
-  return { rows: base.rows, notes, changes, spec: spec + (refs.length ? " · 参考 " + refs.join("、") : "") + (limit ? ` · 参考视频${total}上限 ${limit} 秒` : "") };
+  const refs = [few(images, "张"), few(videos.map((a) => names[a.id] + seconds(a)), "个"), few(audio.map((a) => names[a.id] + seconds(a)), "段")].filter(Boolean);
+  return { rows: base.rows, notes, changes, spec: spec + (refs.length ? " · 参考 " + refs.join("、") : "") + (limit ? ` · 参考视频${total}上限 ${limit} 秒` : "") + (heard ? ` · 参考音频合计上限 ${heard} 秒` : "") };
 }
 
 // What the model makes differently from the plan (a resolution, length or

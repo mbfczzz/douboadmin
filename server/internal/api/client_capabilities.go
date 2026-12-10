@@ -12,7 +12,13 @@ const (
 	capabilityVideoTokenPrice = "video-token-pricing-v1"
 	// Seedream 按量: the confirmation says 按实际生成张数, plan cards say 最多.
 	capabilityImageUsagePrice = "image-usage-pricing-v1"
+	// Agent projects may hold audio (音频N): a client without it numbers
+	// every non-picture as a video, so it is asked to update instead.
+	capabilityAgentAudio = "agent-audio-v1"
 )
+
+// agentAudioUpdate: what an older mini-program is told of a project with audio.
+const agentAudioUpdate = "这个项目里有音频素材，请更新到最新版小程序后再打开"
 
 func clientCapability(r *http.Request, capability string) bool {
 	values := strings.FieldsFunc(r.Header.Get(capabilityHeader), func(char rune) bool {

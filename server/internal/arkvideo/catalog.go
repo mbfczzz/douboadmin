@@ -31,6 +31,14 @@ func Find(id string) (Spec, bool) {
 	return Spec{}, false
 }
 
+// AudioNeedsOthers: a fixed model taking reference audio only beside a
+// picture or video (2.0), for the editor and the Agent to say before 确认生成.
+func AudioNeedsOthers(key string) bool {
+	id, ark := core.ArkVideo(key)
+	s, ok := Find(id)
+	return ark && ok && !s.AudioAlone
+}
+
 // CheckReferences applies the limits 方舟 checks after a task is paid for:
 // audio-only references (2.0) and the total length of reference videos.
 func CheckReferences(id string, counts map[string]int, videoSeconds []float64) error {

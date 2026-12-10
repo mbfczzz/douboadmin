@@ -103,23 +103,29 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 	if !ok {
 		skill, _ = core.AgentSkillByID("general")
 	}
-	counts, names, seconds := map[string]int{}, map[string]string{}, []float64{}
+	counts, names, seconds, audio := map[string]int{}, map[string]string{}, []float64{}, []float64{}
 	for _, id := range session.Assets {
 		if a, err := s.Get(ctx, "assets", id); err == nil && a.Owner == j.UserID {
 			var v struct {
 				Type     string  `json:"type"`
-				Duration float64 `json:"duration"` // videos: measured on upload
+				Duration float64 `json:"duration"` // videos and audio: measured on upload
 			}
 			_ = json.Unmarshal(a.Data, &v)
 			typ := strings.Split(v.Type, "/")[0]
 			counts[typ]++
-			if typ == "video" {
+			switch typ {
+			case "video":
 				seconds = append(seconds, v.Duration)
+			case "audio":
+				audio = append(audio, v.Duration)
 			}
-			if word := map[string]string{"image": "图片", "video": "视频"}[typ]; word != "" {
+			if word := materialWords[typ]; word != "" {
 				names[id] = word + strconv.Itoa(counts[typ])
 			}
 		}
 	}
-	return core.AgentSystemPrompt(skill, counts, seconds), names
+	return core.AgentSystemPrompt(skill, counts, seconds, audio...), names
 }
+
+// materialWords: how a project names its materials of each type (图片3, 音频1).
+var materialWords = map[string]string{"image": "图片", "video": "视频", "audio": "音频"}

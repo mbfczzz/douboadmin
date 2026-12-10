@@ -41,7 +41,7 @@ export const mentionHandlers = {
     const cursor = typedAt(before, text, e.detail.cursor); // not one pasted along or kept
     if (!cursor) return;
     if (!this.data.materials.length) {
-      wx.showToast({ title: "请先添加图片或视频", icon: "none" });
+      wx.showToast({ title: "请先添加素材", icon: "none" });
       return;
     }
     this.mentionAt = { text, cursor };
