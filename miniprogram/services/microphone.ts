@@ -116,6 +116,7 @@ export function microphoneFailed(message: string) {
     return "privacy";
   }
   if (/auth|permission|deny/i.test(message)) {
+    granted = false;
     wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && wx.openSetting({}) });
     return "permission";
   }
@@ -126,6 +127,15 @@ export function microphoneFailed(message: string) {
 // would take the finger off the bar): "yes" it may record, "now" just
 // allowed (the next press records), "no" refused (said).
 let granted = false;
+export function primeMicrophone() {
+  if (granted) return;
+  wx.getSetting?.({
+    success: (s) => {
+      if (s.authSetting["scope.record"]) granted = true;
+    },
+  });
+}
+export const microphoneGranted = () => granted;
 export function microphoneAllowed(): Promise<"yes" | "now" | "no"> {
   if (granted) return Promise.resolve("yes");
   return new Promise((resolve) => {

@@ -73,7 +73,8 @@
 }
 .work-meta {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 0 6px;
   margin-top: 3px;
   font-size: 12px;
   line-height: 1.5;

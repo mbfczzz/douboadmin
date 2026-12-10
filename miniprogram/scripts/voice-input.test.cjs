@@ -20,10 +20,15 @@ function mic(h, granted = true) {
   return m;
 }
 function voice(h) {
-  const c = h.component("components/voice-input"), words = [], busy = [];
-  c.triggerEvent = (name, detail) => (name === "text" ? words.push(detail.text) : busy.push(detail.busy));
+  const c = h.component("components/voice-input"), words = [], busy = [], modes = [];
+  c.setData({ available: true });
+  c.triggerEvent = (name, detail) => {
+    if (name === "text") words.push(detail.text);
+    if (name === "busy") busy.push(detail.busy);
+    if (name === "mode") modes.push(detail.active);
+  };
   c.lifetimes.attached.call(c);
-  return { c, words, busy };
+  return { c, words, busy, modes };
 }
 function socket(h) {
   const s = { sent: [], closes: 0 };
@@ -40,8 +45,8 @@ function socket(h) {
   };
   return s;
 }
-function touch(type, id = 1, y = 200) {
-  const changedTouches = [{ identifier: id, clientY: y }];
+function touch(type, id = 1, y = 200, x = 300) {
+  const changedTouches = [{ identifier: id, clientX: x, clientY: y }];
   return { type, changedTouches, touches: changedTouches };
 }
 const recorded = { duration: 2400, tempFilePath: "voice.mp3" };
@@ -51,7 +56,9 @@ test("holding the mic sends frames before release and waits for the final text",
   await h.api.signIn();
   const m = mic(h), s = socket(h), v = voice(h);
   assert.equal(m.started.length, 0);
-  await v.c.start(touch("touchstart"));
+  v.c.touchKey(touch("touchstart"));
+  assert.equal(m.started.length, 0);
+  await v.c.holdMic();
   m.start();
   const head = new Uint8Array([1, 2]).buffer, tail = new Uint8Array([3]).buffer;
   m.frame({ frameBuffer: head, isLastFrame: false });
@@ -72,6 +79,33 @@ test("holding the mic sends frames before release and waits for the final text",
   assert.deepEqual(v.words, ["帮我做一条探店视频"]);
   assert.equal(v.c.data.state, "");
   assert.equal(v.busy.at(-1), false);
+});
+
+test("tapping the mic key changes mode without recording, dragging aborts tap, and wide pad records on hold", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const m = mic(h), s = socket(h), v = voice(h);
+  v.c.touchKey(touch("touchstart"));
+  v.c.endKey(touch("touchend"));
+  assert.deepEqual([v.c.data.mode, m.started.length], [true, 0]);
+  v.c.touchKey(touch("touchstart"));
+  v.c.move(touch("touchmove", 1, 200, 260));
+  v.c.endKey(touch("touchend", 1, 200, 260));
+  assert.equal(v.c.data.mode, true);
+  v.c.touchKey(touch("touchstart"));
+  v.c.endKey(touch("touchend"));
+  assert.equal(v.c.data.mode, false);
+  v.c.toggleMode();
+  await v.c.start(touch("touchstart"));
+  m.start();
+  s.open();
+  v.c.end(touch("touchend"));
+  m.frame({ frameBuffer: new Uint8Array([1]).buffer, isLastFrame: true });
+  m.stop(recorded);
+  s.message({ data: JSON.stringify({ text: "保留的文字" }) });
+  await settle();
+  assert.deepEqual(v.modes, [true, false, true, false]);
+  assert.deepEqual(v.words, ["保留的文字"]);
 });
 
 test("sliding up cancels the socket and drops a late recorder result", async () => {
@@ -156,10 +190,12 @@ test("Agent keeps the text composer and appends recognized words without sending
   assert.match(wxml, /<voice-input.*bind:text="voiceText"/);
   assert.match(readFileSync("components/voice-input/index.wxml", "utf8"), /catchtouchstart="start".*catchtouchend="end"/);
   page.setData({ prompt: "开场用门头", limit: 12, voiceReady: true, typing: true });
-  page.voiceBusy({ detail: { busy: true } });
+  page.voiceMode({ detail: { active: true } });
   const before = h.sent.length;
   await page.send();
   assert.equal(h.sent.length, before);
+  assert.equal(page.data.prompt, "开场用门头");
+  page.voiceBusy({ detail: { busy: true } });
   const toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
   page.voiceText({ detail: { text: "再加招牌菜特写" } });
@@ -195,4 +231,46 @@ test("switching off voice hides the mic", async () => {
   h.api.request = async () => ({ models: [], voiceInput: false });
   await page.loadModels();
   assert.equal(page.data.voiceReady, false);
+});
+
+test("stream finishing before socket open clears the 4s handshake timer and falls back cleanly on disconnect", async () => {
+  const timers = [];
+  const cleared = [];
+  const h = harness({
+    setTimeout: (fn, ms) => { const id = timers.length + 1; timers.push({ id, fn, ms }); return id; },
+    clearTimeout: (id) => cleared.push(id),
+  });
+  await h.api.signIn();
+  const m = mic(h), s = socket(h), v = voice(h);
+  await v.c.start(touch("touchstart"));
+  m.start();
+  m.frame({ frameBuffer: new Uint8Array([1]).buffer, isLastFrame: false });
+  v.c.end(touch("touchend"));
+  m.stop(recorded);
+  timers.find((t) => t.ms === 250).fn();
+  await settle();
+  s.open();
+  assert.equal(cleared.includes(1), true);
+  assert.equal(timers.some((t) => t.ms === 12000), true);
+  const uploads = [];
+  h.wx.uploadFile = (o) => { uploads.push(o.url); o.success({ statusCode: 200, data: JSON.stringify({ text: "断线兜底" }) }); };
+  s.closed();
+  await settle();
+  assert.match(uploads[0], /\/api\/speech\/transcribe$/);
+  assert.deepEqual(v.words, ["断线兜底"]);
+});
+
+test("missing token clears finger state and agent hides send in voice mode", async () => {
+  const h = harness();
+  const m = mic(h), v = voice(h);
+  v.c.touchKey(touch("touchstart"));
+  await v.c.holdMic();
+  assert.equal(v.c.finger, undefined);
+  await h.api.signIn();
+  v.c.touchKey(touch("touchstart"));
+  v.c.endKey(touch("touchend"));
+  assert.equal(v.c.data.mode, true);
+  assert.equal(m.started.length, 0);
+  const wxml = readFileSync("pages/agent/index.wxml", "utf8");
+  assert.match(wxml, /wx:elif="\{\{!voiceMode&&!voiceBusy\}\}" class="send/);
 });

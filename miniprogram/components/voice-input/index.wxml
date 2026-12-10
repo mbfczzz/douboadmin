@@ -1,10 +1,29 @@
-<view class="mic {{state}}" catchtouchstart="start" catchtouchmove="move" catchtouchend="end" catchtouchcancel="cancel"
-  aria-role="button" aria-label="按住麦克风说话">
-  <t-loading wx:if="{{state==='working'||state==='stopping'}}" size="18px" />
-  <t-icon wx:else name="microphone" size="20" />
-  <view wx:if="{{state}}" class="mic-hint" aria-live="polite">
-    <text wx:if="{{state==='working'||state==='stopping'}}">正在识别中</text>
-    <text wx:elif="{{state==='cancel'}}">松手取消</text>
-    <block wx:else><text>松手转文字 · 上滑取消</text><text class="mic-time">{{seconds}}s</text></block>
+<view class="voice-row">
+  <view class="voice-field {{mode||state?'is-hidden':''}}"><slot /></view>
+  <view wx:if="{{mode||state}}" class="voice-pad {{state}}" hover-class="{{state?'none':'voice-pressed'}}"
+    catchtouchstart="start" catchtouchmove="move" catchtouchend="end" catchtouchcancel="cancel"
+    aria-role="button" aria-disabled="{{disabled||state==='working'||state==='stopping'}}"
+    aria-label="{{state==='working'||state==='stopping'?'正在识别中':state==='cancel'?'松开手指，取消语音':state==='recording'?'松手转文字，上滑取消':'按住说话'}}">
+    <view class="voice-caption" aria-live="polite">
+      <block wx:if="{{state==='working'||state==='stopping'}}">
+        <t-loading size="15px" /><text>正在识别中…</text>
+      </block>
+      <block wx:elif="{{state==='recording'}}">
+        <view class="record-dot" />
+        <text class="voice-clock">{{clock}}</text>
+      </block>
+      <block wx:elif="{{state==='cancel'}}">
+        <t-icon name="close" size="16" /><text>松开手指，取消语音</text>
+      </block>
+      <block wx:else>
+        <t-icon name="microphone-1" size="18" /><text>按住说话</text>
+      </block>
+    </view>
+    <text wx:if="{{state==='recording'}}" class="voice-hint">松手转文字 · 上滑取消</text>
+  </view>
+  <view wx:if="{{available||state}}" class="voice-key {{mode?'is-mode':''}} {{state?'is-hidden':''}}" hover-class="{{state||disabled?'none':'voice-pressed'}}"
+    catchtouchstart="touchKey" catchtouchmove="move" catchtouchend="endKey" catchtouchcancel="cancel"
+    aria-role="button" aria-disabled="{{!!state||disabled}}" aria-label="{{mode?'切换到键盘':'切换到语音输入，也可长按说话'}}">
+    <t-icon name="{{mode?'keyboard':'microphone-1'}}" size="20" />
   </view>
 </view>

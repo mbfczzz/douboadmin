@@ -31,7 +31,7 @@
         </view>
         <text class="completed-title">{{item.shortTitle}}</text>
         <view class="work-meta">
-          <text>{{item.kindText}}</text>
+          <text>{{item.input.kind==='video'&&item.input.feature==='remake'?'一键复刻':item.kindText}}</text>
           <text>{{item.time}}</text>
         </view>
       </view>

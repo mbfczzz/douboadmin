@@ -59,6 +59,36 @@ func TestJobQueryParsesModelAndShanghaiDateRange(t *testing.T) {
 	}
 }
 
+func TestVideoWorksIncludeRemakeResultWithSource(t *testing.T) {
+	a, user, _ := activationFixture(t)
+	activate(t, a, "user-a")
+	add := func(key, owner, status string, input core.JobInput) core.Job {
+		t.Helper()
+		j := core.NewJob(owner, key, input)
+		j.Status = status
+		if _, err := a.Store.CreateJob(t.Context(), j); err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	remake := core.JobInput{Kind: "video", Feature: "remake", Model: "demo-video", Prompt: "复刻成片"}
+	finished := add("remake-result", "user-a", "succeeded", remake)
+	add("remake-pending", "user-a", "queued", remake)
+	add("remake-foreign", "user-b", "succeeded", remake)
+	add("remake-original", "user-a", "succeeded", core.JobInput{Kind: "import", Purpose: "remake"})
+
+	for _, path := range []string{"/api/jobs?page=1&works=true", "/api/jobs?page=1&works=true&kind=video"} {
+		w := call(a, "GET", path, user, "", nil)
+		var page core.JobPage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &page) != nil || page.Total != 1 || len(page.Items) != 1 {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+		if j := page.Items[0]; j.ID != finished.ID || j.Input.Feature != "remake" {
+			t.Fatalf("%s: got job %s with source %q", path, j.ID, j.Input.Feature)
+		}
+	}
+}
+
 func TestAdminJobPageIncludesSettledPoints(t *testing.T) {
 	a, _, admin := activationFixture(t)
 	user, err := a.Store.Get(t.Context(), "users", "user-a")

@@ -149,6 +149,7 @@ test("the 一键复刻 preset sends the original as its reference clip", async (
   h.api.submitInput = async (value, _channel, _quiet, said) => { input = value; details = said; return { id: "job" }; };
   page.setData({ feature: "remake", assets: [{ ...asset("orig", "video"), isVideo: true }, { ...asset("pic"), isImage: true }], prompt: "复刻", hasPrompt: true });
   await page.generate();
+  assert.equal(input.feature, "remake");
   assert.deepEqual(Array.from(input.assets), ["orig-clip", "pic"]);
   assert.deepEqual(clipped, [["orig", 30]]);
   // Confirmed with what the editor shows: its references by number, and how the original goes.

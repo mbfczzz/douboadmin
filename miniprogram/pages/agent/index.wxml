@@ -186,15 +186,14 @@
       </view></scroll-view>
     </view>
     <view class="composer-row">
-      <block>
+      <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{materials}}" max="{{limit}}" grow="{{5}}" placeholder="{{attached.length?'说说想怎么分析，或直接发送':messages.length?'继续说说要怎么改…':'说说你的创作想法…'}}" bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
-        <text wx:if="{{prompt.length>limit*0.8&&!(current||priceHint)}}" class="composer-count {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
-        <voice-input wx:if="{{voiceReady||voiceBusy}}" class="composer-voice" disabled="{{busy||!voiceReady}}" bind:text="voiceText" bind:busy="voiceBusy" />
-        <view wx:if="{{replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
-        <view wx:else class="send {{(prompt||attached.length)&&!busy&&!uploading&&!voiceBusy?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送">
-          <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading&&!voiceBusy?'dark':'muted'}}.png" />
-        </view>
-      </block>
+      </voice-input>
+      <text wx:if="{{!voiceMode&&!voiceBusy&&prompt.length>limit*0.8&&!(current||priceHint)}}" class="composer-count {{prompt.length>=limit?'full':''}}">{{prompt.length}}/{{limit}}</text>
+      <view wx:if="{{!voiceMode&&!voiceBusy&&replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
+      <view wx:elif="{{!voiceMode&&!voiceBusy}}" class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送" aria-disabled="{{busy||uploading}}">
+        <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading?'dark':'muted'}}.png" />
+      </view>
     </view>
   </view>
 </view>

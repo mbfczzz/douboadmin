@@ -16,7 +16,8 @@
   margin-left: 6px;
 }
 .composer-voice {
-  flex: none;
+  flex: 1;
+  min-width: 0;
 }
 .attach-btn {
   display: flex;

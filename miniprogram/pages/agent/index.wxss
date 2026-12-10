@@ -208,8 +208,6 @@
 }
 /* The thumbnail editor (components/prompt-editor): one line of 22px, growing to five. */
 .composer-input {
-  flex: 1;
-  width: 0; /* let flex size it */
   padding: 9px 0;
 }
 .composer-count.full {

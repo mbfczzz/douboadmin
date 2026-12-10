@@ -20,7 +20,7 @@ export function openVoiceStream(token: string) {
     socket?.close({ code: 1000, fail() {} });
     result(value);
   };
-  const disconnected = () => settle(finishing && open ? { error: "语音连接已断开，请再说一次" } : "fallback");
+  const disconnected = () => settle("fallback");
   function send() {
     if (!socket || !open || sending || ended || !queue.length) return;
     sending = true;
@@ -42,8 +42,11 @@ export function openVoiceStream(token: string) {
     if (ended) return void socket?.close({ code: 1000, fail() {} });
     socket.onOpen(() => {
       if (ended) return;
-      if (!finishing) clearTimeout(timer);
+      clearTimeout(timer);
       open = true;
+      if (finishing) {
+        timer = setTimeout(() => settle({ error: "语音识别超时，请再说一次" }), 12000);
+      }
       send();
     });
     socket.onError(disconnected);

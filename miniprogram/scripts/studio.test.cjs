@@ -118,6 +118,7 @@ test("生成同款 picks a fitting model, has the server write the description a
   await detail.generateRemake();
   const [input, channel] = submitted[0];
   assert.equal(channel, "remake");
+  assert.equal(input.feature, "remake");
   assert.equal(input.model, "both", "a model taking the video and the picture");
   assert.equal(input.duration, 15);
   assert.equal(input.mode, "omni_ref");

@@ -56,6 +56,7 @@ Page({
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
     voiceReady: false, // 按住说话 can be offered (the server's recognition is set up)
+    voiceMode: false,
     voiceBusy: false, // held or turning into text: the toggle waits (the words would be lost)
     audio: null as AudioLimit, // what a reference audio may be (the longest a video model takes); null: no 音频 button
     // 录音 / 试听 (components/audio-recorder): listening only when recordMax is 0.
@@ -157,7 +158,7 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
   },
   async send() {
-    if (this.data.busy || this.data.voiceBusy) return;
+    if (this.data.busy || this.data.voiceBusy || this.data.voiceMode) return;
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).
     const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;

@@ -53,8 +53,9 @@ Component({
       const ops = toDelta(this.self().shown || "", this.data.assets as never[]);
       const parts = ops.map((op) => (typeof op.insert === "string" ? { text: op.insert } : { image: true }));
       this.setData({ parts }, () => {
-        this.createSelectorQuery().select(".mirror").boundingClientRect((r: { height?: number } | null) => {
-          const shown = Math.ceil(r?.height || 0);
+        this.createSelectorQuery().select(".mirror").boundingClientRect((r: { height?: number; width?: number } | null) => {
+          if (!r || !r.width) return;
+          const shown = Math.ceil(r.height || 0);
           const height = Math.min(this.data.grow * LINE, Math.max(LINE, shown));
           if (height !== this.data.height) this.setData({ height });
         }).exec();
