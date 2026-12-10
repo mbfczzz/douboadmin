@@ -74,6 +74,9 @@ type Server struct {
 	MixTools mixrender.Tools
 	// Speech hears the videos' words for AI混剪 语音转文字; nil or no key: off.
 	Speech *speech.Client
+	// VoiceInputOff hides 按住说话 though Speech is set up (SPEECH_VOICE_INPUT
+	// =off: its 极速版 resource is not opened in the console).
+	VoiceInputOff bool
 	// errorRules caches 错误归档 for failure views (error_rules.go).
 	errorRules errorRules
 	featured   featuredLists // 优秀作品's list, kept a minute (featured_cache.go)

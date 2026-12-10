@@ -1,0 +1,14 @@
+<view class="voice-hold {{state}}" id="hold" bindtouchstart="start" catchtouchmove="move" bindtouchend="end" bindtouchcancel="cancel" aria-role="button" aria-label="按住说话，松开转成文字，上滑取消">
+  <t-loading wx:if="{{state==='busy'}}" size="16px" />
+  <t-icon wx:elif="{{!state}}" name="microphone" size="18" />
+  <text>{{state==='busy'?'正在转文字…':state==='cancel'?'松开 取消':state==='recording'?'松开 转文字':'按住 说话'}}</text>
+</view>
+<view wx:if="{{state==='recording'||state==='cancel'}}" class="voice-layer {{state}}" style="--above: {{above}}px">
+  <view class="voice-bubble">
+    <view class="voice-wave"><view wx:for="{{bars}}" wx:key="index" class="voice-bar" style="animation-duration: {{item.d}}s; animation-delay: -{{item.o}}s; height: {{item.h}}px" /></view>
+    <view class="voice-tail" />
+  </view>
+  <text class="voice-time">{{left?'还可以说 '+left+' 秒':clock}}</text>
+  <view class="voice-cancel"><t-icon name="close" size="24" /></view>
+  <text class="voice-tip">{{state==='cancel'?'松开手指，取消这段':'上滑到 × 取消'}}</text>
+</view>

@@ -124,9 +124,30 @@ export function upload(
   expectedToken?: string,
   onProgress?: (percent: number) => void,
 ): Promise<Row<Asset>> {
-  return login(avatar ? "profile" : "upload").then(
+  return sendFile<Row<Asset>>(path, "/api/assets" + (avatar ? "?purpose=avatar" : ""), avatar ? "profile" : "upload", onProgress ? 1200000 : 90000, (d) => {
+    d.data.url = media(d.data.url);
+    return d;
+  }, expectedToken, onProgress);
+}
+
+// 语音输入: a recording's words (豆包语音 极速版 on the server; the audio is not kept).
+export function transcribeVoice(path: string): Promise<string> {
+  return sendFile<{ text: string }>(path, "/api/speech/transcribe", "upload", 30000, (d) => d).then((d) => d.text || "");
+}
+
+// A file posted as "file" with the session, its reply read (errors as a request's).
+function sendFile<T>(
+  path: string,
+  route: string,
+  purpose: "profile" | "upload",
+  timeout: number,
+  read: (d: T) => T,
+  expectedToken?: string,
+  onProgress?: (percent: number) => void,
+): Promise<T> {
+  return login(purpose).then(
     () =>
-      trialDebug(() => new Promise<Row<Asset>>((resolve, reject) => {
+      trialDebug(() => new Promise<T>((resolve, reject) => {
         const sentToken = sessionToken();
         if (expectedToken !== undefined && sentToken !== expectedToken) {
           reject(new AuthCancelledError());
@@ -141,11 +162,11 @@ export function upload(
           return;
         }
         const task = wx.uploadFile({
-          url: API_BASE + "/api/assets" + (avatar ? "?purpose=avatar" : ""),
+          url: API_BASE + route,
           filePath: path,
           name: "file",
           header: { ...clientCapabilityHeaders, Authorization: "Bearer " + sentToken },
-          timeout: onProgress ? 1200000 : 90000,
+          timeout,
           success(r) {
             try {
               if (storedToken() !== sentToken) throw new AuthCancelledError();
@@ -169,8 +190,7 @@ export function upload(
               }
               if (r.statusCode >= 400)
                 throw new RequestError(r.statusCode, d.error || "上传失败");
-              d.data.url = media(d.data.url);
-              resolve(d);
+              resolve(read(d));
             } catch (e) {
               reject(e);
             }

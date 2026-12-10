@@ -73,6 +73,9 @@ func SniffMP3(head []byte) bool {
 	return next
 }
 
+// SkipID3: the bytes after an ID3v2 tag at the start (all of them without one).
+func SkipID3(b []byte) []byte { return b[min(id3Size(b), len(b)):] }
+
 // id3Size skips an ID3v2 tag at the start (its size is syncsafe).
 func id3Size(b []byte) int {
 	if len(b) < 10 || string(b[:3]) != "ID3" {

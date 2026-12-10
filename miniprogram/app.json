@@ -61,7 +61,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于录制创作时使用的参考音频"
+      "desc": "用于录制创作时使用的参考音频和语音输入"
     }
   },
   "tabBar": {

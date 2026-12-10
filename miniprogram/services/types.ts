@@ -187,6 +187,7 @@ export interface Config {
   uiArt?: Record<string, string>; // signed HTTPS addresses of media/ui-art pictures
   activationRequired?: boolean;
   completionTemplateId?: string;
+  voiceInput?: boolean; // 按住说话 (豆包语音 configured on the server)
   relayConfigured: boolean;
   mixAvailable: boolean;
   mixMessage?: string;

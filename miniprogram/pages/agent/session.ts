@@ -8,6 +8,7 @@ import { editorAsset } from "../../utils/editor-assets";
 import { materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
+import { keyboardBack } from "./voice";
 
 // A draft's unsent attachments leave its project when the user moves on
 // (awaited: once the page shows another project, its list is not this one's).
@@ -33,7 +34,7 @@ const skillHints = (skills: Skill[], id?: string) => {
 };
 
 type Page = {
-  data: { session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean; prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean; mentioned?: boolean }[]; messages: ChatMessage[] };
+  data: { session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean; prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean; mentioned?: boolean }[]; messages: ChatMessage[]; voiceBusy?: boolean };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
   load(force?: boolean): Promise<void>;
@@ -121,7 +122,7 @@ export const sessionHandlers = {
       if (this.destroyed) return;
       remember(row.id);
       // A new project starts with an empty draft (no attachments or edit from the last one).
-      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false });
+      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false, ...(skill.starter ? keyboardBack(this.data) : {}) });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();

@@ -92,7 +92,8 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 		completion = a.Config.CompletionTemplateID
 	}
 	reply(w, 200, map[string]any{"brandIcon": a.brandIcon(r.Context()), "uiArt": a.uiArtURLs(r.Context()), "demo": false, "demoLogin": a.demoLoginEnabled(), "wechatLogin": a.Config.WeChatAppID != "" && a.Config.WeChatSecret != "", "wechatPhoneLogin": a.Config.WeChatAppID != "" && a.Config.WeChatSecret != "",
-		"activationRequired": a.Config.RequireActivation, "storage": a.Config.Storage, "models": models, "categories": categories, "relayConfigured": a.Relay.Ready(), "mixAvailable": false, "mixMessage": "混剪功能暂未开放", "completionTemplateId": completion})
+		"activationRequired": a.Config.RequireActivation, "storage": a.Config.Storage, "models": models, "categories": categories, "relayConfigured": a.Relay.Ready(), "mixAvailable": false, "mixMessage": "混剪功能暂未开放", "completionTemplateId": completion,
+		"voiceInput": a.voiceReady()}) // 按住说话: 豆包语音 configured
 }
 
 // DeepSeek / 豆包 chat models are called directly, relay or not.

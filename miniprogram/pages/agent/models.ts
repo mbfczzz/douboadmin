@@ -43,7 +43,7 @@ export const agentModels = {
     const config = await loadConfig();
     const models = chatModels(config);
     if (this.destroyed) return;
-    this.setData({ audio: audioLimit(config.models) }); // 音频: only while a video model takes it
+    this.setData({ audio: audioLimit(config.models), voiceReady: !!config.voiceInput }); // 音频: only while a video model takes it; 按住说话: while recognition is set up
     const saved = wx.getStorageSync(STORE) as string;
     const current = preferredChat(models, saved);
     const model = current?.id || "";

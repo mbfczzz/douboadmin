@@ -1,0 +1,107 @@
+// The microphone is one for the whole mini-program (wx.getRecorderManager):
+// whoever records holds it and gets its stop and error; a call or another
+// app's sound ends the recording there, kept so far. Used by the 录音 sheet
+// (components/audio-recorder) and 语音输入 (components/voice-input).
+//
+// WeChat's recorder is slow to start and stop: a stop asked before it has
+// started is kept until it starts, and the stop of a recording given up
+// (dropped) is swallowed, not handed to the next one; a new one waits until
+// the old one has stopped (record throws "录音还在结束").
+export type Recorded = { tempFilePath: string; duration: number; fileSize: number };
+export type Listener = { stopped(res: Recorded): void; failed(message: string): void };
+
+let holder: Listener | null = null;
+let errorsTo: Listener | null = null; // a dropped one still hears why it failed (no permission)
+let phase: "idle" | "starting" | "live" | "stopping" = "idle";
+let stopWhenStarted = false;
+let wired = false;
+let announcesStart = false; // the recorder says when it has started (onStart)
+
+export function microphone() {
+  const r = wx.getRecorderManager();
+  if (!wired) {
+    wired = true;
+    announcesStart = typeof r.onStart === "function";
+    r.onStart?.(() => {
+      phase = "live";
+      if (stopWhenStarted) (stopWhenStarted = false), (phase = "stopping"), r.stop();
+    });
+    r.onStop((res) => {
+      const who = holder;
+      phase = "idle";
+      holder = errorsTo = null;
+      stopWhenStarted = false;
+      who?.stopped(res as unknown as Recorded);
+    });
+    r.onError((e) => {
+      const who = holder || errorsTo;
+      phase = "idle";
+      holder = errorsTo = null;
+      stopWhenStarted = false;
+      who?.failed(e.errMsg || "");
+    });
+    r.onInterruptionBegin(() => holder && stop(holder));
+  }
+  return r;
+}
+
+// Starts recording for who; throws while another is still stopping.
+export function record(who: Listener, options: WechatMiniprogram.RecorderManagerStartOption) {
+  const r = microphone();
+  if (holder && holder !== who) stop(holder, true);
+  if (phase !== "idle") throw new Error("录音还在结束，请稍后再试");
+  holder = errorsTo = who;
+  phase = announcesStart ? "starting" : "live";
+  try {
+    r.start(options);
+  } catch (e) {
+    holder = errorsTo = null; // never started: nothing to deliver
+    phase = "idle";
+    throw e;
+  }
+}
+
+export const holds = (who: Listener) => holder === who;
+
+// Stops who's recording; drop: its stop is not delivered (left or cancelled).
+export function stop(who: Listener, drop = false) {
+  if (holder !== who) return;
+  if (drop) holder = null;
+  if (phase === "starting") stopWhenStarted = true; // stopped as soon as it starts
+  else if (phase === "live") (phase = "stopping"), microphone().stop();
+}
+
+// Why recording failed, said the same everywhere: the privacy guide not
+// declaring 录音 (the admin's to fix), the permission refused (settings).
+export function microphoneFailed(message: string) {
+  if (/privacy agreement|scope is not declared/i.test(message)) {
+    wx.showModal({ title: "录音功能暂不可用", content: "当前小程序尚未在微信《用户隐私保护指引》中声明录音用途，请联系管理员完成配置后再试。", showCancel: false });
+    return "privacy";
+  }
+  if (/auth|permission|deny/i.test(message)) {
+    wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && wx.openSetting({}) });
+    return "permission";
+  }
+  return "";
+}
+
+// 按住说话 asks for the microphone before a press records (WeChat's dialog
+// would take the finger off the bar): "yes" it may record, "now" just
+// allowed (the next press records), "no" refused (said).
+let granted = false;
+export function microphoneAllowed(): Promise<"yes" | "now" | "no"> {
+  if (granted) return Promise.resolve("yes");
+  return new Promise((resolve) => {
+    wx.getSetting({
+      success: (s) => {
+        if (s.authSetting["scope.record"]) return (granted = true), resolve("yes");
+        wx.authorize({
+          scope: "scope.record",
+          success: () => ((granted = true), resolve("now")),
+          fail: (e) => (microphoneFailed(e.errMsg || "authorize:fail auth deny"), resolve("no")),
+        });
+      },
+      fail: () => resolve("yes"), // not known: the recorder asks itself
+    });
+  });
+}

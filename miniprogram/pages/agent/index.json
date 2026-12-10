@@ -7,6 +7,7 @@
     "model-picker": "/components/model-picker/index",
     "prompt-editor": "/components/prompt-editor/index",
     "choice-sheet": "/components/choice-sheet/index",
-    "audio-recorder": "/components/audio-recorder/index"
+    "audio-recorder": "/components/audio-recorder/index",
+    "voice-input": "/components/voice-input/index"
   }
 }

@@ -4,7 +4,8 @@
 // in seconds, size); "close" when left. Given src (an audio reference, its
 // length), it opens on that to listen to: 重录 records one in its place
 // (when max reaches min), 完成 keeps it.
-type Recorded = { tempFilePath: string; duration: number; fileSize: number };
+import { record, stop, holds, microphoneFailed } from "../../services/microphone";
+import type { Recorded } from "../../services/microphone";
 type RecorderData = { show: boolean; max: number; min: number; src: string; length: number; title: string; kept: boolean; state: string; clock: string; maxClock: string; percent: number; run: number; playing: boolean; hint: string };
 type RecorderSelf = {
   data: RecorderData;
@@ -24,20 +25,6 @@ type RecorderSelf = {
   close(): void;
 };
 
-// The recorder is one for the whole mini-program: its events go to the sheet recording.
-let active: RecorderSelf | null = null;
-let wired = false;
-function recorder() {
-  const r = wx.getRecorderManager();
-  if (!wired) {
-    wired = true;
-    r.onStop((res) => active?.stopped(res as unknown as Recorded));
-    r.onError((e) => active?.failed(e.errMsg || ""));
-    // A call or another app's sound: the recording ends there, kept so far.
-    r.onInterruptionBegin(() => active && r.stop());
-  }
-  return r;
-}
 // While recording the screen stays on; a light buzz marks start and end.
 const awake = (on: boolean) => wx.setKeepScreenOn?.({ keepScreenOn: on, fail: () => undefined });
 const buzz = () => wx.vibrateShort?.({ type: "light", fail: () => undefined });
@@ -87,17 +74,16 @@ Component({
     // Leaving: a recording stops and is dropped, a playback stops.
     quiet(this: RecorderSelf) {
       clearInterval(this.timer);
-      if (active === this && this.data.state === "recording") (active = null), recorder().stop(), awake(false);
+      if (holds(this) && this.data.state === "recording") stop(this, true), awake(false);
       this.player?.stop();
       this.setData({ playing: false });
     },
     toggle(this: RecorderSelf) {
-      if (this.data.state === "recording") return recorder().stop();
+      if (this.data.state === "recording") return stop(this);
       if (this.data.state === "done") return this.play();
-      active = this;
       this.started = Date.now();
       try {
-        recorder().start({ duration: this.data.max * 1000, format: "mp3", sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 128000 });
+        record(this, { duration: this.data.max * 1000, format: "mp3", sampleRate: 44100, numberOfChannels: 1, encodeBitRate: 128000 });
       } catch (e) {
         this.failed((e as Error).message);
         return;
@@ -114,7 +100,6 @@ Component({
     },
     stopped(this: RecorderSelf, res: Recorded) {
       clearInterval(this.timer);
-      active = null;
       awake(false);
       buzz();
       const seconds = (res.duration || Date.now() - this.started) / 1000;
@@ -127,20 +112,10 @@ Component({
     },
     failed(this: RecorderSelf, message: string) {
       clearInterval(this.timer);
-      active = null;
       awake(false);
       this.idle();
-      if (/privacy agreement|scope is not declared/i.test(message)) {
-        this.setData({ hint: "录音功能尚未完成微信隐私配置，请联系管理员" });
-        return void wx.showModal({
-          title: "录音功能暂不可用",
-          content: "当前小程序尚未在微信《用户隐私保护指引》中声明录音用途，请联系管理员完成配置后再试。",
-          showCancel: false,
-        });
-      }
-      if (/auth|permission|deny/i.test(message))
-        return void wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && wx.openSetting({}) });
-      this.setData({ hint: "录音没有成功，请重试" });
+      const why = microphoneFailed(message);
+      this.setData({ hint: why === "privacy" ? "录音功能尚未完成微信隐私配置，请联系管理员" : why ? this.data.hint : "录音没有成功，请重试" });
     },
     play(this: RecorderSelf) {
       if (!this.recorded) return;
