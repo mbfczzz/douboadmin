@@ -6,6 +6,7 @@
     "video-cover": "/components/video-cover/index",
     "points-balance": "/components/points-balance/index",
     "model-picker": "/components/model-picker/index",
-    "t-loading": "tdesign-miniprogram/loading/loading"
+    "t-loading": "tdesign-miniprogram/loading/loading",
+    "audio-recorder": "/components/audio-recorder/index"
   }
 }

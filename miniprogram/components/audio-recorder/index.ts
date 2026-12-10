@@ -1,9 +1,11 @@
 // 录音 for a reference audio: up to max seconds (what the model still
 // takes; the recorder stops itself there), at least min, MP3. Played back
 // before 使用, which hands the file to the page ("done": path, duration
-// in seconds, size); "close" when left.
+// in seconds, size); "close" when left. Given src (an audio reference, its
+// length), it opens on that to listen to: 重录 records one in its place
+// (when max reaches min), 完成 keeps it.
 type Recorded = { tempFilePath: string; duration: number; fileSize: number };
-type RecorderData = { show: boolean; max: number; min: number; state: string; clock: string; maxClock: string; percent: number; run: number; playing: boolean; hint: string };
+type RecorderData = { show: boolean; max: number; min: number; src: string; length: number; title: string; kept: boolean; state: string; clock: string; maxClock: string; percent: number; run: number; playing: boolean; hint: string };
 type RecorderSelf = {
   data: RecorderData;
   setData(v: Partial<RecorderData>): void;
@@ -13,10 +15,12 @@ type RecorderSelf = {
   timer: number;
   player?: WechatMiniprogram.InnerAudioContext;
   reset(): void;
+  idle(): void;
   quiet(): void;
   stopped(res: Recorded): void;
   failed(message: string): void;
   play(): void;
+  listened(): { clock: string; maxClock: string };
   close(): void;
 };
 
@@ -44,10 +48,12 @@ Component({
     show: { type: Boolean, value: false },
     max: { type: Number, value: 15 },
     min: { type: Number, value: 2 },
+    src: { type: String, value: "" },
+    length: { type: Number, value: 0 },
   },
-  data: { state: "idle", clock: "0:00", maxClock: "0:15", percent: 0, run: 0, playing: false, hint: "" },
+  data: { title: "录音", kept: false, state: "idle", clock: "0:00", maxClock: "0:15", percent: 0, run: 0, playing: false, hint: "" },
   observers: {
-    "show, max, min"(this: RecorderSelf, show: boolean) {
+    "show, max, min, src"(this: RecorderSelf, show: boolean) {
       if (show) this.reset();
       else this.quiet();
     },
@@ -66,9 +72,17 @@ Component({
     },
   },
   methods: {
+    // Opened: on the audio given (to listen to), else ready to record.
     reset(this: RecorderSelf) {
+      const { src, length, max } = this.data;
+      if (!src) return this.idle();
+      this.recorded = { tempFilePath: src, duration: length, fileSize: 0 };
+      // Its length alone (no limit beside it); the bar follows the playback.
+      this.setData({ title: "参考音频", kept: true, state: "done", clock: clock(length), maxClock: "", percent: 0, run: 0, playing: false, hint: max >= this.data.min ? "点击播放试听，不满意可以重录" : "点击播放试听" });
+    },
+    idle(this: RecorderSelf) {
       this.recorded = undefined;
-      this.setData({ state: "idle", clock: "0:00", maxClock: clock(this.data.max), percent: 0, run: 0, playing: false, hint: `点击开始录音，最短 ${this.data.min} 秒，最长 ${this.data.max} 秒` });
+      this.setData({ title: "录音", kept: false, state: "idle", clock: "0:00", maxClock: clock(this.data.max), percent: 0, run: 0, playing: false, hint: `点击开始录音，最短 ${this.data.min} 秒，最长 ${this.data.max} 秒` });
     },
     // Leaving: a recording stops and is dropped, a playback stops.
     quiet(this: RecorderSelf) {
@@ -105,7 +119,7 @@ Component({
       buzz();
       const seconds = (res.duration || Date.now() - this.started) / 1000;
       if (seconds < this.data.min) {
-        this.reset();
+        this.idle();
         return this.setData({ hint: `录音太短，至少需要 ${this.data.min} 秒，请重新录` });
       }
       this.recorded = { ...res, duration: seconds };
@@ -115,7 +129,7 @@ Component({
       clearInterval(this.timer);
       active = null;
       awake(false);
-      this.reset();
+      this.idle();
       if (/privacy agreement|scope is not declared/i.test(message)) {
         this.setData({ hint: "录音功能尚未完成微信隐私配置，请联系管理员" });
         return void wx.showModal({
@@ -131,21 +145,38 @@ Component({
     play(this: RecorderSelf) {
       if (!this.recorded) return;
       if (!this.player) {
+        wx.setInnerAudioOption?.({ obeyMuteSwitch: false, fail: () => undefined }); // heard with an iPhone's mute switch on
         this.player = wx.createInnerAudioContext();
-        this.player.onEnded(() => this.setData({ playing: false }));
-        this.player.onStop(() => this.setData({ playing: false }));
+        // Late events (after 重录 or closing) leave a recording's bar alone.
+        const live = () => this.data.playing && this.data.state === "done";
+        this.player.onEnded(() => live() && this.setData({ playing: false, percent: 100, ...this.listened() }));
+        // Playing: the bar follows (about four times a second), the time reads
+        // where it is of the whole; ended or stopped, the length again.
+        this.player.onTimeUpdate(() => {
+          const p = this.player;
+          if (!p || !(p.duration > 0) || !live()) return;
+          this.setData({ percent: Math.min(100, Math.round((p.currentTime / p.duration) * 100)), clock: clock(p.currentTime), maxClock: clock(p.duration) });
+        });
+        this.player.onStop(() => this.data.state === "done" && this.setData({ playing: false, ...this.listened() }));
+        this.player.onError(() => (this.setData({ playing: false }), wx.showToast({ title: "音频播放失败，请重试", icon: "none" })));
       }
       if (this.data.playing) return this.player.pause(), this.setData({ playing: false });
-      this.player.src = this.recorded.tempFilePath;
+      if (this.player.src !== this.recorded.tempFilePath) this.player.src = this.recorded.tempFilePath; // paused: goes on from there
       this.player.play();
-      this.setData({ playing: true });
+      this.setData({ playing: true, run: 0.3 });
+    },
+    // The time shown when not playing: the length (and the limit, recording).
+    listened(this: RecorderSelf) {
+      const length = this.recorded?.duration || 0;
+      return { clock: clock(length), maxClock: this.data.kept ? "" : clock(this.data.max) };
     },
     redo(this: RecorderSelf) {
       this.player?.stop();
-      this.reset();
+      this.idle();
     },
     use(this: RecorderSelf) {
       if (!this.recorded) return; // a second tap: already on its way
+      if (this.data.kept) return this.close(); // the audio given, kept as it is
       this.player?.stop();
       const { tempFilePath: path, duration, fileSize: size } = this.recorded;
       this.recorded = undefined;

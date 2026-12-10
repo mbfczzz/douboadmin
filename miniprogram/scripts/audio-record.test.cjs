@@ -33,7 +33,7 @@ test("the recorder keeps to the model's length", () => {
   let stops = 0;
   h.wx.getRecorderManager = () => ({ onStop: (f) => (handlers.stop = f), onError: (f) => (handlers.error = f), onInterruptionBegin: (f) => (handlers.interrupt = f), start: (o) => started.push(o), stop: () => stops++ });
   const played = [];
-  h.wx.createInnerAudioContext = () => ({ onEnded() {}, onStop() {}, play() { played.push(this.src); }, pause() {}, stop() {} });
+  h.wx.createInnerAudioContext = () => ({ onEnded() {}, onStop() {}, onTimeUpdate() {}, onError() {}, play() { played.push(this.src); }, pause() {}, stop() {} });
   const c = h.component("components/audio-recorder");
   const done = [];
   c.triggerEvent = (name, detail) => done.push([name, detail]);

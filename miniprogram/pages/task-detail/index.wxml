@@ -131,9 +131,10 @@
       <view wx:elif="{{assetError}}" class="error-box" bindtap="loadAssets">{{assetError}}</view>
       <view wx:elif="{{!assets.length}}" class="detail-empty">未添加参考素材</view>
       <view class="asset-grid">
-        <view class="asset-row" wx:for="{{assets}}" wx:key="id" data-id="{{item.id}}" bindtap="previewChip" aria-role="button" aria-label="{{(item.isVideo?'播放':'查看')+item.label}}">
+        <view class="asset-row" wx:for="{{assets}}" wx:key="id" data-id="{{item.id}}" bindtap="previewChip" aria-role="button" aria-label="{{(item.isVideo||item.kind==='audio'?'播放':'查看')+item.label}}">
           <image wx:if="{{item.isImage}}" class="asset-thumb" src="{{item.data.url}}" mode="aspectFill" lazy-load />
           <view wx:elif="{{item.isVideo&&item.data.thumbnailUrl}}" class="asset-video"><image class="asset-thumb" src="{{item.data.thumbnailUrl}}" mode="aspectFill" lazy-load /><image class="gl gl-20 asset-play" src="/assets/glyphs/play-muted.png" /></view>
+          <view wx:elif="{{item.kind==='audio'}}" class="asset-file"><t-icon name="sound" size="24" /></view>
           <view wx:else class="asset-file"><image class="gl gl-24" src="/assets/glyphs/{{item.kind==='video'?'video-muted':'file-muted'}}.png" /></view>
           <text>{{item.label}}</text>
         </view>
@@ -148,3 +149,4 @@
   </view>
 </view>
 <ui-dialog id="ui-dialog" />
+<audio-recorder show="{{!!audioSrc}}" max="{{0}}" src="{{audioSrc}}" length="{{audioLength}}" bind:close="closeAudio" />

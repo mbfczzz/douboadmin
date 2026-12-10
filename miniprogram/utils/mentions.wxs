@@ -80,4 +80,9 @@ function label(assets, index) {
   for (var i = 0; i <= index; i++) if (a.isImage ? assets[i].isImage : assets[i].isVideo) n++;
   return (a.isImage ? "图" : "视频") + n;
 }
-module.exports = { segments: segments, marks: marks, list: list, any: any, label: label };
+// An audio reference's length on its tile: "0:12".
+function length(seconds) {
+  var s = Math.round(seconds || 0), r = s % 60;
+  return Math.floor(s / 60) + ":" + (r < 10 ? "0" : "") + r;
+}
+module.exports = { segments: segments, marks: marks, list: list, any: any, label: label, length: length };

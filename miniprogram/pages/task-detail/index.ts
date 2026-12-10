@@ -22,6 +22,8 @@ Page({
   ...remakeHandlers,
   ...swapHandlers,
   data: {
+    audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
+    audioLength: 0,
     job: null as ReturnType<typeof jobView> | null,
     loading: true,
     loadError: "",
@@ -201,12 +203,17 @@ Page({
     const current = String(e.currentTarget.dataset.url || "");
     if (urls.includes(current)) wx.previewImage({ urls, current });
   },
-  // A reference (a tile under 参考素材 or a chip in the prompt): images open the gallery, videos play.
+  // A reference (a tile under 参考素材 or a chip in the prompt): images open
+  // the gallery, videos play, audio plays in the sheet.
   previewChip(e: WechatMiniprogram.TouchEvent) {
     const assets: ReturnType<typeof assetViews> = this.data.assets;
     const a = assets.find((x) => x.id === e.currentTarget.dataset.id);
     if (a?.isVideo) playVideo(this, a.data.url, a.label);
+    else if (a?.kind === "audio") this.setData({ audioSrc: a.data.url, audioLength: a.data.duration || 0 });
     else if (a) this.previewAsset({ currentTarget: { dataset: { url: a.data.url } } } as unknown as WechatMiniprogram.TouchEvent);
+  },
+  closeAudio() {
+    this.setData({ audioSrc: "" });
   },
   togglePrompt() {
     this.setData({ promptOpen: !this.data.promptOpen });

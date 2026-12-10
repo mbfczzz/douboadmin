@@ -38,6 +38,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--ui-text);
   background: var(--ui-field);
 }
 /* A video shows its first frame with a play mark. */

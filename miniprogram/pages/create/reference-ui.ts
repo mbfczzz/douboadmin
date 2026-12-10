@@ -5,7 +5,7 @@ import { positionMention } from "./mention-position";
 import { replaceReference, removeOrReplace } from "./replace";
 import { playVideo } from "../../utils/play-video";
 import { addWorkReferences } from "../../services/creation/work-references";
-import { addAudio, useRecording } from "../../services/creation/record-reference";
+import { addAudio, useRecording, reviewAudio } from "../../services/creation/record-reference";
 
 type Editor = VisibleEditor & ReferenceEditor & { removeAsset(id: string): void };
 type Tap = WechatMiniprogram.TouchEvent;
@@ -23,7 +23,7 @@ export const referenceHandlers = {
   // The 音频 tile: 录音 or a file; the 录音 sheet's 使用 and close.
   addAudio(this: Editor) { return addAudio(this); },
   useRecording(this: Editor, e: WechatMiniprogram.CustomEvent<{ path: string; duration: number }>) { return useRecording(this, e.detail); },
-  closeRecord(this: Editor) { this.setData({ recordOpen: false }); },
+  closeRecord(this: Editor) { this.setData({ recordOpen: false, recordSrc: "", recordReplace: "" }); },
   // Typing again closes an open @ picker.
   focusPrompt(this: Editor) { cancelMention(this); this.setData({ promptFocus: true }); },
   blurPrompt(this: Editor) { this.setData({ promptFocus: false }); },
@@ -32,10 +32,12 @@ export const referenceHandlers = {
     this.setData({ keyboardHeight: Math.max(0, e.detail.height) });
     if (this.data.mentionOpen) positionMention(this);
   },
-  // Images open the in-page viewer (引用 / 替换 / 删除); videos play on the plugin's page.
+  // Images open the in-page viewer (引用 / 替换 / 删除); videos play on the
+  // plugin's page; audio plays in the 录音 sheet (试听, 重录).
   previewReference(this: Editor, e: Tap) {
     const asset = this.data.assets.find((a) => a.id === e.currentTarget.dataset.id);
     if (asset?.isVideo) playVideo(this, asset.data.url, "参考视频");
+    else if (asset && !asset.isImage) reviewAudio(this, asset.id);
     else void openReferencePreview(this, e.currentTarget.dataset.id);
   },
   pickMention(this: Editor, e: Tap) {

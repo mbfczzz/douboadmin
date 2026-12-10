@@ -4,10 +4,15 @@ import type { ModelChoice } from "./editor-types";
 export const creationData = {
   maxPromptChars: 20000,
   maxReferences: 0,
-  // 录音 (a reference audio): open, and its longest and shortest, seconds.
+  // 录音 (a reference audio): open, and its longest and shortest, seconds;
+  // an audio reference tapped opens it to listen to (recordSrc, its length)
+  // and 重录 replaces that one (recordReplace: its id).
   recordOpen: false,
   recordMax: 15,
   recordMin: 2,
+  recordSrc: "",
+  recordLength: 0,
+  recordReplace: "",
   kind: "video",
   runningTasks: 0,
   prompt: "",

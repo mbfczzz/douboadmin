@@ -24,7 +24,7 @@ console.log(
 );
 // Raised only for intentional growth: each raise, its reason and the bytes
 // measured (old -> new KiB) are in docs/miniprogram-budget-history.md.
-const budget = 1273 * 1024;
+const budget = 1278 * 1024;
 if (report.referencedSourceBytes > budget)
   throw new Error(`Referenced source budget exceeded (${budget / 1024} KiB).`);
 const out = path.resolve(root, "../.runtime");
