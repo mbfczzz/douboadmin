@@ -130,10 +130,10 @@ export function upload(
   }, expectedToken, onProgress);
 }
 
-// 语音输入: a recording's words (豆包语音 极速版 on the server; the audio is not kept).
+// 语音输入: a recording's words (豆包流式语音识别2.0 on the server; the audio is not kept).
 export function transcribeVoice(path: string): Promise<string> {
-  // 45 s: longer than the server waits for 豆包语音 (25 s), so its own answer comes back.
-  return sendFile<{ text: string }>(path, "/api/speech/transcribe", "upload", 45000, (d) => d).then((d) => d.text || "");
+  // A minute of recorded audio is sent to the streaming service at its real pace.
+  return sendFile<{ text: string }>(path, "/api/speech/transcribe", "upload", 95000, (d) => d).then((d) => d.text || "");
 }
 
 // A file posted as "file" with the session, its reply read (errors as a request's).

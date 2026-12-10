@@ -41,6 +41,22 @@ func TestTheNextMixShowsOtherParts(t *testing.T) {
 	}
 }
 
+// MySQL keeps microseconds: a completed mix and the next job can share one
+// timestamp. The existing history is still earlier from the reader's view.
+func TestMixUsageAtTheSameTimestampCounts(t *testing.T) {
+	s, at := store.NewMemory(), time.Now().UTC()
+	data := struct {
+		Uses []mixUse `json:"uses"`
+	}{[]mixUse{{Job: "before", At: at, Spans: [][2]float64{{1, 2}}}}}
+	if _, err := s.Put(t.Context(), "mix_usage", core.Record{ID: usageID("u", "v"), Owner: "u", Data: core.Data(data)}, 0); err != nil {
+		t.Fatal(err)
+	}
+	job := core.Job{ID: "now", UserID: "u", CreatedAt: at}
+	if used := (&Mix{Store: s}).used(t.Context(), job, "v"); len(used) != 1 {
+		t.Fatal(used)
+	}
+}
+
 // A video listed twice in one mix: every part it showed is remembered.
 func TestAVideoListedTwiceIsRememberedWhole(t *testing.T) {
 	s := store.NewMemory()

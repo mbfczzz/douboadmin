@@ -75,7 +75,7 @@ type Server struct {
 	// Speech hears the videos' words for AI混剪 语音转文字; nil or no key: off.
 	Speech *speech.Client
 	// VoiceInputOff hides 按住说话 though Speech is set up (SPEECH_VOICE_INPUT
-	// not "on": its 极速版 resource is opened in the console apart).
+	// not "on": 流式语音识别2.0 is opened in the console apart).
 	VoiceInputOff bool
 	// errorRules caches 错误归档 for failure views (error_rules.go).
 	errorRules errorRules

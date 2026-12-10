@@ -65,7 +65,7 @@
 | GET / DELETE | /hot/history | 最近关键词/清空近期搜索历史 |
 | GET / PUT | /admin/platform | 平台规则和连接状态 / `{version,data}` |
 | POST | /events | 用户授权后记录允许的业务事件 |
-| GET | /admin/dashboard | days 日期范围，真实业务统计和模型估算成本 |
+| GET | /admin/dashboard | days 日期范围，真实业务统计、模型调用成效排行和估算成本；页面仅展示后台模型名称，不展示内部 ID |
 | GET | /admin/monitor | 节点心跳、运行指标、队列、连接配置状态 |
 | GET | /admin/logs、/admin/alerts | 最近脱敏日志/告警 |
 | PUT | /admin/alerts/{id}/ack | 确认告警 |

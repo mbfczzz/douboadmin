@@ -1,0 +1,105 @@
+.model-performance .section-head > div {
+  display: grid;
+  gap: 3px;
+}
+.model-performance .section-head p {
+  margin: 0;
+  font-size: 12px;
+}
+.model-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 4px 14px 16px;
+  border-block: 1px solid var(--line);
+  background: var(--surface-subtle);
+}
+.model-summary > div {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 13px 14px;
+  border-right: 1px solid var(--line);
+}
+.model-summary > div:last-child {
+  border-right: 0;
+}
+.model-summary span {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-summary small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+.model-summary strong {
+  color: var(--ink-strong);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.model-summary .tone-danger strong {
+  color: var(--danger);
+}
+.model-summary .tone-success strong {
+  color: var(--success);
+}
+.model-rank {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.model-rank.top {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.model-display,
+.model-outcome {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+.model-display b {
+  color: var(--ink-strong);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.model-display small,
+.model-outcome small {
+  font-size: 11px;
+  white-space: nowrap;
+}
+.model-outcome b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.model-cost-note {
+  padding-inline: 14px;
+}
+@media (max-width: 1050px) {
+  .model-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .model-summary > div:nth-child(2n) {
+    border-right: 0;
+  }
+  .model-summary > div:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 520px) {
+  .model-summary {
+    margin-inline: 6px;
+  }
+  .model-summary > div {
+    padding: 11px 10px;
+  }
+}

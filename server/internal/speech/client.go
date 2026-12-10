@@ -20,8 +20,8 @@ const (
 
 // Client calls the API with a 豆包语音 API Key (控制台 → API Key 管理).
 type Client struct {
-	Key, BaseURL, Resource string
-	HTTP                   *http.Client
+	Key, BaseURL, Resource, RealtimeURL string
+	HTTP                                *http.Client
 }
 
 func (c *Client) Ready() bool { return c != nil && c.Key != "" }

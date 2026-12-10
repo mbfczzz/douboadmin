@@ -5,7 +5,7 @@ import { transcribeVoice } from "../../services/request";
 // 语音输入 (as WeChat's): hold to talk, up to a minute; let go and the words
 // come back as "text" for the page to put in its input (read before sending);
 // slide up and let go to drop it. "busy" says when it holds the microphone or
-// is turning words into text (the page keeps it in place meanwhile). Recognition is 豆包语音 极速版 on the
+// is turning words into text (the page keeps it in place meanwhile). Recognition is 豆包流式语音识别2.0 on the
 // server (services/request transcribeVoice); the audio is not kept.
 const MAX = 60, CANCEL_PX = 70; // past the bar's top by this (the × is above it)
 // The wave: bars of their own height and pace, so it moves like a voice.

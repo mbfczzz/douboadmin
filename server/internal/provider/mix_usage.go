@@ -37,7 +37,7 @@ func (p *Mix) used(ctx context.Context, j core.Job, assetID string) [][2]float64
 	_ = json.Unmarshal(row.Data, &v)
 	out := [][2]float64{}
 	for _, u := range v.Uses {
-		if u.Job != j.ID && u.At.Before(j.CreatedAt) {
+		if u.Job != j.ID && !u.At.After(j.CreatedAt) {
 			out = append(out, u.Spans...)
 		}
 	}

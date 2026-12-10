@@ -183,7 +183,13 @@ export interface Dashboard {
   previous?: PeriodTotals;
   models: {
     model: string;
+    name: string;
     calls: number;
+    succeeded: number;
+    failed: number;
+    pending: number;
+    durationMs: number;
+    timed: number;
     known: number;
     estimatedMicros: number;
   }[];

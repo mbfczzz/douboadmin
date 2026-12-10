@@ -10,17 +10,25 @@ import (
 var reportZone = time.FixedZone("Asia/Shanghai", 8*60*60)
 
 type reportBuilder struct {
-	days    map[string]*core.DailyMetric
-	models  map[string]*core.ModelCost
-	events  map[string]int64
-	extra   *breakdownBuilder
-	traffic *trafficSet
-	hours   *hourSeries // only for the "today" view
-	prev    *compareBuilder
-	points  *pointReport
-	ranks   *rankBuilder
-	period  int
-	since   time.Time
+	days       map[string]*core.DailyMetric
+	models     map[string]*core.ModelCost
+	modelNames map[string]string         // upstream key → operator's display name
+	executions map[string]modelExecution // job id → calls made in this period
+	events     map[string]int64
+	extra      *breakdownBuilder
+	traffic    *trafficSet
+	hours      *hourSeries // only for the "today" view
+	prev       *compareBuilder
+	points     *pointReport
+	ranks      *rankBuilder
+	period     int
+	since      time.Time
+}
+
+type modelExecution struct {
+	model     string
+	cost      *int64
+	startedAt time.Time
 }
 
 func newReport(days int) *reportBuilder {
@@ -29,7 +37,7 @@ func newReport(days int) *reportBuilder {
 	}
 	now := time.Now().In(reportZone)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, reportZone).AddDate(0, 0, 1-days)
-	r := &reportBuilder{days: map[string]*core.DailyMetric{}, models: map[string]*core.ModelCost{}, events: map[string]int64{}, extra: newBreakdown(start.UTC()), period: days, since: start.UTC()}
+	r := &reportBuilder{days: map[string]*core.DailyMetric{}, models: map[string]*core.ModelCost{}, modelNames: map[string]string{}, executions: map[string]modelExecution{}, events: map[string]int64{}, extra: newBreakdown(start.UTC()), period: days, since: start.UTC()}
 	for i := 0; i < days; i++ {
 		key := start.AddDate(0, 0, i).Format("2006-01-02")
 		r.days[key] = &core.DailyMetric{Date: key}
@@ -84,22 +92,22 @@ func (r *reportBuilder) record(ns string, row core.Record) {
 				d.RefundFen += f.AmountFen
 			}
 		}
+	case "models":
+		var model core.Model
+		if json.Unmarshal(row.Data, &model) == nil && model.Key != "" {
+			if model.Name != "" {
+				r.modelNames[model.Key] = model.Name
+			}
+		}
 	case "executions":
 		if day != nil {
 			var e struct {
-				Model string `json:"modelKey"`
-				Cost  *int64 `json:"estimatedCostMicros"`
+				Model     string    `json:"modelKey"`
+				Cost      *int64    `json:"estimatedCostMicros"`
+				StartedAt time.Time `json:"startedAt"`
 			}
 			if json.Unmarshal(row.Data, &e) == nil && e.Model != "" && e.Model != "local-mix" {
-				if r.models[e.Model] == nil {
-					r.models[e.Model] = &core.ModelCost{Model: e.Model}
-				}
-				m := r.models[e.Model]
-				m.Calls++
-				if e.Cost != nil {
-					m.Known++
-					m.EstimatedMicros += *e.Cost
-				}
+				r.executions[row.ID] = modelExecution{model: e.Model, cost: e.Cost, startedAt: e.StartedAt}
 			}
 		}
 	}
@@ -114,6 +122,31 @@ func (r *reportBuilder) job(j core.Job) {
 	r.extra.job(j)
 	r.hours.job(j)
 	r.prev.job(j)
+	execution, called := r.executions[j.ID]
+	if called && j.Input.Kind != "import" && j.Input.Kind != "mix" {
+		key := execution.model
+		if r.models[key] == nil {
+			r.models[key] = &core.ModelCost{Model: key}
+		}
+		model := r.models[key]
+		model.Calls++
+		if execution.cost != nil {
+			model.Known++
+			model.EstimatedMicros += *execution.cost
+		}
+		switch j.Status {
+		case "succeeded":
+			model.Succeeded++
+			if took := j.UpdatedAt.Sub(execution.startedAt); !execution.startedAt.IsZero() && took > 0 && took < 24*time.Hour {
+				model.DurationMs += took.Milliseconds()
+				model.Timed++
+			}
+		case "failed", "canceled":
+			model.Failed++
+		case "queued", "running":
+			model.Pending++
+		}
+	}
 	if d != nil && j.Input.Kind != "import" {
 		d.Jobs++
 		if j.Status == "succeeded" {
@@ -136,8 +169,17 @@ func (r *reportBuilder) result() core.Dashboard {
 	}
 	sort.Slice(out.Days, func(i, j int) bool { return out.Days[i].Date < out.Days[j].Date })
 	for _, m := range r.models {
+		m.Name = r.modelNames[m.Model]
+		if m.Name == "" {
+			m.Name = "历史模型"
+		}
 		out.Models = append(out.Models, *m)
 	}
-	sort.Slice(out.Models, func(i, j int) bool { return out.Models[i].Calls > out.Models[j].Calls })
+	sort.Slice(out.Models, func(i, j int) bool {
+		if out.Models[i].Calls != out.Models[j].Calls {
+			return out.Models[i].Calls > out.Models[j].Calls
+		}
+		return out.Models[i].Name < out.Models[j].Name
+	})
 	return out
 }

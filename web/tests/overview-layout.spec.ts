@@ -133,8 +133,30 @@ test("headline figures compare with the previous period; costs stay honest", asy
         },
         breakdown,
         models: [
-          { model: "partial-cost", calls: 2, known: 1, estimatedMicros: 1000 },
-          { model: "known-cost", calls: 3, known: 3, estimatedMicros: 2000 },
+          {
+            model: "partial-cost",
+            name: "Seedance 特价",
+            calls: 2,
+            succeeded: 1,
+            failed: 1,
+            pending: 0,
+            durationMs: 20000,
+            timed: 1,
+            known: 1,
+            estimatedMicros: 1000,
+          },
+          {
+            model: "known-cost",
+            name: "豆播图像旗舰",
+            calls: 3,
+            succeeded: 3,
+            failed: 0,
+            pending: 0,
+            durationMs: 30000,
+            timed: 3,
+            known: 3,
+            estimatedMicros: 2000,
+          },
         ],
         events: { page_view: 6 },
       },
@@ -163,16 +185,15 @@ test("headline figures compare with the previous period; costs stay honest", asy
   await page.getByRole("tab", { name: "创作" }).click();
   const table = page
     .locator(".overview-section")
-    .filter({ hasText: "AI 调用成本" });
-  await expect(
-    table.locator("tr").filter({ hasText: "partial-cost" }),
-  ).toContainText("待配置");
-  await expect(
-    table.locator("tr").filter({ hasText: "partial-cost" }),
-  ).not.toContainText("$0.0010");
-  await expect(
-    table.locator("tr").filter({ hasText: "known-cost" }),
-  ).toContainText("$0.0020");
+    .filter({ hasText: "模型调用排行" });
+  await expect(table).toContainText("模型调用5");
+  await expect(table).toContainText("调用成功率80.0%");
+  await expect(table).not.toContainText("partial-cost");
+  await expect(table).toContainText("Seedance 特价");
+  await expect(table).toContainText("1 次成本未知");
+  await expect(table).toContainText("$0.0010（已知部分）");
+  await expect(table).toContainText("豆播图像旗舰");
+  await expect(table).toContainText("$0.0020");
   await page.getByRole("tab", { name: "流量" }).click();
   await expect(
     page.getByText("行为事件 · 前 10 项", { exact: true }),

@@ -44,6 +44,7 @@ func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error)
 	// table for provider names. Builders ignore rows outside their window.
 	from := r.prev.from
 	scans := []struct{ ns, where string }{
+		{"models", "1=1"},
 		{"users", "created_at>=?"}, {"daily_activity", "created_at>=?"}, {"analytics", "created_at>=?"},
 		{"executions", "created_at>=?"}, {"job_billing", "created_at>=? OR state='reserved'"}, {"visits", "created_at>=?"},
 		{"wallet_ledger", "created_at>=? AND kind IN ('job_charge','job_usage','job_release')"},

@@ -106,12 +106,15 @@ export default function OverviewTabs({
       return (
         <>
           <Trend series={data.days} hours={hours} only={["jobs", "spent"]} />
-          <div className="overview-grid">
+          {today ? (
             <KindPanel b={b} />
-            {/* Today's trend is already hourly; weekdays need a longer period. */}
-            {today ? cost : <HoursPanel b={b} weekdays={days > 7} />}
-          </div>
-          {!today && cost}
+          ) : (
+            <div className="overview-grid">
+              <KindPanel b={b} />
+              <HoursPanel b={b} weekdays={days > 7} />
+            </div>
+          )}
+          {cost}
         </>
       );
     }

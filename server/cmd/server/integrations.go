@@ -81,7 +81,7 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 func localMix(ctx context.Context, app *api.Server, values settings.Values, relay *provider.Relay, chat *provider.DirectChat) *provider.Mix {
 	app.MixTools = mixrender.Find()
 	app.Speech = &speech.Client{Key: values["SPEECH_API_KEY"], Resource: values.Get("SPEECH_RESOURCE_ID", speech.DefaultResource)}
-	app.VoiceInputOff = values.Get("SPEECH_VOICE_INPUT", "off") != "on" // opt-in: its 极速版 is opened apart
+	app.VoiceInputOff = values.Get("SPEECH_VOICE_INPUT", "off") != "on" // opt-in: 流式语音识别2.0 is opened apart
 	if !app.MixTools.Ready() {
 		slog.Warn("AI混剪 is unavailable on this server", "missing", strings.Join(app.MixTools.Missing, ", "))
 	}

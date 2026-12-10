@@ -19,7 +19,13 @@ type DailyMetric struct {
 }
 type ModelCost struct {
 	Model           string `json:"model"`
+	Name            string `json:"name"`
 	Calls           int64  `json:"calls"`
+	Succeeded       int64  `json:"succeeded"`
+	Failed          int64  `json:"failed"`
+	Pending         int64  `json:"pending"`
+	DurationMs      int64  `json:"durationMs"`
+	Timed           int64  `json:"timed"`
 	Known           int64  `json:"known"`
 	EstimatedMicros int64  `json:"estimatedMicros"`
 }
