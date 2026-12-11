@@ -15,10 +15,9 @@ const RATIOS: Record<string, string> = { 竖屏: "9:16", 竖版: "9:16", 横屏:
 
 export const planMeta = (p: Plan) => [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution].filter(Boolean).join(" · ");
 
-// What 复制 copies: the plan as plain lines, not JSON.
+// Copy the same prompt used by editing and generation, including material roles.
 export function planText(p: Plan) {
-  const shots = p.shots.map((s) => [s.time, s.scene, s.line && `“${s.line}”`, s.asset && `（${s.asset}）`].filter(Boolean).join(" "));
-  return [`【${p.title}】${planMeta(p)}`, ...(shots.length ? shots : [p.prompt])].join("\n");
+  return `【${p.title}】${planMeta(p)}\n${planPrompt(p)}`;
 }
 
 // "@图片 1"、"图片1、图片2" → "图片1" (the first one named).
@@ -48,8 +47,32 @@ export function planAsks(plan: Plan): string[] {
 // The video model is told the timeline (0-3秒 … 15-18秒), so a timeline from
 // 0 decides the length over a duration the model left unchanged.
 const span = /(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至到]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)/gi;
+const ranges = (text: string) => Array.from(text.matchAll(span), ([, from, to]) => [Number(from), Number(to)]);
+// Without its @, 图片2张 is a count; @图片1 张开双臂 names the picture.
+export const mention = /(@\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
+export const counted = (m: string[]) => !m[1] && !!m[4];
+
+// Older plans may leave shots, lines or material references out of the prompt.
+// Add just the missing details so a shot's shorthand cannot restate a complete scene.
+export function planPrompt(plan: Plan): string {
+  if (!plan.shots.length) return plan.prompt;
+  const timed = new Set(ranges(plan.prompt).map((pair) => pair.join("-")));
+  const named = new Set(Array.from(plan.prompt.matchAll(mention)).filter((m) => !counted(m)).map((m) => m[2] + m[3]));
+  const extra = plan.shots.flatMap(({ time, scene, asset, line }) => {
+    const [range] = ranges(time);
+    const covered = !time || (range ? timed.has(range.join("-")) : plan.prompt.includes(time));
+    const missingAsset = asset && !named.has(asset);
+    const missingLine = line && !plan.prompt.includes(line);
+    if (covered && !missingAsset && !missingLine) return [];
+    const visual = (covered && time ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
+    const detail = [visual, missingLine ? `台词：“${line}”` : ""].filter(Boolean).join("，");
+    return detail ? [time ? `${time}：${detail}` : detail] : [];
+  });
+  return extra.length ? `${plan.prompt}\n分镜：\n${extra.join("\n")}` : plan.prompt;
+}
+
 function timeline(text: string) {
-  const spans = Array.from(text.matchAll(span), (m) => [Number(m[1]), Number(m[2])]);
+  const spans = ranges(text);
   return spans.length > 1 && spans.some(([from]) => from === 0) ? Math.ceil(Math.max(...spans.map(([, to]) => to))) : 0;
 }
 

@@ -78,3 +78,22 @@ test("去编辑页精调 and 确认生成 carry the plan's shots and 台词 when
   assert.equal(planPrompt({ ...unnamed, prompt: full.prompt + "，用@图片1" }), full.prompt + "，用@图片1");
   assert.equal(planPrompt({ ...unnamed, prompt: full.prompt + "，图片10" }).includes("（用@图片1）"), true, "图片10 is not 图片1");
 });
+
+test("remake keeps each material in its role when copied or sent and fills only missing dialogue", () => {
+  const h = harness();
+  const { planText } = h.service("../utils/agent-plan");
+  const { planPrompt, sentMaterials } = h.service("../pages/agent/plan");
+  const prompt = "【素材分工】女主的脸以@图片2为准，猫的外观以@图片1为准。@视频1仅参考动作和机位，@音频1仅参考语气。\n0–2 秒：女主问猫：“想变成人吗？”\n2 至 5 秒：女主转头微笑，猫开口答话。";
+  const plan = { kind: "video", title: "女主和猫", duration: 5, ratio: "9:16", prompt, shots: [
+    { time: "0-2秒", scene: "女主问猫", asset: "图片2", line: "想变成人吗？" },
+    { time: "2-5秒", scene: "女主转头微笑", asset: "图片1", line: "不想，要上班" },
+  ] };
+  const expected = prompt + "\n分镜：\n2-5秒：台词：“不想，要上班”";
+  assert.equal(planPrompt(plan), expected);
+  assert.ok(planText(plan).endsWith(expected));
+  assert.equal(planPrompt({ ...plan, prompt: prompt + "台词：“不想，要上班”" }), prompt + "台词：“不想，要上班”");
+  const assets = ["video/mp4", "audio/mpeg", "image/png", "image/jpeg"].map((type, index) => ({ id: `ref-${index}`, data: { type } }));
+  const sent = sentMaterials(planPrompt(plan), assets);
+  assert.equal(sent.prompt, expected);
+  assert.deepEqual(Array.from(sent.assets, (a) => a.id), assets.map((a) => a.id));
+});

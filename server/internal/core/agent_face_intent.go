@@ -1,0 +1,67 @@
+package core
+
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
+
+const videoPerson = `(?:女主角?|男主角?|主人公|主角|人物|出镜人|演员|模特|角色|(?:里|中|内)(?:面)?的?人)`
+
+var (
+	personAsObject  = regexp.MustCompile(`(?:更换|替换|换)掉?(?:一个|一位|两个|两位)?(?:原视频|视频|原片)?(?:里|中|里面|中的|里的)?(?:的)?(?:原来|原本|原)?(?:的)?(?:` + videoPerson + `|个人)`)
+	personAsSubject = regexp.MustCompile(videoPerson + `(?:全都|全部|都|也|直接)?(?:替换成|替换为|换成|换为|改成|换掉|替换一下)`)
+)
+
+// AgentFaceIntent recognizes clear first requests for a new person. It also
+// covers short requests that leave the source video implicit in the project.
+func AgentFaceIntent(question string, hasVideo bool) bool {
+	video := hasVideo || containsAny(question, "复刻", "同款", "照着拍", "视频", "原片", "原镜头", "这段片")
+	for _, clause := range strings.FieldsFunc(question, func(r rune) bool {
+		return strings.ContainsRune("，,。；;！!？?\n", r)
+	}) {
+		clause = strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) {
+				return -1
+			}
+			return r
+		}, clause)
+		if containsAny(clause, "不要把", "别把", "不用把", "不要替换", "不用替换", "不替换", "别替换", "不要换脸", "不用换脸", "别换脸", "不换脸", "保留原脸", "不换人", "不要换人", "不用换人", "别换人", "保留原人物", "人物不变", "只换装", "只换衣服", "仅换服装") {
+			continue
+		}
+		if containsAny(clause, "帮我换脸", "帮我把脸换成", "请把脸换成", "帮我替换人脸") {
+			return true
+		}
+		if !video {
+			continue
+		}
+		if personAsSubject.MatchString(clause) {
+			return true
+		}
+		for _, hit := range personAsObject.FindAllStringIndex(clause, -1) {
+			tail := strings.TrimPrefix(strings.TrimPrefix(clause[hit[1]:], "身上"), "的")
+			if !startsWithAny(tail, "衣服", "服装", "穿搭", "造型", "发型", "妆容", "妆造", "声音", "动作", "表情", "台词", "站位", "姿势") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func containsAny(text string, terms ...string) bool {
+	for _, term := range terms {
+		if strings.Contains(text, term) {
+			return true
+		}
+	}
+	return false
+}
+
+func startsWithAny(text string, terms ...string) bool {
+	for _, term := range terms {
+		if strings.HasPrefix(text, term) {
+			return true
+		}
+	}
+	return false
+}

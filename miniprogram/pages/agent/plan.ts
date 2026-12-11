@@ -1,5 +1,6 @@
 import { modelChoices, modelSettings } from "../../services/creation/models";
 import { referenceError, creationMode } from "../../services/creation/references";
+import { counted, mention, planPrompt } from "../../utils/agent-plan";
 import type { Plan } from "../../utils/agent-plan";
 import type { Model, Row, Asset, Input } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
@@ -7,28 +8,13 @@ import { generationDetails } from "../../services/generation-confirm";
 
 const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : type.startsWith("audio/") ? "音频" : "视频");
 
-// The text a plan generates from (and 去编辑页精调 shows): its prompt, plus
-// the shots — time, scene, material, 台词 — when the prompt does not already
-// carry them (models often keep it short and leave the lines to the shots).
-export function planPrompt(plan: Plan): string {
-  if (!plan.shots.length) return plan.prompt;
-  const covered = plan.shots.every((s) => !s.time || plan.prompt.includes(s.time.replace(/秒$/, "")));
-  const spoken = plan.shots.every((s) => !s.line || plan.prompt.includes(s.line));
-  // A shot's material the prompt never names would not be sent.
-  const shown = plan.shots.every((s) => !s.asset || new RegExp(s.asset + "(?!\\d)").test(plan.prompt));
-  if (covered && spoken && shown) return plan.prompt;
-  const shots = plan.shots.map((s) => `${s.time ? s.time + "：" : ""}${s.scene}${s.asset ? `（用@${s.asset}）` : ""}${s.line ? `，台词：“${s.line}”` : ""}`);
-  return `${plan.prompt}\n分镜：\n${shots.join("\n")}`;
-}
+export { planPrompt } from "../../utils/agent-plan";
 
 // Only the materials the prompt mentions are sent, and a model numbers its
 // references by what it receives. So the mentions are renumbered to match
 // (the project's 图片2 alone becomes @图片1), and a mention of a material the
 // project does not have loses its @ (listed as missing). A plain 图片1 (the
 // @ dropped) is the project's picture too.
-const mention = /(@\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
-// Without its @, 图片2张 is a count; @图片1 张开双臂 still names the picture.
-const counted = (m: string[]) => !m[1] && !!m[4];
 export function sentMaterials(prompt: string, assets: Row<Asset>[]) {
   const counts: Record<string, number> = {};
   const named = assets.map((a) => {

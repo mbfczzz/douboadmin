@@ -124,7 +124,11 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 			}
 		}
 	}
-	return core.AgentSystemPrompt(skill, counts, seconds, audio...), names
+	system := core.AgentSystemPrompt(skill, counts, seconds, audio...)
+	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {
+		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"
+	}
+	return system, names
 }
 
 // materialWords: how a project names its materials of each type (图片3, 音频1).

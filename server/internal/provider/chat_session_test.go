@@ -33,8 +33,15 @@ func TestProjectHistoryIsScopedAndCarriesSkillAndMaterials(t *testing.T) {
 	}
 	msgs := body["messages"].([]any)
 	system := msgs[0].(map[string]string)["content"]
-	if !strings.Contains(system, "```plan") || !strings.Contains(system, "探店视频") || !strings.Contains(system, "本项目素材：图片1、视频1") {
-		t.Fatal(system)
+	for _, want := range []string{
+		"```plan", "探店视频", "本项目素材：图片1、视频1",
+		"只换了衣服、脸没换", "把「素材分工」放在 prompt 开头", "脸型、五官、发际线、发型、服装分开交代来源",
+		"各镜头的人脸以对应图片为准", "这轮先不出方案", "prompt 写完整且只保留一套时间轴",
+		"faceReplacement", "videoMode 默认 storyboard", "先出 storyboard 方案",
+	} {
+		if !strings.Contains(system, want) {
+			t.Fatalf("Agent project system prompt missing %q", want)
+		}
 	}
 	if len(msgs) != 4 || msgs[1].(map[string]string)["content"] != "第一版方案" {
 		t.Fatal("history should hold only this project's turn", msgs)

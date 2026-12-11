@@ -23,7 +23,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	for _, name := range names {
 		have[name] = true
 	}
-	return core.MarkMaterials(reply, have)
+	return core.PrepareFacePlan(core.MarkMaterials(reply, have), j.Input.Prompt, have)
 }
 
 // nameAttachments tells a relay chat model the project names of what this

@@ -26,6 +26,28 @@ func TestProjectPlansReferenceTheirMaterialsWithAt(t *testing.T) {
 	}
 }
 
+func TestProjectFacePlanChecksTheMaterialsBeforeSavingTheCard(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	for id, kind := range map[string]string{"p1": "image/jpeg", "p2": "image/jpeg", "v1": "video/mp4"} {
+		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": kind})}, 0)
+	}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(core.AgentSession{Assets: []string{"p1", "v1", "p2"}})}, 0)
+	j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "复刻这条视频，把女主换成图片2的人"})
+	plan := "```plan\n" + `{"kind":"video","prompt":"女主坐在餐桌前，与图片1的猫互动。","faceReplacement":{"videoMode":"storyboard","faces":[{"role":"女主","image":"图片2"}]}}` + "\n```"
+	good := markedPlan(ctx, s, j, plan)
+	if !strings.Contains(good, "面部轮廓均以@图片2为准") || !strings.Contains(good, "与@图片1的猫互动") {
+		t.Fatal(good)
+	}
+	bad := markedPlan(ctx, s, j, strings.Replace(plan, "坐在餐桌前", "在视频1的场景", 1))
+	if strings.Contains(bad, "```plan") || !strings.Contains(bad, "仍把原片列为生成素材") {
+		t.Fatal(bad)
+	}
+	system, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "general", Assets: []string{"p1", "v1", "p2"}})
+	if !strings.Contains(system, "【本轮人物替换】") {
+		t.Fatal("first remake request was not flagged before the chat model")
+	}
+}
+
 // A relay chat model is told the project names of what the message carries.
 func TestRelayChatIsToldTheAttachmentsProjectNames(t *testing.T) {
 	s, ctx := store.NewMemory(), t.Context()

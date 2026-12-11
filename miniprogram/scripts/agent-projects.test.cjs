@@ -31,8 +31,8 @@ test("a reply's plan block becomes a card; only the newest plan can generate", (
   const messages = plain(chatMessages(jobs));
   const plans = messages.filter((m) => m.plan);
   assert.deepEqual(plans.map((m) => [m.plan.title, !!m.latest, m.version]), [["春日咖啡", false, 1], ["第二版", true, 2]]);
-  // 复制 gives the plan as lines, not JSON; a reply with nothing to copy has no button.
-  assert.equal(plans[1].copy, "给你一版方案：\n\n【第二版】视频 · 12 秒 · 9:16\n0-3秒 推门 “周末好去处” （图片2）");
+  // 复制 includes the prompt, including any details supplied by the card's shots.
+  assert.equal(plans[1].copy, "给你一版方案：\n\n【第二版】视频 · 12 秒 · 9:16\n开场@图片2推门进店，特写拉花\n分镜：\n0-3秒：推门（用@图片2），台词：“周末好去处”");
   assert.match(require("node:fs").readFileSync("pages/agent/index.wxml", "utf8"), /wx:if="\{\{item\.copy&&\(item\.latest\|\|!item\.plan\|\|item\.text\)\}\}" class="reply-icon"/);
   assert.deepEqual(messages.at(-1).gen, { status: "running", progress: 40, kind: "video", thumb: "", error: "", count: 0 });
 });

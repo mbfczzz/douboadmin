@@ -319,4 +319,6 @@ Audio in Agent projects: an 音频 button (shown while a video model takes refer
 Second review of 按住说话: the microphone is taken back when WeChat never answers a start or stop (3 s), a late stop after an error is no one's; a second finger lifting leaves the recording alone; voice switched off on the server brings the keyboard back; the send button hides while an unseen draft would go; words trimmed by character; the 录音 sheet says 录音还在结束; 45 s for the words to come back: 1,337,043 B. -> 1306 KiB.
 
 Agent 语音输入优化：修复小图标轻点/长按冲突（180ms 防抖区分轻点切模式与直接按住录音，已授权时同步起录）、输入区隐藏保持宽度防多行高度塌陷、WebSocket 提前结束定时器与断线兜底，语音模式隐藏发送键并对齐 40px 胶囊布局。引用源码 LF 归一化估算为 1,341,511 字节（未引入新依赖），预算从 1306 KiB 调整为 1311 KiB。
+
+Agent 复制、编辑和生成共用同一份提示词，保留人物与素材的对应关系。分镜已有的时间段按数字范围识别，只补缺少的台词或素材。LF 归一化引用源码估算从 1,342,432 字节增至 1,342,706 字节，增加 274 字节，预算从 1311 KiB 调整为 1312 KiB。
 ```
