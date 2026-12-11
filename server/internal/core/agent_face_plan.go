@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/json"
-	"strconv"
 	"strings"
 )
 
@@ -19,6 +18,7 @@ type faceReplacement struct {
 type facePlan struct {
 	Kind            string          `json:"kind"`
 	Prompt          string          `json:"prompt"`
+	EditVideo       string          `json:"editVideo"`
 	FaceReplacement json.RawMessage `json:"faceReplacement"`
 	Shots           []struct {
 		Time  string `json:"time"`
@@ -28,16 +28,16 @@ type facePlan struct {
 	} `json:"shots"`
 }
 
-// PrepareFacePlan validates Agent's declared face replacement. It runs before
-// saving the chat reply so older clients also receive the bound prompt or an
-// explanation instead of a generation card with conflicting inputs.
-func PrepareFacePlan(reply, question string, have map[string]bool) string {
+// PrepareAgentVideoPlan binds a remake to its edit source and validates face
+// replacements before the reply is saved and shown as a generation card.
+func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
 	retry := reportedFaceMiss(question)
 	hasVideo := false
 	for material := range have {
 		hasVideo = hasVideo || strings.HasPrefix(material, "视频")
 	}
 	needsBinding := retry || AgentFaceIntent(question, hasVideo)
+	remake := AgentRemakeEdit(question, hasVideo)
 	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
 	for i := len(blocks) - 1; i >= 0; i-- {
 		b := blocks[i]
@@ -47,30 +47,65 @@ func PrepareFacePlan(reply, question string, have map[string]bool) string {
 		}
 		var plan facePlan
 		if json.Unmarshal([]byte(body), &plan) != nil {
-			if needsBinding || strings.Contains(body, `"faceReplacement"`) {
-				return "这版换脸方案还没整理完整。请让我用人脸参考图和文字分镜重新出一版。"
+			if remake || needsBinding || strings.Contains(body, `"faceReplacement"`) {
+				return "这版编辑方案还没整理完整。请让我按你的素材重新出一版。"
 			}
 			return reply
 		}
 		if plan.Kind == "image" || plan.Kind == "图片" {
 			return reply
 		}
-		if len(plan.FaceReplacement) == 0 {
-			if needsBinding {
-				return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会按文字分镜重写方案。"
-			}
+		face := len(plan.FaceReplacement) > 0
+		if !face && needsBinding {
+			return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会重写方案。"
+		}
+		if !face && !remake && plan.EditVideo == "" {
 			return reply
 		}
-		prefix, issue := facePlanBinding(plan, have, retry)
-		if issue != "" {
-			return issue
+		var ref faceReplacement
+		if face {
+			if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
+				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
+			}
+		}
+		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
+		if edit && storyboardOnly(question) {
+			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
+		}
+		binding := ""
+		if face {
+			if edit && ref.VideoMode == "storyboard" {
+				return "这版用了文字重拍方案，请让我按你指定的原视频重写编辑方案。"
+			}
+			var issue string
+			binding, issue = facePlanBinding(plan, ref, have, retry && !remake)
+			if issue != "" {
+				return issue
+			}
+		}
+		prompt := plan.Prompt
+		if edit {
+			if strings.TrimSpace(plan.Prompt) == "" {
+				return "这版还缺少要修改的内容，请让我按原片重写编辑方案。"
+			}
+			source, issue := editVideoSource(plan, question, have, attached)
+			if issue != "" {
+				return issue
+			}
+			plan.EditVideo = "@" + source
+			prompt = videoEditPrompt(source, prompt, binding)
+		} else if face {
+			prompt = binding + "\n" + prompt
 		}
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
-		fields["prompt"], _ = json.Marshal(prefix + "\n" + plan.Prompt)
+		fields["prompt"], _ = json.Marshal(prompt)
+		if edit {
+			fields["editVideo"], _ = json.Marshal(plan.EditVideo)
+		}
 		updated, _ := json.Marshal(fields)
 		header := reply[:b[0]]
-		if hasVideoMention(plan.Prompt, have) {
+		if edit && face {
 			header = strings.TrimSpace(header) + "\n\n这版保留原视频作参考，成片可能仍带有原人物的外观特征。\n\n"
 		}
 		return header + reply[b[0]:b[4]] + string(updated) + reply[b[5]:]
@@ -87,17 +122,16 @@ func reportedFaceMiss(question string) bool {
 	return false
 }
 
-func facePlanBinding(plan facePlan, have map[string]bool, retry bool) (string, string) {
+func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, retry bool) (string, string) {
 	const missing = "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图，再让我按分镜重写。"
-	var ref faceReplacement
-	if json.Unmarshal(plan.FaceReplacement, &ref) != nil || strings.TrimSpace(plan.Prompt) == "" || len(ref.Faces) == 0 {
+	if strings.TrimSpace(plan.Prompt) == "" || len(ref.Faces) == 0 {
 		return "", missing
 	}
 	roles := map[string]bool{}
 	bindings := make([]string, 0, len(ref.Faces))
 	for _, face := range ref.Faces {
 		role, image := strings.TrimSpace(face.Role), strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
-		if role == "" || strings.ContainsAny(role, "@\r\n") || roles[role] || !strings.HasPrefix(image, "图片") || !have[image] {
+		if role == "" || strings.ContainsAny(role, "@\r\n") || len(videoMentions(role)) > 0 || roles[role] || !strings.HasPrefix(image, "图片") || !have[image] {
 			return "", missing
 		}
 		roles[role] = true
@@ -106,46 +140,23 @@ func facePlanBinding(plan facePlan, have map[string]bool, retry bool) (string, s
 	prefix := "【人脸参考】" + strings.Join(bindings, "")
 	switch ref.VideoMode {
 	case "storyboard":
-		if facePlanMentionsVideo(plan) || hasVideoMention(prefix, nil) {
+		if len(videoMentions(plan.Prompt+"\n"+shotText(plan))) > 0 {
 			return "", "这版仍把原片列为生成素材，容易沿用原人物。请让我保留人物参考图，用文字分镜重写这一版。"
 		}
 	case "motion":
 		if retry {
 			return "", "上次复刻没换成功，这版仍带着原片，可能继续沿用原人物。请让我用人物参考图和文字分镜重写。确实要保留原视频作生成素材时，也可以单独告诉我。"
 		}
-		if !hasVideoMention(plan.Prompt, have) {
-			return "", "还需要指定用来参考动作的原视频。也可以让我用人物图和文字分镜来做。"
-		}
-		prefix += "参考视频提供动作、场景、机位和节奏，所替换角色的脸部采用上面的人脸参考。"
 	default:
 		return "", "这版没有说清原片的用途。请让我用人物照片和文字分镜重写，或明确指定要保留作参考的视频。"
 	}
 	return prefix, ""
 }
 
-func facePlanMentionsVideo(plan facePlan) bool {
-	if hasVideoMention(plan.Prompt, nil) {
-		return true
-	}
+func shotText(plan facePlan) string {
+	var text strings.Builder
 	for _, shot := range plan.Shots {
-		if hasVideoMention(shot.Time+"\n"+shot.Scene+"\n"+shot.Asset+"\n"+shot.Line, nil) {
-			return true
-		}
+		text.WriteString(shot.Time + "\n" + shot.Scene + "\n" + shot.Asset + "\n" + shot.Line + "\n")
 	}
-	return false
-}
-
-// Match both explicit @ references and the bare numbering older clients
-// accept. A count such as 视频1条 is not a reference.
-func hasVideoMention(text string, have map[string]bool) bool {
-	for _, m := range mention.FindAllStringSubmatch(text, -1) {
-		if m[2] != "视频" || (m[1] == "" && strings.TrimSpace(m[4]) != "") {
-			continue
-		}
-		n := materialNumber(m[3], m[5])
-		if n > 0 && (have == nil || have["视频"+strconv.Itoa(n)]) {
-			return true
-		}
-	}
-	return false
+	return text.String()
 }

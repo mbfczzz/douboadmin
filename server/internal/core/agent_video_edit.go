@@ -1,0 +1,95 @@
+package core
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+func storyboardOnly(question string) bool {
+	return containsAny(question, "只看分镜", "只按分镜", "只用分镜", "只用文字分镜", "只按文字分镜", "不要引用原", "不引用原", "不带原片", "不带原视频", "不使用原视频", "不上传原片", "原视频只用于理解", "视频仅供分析")
+}
+
+// AgentRemakeEdit recognizes requests to reuse an actual project video.
+func AgentRemakeEdit(question string, hasVideo bool) bool {
+	return hasVideo && !storyboardOnly(question) && !containsAny(question, "不用复刻", "不做同款", "不要复刻") &&
+		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍", "编辑原片", "编辑原视频", "编辑@视频", "在原片上", "在原视频上", "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜")
+}
+
+func videoEditPrompt(source, prompt, binding string) string {
+	edit := "编辑@" + source
+	prompt = strings.TrimSpace(prompt)
+	if strings.HasPrefix(strings.ReplaceAll(prompt, " ", ""), edit) {
+		if binding == "" {
+			return prompt
+		}
+		if end := strings.IndexAny(prompt, "。\n"); end >= 0 {
+			_, size := utf8.DecodeRuneInString(prompt[end:])
+			cut := end + size
+			return strings.TrimSpace(prompt[:cut]) + "\n" + binding + "\n" + strings.TrimSpace(prompt[cut:])
+		}
+		return prompt + "\n" + binding
+	}
+	if binding != "" {
+		prompt = binding + "\n" + prompt
+	}
+	return edit + "。保留原片中未指定修改的动作、机位、构图和节奏，按下文指定范围修改。\n" + prompt
+}
+
+// editVideoSource keeps the source the user named. An unambiguous attachment
+// or prompt can identify the source when there is no number in the request.
+func editVideoSource(plan facePlan, question string, have map[string]bool, attached []string) (string, string) {
+	const clarify = "请指定要编辑的是项目里的哪一段视频，我会按原片动作和镜头重写方案。"
+	prompt := videoMentions(plan.Prompt)
+	wanted := videoMentions(question)
+	declared := strings.TrimPrefix(strings.TrimSpace(plan.EditVideo), "@")
+	if len(wanted) > 1 || len(prompt) > 1 {
+		return "", clarify
+	}
+	source := declared
+	switch {
+	case len(wanted) == 1:
+		source = wanted[0]
+	case len(attached) == 1:
+		source = attached[0]
+	case source == "" && len(prompt) == 1:
+		source = prompt[0]
+	case source == "":
+		for name := range have {
+			if strings.HasPrefix(name, "视频") {
+				if source != "" {
+					return "", clarify
+				}
+				source = name
+			}
+		}
+	}
+	if !strings.HasPrefix(source, "视频") || !have[source] ||
+		(declared != "" && declared != source) || (len(prompt) == 1 && prompt[0] != source) {
+		return "", clarify
+	}
+	for _, video := range videoMentions(shotText(plan)) {
+		if video != source {
+			return "", clarify
+		}
+	}
+	return source, ""
+}
+
+// Both explicit @ references and the bare numbering older clients accept.
+func videoMentions(text string) []string {
+	var videos []string
+	for _, m := range mention.FindAllStringSubmatch(text, -1) {
+		if m[2] != "视频" || (m[1] == "" && strings.TrimSpace(m[4]) != "") {
+			continue
+		}
+		if n := materialNumber(m[3], m[5]); n > 0 {
+			name := "视频" + strconv.Itoa(n)
+			if !slices.Contains(videos, name) {
+				videos = append(videos, name)
+			}
+		}
+	}
+	return videos
+}

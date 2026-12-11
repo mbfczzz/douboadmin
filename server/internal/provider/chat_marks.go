@@ -7,8 +7,7 @@ import (
 	"strings"
 )
 
-// markedPlan: a project's reply with its plan's material mentions written
-// as @ references (core.MarkMaterials), so 确认生成 sends those materials.
+// markedPlan checks the project's edit and face bindings before the reply is saved.
 func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) string {
 	reply = core.RepairPlan(reply) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID == "" {
@@ -23,7 +22,13 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	for _, name := range names {
 		have[name] = true
 	}
-	return core.PrepareFacePlan(core.MarkMaterials(reply, have), j.Input.Prompt, have)
+	var attached []string
+	for _, id := range j.Input.Assets {
+		if name := names[id]; strings.HasPrefix(name, materialWords["video"]) {
+			attached = append(attached, name)
+		}
+	}
+	return core.PrepareAgentVideoPlan(core.MarkMaterials(reply, have), j.Input.Prompt, have, attached...)
 }
 
 // nameAttachments tells a relay chat model the project names of what this
