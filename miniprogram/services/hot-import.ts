@@ -69,13 +69,16 @@ export function remakeHandoff(job: Job, breakdown: Breakdown | null, chosen?: { 
   const pictures = chosen ? chosen.pictures : job.input.assets || [];
   const refs = pictures.map((_, i) => "@图片" + (i + 1)).join("、");
   const swap = chosen?.swaps.length
-    ? "，" + chosen.swaps.map((s) => `把${s.name}换成${s.ref}`).join("，")
-    : refs ? `，并把原视频中的商品或人物换成${refs}中的商品或人物` : "";
+    ? chosen.swaps.map((s) => `把${s.name}换成${s.ref}`).join("，")
+    : refs ? `把片中的商品或人物换成${refs}中的商品或人物` : "";
   const source: RemakeSource = { ...original, breakdown, images: pictures.length, swaps: chosen?.swaps };
   wx.setStorageSync(REMAKE_SOURCE_KEY, source);
   wx.setStorageSync("edit-draft", {
     kind: "video",
-    prompt: `参考@视频1的画面内容、镜头运动和节奏，复刻一条同款视频${swap}。视频主题：${original.title}`,
+    // Replacing: an edit of the original (as 生成同款 writes it); else a remake from it.
+    prompt: swap
+      ? `编辑@视频1：${swap}；其余动作、机位、构图、节奏和场景保持原片不变。视频主题：${original.title}`
+      : `参考@视频1的画面内容、镜头运动和节奏，复刻一条同款视频。视频主题：${original.title}`,
     ratio,
     resolution: "",
     duration: Math.round(original.duration) || 5,

@@ -99,7 +99,7 @@ test("a finished 一键复刻 task hands video, pictures and breakdown to the ed
   assert.equal(source.breakdown.hook, "撕快递");
   assert.equal(source.images, 2);
   assert.deepEqual(Array.from(draft.assets), ["asset-1", "pic-1", "pic-2"]);
-  assert.match(draft.prompt, /^参考@视频1[^]*换成@图片1、@图片2中的商品或人物[^]*视频主题：开箱口红$/);
+  assert.match(draft.prompt, /^编辑@视频1：把片中的商品或人物换成@图片1、@图片2中的商品或人物；其余[^]*保持原片不变。视频主题：开箱口红$/);
   assert.equal(draft.duration, 18);
 });
 

@@ -34,7 +34,7 @@ func lockRules(b *vision.Breakdown, images int, swaps []Swap) (head, tail string
 		head += "主体严格匹配：" + strings.Join(things, "、") + "在全片每一个镜头里都保持图片中的同一款，颜色、材质、款式和细节始终不变，不能换回@视频1中原来的样子。"
 	}
 	if len(people) > 0 && len(things) > 0 {
-		head += "人物图片只用来确定长相和发型；衣着以" + strings.Join(things, "、") + "和下面的分镜为准，不要换成人物图片里的衣服。"
+		head += "人物图片只用来确定长相和发型；衣着以" + strings.Join(things, "、") + "为准，不要换成人物图片里的衣服。"
 	}
 	face := ""
 	if len(people) > 0 {

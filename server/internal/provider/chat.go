@@ -126,7 +126,7 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 	}
 	system := core.AgentSystemPrompt(skill, counts, seconds, audio...)
 	if core.AgentRemakeEdit(j.Input.Prompt, counts["video"] > 0) {
-		system += "\n【本轮原片编辑】本轮要用项目中的视频复刻。请按编辑原片写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
+		system += "\n【本轮原片编辑】本轮要用项目中的视频复刻，或替换其中的人物、商品等元素。请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改，不要改成参考原片重新生成。若同时换人脸，使用 motion 并绑定目标人脸图。"
 	}
 	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"

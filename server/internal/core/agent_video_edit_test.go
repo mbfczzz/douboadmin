@@ -48,3 +48,52 @@ func TestAgentEditSourceSurvivesRevision(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// With a video in the project, replacing something in it with the user's own
+// material is an edit too, no remake word needed; a length, ratio or style
+// change names no material, and only a storyboard or no video is not one.
+func TestAgentReplacementEditsTheVideo(t *testing.T) {
+	for question, want := range map[string]bool{
+		"把视频里的杯子换成图片2":         true,
+		"背景音乐换成@音频1":           true,
+		"把女主换成我":               true,
+		"把里面的人换成我上传的照片":        true,
+		"把商品替换为这张图里的口红":        true,
+		"改成 30 秒":              false,
+		"换成竖屏，1080p":           false,
+		"风格换成赛博朋克":             false,
+		"不要替换杯子，只改成白色":         false,
+		"把杯子换成图片2，只用文字分镜，不带原片": false,
+		"把图片1里的背景换成海边":         false,
+		"把这张图换成竖版":             false,
+		"换掉这张图的滤镜":             false,
+		"把杯子换成图2":              true,
+		"脸没换，把女主换成图片2":         false,
+		"脸没换，还是用原片复刻，把女主换成图片2": true,
+	} {
+		if got := AgentRemakeEdit(question, true); got != want {
+			t.Fatal(question, got)
+		}
+	}
+	if AgentRemakeEdit("把视频里的杯子换成图片2", false) {
+		t.Fatal("no video in the project: nothing to edit")
+	}
+	// The plan written as a fresh video still goes out as an edit of the one video.
+	have := map[string]bool{"视频1": true, "图片2": true}
+	plan := "```plan\n" + `{"kind":"video","prompt":"桌上的杯子用@图片2，人物动作不变。"}` + "\n```"
+	got := PrepareAgentVideoPlan(plan, "把视频里的杯子换成图片2", have)
+	if !strings.Contains(got, `"prompt":"编辑@视频1。保留原片中未指定修改的动作、机位、构图和节奏`) || !strings.Contains(got, `"editVideo":"@视频1"`) {
+		t.Fatal(got)
+	}
+}
+
+// After "脸没换", the storyboard the rules ask for goes through (the
+// original is not forced back in by the replacement wording).
+func TestAgentFaceMissKeepsTheStoryboard(t *testing.T) {
+	have := map[string]bool{"视频1": true, "图片2": true}
+	plan := "```plan\n" + `{"kind":"video","prompt":"0-3秒：女主在客厅转身。","faceReplacement":{"videoMode":"storyboard","faces":[{"role":"女主","image":"@图片2"}]}}` + "\n```"
+	got := PrepareAgentVideoPlan(plan, "脸没换，把女主换成图片2", have)
+	if !strings.Contains(got, "```plan") || !strings.Contains(got, "【人脸参考】女主") || strings.Contains(got, "编辑@视频1") {
+		t.Fatal(got)
+	}
+}

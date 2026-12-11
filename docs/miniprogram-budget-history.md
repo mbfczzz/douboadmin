@@ -321,4 +321,5 @@ Second review of 按住说话: the microphone is taken back when WeChat never an
 Agent 语音输入优化：修复小图标轻点/长按冲突（180ms 防抖区分轻点切模式与直接按住录音，已授权时同步起录）、输入区隐藏保持宽度防多行高度塌陷、WebSocket 提前结束定时器与断线兜底，语音模式隐藏发送键并对齐 40px 胶囊布局。引用源码 LF 归一化估算为 1,341,511 字节（未引入新依赖），预算从 1306 KiB 调整为 1311 KiB。
 
 Agent 复制、编辑和生成共用同一份提示词，保留人物与素材的对应关系。分镜已有的时间段按数字范围识别，只补缺少的台词或素材。LF 归一化引用源码估算从 1,342,432 字节增至 1,342,706 字节，增加 274 字节，预算从 1311 KiB 调整为 1312 KiB。
+一键复刻 edits the original when it replaces someone or something: 调整后再生成's brief asks for 编辑@视频1 (what changes, the rest kept, a 【人脸参考】 per person, only where the replaced ones appear and the lines said, no storyboard retold) and the editor's opening draft says the same; a remake replacing nothing stays a remake from the reference; also microphone.ts without ||= (older base libraries): 1,344,028 B. -> 1313 KiB.
 ```

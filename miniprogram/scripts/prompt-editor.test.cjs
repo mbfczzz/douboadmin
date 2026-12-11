@@ -67,7 +67,7 @@ test("a growing editor takes its text's height, from one line to its limit", () 
   let measured = 0;
   const select = (name) => ({
     context: (fn) => ({ exec: () => fn({ context: { setContents() {}, blur() {} } }) }),
-    boundingClientRect: (fn) => ({ exec: () => (assert.equal(name, ".mirror"), fn({ height: measured })) }),
+    boundingClientRect: (fn) => ({ exec: () => (assert.equal(name, ".mirror"), fn({ height: measured, width: 300 })) }), // shown (a hidden copy measures 0 wide and is skipped)
   });
   c.createSelectorQuery = () => ({ select });
   Object.assign(c.data, { value: "看@图片1", assets: [image(1)], grow: 5, max: 2000 });

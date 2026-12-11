@@ -87,7 +87,7 @@ export function microphone() {
     r.onInterruptionBegin(() => holder && stop(holder));
     r.onFrameRecorded?.((res) => {
       if (phase === "idle" || !holder?.frame) return;
-      lastFrame ||= res.isLastFrame;
+      lastFrame = lastFrame || res.isLastFrame; // no ||= (older WeChat base libraries)
       holder.frame(res);
       if (lastFrame && pendingStop) finishRecording(pendingStop);
     });
