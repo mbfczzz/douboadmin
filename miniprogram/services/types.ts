@@ -23,7 +23,7 @@ export interface ChatMessage {
   prompt?: string; // the question a reply answers, for "重新编辑"
   lines?: { label: string; text: string }[];
   plan?: PlanView; // the reply's 创作方案 card
-  gen?: { status: string; progress: number; kind: string; thumb: string; error: string; count: number }; // a generation from a plan
+  gen?: { status: string; progress: number; kind: string; thumb: string; error: string; count: number; asset?: string }; // a generation from a plan
   latest?: boolean; // the newest plan, the one that can still generate
   copy?: string; // what 复制 puts on the clipboard
   used?: string[];
@@ -103,6 +103,9 @@ export interface Input {
     arrange?: boolean; // 按文案配画面: each sentence over the shot that fits it
     trim?: boolean; // 去掉停顿和口癖 (with transcribe): the talk only
     captionStyle?: string; // classic | box | bold
+    subtitles?: { position: string; size: string; times?: [number, number][] };
+    removeSubtitles?: { trackOnly: true } | { x: number; y: number; width: number; height: number; start: number; end: number; trackOnly?: false };
+    sound?: { action: string; voices?: string[]; language?: string; start?: number; stem?: string };
     music?: string; // "asset:<id>", the user's own audio file
     musicVolume: number; // 0–1
     batch?: string; // 批量多版本: the submission's versions share it (one 配音)

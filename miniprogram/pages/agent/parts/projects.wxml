@@ -5,7 +5,7 @@
     <view class="projects-new" bindtap="toggleNewSkills" hover-class="starter-pressed" aria-role="button" aria-expanded="{{newSkillsOpen}}">
       <text>新建</text><t-icon name="{{newSkillsOpen?'chevron-up':'chevron-down'}}" size="18" />
     </view>
-    <scroll-view wx:if="{{newSkillsOpen&&projectsOpen}}" scroll-y class="project-skills" scroll-into-view="{{skillGroup>=0?'skill-group-'+skillGroup:''}}">
+    <scroll-view wx:if="{{newSkillsOpen&&projectsOpen}}" scroll-y class="project-skills">
       <include src="./skill-list.wxml" />
     </scroll-view>
     <text class="projects-label">最近</text>

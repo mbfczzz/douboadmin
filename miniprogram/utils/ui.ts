@@ -71,6 +71,9 @@ export const kinds: Record<string, string> = {
   import: "素材导入",
 };
 export function jobView(j: Job) {
+  const soundNames: Record<string, string> = {
+    redub: "重新配音", translate: "翻译配音", cast: "多角色配音", effects: "视频配音效", music: "背景音乐", separate: "人声伴奏分离",
+  };
   const suffix = j.errorCode ? `（错误码 ${j.errorCode}）` : "";
   const failure = suffix && !j.error?.endsWith(suffix) ? (j.error || "生成失败") + suffix : j.error;
   return {
@@ -79,7 +82,7 @@ export function jobView(j: Job) {
     input: { ...j.input, assets: j.input.assets || [] },
     stateText: (j.input.purpose === "remake" && remakeStates[j.status]) || states[j.status],
     // An import that prepares a 一键复刻 (task queue) or a plain material import.
-    kindText: j.input.purpose === "remake" ? "一键复刻" : kinds[j.input.kind] || "素材导入",
+    kindText: j.input.mix?.removeSubtitles ? "视频去字幕" : soundNames[j.input.mix?.sound?.action || ""] || (j.input.mix?.subtitles ? "一键配字幕" : j.input.purpose === "remake" ? "一键复刻" : kinds[j.input.kind] || "素材导入"),
     modelName: j.modelName || "模型信息暂缺",
     time: date(j.createdAt),
     result: j.result && j.input.kind !== "chat" ? media(j.result) : j.result,

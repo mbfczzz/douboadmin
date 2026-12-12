@@ -2,6 +2,7 @@ package api
 
 import (
 	"doubo/server/internal/core"
+	"doubo/server/internal/hotvideo"
 	"encoding/json"
 	"net/http/httptest"
 	"slices"
@@ -10,7 +11,7 @@ import (
 )
 
 // All skills are of one kind, grouped by category, each with how to use it;
-// a project pins up to three. Older mini-programs see only the four skills
+// a project selects at most one. Older mini-programs see only the four skills
 // they know; a project begun from a skill pins it (and keeps a Skill those
 // older ones can read).
 func TestAgentSkillsArePinned(t *testing.T) {
@@ -76,6 +77,8 @@ func TestAgentSkillsArePinned(t *testing.T) {
 	}
 	for _, bad := range []map[string]any{
 		{"version": s.Version, "skills": []string{"nope"}},
+		{"version": s.Version, "skills": []string{"remake", "copy"}},
+		{"version": s.Version, "skills": []string{"remake", "optimize", "copy"}},
 		{"version": s.Version, "skills": []string{"optimize", "optimize"}},
 		{"version": s.Version, "skills": []string{"optimize", "review", "copy", "hook"}},
 	} {
@@ -83,13 +86,13 @@ func TestAgentSkillsArePinned(t *testing.T) {
 			t.Fatal(bad, code, body)
 		}
 	}
-	code, body := put(map[string]any{"version": s.Version, "skills": []string{"remake", "optimize", "copy"}})
+	code, body := put(map[string]any{"version": s.Version, "skills": []string{"remake"}})
 	var row sessionRow
-	if code != 200 || json.Unmarshal([]byte(body), &row) != nil || strings.Join(row.Data.Skills, ",") != "remake,optimize,copy" {
+	if code != 200 || json.Unmarshal([]byte(body), &row) != nil || strings.Join(row.Data.Skills, ",") != "remake" {
 		t.Fatal(code, body)
 	}
 	text := core.AgentSkillsText(row.Data.Skills)
-	for _, want := range []string{"【本项目固定的技能：一键复刻、提示词优化、发布文案】", "每条消息只用跟这次请求有关的技能", "已使用：", "技能：一键复刻", "辅助技能：提示词优化"} {
+	for _, want := range []string{"【本项目固定的技能：一键复刻】", "已使用：一键复刻", "技能：一键复刻"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -103,6 +106,36 @@ func TestAgentSkillsArePinned(t *testing.T) {
 	_ = json.Unmarshal(call(a, "GET", "/api/agent/sessions/"+s.ID, one, "", nil).Body.Bytes(), &back)
 	if got := core.AgentPinned(back.Data); len(got) != 0 {
 		t.Fatal("none pinned stays none (not the skill it began with):", back.Data)
+	}
+}
+
+func TestLegacyMultiSkillProjectOnlyUsesLastAvailableSelection(t *testing.T) {
+	a, one, _ := setup(t)
+	s := core.AgentSession{Skill: "general", Skills: []string{"remake", "copy", "douyin"}, Assets: []string{}}
+	_, err := a.Store.Put(t.Context(), "agent_sessions", core.Record{ID: "legacy", Owner: "user-a", Data: core.Data(s)}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []sessionRow
+	var detail sessionRow
+	if err := json.Unmarshal(call(a, "GET", "/api/agent/sessions", one, "", nil).Body.Bytes(), &list); err != nil || len(list) != 1 {
+		t.Fatal(err, list)
+	}
+	if err := json.Unmarshal(call(a, "GET", "/api/agent/sessions/legacy", one, "", nil).Body.Bytes(), &detail); err != nil {
+		t.Fatal(err)
+	}
+	in := core.JobInput{Kind: "chat", SessionID: "legacy"}
+	if err := a.checkSession(t.Context(), "user-a", &in); err != nil {
+		t.Fatal(err)
+	}
+	for _, got := range [][]string{list[0].Data.Skills, detail.Data.Skills, in.AgentTurn.Skills} {
+		if !slices.Equal(got, []string{"copy"}) {
+			t.Fatal(got)
+		}
+	}
+	stored, err := a.Store.Get(t.Context(), "agent_sessions", "legacy")
+	if err != nil || !strings.Contains(string(stored.Data), "remake") {
+		t.Fatal("reading the project changed its stored selection", err)
 	}
 }
 
@@ -138,18 +171,20 @@ func TestTurnKeepsOnlyServerConfirmedPins(t *testing.T) {
 	if err := json.Unmarshal(core.Data(in), &queued); err != nil || queued.AgentTurn.Skills == nil {
 		t.Fatal("empty pins lost in job storage", err)
 	}
-	change := call(a, "PUT", "/api/agent/sessions/"+row.ID, one, "", map[string]any{"version": row.Version, "skills": []string{"douyin", "remake"}})
+	a.Hot = &hotvideo.Service{Client: &hotvideo.Client{BaseURL: "http://localhost", Key: "fixture"}}
+	change := call(a, "PUT", "/api/agent/sessions/"+row.ID, one, "", map[string]any{"version": row.Version, "skills": []string{"douyin"}})
 	if change.Code != 200 {
 		t.Fatal(change.Body.String())
 	}
 	queued.Prompt = "分析这个账号 https://v.douyin.com/abc/"
 	j := core.NewJob("user-a", "turn", queued)
-	if a.douyinNote(t.Context(), j) != "" {
+	if len(j.Input.AgentTurn.Skills) != 0 {
 		t.Fatal("later pin affected the earlier request")
 	}
-	if err := a.checkSession(t.Context(), "user-a", &j.Input); err != nil || !slices.Equal(j.Input.AgentTurn.Skills, []string{"douyin", "remake"}) {
+	if err := a.checkSession(t.Context(), "user-a", &j.Input); err != nil || !slices.Equal(j.Input.AgentTurn.Skills, []string{"douyin"}) {
 		t.Fatal(err, j.Input.AgentTurn)
 	}
+	a.Hot = nil // no outbound request. The note still reports that the service is unavailable.
 	if a.douyinNote(t.Context(), j) == "" {
 		t.Fatal("account skill should now run")
 	}

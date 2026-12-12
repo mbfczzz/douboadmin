@@ -4,6 +4,8 @@
    添加参考 lists its second source with (styles/sheets), under a heading
    as the app's other sheets have. */
 .choice-sheet {
+  max-height: 86vh;
+  overflow-y: auto;
   padding: 0 20px calc(20px + env(safe-area-inset-bottom));
 }
 .choice-head {

@@ -20,6 +20,9 @@ function choose(actions, files, prompt, pinned, pattern, account) {
       if (items[i].value && prompt.indexOf(items[i].value) !== -1) return [];
     }
   } else if (prompt && (!pinned.length || prompt !== pinned[0].starter)) {
+    if (kind === 'video' && getRegExp('(配|加|添加|生成|自动|识别)字幕').test(prompt) && !getRegExp('不要|不加|禁止|无需|不需要|取消|去掉').test(prompt)) {
+      for (var k = 0; k < items.length; k++) if (items[k].id === 'subtitles' || items[k].id === 'subtitle-menu') return [items[k]];
+    }
     for (var j = 0; j < pinned.length; j++) if (kind === 'video' && pinned[j].id === 'remake') return [actions.video[0]];
     return [];
   }
@@ -41,4 +44,46 @@ function guides(pinned, files, prompt, pattern, uploads) {
   }
   return tips;
 }
-module.exports = { choose: choose, guides: guides };
+// The empty composer is also the guide in a conversation with history.
+// Ask for missing references first, then the detail the skill needs next.
+var needPhoto = {
+  product: '先加商品图，再说卖点',
+  unboxing: '加商品图，说说开箱亮点',
+  store: '加门店或菜品照片',
+  portrait: '加正脸照，再说写真风格',
+  poster: '加商品图，说说使用平台',
+  showcase: '加产品图，再说展示方式',
+  comic: '先加漫画页或分镜图'
+};
+var shortHint = {
+  product: '说说商品和卖点…',
+  store: '说店名、特色菜和优惠',
+  vlog: '想记录哪个生活片段？',
+  drama: '给个故事或人物设定',
+  douyin: '粘贴抖音账号主页链接',
+  knowledge: '讲哪个知识点，给谁听？',
+  copy: '说说主题和发布平台',
+  hook: '说主题，给你 3 个开头',
+  variants: '说主题，给你 3 个方向',
+  thrifty: '想省积分做什么内容？'
+};
+function placeholder(pinned, files, fallback, mapped) {
+  var skill = pinned[pinned.length - 1];
+  if (!skill) return '';
+  var id = skill.id;
+  var photo = false, video = false;
+  for (var i = 0; i < files.length; i++) {
+    if (files[i].isImage) photo = true;
+    if (files[i].isVideo) video = true;
+  }
+  if (!photo && needPhoto[id]) return needPhoto[id];
+  if (shortHint[id]) return shortHint[id];
+  if (id === 'remake' || id === 'teardown') {
+    if (!video) return skill.link ? '加视频或粘贴抖音链接' : '请先添加视频';
+    if (id === 'teardown') return '说说想拆解哪一段';
+    return mapped ? '可补充要求或直接发送' : '选替换主体，或说要换谁';
+  }
+  if (id === 'remix' && !video) return '先加视频，再说怎么改';
+  return skill.placeholder || skill.usage || fallback || skill.hint || '';
+}
+module.exports = { choose: choose, guides: guides, placeholder: placeholder };

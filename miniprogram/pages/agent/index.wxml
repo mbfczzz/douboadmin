@@ -16,16 +16,16 @@
   <view wx:if="{{!ready}}" class="chat-scroll agent-skeleton" aria-label="正在加载对话">
     <view class="skeleton skel-bubble mine" /><view class="skeleton skel-bubble" /><view class="skeleton skel-bubble short" />
   </view>
-  <scroll-view wx:elif="{{!messages.length}}" scroll-y class="chat-scroll" scroll-into-view="{{!session&&!projectsOpen&&skillGroup>=0?'skill-group-'+skillGroup:''}}"><view class="agent-empty {{session&&pinnedSkills.length?'guided':''}}">
+  <scroll-view wx:elif="{{!messages.length}}" scroll-y class="chat-scroll"><view class="agent-empty {{session&&pinnedSkills.length?'guided':''}}">
     <view wx:if="{{session&&!pinnedSkills.length}}" class="agent-hello">
       <image wx:if="{{session&&art[session.data.skill]}}" class="skill-hero" src="{{art[session.data.skill]}}" mode="aspectFill" />
       <view wx:else class="agent-mark"><image class="gl gl-30" src="/assets/glyphs/ai-pen-dark.png" /></view>
       <text class="headline">说说这次想做什么</text>
-      <text class="intro-sub">可以直接说想法，也可以点「技能」选择创作方式</text>
+      <text class="intro-sub">直接说想法，或输入 / 选择技能</text>
     </view>
     <view wx:if="{{session&&pinnedSkills.length}}" class="skill-tips">
       <view wx:for="{{suggest.guides(pinnedSkills,attached,prompt,linkPattern,skillUpload)}}" wx:key="id" class="skill-tip">
-        <view class="tip-tile"><include src="./parts/skill-photo.wxml" /></view>
+        <view class="tip-tile"><include src="./parts/skill-icon.wxml" /></view>
         <view class="skill-copy">
           <text class="skill-name">{{item.name}}</text><text class="tip-usage">{{item.text}}</text>
           <view wx:if="{{item.upload}}" class="tip-upload" data-kind="{{item.upload}}" bindtap="addMaterial" hover-class="starter-pressed" aria-role="button">
@@ -39,7 +39,7 @@
     </view>
     <page-loading wx:if="{{!session&&!projectsReady&&!projectsError}}" show mode="inline" text="正在准备创作项目…" />
     <view wx:elif="{{!session&&projectsError}}" class="error-box" bindtap="retryProjects">{{projectsError}} · 点击重试</view>
-    <view wx:elif="{{!session&&!projectsOpen}}" class="starters">
+    <view wx:elif="{{!session&&!projectsOpen&&!skillsOpen}}" class="starters">
       <text class="headline">这次想做什么？</text>
       <include src="./parts/skill-start.wxml" />
     </view>
@@ -82,7 +82,11 @@
             <view class="gen-head"><text class="gen-title">{{item.gen.kind==='image'?'图片':'视频'}}{{item.gen.count>1?' · '+item.gen.count+' 张':''}}</text><text class="gen-state {{item.gen.status}}">{{item.gen.status==='succeeded'?'已生成':item.gen.status==='failed'?'生成失败':item.gen.status==='queued'?'排队中':'生成中'}}</text></view>
             <text class="gen-note">{{item.gen.status==='failed'?(item.gen.error||'生成失败')+'；点开查看原因':item.gen.status==='succeeded'?'点击查看、保存或分享':item.gen.status==='queued'?'排队中，可以先继续聊':'进度 '+item.gen.progress+'%，可以先继续聊'}}</text>
           </view>
-          <image class="gl gl-16" src="/assets/glyphs/open-muted.png" />
+          <view wx:if="{{item.gen.asset&&(soundSkills.length||subtitlesAvailable)}}" class="post-actions">
+            <view wx:if="{{soundSkills.length}}" class="caption-entry sound-entry" data-asset="{{item.gen.asset}}" catchtap="openSound" aria-role="button">声音</view>
+            <view wx:if="{{subtitlesAvailable}}" class="caption-entry" data-id="{{removalAvailable?'subtitle-menu':'subtitles'}}" data-asset="{{item.gen.asset}}" catchtap="openSubtitles" aria-role="button">{{removalAvailable?'字幕':'配字幕'}}</view>
+          </view>
+          <image wx:else class="gl gl-16" src="/assets/glyphs/open-muted.png" />
         </view>
         <block wx:else>
           <view class="agent-name"><view class="agent-avatar"><image class="gl gl-14" src="/assets/glyphs/ai-pen-dark.png" /></view><text>豆播 Agent</text></view>
@@ -160,8 +164,8 @@
     </view>
     <block wx:else><view wx:for="{{suggest.choose(actions,attached,prompt,pinnedSkills,linkPattern,pinnedOn.douyin&&accountPattern)}}" wx:key="label" class="skill-action"
       data-id="{{item.id}}" data-value="{{item.value}}" bindtap="useSkillAction" hover-class="starter-pressed"
-      aria-role="button" aria-label="{{(pinnedOn[item.id]?'':'固定技能，')+item.label}}">
-      <text>{{item.label}}</text><t-icon name="arrow-right-up" size="12" />
+      aria-role="button" aria-label="{{(pinnedOn[item.id]||item.id==='subtitles'||item.id==='subtitle-menu'?'':'固定技能，')+item.label}}">
+      <text>{{item.label}}</text><t-icon wx:if="{{actions.video.length<4||!attached.length}}" name="arrow-right-up" size="12" />
     </view></block>
   </view>
   <view wx:if="{{current||priceHint}}" class="agent-bar">
@@ -181,18 +185,15 @@
       <text class="edit-cancel" bindtap="cancelEdit" aria-role="button">取消</text>
     </view>
     <view wx:if="{{session||ready&&projectsReady}}" class="composer-tools {{session&&audio?'with-audio':''}}">
-      <view wx:if="{{session}}" class="skill-pill {{pinnedSkills.length?'on':''}}" bindtap="openSkills" hover-class="icon-pressed" aria-role="button" aria-label="{{pinnedSkills.length?'已固定 '+pinnedSkills.length+' 个技能，点按增减':'选择技能'}}">
+      <view wx:if="{{session}}" class="skill-pill {{pinnedSkills.length?'on':''}}" bindtap="openSkills" hover-class="icon-pressed" aria-role="button" aria-label="{{pinnedSkills.length?'已选'+pinnedSkills[0].name+'，点按切换':'选择技能'}}">
         <view wx:if="{{!pinnedSkills.length}}" class="pill-plain"><t-icon name="app" size="12" /></view>
-        <view wx:for="{{pinnedSkills}}" wx:key="id" class="pill-stack"><include src="./parts/skill-photo.wxml" /></view>
-        <text>{{pinnedSkills.length===1?pinnedSkills[0].name:pinnedSkills.length?'技能 '+pinnedSkills.length:'技能'}}</text><t-icon class="skill-pill-more" name="chevron-down" size="14" />
+        <view wx:for="{{pinnedSkills}}" wx:key="id" class="pill-stack"><include src="./parts/skill-icon.wxml" /></view>
+        <text>{{pinnedSkills.length?pinnedSkills[0].name:'技能'}}</text><t-icon class="skill-pill-more" name="chevron-down" size="14" />
       </view>
       <view wx:if="{{session}}" class="tools-divider" />
       <view class="attach-btn" data-kind="image" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加图片"><image class="gl gl-16" src="/assets/glyphs/image-muted.png" /><text>图片</text></view>
       <view class="attach-btn" data-kind="video" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加视频"><image class="gl gl-16" src="/assets/glyphs/video-muted.png" /><text>视频</text></view>
       <view wx:if="{{audio}}" class="attach-btn" data-kind="audio" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加音频"><t-icon name="sound" size="16" /><text>音频</text></view>
-    </view>
-    <view wx:if="{{session&&pinnedSkills.length>1}}" class="assist-tags">
-      <view wx:for="{{pinnedSkills}}" wx:key="id" class="assist-tag"><t-icon name="{{item.icon}}" size="11" /><text>{{item.name}}</text><view class="assist-tag-x" data-id="{{item.id}}" catchtap="toggleSkill" aria-role="button" aria-label="{{'去掉'+item.name}}"><t-icon name="close" size="10" /></view></view>
     </view>
     <scroll-view wx:if="{{!mentionOpen&&(attached.length||uploading)}}" scroll-x enhanced show-scrollbar="{{false}}" class="draft-files">
       <view class="attach-row">
@@ -220,7 +221,7 @@
     <view class="composer-row">
       <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{materials}}" max="{{limit}}" grow="{{compactComposer?3:5}}"
-          placeholder="{{attached.length?'说说想怎么用这些素材':!session&&actions.link.length?'说说想法，或粘贴抖音视频链接':linkSkill||!messages.length?(skillPlaceholder||'说说你的创作想法…'):'继续说说要怎么改…'}}"
+          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,remakeSummary)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
           bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
       </voice-input>
       <text wx:if="{{!voiceMode&&!voiceBusy&&!(current||priceHint)&&prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="composer-count {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>

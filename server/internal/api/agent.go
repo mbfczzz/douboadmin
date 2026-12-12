@@ -29,7 +29,7 @@ func (a *Server) agentSkills(w http.ResponseWriter, r *http.Request) {
 			}
 			all = append(all, s)
 		}
-		reply(w, 200, all)
+		reply(w, 200, a.withSoundSkills(r, a.withSubtitleSkill(r, all)))
 		return
 	}
 	// Older mini-programs: the four they know, as they knew them (their own
@@ -59,6 +59,7 @@ func (a *Server) agentSessions(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		var s core.AgentSession
 		if json.Unmarshal(row.Data, &s) == nil && !s.Deleted {
+			s.Skills = a.activeAgentSkills(s.Skills)
 			out = append(out, item{row.ID, row.Version, s})
 		}
 	}
@@ -113,6 +114,7 @@ func (a *Server) agentSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.Skills = a.activeAgentSkills(s.Skills)
 	assets := []core.Record{}
 	for _, id := range s.Assets {
 		if asset, err := a.Store.Get(r.Context(), "assets", id); err == nil && asset.Owner == row.Owner {
@@ -158,7 +160,7 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if in.Skills != nil {
-		pinned, err := agentPinned(*in.Skills)
+		pinned, err := a.agentPinned(*in.Skills)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
@@ -190,6 +192,10 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		dbError(w, err)
 		return
+	}
+	if in.Skills == nil && len(s.Skills) > 0 {
+		s.Skills = a.activeAgentSkills(s.Skills)
+		out.Data = core.Data(s)
 	}
 	reply(w, 200, out)
 }
@@ -252,7 +258,7 @@ func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInpu
 	}
 	if in.Kind == "chat" {
 		in.Purpose = "agent"
-		in.AgentTurn = &core.AgentTurn{Skills: s.Skills}
+		in.AgentTurn = &core.AgentTurn{Skills: a.activeAgentSkills(s.Skills)}
 	}
 	if len(in.Revises) > 64 || in.Revises != "" && in.Kind != "chat" {
 		return fmt.Errorf("要修改的消息无效")
@@ -279,20 +285,4 @@ func clip(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
-}
-
-// agentPinned checks the skills pinned: known ones, none twice, at most
-// core.MaxAgentSkills.
-func agentPinned(ids []string) ([]string, error) {
-	if len(ids) > core.MaxAgentSkills {
-		return nil, fmt.Errorf("最多同时固定 %d 个技能", core.MaxAgentSkills)
-	}
-	out := []string{}
-	for _, id := range ids {
-		if _, ok := core.AgentSkillByID(id); !ok || slices.Contains(out, id) {
-			return nil, fmt.Errorf("技能不可用，请重新选择")
-		}
-		out = append(out, id)
-	}
-	return out, nil
 }

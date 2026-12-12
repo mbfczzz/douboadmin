@@ -30,6 +30,15 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("AI混剪暂未开放")
 	}
 	mix := in.Mix
+	if mix != nil && (mix.RemoveSubtitles != nil || mix.Style == "remove-subtitles") {
+		return a.validateSubtitleRemoval(ctx, user, m, in)
+	}
+	if mix != nil && (mix.Sound != nil || mix.Style == "sound") {
+		return a.validateSound(ctx, user, m, in)
+	}
+	if mix != nil && (mix.Subtitles != nil || mix.Style == "subtitles") {
+		return a.validateSubtitles(ctx, user, m, in)
+	}
 	switch {
 	case mix == nil:
 		return fmt.Errorf("混剪参数缺失，请重新打开 AI混剪")
@@ -145,21 +154,36 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m, ready := a.mixReady(ctx)
 	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{},
-		"transcribe":    a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
-		"rewrite":       a.rewriteReady(ctx),                  // AI 改写文案 offered (with AI混剪 open)
-		"maxVariants":   core.MixMaxVariants,                  // 批量多版本: versions per submission
-		"arrange":       a.arrangeReady(),                     // 按文案配画面 offered
-		"captionStyles": core.MixCaptionStyles}                // 字幕样式 offered
+		"transcribe":      a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
+		"rewrite":         a.rewriteReady(ctx),                  // AI 改写文案 offered (with AI混剪 open)
+		"maxVariants":     core.MixMaxVariants,                  // 批量多版本: versions per submission
+		"arrange":         a.arrangeReady(),                     // 按文案配画面 offered
+		"captionStyles":   core.MixCaptionStyles,
+		"subtitles":       ready,
+		"removeSubtitles": ready && a.MixTools.CanErase,
+	}
 	if !ready {
 		out["message"] = "AI混剪暂未开放"
 		reply(w, 200, out)
 		return
 	}
 	out["model"] = map[string]any{"id": m.ID, "name": m.Name, "durations": m.Durations, "resolutions": m.Resolutions, "ratios": m.Ratios}
-	rows, err := store.AllRecords(ctx, a.Store, "models", "")
+	voices, err := a.mixVoices(ctx)
 	if err != nil {
 		dbError(w, err)
 		return
+	}
+	out["voiceModels"] = voices
+	out["soundSkills"] = a.soundSkills(len(voices) > 0)
+	out["soundLanguages"] = soundLanguages
+	out["maxDialogueLines"] = core.MaxDialogueLines
+	reply(w, 200, out)
+}
+
+func (a *Server) mixVoices(ctx context.Context) ([]map[string]any, error) {
+	rows, err := store.AllRecords(ctx, a.Store, "models", "")
+	if err != nil {
+		return nil, err
 	}
 	voices := []map[string]any{}
 	for _, row := range rows {
@@ -172,6 +196,5 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.SortStableFunc(voices, func(x, y map[string]any) int { return x["sort"].(int) - y["sort"].(int) })
-	out["voiceModels"] = voices
-	reply(w, 200, out)
+	return voices, nil
 }

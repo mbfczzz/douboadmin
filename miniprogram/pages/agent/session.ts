@@ -20,17 +20,19 @@ const drop = (page: unknown) => dropDraft(page as Parameters<typeof dropDraft>[0
 // project sheet, starting one from a skill, and deleting one.
 // (remember.ts keeps which one.)
 
-// A row in the project sheet: its skills (named) and when it was last used.
 export type ProjectView = SessionRow & { skillName: string; when: string };
-export const projectView = (row: SessionRow, skills: Skill[]): ProjectView => ({
-  id: row.id, version: row.version, data: row.data,
-  skillName: pinnedOf(row).map((id) => skills.find((s) => s.id === id)?.name).filter(Boolean).join("、") || "自由创作",
-  when: row.data.activeAt ? date(row.data.activeAt) : "",
-});
+export function projectView(row: SessionRow, skills: Skill[]): ProjectView {
+  const [id] = pinnedOf(row, skills);
+  return {
+    id: row.id, version: row.version, data: row.data,
+    skillName: skills.find((s) => s.id === id)?.name || "自由创作",
+    when: row.data.activeAt ? date(row.data.activeAt) : "",
+  };
+}
 
 // What an open project suggests (skills.ts): its skills above the composer,
 // first messages when empty, a skill's own quick revisions for its plans.
-const skillHints = (skills: Skill[], s?: SessionDetail | null) => skillState(skills, pinnedOf(s));
+const skillHints = (skills: Skill[], s?: SessionDetail | null) => skillState(skills, pinnedOf(s, skills));
 
 type Page = {
   data: {
@@ -116,7 +118,7 @@ export const sessionHandlers = {
     }
     remember("new");
     await this.showSession("");
-    this.setData({ messages: [], prompt: "", projectsOpen: false, mentionOpen: false, skillGroup: -1 });
+    this.setData({ messages: [], prompt: "", projectsOpen: false, mentionOpen: false });
     await this.load(true);
   },
   // A first load that failed: the picker offers to try again.

@@ -97,11 +97,15 @@ type Server struct {
 	Config    Config
 	Mux       *http.ServeMux
 	// Audit queues operation logs; nil when the store cannot keep them.
-	Audit        *audit.Writer
-	statsCache   auditStatsCache
-	visitLimit   visitLimit
-	clickLimit   visitLimit // 功能使用 taps (clicksPerMinute)
-	rewriteLimit visitLimit // AI 改写文案 per user (rewritesPerMinute)
+	Audit           *audit.Writer
+	statsCache      auditStatsCache
+	visitLimit      visitLimit
+	clickLimit      visitLimit // 功能使用 taps (clicksPerMinute)
+	rewriteLimit    visitLimit // AI 改写文案 per user (rewritesPerMinute)
+	transcriptLimit visitLimit
+	transcriptSlots chan struct{}
+	frameLimit      visitLimit
+	frameSlots      chan struct{}
 }
 type ctxKey int
 
@@ -116,6 +120,10 @@ func New(s store.Store, sessions *Sessions, c Config) *Server {
 	a.Visits = &analytics.Visits{Store: s}
 	a.clickLimit.max = clicksPerMinute
 	a.rewriteLimit.max = rewritesPerMinute
+	a.transcriptLimit.max = 40 // includes three-second status polls
+	a.transcriptSlots = make(chan struct{}, 2)
+	a.frameLimit.max = 20
+	a.frameSlots = make(chan struct{}, 2)
 	if logs, ok := s.(store.AuditLogs); ok {
 		a.Audit = audit.NewWriter(logs, a.auditName)
 		a.Relay.Observe = a.modelLog

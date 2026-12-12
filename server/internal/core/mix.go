@@ -28,6 +28,26 @@ func RetiredMix(in JobInput) bool { return in.Kind == "mix" && in.Model != MixMo
 // MixCaptionStyles: 白字黑边, 黑底白字, 黄色大字.
 var MixCaptionStyles = []string{"classic", "box", "bold"}
 
+// SubtitleTrack overlays a single intact video. The actual text is in
+// JobInput.Prompt (one line per interval), covered by the usual text review.
+type SubtitleTrack struct {
+	Position string       `json:"position"`
+	Size     string       `json:"size"`
+	Times    [][2]float64 `json:"times,omitempty"` // seconds; nil for manual text distributed over the whole video
+}
+
+// SoundTrack edits one video's audio without cutting its picture. Dialogue
+// text stays in the job prompt for moderation, one voice per line.
+type SoundTrack struct {
+	Action   string   `json:"action"`
+	Voices   []string `json:"voices,omitempty"`
+	Language string   `json:"language,omitempty"`
+	Start    float64  `json:"start,omitempty"`
+	Stem     string   `json:"stem,omitempty"`
+}
+
+const MaxDialogueLines = 6
+
 // MixStyles: 自然剪辑, 快节奏, 电影色调 (mixplan.Styles).
 var MixStyles = []string{"clean", "rhythm", "cinematic"}
 
@@ -50,7 +70,10 @@ type MixInput struct {
 	// what is said, in order: no pauses, no lone fillers.
 	Trim bool `json:"trim,omitempty"`
 	// CaptionStyle is how the subtitles look: MixCaptionStyles ("": classic).
-	CaptionStyle string `json:"captionStyle,omitempty"`
+	CaptionStyle    string           `json:"captionStyle,omitempty"`
+	Subtitles       *SubtitleTrack   `json:"subtitles,omitempty"`
+	RemoveSubtitles *SubtitleRemoval `json:"removeSubtitles,omitempty"`
+	Sound           *SoundTrack      `json:"sound,omitempty"`
 	// Arrange (按文案配画面) shows each sentence of Prompt over the shot that
 	// fits it best (the videos watched), instead of the user's order.
 	Arrange bool `json:"arrange,omitempty"`

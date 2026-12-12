@@ -20,9 +20,9 @@ function setup(pins) {
   return { h, p, sent };
 }
 
-test("account links reach the account skill unchanged when the project can also import video", async () => {
+test("account links reach the selected account skill unchanged", async () => {
   for (const prompt of ["分析这个账号 https://v.douyin.com/abc/", "https://www.douyin.com/user/abc"]) {
-    const { h, p, sent } = setup(["douyin", "teardown", "remake"]);
+    const { h, p, sent } = setup(["douyin"]);
     const reads = [];
     h.api.request = async (path) => { reads.push(path); throw Error("unexpected import"); };
     p.setData({ prompt });
@@ -33,6 +33,24 @@ test("account links reach the account skill unchanged when the project can also 
   const { accountRequest } = harness().service("../pages/agent/link");
   assert.equal(accountRequest({ douyin: true }, "反推提示词 https://v.douyin.com/abc/"), false);
   assert.equal(accountRequest({ remake: true }, "分析作者 https://v.douyin.com/abc/"), false);
+});
+
+test("older servers must acknowledge a single selection before sending a legacy project", async () => {
+  const { h, p, sent } = setup(["remake", "copy", "unavailable"]);
+  const saves = [];
+  h.api.error = () => {};
+  h.service("agent").updateSession = async (id, version, { skills }) => {
+    saves.push(Array.from(skills));
+    if (saves.length === 1) throw Error("暂时无法保存");
+    return { id, version: version + 1, data: { skills } };
+  };
+  p.setData({ prompt: "写发布文案" });
+  await p.send();
+  assert.equal(sent.length, 0);
+  assert.equal(p.data.prompt, "写发布文案");
+  await p.send();
+  assert.deepEqual(saves, [["copy"], ["copy"]]);
+  assert.equal(sent.length, 1);
 });
 
 test("rapid pin changes are persisted in order and sending waits for the last acknowledgement", async () => {
@@ -49,7 +67,7 @@ test("rapid pin changes are persisted in order and sending waits for the last ac
   pending[0].finish();
   await next();
   assert.equal(sent.length, 0);
-  assert.deepEqual(pending[1].pins, ["poster", "copy"]);
+  assert.deepEqual(pending[1].pins, ["copy"]);
   assert.equal(pending[1].version, 2);
   pending[1].finish();
   await request;
@@ -102,7 +120,7 @@ test("a late chat response cannot append to another project or clear its attachm
 
 test("non-replacement skill requests with an attached video bypass the subject picker", async () => {
   for (const prompt of ["给这条视频写发布文案", "只检查这段提示词：把视频里的女主换成我", "保留视频的动作和节奏，给我三个不同的画面风格供选择。"]) {
-    const { p, sent } = setup(["remake", "copy", "remix"]);
+    const { p, sent } = setup([prompt.includes("风格") ? "remix" : "remake"]);
     p.setData({ prompt, attached: [{ id: "v", isVideo: true, label: "视频1" }] });
     await p.send();
     assert.equal(p.data.remakeOpen, false, prompt);

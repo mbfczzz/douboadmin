@@ -29,7 +29,8 @@ function genMessage(job: Job): ChatMessage {
   const done = job.status === "succeeded";
   const thumb = done ? job.thumbnailUrl || (job.input.kind === "image" ? job.result || job.results?.[0] || "" : "") : "";
   const count = job.results?.length || (done ? 1 : 0); // pictures can come several at once
-  return { id: job.id + "g", role: "gen", text: job.id, gen: { status: job.status, progress: job.progress || 0, kind: job.input.kind, thumb, error: job.error || "", count } };
+  const asset = done && job.input.kind === "video" ? job.resultAssetId : "";
+  return { id: job.id + "g", role: "gen", text: job.id, gen: { status: job.status, progress: job.progress || 0, kind: job.input.kind, thumb, error: job.error || "", count, ...(asset ? { asset } : {}) } };
 }
 
 // A reply still being written: its prose so far; a plan block being written

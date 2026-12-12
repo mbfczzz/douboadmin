@@ -229,6 +229,9 @@ Page({
   edit() {
     const input = this.data.job?.input;
     if (!input) return;
+    if (input.mix?.subtitles) return openPage(this, { url: "/pages/mix/subtitles?job=" + encodeURIComponent(this.data.job!.id) });
+    if (input.mix?.removeSubtitles) return openPage(this, { url: "/pages/mix/remove-subtitles?job=" + encodeURIComponent(this.data.job!.id) });
+    if (input.mix?.sound) return openPage(this, { url: "/pages/mix/sound?job=" + encodeURIComponent(this.data.job!.id) });
     if (input.templateId && !input.prompt)
       return openPage(this, { url: "/pages/template-detail/index?id=" + encodeURIComponent(input.templateId) });
     const mix = input.kind === "mix";
@@ -236,6 +239,10 @@ Page({
     openPage(this, { url: mix ? "/pages/mix/index" : "/pages/create/index" });
   },
   continueCreate() {
+    if (this.data.job?.input.mix?.subtitles) return openPage(this, { url: "/pages/mix/subtitles" });
+    if (this.data.job?.input.mix?.removeSubtitles) return openPage(this, { url: "/pages/mix/remove-subtitles" });
+    const action = this.data.job?.input.mix?.sound?.action;
+    if (action) return openPage(this, { url: "/pages/mix/sound?action=" + encodeURIComponent(action) });
     const kind = this.data.job?.input.kind;
     openPage(this, { url: kind === "mix" ? "/pages/mix/index" : "/pages/create/index?kind=" + (kind === "image" ? "image" : "video") });
   },

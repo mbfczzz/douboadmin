@@ -24,84 +24,108 @@ test("skill photographs stay bound by ID when categories are filtered or reorder
   assert.ok(readFileSync("pages/agent/skill-frames.jpg").length < 82 * 1024);
 });
 
-// Skills of one kind, browsed by category; what a project pins (or, from
-// before pinning, the skill it began with) and what it then shows.
+test("each published skill and post-production tool has its own local studio illustration", () => {
+  const { readFileSync, statSync } = require("node:fs");
+  const { skillIcons } = harness().page("agent").data;
+  const source = (file) => readFileSync("../server/internal/" + file, "utf8");
+  const idList = (s) => Array.from(s.matchAll(/\{?ID: "([a-z-]+)"/g), (m) => m[1]);
+  const ids = new Set([
+    ...idList(source("core/agent_skill_list.go")),
+    ...idList(source("api/mix_subtitles.go")),
+    ...Array.from(source("api/mix_sound.go").matchAll(/add\("([a-z]+)"/g), (m) => "sound-" + m[1]),
+  ]);
+  assert.deepEqual(Object.keys(skillIcons).sort(), Array.from(ids).sort());
+  assert.equal(new Set(Object.values(skillIcons).map((i) => i.crop)).size, ids.size);
+  assert.equal(skillIcons.remake.crop, "left:-300%;top:-200%");
+  assert.equal(skillIcons["remove-subtitles"].crop, "left:-200%;top:-300%");
+  assert.equal(skillIcons["sound-separate"].crop, "left:-200%;top:-400%");
+  assert.ok(statSync("pages/agent/skill-studio.jpg").size < 60 * 1024);
+});
+
 test("pinned skills and what the page shows for them", () => {
   const { skillState, pinnedOf } = harness().service("../pages/agent/skills");
   assert.deepEqual(json([pinnedOf(session({ skill: "store" })), pinnedOf(session({})), pinnedOf(session({ skill: "store", skills: [] })), pinnedOf(null)]), [["store"], [], [], []]);
   const s = skillState(all, ["remake", "optimize", "nope"]);
-  // Each category says what its skills give.
-  assert.deepEqual(json(s.skillGroups.map((g) => [g.name, g.items.length, g.out])), [["通用", 1, "视频或图片"], ["复刻同款", 1, "生成视频"], ["拆解分析", 2, "回复文字"], ["文案提示词", 3, "回复文字"]]);
-  assert.deepEqual(json([s.pinnedSkills.map((k) => k.id), s.pinnedOn, s.linkSkill, s.followUps, s.examples, s.skillPlaceholder]), [["remake", "optimize"], { remake: true, optimize: true }, true, ["只换脸", "更细一点"], ["复刻这个"], "粘贴抖音链接…"]);
+  assert.deepEqual(json(s.skillGroups.map((g) => [g.name, g.items.map((s) => s.id)])), [
+    ["视频创作", ["general"]], ["复刻与拆解", ["remake", "teardown", "douyin"]],
+    ["文案与辅助", ["optimize", "review", "copy"]],
+  ]);
+  assert.deepEqual(json([s.pinnedSkills.map((k) => k.id), s.pinnedOn, s.linkSkill, s.followUps, s.examples, s.skillPlaceholder]), [["optimize"], { optimize: true }, false, ["更细一点"], [], ""]);
   assert.deepEqual(json(skillState(all, []).examples), ["想法"], "none pinned: 自由创作's");
 });
 
-test("skill dropdown opens the first pinned category, folds and switches without changing the selection", () => {
-  const h = harness(), page = h.page("agent");
-  const { skillState } = h.service("../pages/agent/skills");
-  const skills = ["teardown", "review", "copy"];
-  page.setData({ skills: all, session: session({ skills }), ...skillState(all, skills) });
-  const group = (index) => page.toggleSkillGroup({ currentTarget: { dataset: { index } } });
+test("one tap selects a skill in the sheet or starts a project outside it", () => {
+  const page = harness().page("agent");
+  page.setData({ skills: all, session: session({}) });
   page.openSkills();
-  assert.equal(page.data.skillGroup, 2);
-  assert.equal(page.data.skillGroups[2].preview, "拆解反推、账号拆解");
-  assert.equal(page.data.skillGroups[3].selected, "提示词诊断、发布文案");
-  group(3);
-  assert.equal(page.data.skillGroup, 3);
-  group(3);
-  assert.equal(page.data.skillGroup, -1);
-  assert.deepEqual(json(page.data.session.data.skills), skills);
   const actions = [];
   page.newProject = (e) => actions.push("new " + e.currentTarget.dataset.id);
-  page.toggleSkill = (e) => actions.push("pin " + e.currentTarget.dataset.id);
+  page.toggleSkill = async (e) => actions.push("pin " + e.currentTarget.dataset.id);
   const choose = (pin) => page.selectSkill({ currentTarget: { dataset: { id: "review", pin } } });
   choose(true);
-  page.closeSkills();
+  assert.equal(page.data.skillsOpen, false);
   choose(true); // late tap as the popup closes
   choose(false);
   assert.deepEqual(actions, ["pin review", "new review"]);
-  page.setData({ ...skillState(all), session: session({}) });
-  page.openSkills();
-  assert.equal(page.data.skillGroup, 0);
 });
 
-test("filtering skills preserves cross-category pins and only shows matching categories", () => {
+test("all available skills appear once in open groups, across selections and tool types", () => {
   const { wxmlToJs } = require("miniprogram-compiler");
   const vm = require("node:vm");
   const h = harness(), page = h.page("agent");
   const { skillState } = h.service("../pages/agent/skills");
-  const skills = ["remake", "teardown", "copy"];
+  const catalog = [...all,
+    { id: "store", category: "带货转化", name: "探店视频" },
+    { id: "image", category: "图片设计", name: "图片创作" },
+    { id: "subtitles", category: "视频后期", name: "视频配字幕" },
+    { id: "remove-subtitles", category: "视频后期", name: "视频去字幕" },
+    { id: "sound-music", category: "视频后期", name: "背景音乐" },
+  ];
+  const skills = ["remake", "image", "copy"];
   const code = wxmlToJs(process.cwd(), {
-    wxmlList: ["pages/agent/parts/skills.wxml", "pages/agent/parts/skill-list.wxml", "pages/agent/parts/skill-photo.wxml"], wxsList: [],
+    wxmlList: ["skills", "skill-list", "skill-icon"].map((name) => "pages/agent/parts/" + name + ".wxml"), wxsList: [],
   });
   const gwx = vm.runInNewContext("(function(){" + code + "})()", { window: { __webview_engine_version__: 0.02 } });
   const render = gwx("pages/agent/parts/skills.wxml");
   const nodes = (node) => [node, ...Array.from(node.children || []).flatMap(nodes)];
-  const filter = (value) => {
-    page.filterSkills({ currentTarget: { dataset: { filter: value } } });
-    const tree = nodes(render(page.data));
-    assert.equal(tree.filter((n) => n.attr?.class === "pin-hit").length, 3);
-    for (const node of tree.filter((n) => n.attr?.bindtap === "selectSkill")) {
-      const frame = nodes(node).find((n) => n.attr?.class === "skill-frame");
-      assert.equal(frame.attr.style, page.data.skillFrames[node.attr["data-id"]]);
-    }
-    return tree.filter((n) => n.attr?.class === "category-title").map((n) => n.children[0]);
-  };
-  page.setData({ skills: all, session: session({ skills }), ...skillState(all, skills) });
+  page.setData({ skills: catalog, session: session({ skills }), ...skillState(catalog, skills) });
   page.openSkills();
-  assert.deepEqual(json(page.data.skillFilters), ["全部", "视频", "图片", "文字"]);
-  assert.deepEqual(filter("文字"), ["拆解分析", "文案提示词"]);
-  assert.equal(page.data.skillGroup, 2);
-  assert.deepEqual(filter("视频"), ["通用", "复刻同款"]);
-  assert.deepEqual(filter("图片"), ["通用"]);
-  assert.deepEqual(filter("全部"), ["通用", "复刻同款", "拆解分析", "文案提示词"]);
+  const tree = nodes(render(page.data));
+  const headers = tree.filter((n) => n.attr?.class === "category-title");
+  assert.deepEqual(headers.map((n) => n.children[0]), [
+    "视频创作", "带货与广告", "图片设计", "复刻与拆解", "视频后期", "文案与辅助",
+  ]);
+  const options = tree.filter((n) => n.attr?.bindtap === "selectSkill").map((n) => n.attr);
+  assert.equal(tree.filter((n) => n.attr?.class === "option-check").length, 1);
+  for (const node of tree.filter((n) => n.attr?.bindtap === "selectSkill")) {
+    const art = page.data.skillIcons[node.attr["data-id"]];
+    const icon = nodes(node).find((n) => n.attr?.class === "skill-sprite");
+    assert.equal(icon.attr.style, art.crop);
+    assert.equal(node.attr.style, "--skill-light:" + art.light);
+  }
+  const ids = (items) => items.map((a) => a["data-id"]).sort();
+  assert.deepEqual(ids(options), catalog.map((s) => s.id).sort());
+  assert.ok(options.every((a) => a["data-pin"] === true));
+  assert.deepEqual(ids(options.filter((a) => a.class.endsWith(" on"))), ["copy"]);
+  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "radio" && a.ariaChecked)), ["copy"]);
+  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "button")), ["remove-subtitles", "sound-music", "subtitles"]);
+  assert.deepEqual(tree.filter((n) => n.attr?.bindtap && n.attr.bindtap !== "selectSkill").map((n) => n.attr.bindtap), ["closeSkills"]);
   assert.deepEqual(json(page.data.session.data.skills), skills);
-  assert.deepEqual(json(skillState([{ id: "old" }]).skillFilters), []);
+  page.setData(skillState([{ id: "future", name: "新技能", icon: "edit" }]));
+  const fallback = nodes(render(page.data)).find((n) => n.attr?.bindtap === "selectSkill");
+  assert.ok(nodes(fallback).some((n) => n.tag === "wx-t-icon" && n.attr.name === "edit"));
+  page.closeSkills();
+  assert.equal(nodes(render(page.data)).filter((n) => n.attr?.bindtap === "selectSkill").length, 0);
 });
 
-// Pinning: shown at once, saved as the whole list, at most three, put back
-// (only its own change) if the save fails; quick taps keep every choice.
-test("a project pins up to three skills", async () => {
+test("empty categories are omitted and new or legacy skills stay reachable", () => {
+  const { skillState } = harness().service("../pages/agent/skills");
+  const catalog = [{ id: "old", name: "自由创作" }, { id: "new", name: "新技能", category: "新分类" }];
+  const groups = skillState(catalog).skillGroups;
+  assert.deepEqual(json(groups.map((g) => [g.name, g.items[0].id])), [["通用", "old"], ["新分类", "new"]]);
+});
+
+test("rapid selections replace one another, tapping again clears and failed changes roll back", async () => {
   const h = harness();
   await h.api.signIn();
   const page = h.page("agent");
@@ -119,23 +143,20 @@ test("a project pins up to three skills", async () => {
   const { skillState } = h.service("../pages/agent/skills");
   page.setData({ skills: all, session: session({}), ...skillState(all, []) });
   const tap = (id) => page.toggleSkill({ currentTarget: { dataset: { id } } });
-  tap("remake"), tap("optimize"), tap("copy");
-  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["remake", "optimize", "copy"], "shown at once");
-  const toasts = [];
-  h.wx.showToast = (o) => toasts.push(o.title);
-  tap("douyin");
-  assert.deepEqual(toasts, ["最多固定 3 个技能，先去掉一个"]);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(json(puts[puts.length - 1]), ["remake", "optimize", "copy"]);
-  tap("optimize"); // unpinned
-  await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(json(page.data.session.data.skills), ["remake", "copy"]);
+  tap("remake");
+  tap("optimize");
+  const saving = tap("copy");
+  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["copy"], "shown at once");
+  await saving;
+  assert.deepEqual(json(puts), [["remake"], ["optimize"], ["copy"]]);
+  await tap("copy");
+  assert.deepEqual(json(page.data.session.data.skills), []);
+  await tap("remake");
   fail = true;
   const errors = [];
   h.api.error = (e) => errors.push(e.message);
-  tap("douyin");
-  await new Promise((r) => setTimeout(r, 50));
-  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["remake", "copy"], "put back");
+  await tap("douyin");
+  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["remake"], "put back");
   assert.equal(errors.length, 1);
 });
 

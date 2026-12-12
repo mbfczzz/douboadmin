@@ -10,7 +10,7 @@ import (
 func TestTheAgentKnowsHowDouboIsUsed(t *testing.T) {
 	for _, skill := range AgentSkills {
 		prompt := AgentSystemPrompt(skill, nil, nil)
-		for _, label := range []string{"模板、优秀、创作", "生成同款", "去编辑页精调", "我的 → 生成记录", "任务队列", "修改后再试",
+		for _, label := range []string{"模板、优秀、创作", "按分类直接点选技能名", "用法看输入框提示", "生成同款", "去编辑页精调", "我的 → 生成记录", "任务队列", "修改后再试",
 			"生成失败自动退回", "积分将在平台核实后退回", "点「可用积分」", "联系微信客服", "不要提充值、购买或付款", "不能替用户点按钮"} {
 			if !strings.Contains(prompt, label) {
 				t.Errorf("%s: missing %q", skill.ID, label)

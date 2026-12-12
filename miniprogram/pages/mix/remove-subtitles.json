@@ -1,0 +1,8 @@
+{
+  "backgroundColorContent": "#0f0f11ff",
+  "backgroundColor": "#0f0f11",
+  "usingComponents": {
+    "choice-sheet": "/components/choice-sheet/index",
+    "t-loading": "tdesign-miniprogram/loading/loading"
+  }
+}

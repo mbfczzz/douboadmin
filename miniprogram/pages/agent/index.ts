@@ -23,8 +23,9 @@ import { generateHandlers } from "./generate";
 import { mentionHandlers, namedOnly } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
-import { pinnedOf, skillFrames, skillHandlers, skillState } from "./skills";
-import { skillUpload, useSkillAction } from "./skill-actions";
+import { skillHandlers, skillState, syncLegacySkills } from "./skills";
+import { skillFrames, skillIcons } from "./skill-art";
+import { asksForSubtitles, asksToRemoveSubtitles, openSound, openSubtitles, skillUpload, soundCommand, useSkillAction } from "./skill-actions";
 import { accountPattern, accountRequest, douyinLink, linkPattern } from "./link";
 import { importDraftLink, remakeHandlers, remakeState, selectedRemake } from "./remake";
 import { selectedFiles } from "./remake-draft";
@@ -45,6 +46,8 @@ Page({
   ...skillHandlers,
   ...remakeHandlers,
   useSkillAction,
+  openSubtitles,
+  openSound,
   data: {
     ...remakeState,
     navBottom: 68,
@@ -65,14 +68,13 @@ Page({
     skills: [] as Skill[],
     // The project's skills (skills.ts): those pinned, the picker by category.
     skillsOpen: false,
-    skillFilter: "",
-    skillGroup: -1,
     starting: false,
     choosing: false,
     linkPattern,
     accountPattern: accountPattern.source,
     skillUpload,
     skillFrames,
+    skillIcons,
     ...skillState([]),
     materials: [] as ReturnType<typeof materialLabels>,
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
@@ -185,12 +187,6 @@ Page({
   async send() {
     if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.starting || this.data.choosing) return;
     let project = this.data.session?.id;
-    if (this.pendingSkills) {
-      const original = this.data.prompt, pins = pinnedOf(this.data.session).join();
-      await this.pendingSkills;
-      if (this.destroyed || this.pendingSkills || project !== this.data.session?.id || original !== this.data.prompt || pins !== pinnedOf(this.data.session).join()) return;
-      if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
-    }
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).
     const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;
@@ -199,6 +195,20 @@ Page({
       return;
     }
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
+    const sound = soundCommand(this.data.prompt, this.data.soundSkills);
+    const remove = this.data.removalAvailable && asksToRemoveSubtitles(this.data.prompt);
+    if (!this.data.editing && (sound || remove || (this.data.subtitlesAvailable && asksForSubtitles(this.data.prompt)))) {
+      const last = this.data.messages.slice().reverse().find((m: ChatMessage) => m.gen?.asset);
+      if (sound) return this.openSound(undefined, sound, last?.gen?.asset);
+      return this.openSubtitles(undefined, last?.gen?.asset, remove);
+    }
+    const pending = syncLegacySkills(this);
+    if (pending) {
+      const original = this.data.prompt, pins = this.data.session?.data.skills?.join();
+      await pending;
+      if (this.destroyed || this.pendingSkills || project !== this.data.session?.id || original !== this.data.prompt || pins !== this.data.session?.data.skills?.join()) return;
+      if (this.data.busy || this.data.uploading || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
+    }
     // 一键复刻 (a link skill): a pasted Douyin link is read into the project first.
     const account = accountRequest(this.data.pinnedOn, this.data.prompt);
     if (!account && this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;

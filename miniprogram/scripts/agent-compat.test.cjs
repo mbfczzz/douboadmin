@@ -43,12 +43,12 @@ test("an unavailable skill does not take up an invisible slot, and an old server
   assert.deepEqual(p.data.session.data.skills, pinned);
   api.updateSession = async (id, version, patch) => ({ ...row(id, patch.skills), version: version + 1 });
   await p.toggleSkill(tap("remake"));
-  assert.deepEqual(Array.from(p.data.session.data.skills), ["product", "copy", "remake"]);
+  assert.deepEqual(Array.from(p.data.session.data.skills), ["remake"]);
   const errors = [];
   h.api.error = (e) => errors.push(e.message);
   api.updateSession = async () => ({ id: "p", data: { skill: "product" } });
   await p.toggleSkill(tap("copy"));
-  assert.ok(p.data.pinnedOn.copy);
+  assert.deepEqual(Array.from(p.data.pinnedSkills, (s) => s.id), ["remake"]);
   assert.match(errors[0], /未保存/);
 });
 

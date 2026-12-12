@@ -1,0 +1,86 @@
+<nav-bar title="视频去字幕" back />
+<view class="page removal-page">
+  <page-loading wx:if="{{loading}}" show mode="inline" text="正在读取视频…" />
+  <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
+  <block wx:if="{{!loading&&config.removeSubtitles}}">
+    <view wx:if="{{!source}}" class="pick-source" bindtap="pick" aria-role="button">
+      <t-icon name="video-camera" size="36" />
+      <text>{{picking?'正在添加…':'选择视频'}}</text>
+      <text class="biz-small">从我的作品或手机相册添加视频</text>
+    </view>
+    <block wx:else>
+      <view class="source-row-info">
+        <view class="play-source" bindtap="play" aria-role="button">
+          <t-icon name="play-circle" size="18" />播放原片 · {{duration}} 秒
+        </view>
+        <view class="biz-link" bindtap="pick" aria-role="button">{{picking?'正在添加…':'更换视频'}}</view>
+      </view>
+      <view wx:if="{{hasTrack}}" class="biz-tabs options">
+        <view class="{{trackOnly?'selected':''}}" data-mode="track" bindtap="select">仅移除字幕轨</view>
+        <view class="{{trackOnly?'':'selected'}}" data-mode="patch" bindtap="select">框选修补</view>
+      </view>
+      <view class="stage">
+        <view wx:if="{{image}}" class="still" style="width:{{frameWidth}}px;height:{{frameHeight}}px">
+          <image src="{{image}}" mode="scaleToFill" />
+          <view wx:if="{{!trackOnly&&!comparing}}" class="region" style="left:{{box.x}}%;top:{{box.y}}%;width:{{box.width}}%;height:{{box.height}}%"
+            catchtouchstart="begin" catchtouchmove="move" catchtouchend="finish" catchtouchcancel="finish" aria-label="拖动定位字幕区域">
+            <view class="grip" />
+          </view>
+        </view>
+        <view wx:if="{{fetching}}" class="loading-frame"><t-loading size="18px" />{{image?'正在修补…':'正在取帧…'}}</view>
+        <view wx:elif="{{frameError}}" class="retry-frame" bindtap="retryFrame" aria-role="button">{{frameError}} · 重试</view>
+      </view>
+      <view class="scrub-head">
+        <text>选帧 {{at/10}} 秒</text>
+        <view wx:if="{{image&&!trackOnly}}" class="compare" bindtap="compare" aria-role="button">
+          {{comparing?'查看原图':'预览修补效果'}}
+        </view>
+      </view>
+      <slider wx:if="{{ticks>1&&(!partial||trackOnly||end-start>1)}}" min="{{partial&&!trackOnly?start:0}}" max="{{partial&&!trackOnly?end-1:ticks-1}}" value="{{at}}"
+        block-size="16" data-field="at" bindchange="change" disabled="{{busy||fetching}}" activeColor="#00c8dc" />
+      <text wx:if="{{trackOnly}}" class="biz-note">检测到独立字幕轨。仅移除该轨，保留原始画面和声音。画面内的文字不会消失。</text>
+      <block wx:else>
+        <text class="biz-note">滑到字幕出现的画面，拖动选框盖住整行字。框内会用周围画面修补，复杂背景可能留下痕迹。</text>
+        <view class="biz-card controls">
+          <view class="adjust">
+            <text>宽度</text>
+            <slider min="5" max="100" value="{{box.width}}" block-size="16" activeColor="#00c8dc" data-field="width" bindchange="change" disabled="{{busy||fetching}}" />
+            <text>{{box.width}}%</text>
+          </view>
+          <view class="adjust">
+            <text>高度</text>
+            <slider min="2" max="25" value="{{box.height}}" block-size="16" activeColor="#00c8dc" data-field="height" bindchange="change" disabled="{{busy||fetching}}" />
+            <text>{{box.height}}%</text>
+          </view>
+          <view class="time-toggle">
+            <text>只处理部分时段</text>
+            <switch checked="{{partial}}" bindchange="toggleTime" color="#00c8dc" disabled="{{busy||fetching||ticks<2}}" />
+          </view>
+          <block wx:if="{{partial}}">
+            <view class="adjust">
+              <text>开始</text>
+              <slider min="0" max="{{end>1?end-1:1}}" value="{{start}}" block-size="16" activeColor="#00c8dc" data-field="start" bindchange="change" disabled="{{busy||fetching||end===1}}" />
+              <text>{{start/10}}s</text>
+            </view>
+            <view class="adjust">
+              <text>结束</text>
+              <slider min="{{ticks-start>1?start+1:start}}" max="{{ticks}}" value="{{end}}" block-size="16" activeColor="#00c8dc" data-field="end" bindchange="change" disabled="{{busy||fetching||ticks-start===1}}" />
+              <text>{{end===ticks?duration:end/10}}s</text>
+            </view>
+          </block>
+          <text class="biz-label">输出清晰度</text>
+          <view class="biz-tabs options">
+            <view wx:for="{{config.model.resolutions}}" wx:key="*this" class="{{resolution===item?'selected':''}}" data-resolution="{{item}}" bindtap="select" aria-role="button">{{item}}</view>
+          </view>
+          <text wx:if="{{hasTrack}}" class="biz-note">合成时会同时移除独立字幕轨。</text>
+        </view>
+      </block>
+      <view class="removal-footer">
+        <text class="biz-small">{{trackOnly?'仅移除字幕轨':partial?'仅修补所选时段':'全片修补同一区域'}} · 保留原声，另存新作品</text>
+        <button class="biz-action" bindtap="generate" loading="{{busy}}" disabled="{{busy||fetching||picking||!image}}">确认去字幕</button>
+      </view>
+    </block>
+  </block>
+</view>
+<ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />

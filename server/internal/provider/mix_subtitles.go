@@ -1,0 +1,134 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/mixplan"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type TranscriptLine struct {
+	Text  string  `json:"text"`
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+// Transcript shares the per-asset lease and recognition cache used by Mix.
+// Preserve short utterances and punctuation: there are no cuts to align.
+func (p *Mix) Transcript(ctx context.Context, user, id string) ([]TranscriptLine, bool, error) {
+	a, err := p.Media.MixAsset(ctx, user, id, "video")
+	if err != nil {
+		return nil, false, err
+	}
+	dir, err := os.MkdirTemp("", "subtitle-listen-")
+	if err != nil {
+		return nil, false, err
+	}
+	defer os.RemoveAll(dir)
+	_, done := p.hear(ctx, core.Job{UserID: user}, a, dir)
+	if !done {
+		return nil, false, nil
+	}
+	row, err := p.Store.Get(ctx, "speech_notes", id)
+	var note speechNote
+	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &note) != nil || note.Status != "done" {
+		return nil, false, errors.New("语音识别未完成")
+	}
+	out := []TranscriptLine{}
+	last := 0.0
+	for _, l := range note.Lines {
+		text := strings.Join(strings.Fields(l.Text), " ")
+		start, end := max(last, l.Start), min(a.Seconds, l.End)
+		if text != "" && end-start >= 0.01 {
+			out = append(out, TranscriptLine{text, start, end})
+			last = end
+		}
+	}
+	return out, true, nil
+}
+
+type subtitleRenderer interface {
+	OverlaySubtitles(context.Context, string, string, core.JobInput, []mixplan.Caption) (float64, error)
+}
+
+// A long pasted paragraph must not cover the entire picture. Split inside
+// its own interval only, leaving any silence between utterances intact.
+func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
+	const maxChars = 20
+	out := make([]mixplan.Caption, 0, len(lines))
+	for _, line := range lines {
+		runes := []rune(line.Text)
+		if len(runes) <= maxChars {
+			out = append(out, line)
+			continue
+		}
+		var parts []string
+		for len(runes) > 0 {
+			n := min(maxChars, len(runes))
+			if n < len(runes) {
+				for i := n - 1; i >= n/2; i-- {
+					if strings.ContainsRune("，。！？、；,.!?; ", runes[i]) {
+						n = i + 1
+						break
+					}
+				}
+			}
+			if part := strings.TrimSpace(string(runes[:n])); part != "" {
+				parts = append(parts, part)
+			}
+			runes = runes[n:]
+		}
+		out = append(out, mixplan.Captions(parts, line.In, line.Out-line.In)...)
+	}
+	return out
+}
+
+func (p *Mix) subtitleVideo(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
+	renderer, ok := p.Renderer.(subtitleRenderer)
+	if !ok || len(j.Input.Assets) != 1 {
+		return "", p.fail(ctx, row, e, 0, "字幕合成暂不可用", "")
+	}
+	dir, err := os.MkdirTemp("", "subtitles-")
+	if err != nil {
+		return "", ErrRetryLater
+	}
+	defer os.RemoveAll(dir)
+	run, cancel := context.WithTimeout(ctx, renderLimit)
+	defer cancel()
+	_ = p.Store.Progress(ctx, j, 15, "正在读取原片…")
+	a, err := p.Media.MixAsset(run, j.UserID, j.Input.Assets[0], "video")
+	if err != nil || a.Seconds <= 0 || a.Seconds > float64(j.Input.Duration) {
+		return "", p.fail(ctx, row, e, 5103, "原视频已不可用，请重新选择", "")
+	}
+	source, _, err := p.Media.MixFetch(run, a, dir)
+	if err != nil {
+		return "", ErrRetryLater
+	}
+	times := j.Input.Mix.Subtitles.Times
+	lines := strings.Split(j.Input.Prompt, "\n")
+	var captions []mixplan.Caption
+	if len(times) == 0 {
+		captions = mixplan.Captions(lines, 0, a.Seconds)
+	} else if len(times) == len(lines) {
+		for i, line := range lines {
+			captions = append(captions, mixplan.Caption{Text: line, In: times[i][0], Out: times[i][1]})
+		}
+	}
+	if len(captions) == 0 {
+		return "", p.fail(ctx, row, e, 5103, "请先填写字幕", "")
+	}
+	out := filepath.Join(dir, "captioned.mp4")
+	_ = p.Store.Progress(ctx, j, 40, "正在合成字幕…")
+	seconds, err := renderer.OverlaySubtitles(run, source, out, j.Input, fitSubtitleLines(captions))
+	if ctx.Err() != nil {
+		return "", ErrRetryLater
+	}
+	if err != nil {
+		return "", p.fail(ctx, row, e, 0, "字幕合成失败，请检查视频后重试", err.Error())
+	}
+	return p.saveRendered(ctx, j, row, e, out, seconds, 0, nil, nil)
+}

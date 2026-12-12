@@ -41,8 +41,12 @@ func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) err
 // narrationFailed ends the mix with the 配音's own reason (its code read
 // from the tts turn's record: content review, an unusable voice …).
 func (p *Mix) narrationFailed(ctx context.Context, j core.Job, row *core.Record, e Execution, err error) error {
+	return p.voiceFailed(ctx, Narration(j).ID, row, e, err)
+}
+
+func (p *Mix) voiceFailed(ctx context.Context, id string, row *core.Record, e Execution, err error) error {
 	code := 0
-	if r, e2 := p.Store.Get(ctx, "executions", Narration(j).ID); e2 == nil {
+	if r, e2 := p.Store.Get(ctx, "executions", id); e2 == nil {
 		var tts Execution
 		if json.Unmarshal(r.Data, &tts) == nil {
 			code = tts.ErrorCode

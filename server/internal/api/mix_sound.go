@@ -1,0 +1,120 @@
+package api
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+var soundLanguages = []string{"普通话", "英语", "日语", "韩语", "法语", "西班牙语", "德语", "泰语"}
+
+// These skills are actions, not instructions the chat model can execute.
+// Share the enabled set between the skill menu and the editor.
+func (a *Server) soundSkills(voices bool) []core.AgentSkill {
+	out := []core.AgentSkill{}
+	add := func(action, name, hint, icon string) {
+		out = append(out, core.AgentSkill{ID: "sound-" + action, Name: name, Hint: hint, Icon: icon,
+			Category: "视频后期", Output: "视频", Usage: hint})
+	}
+	if voices {
+		add("redub", "一键重新配音", "换音色读新台词，保留画面", "microphone")
+		add("cast", "多角色配音", "逐句选音色，合成多人对白", "usergroup")
+		if a.Ask != nil && a.ChatReady {
+			add("translate", "视频翻译配音", "翻译台词，校对后重新配音", "translate")
+		}
+	}
+	if a.arrangeReady() && a.Ask != nil {
+		add("effects", "视频智能配音效", "上传音效，按画面推荐插入时间", "sound")
+		add("music", "AI 背景音乐", "上传配乐，按画面推荐混音设置", "music")
+	} else {
+		add("effects", "视频配音效", "上传音效，指定插入时间", "sound")
+		add("music", "背景音乐", "上传配乐，调节音量并循环铺满", "music")
+	}
+	if a.MixTools.CanSeparate {
+		add("separate", "人声伴奏分离", "从立体声视频中选留人声或伴奏", "control-platform")
+	}
+	return out
+}
+
+func (a *Server) withSoundSkills(r *http.Request, all []core.AgentSkill) []core.AgentSkill {
+	if !clientCapability(r, capabilitySound) {
+		return all
+	}
+	if _, ready := a.mixReady(r.Context()); !ready {
+		return all
+	}
+	voices, _ := a.mixVoices(r.Context())
+	return append(all, a.soundSkills(len(voices) > 0)...)
+}
+
+func (a *Server) validateSound(ctx context.Context, user string, model core.Model, in *core.JobInput) error {
+	mix, track := in.Mix, in.Mix.Sound
+	if track == nil || mix.Style != "sound" || mix.Subtitles != nil || mix.Captions || mix.Transcribe ||
+		mix.Arrange || mix.Trim || mix.Batch != "" || mix.Variant != 0 || mix.Narration {
+		return fmt.Errorf("声音编辑不能同时剪辑、配字幕或批量提交")
+	}
+	if len(in.Assets) != 1 || len(model.Resolutions) == 0 || in.Resolution != model.Resolutions[0] {
+		return fmt.Errorf("请选择一条原视频")
+	}
+	seconds, tier, err := a.subtitleSource(ctx, user, in.Assets[0], model)
+	if err != nil {
+		return err
+	}
+	if tier != in.Duration || track.Start < 0 || track.Start >= seconds {
+		return fmt.Errorf("请检查视频时长和声音起点")
+	}
+	if strings.TrimSpace(in.Prompt) == "" || utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit || strings.ContainsRune(in.Prompt, 0) {
+		return fmt.Errorf("请填写 1 至 %d 字的内容", core.MixScriptLimit)
+	}
+	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
+	switch track.Action {
+	case "redub", "cast", "translate":
+		if mix.Music != "" || mix.KeepOriginalAudio || track.Stem != "" || track.Start != 0 {
+			return fmt.Errorf("重新配音会替换原声，请检查设置")
+		}
+		if track.Action == "translate" && (!slices.Contains(soundLanguages, track.Language) || !a.rewriteReady(ctx)) {
+			return fmt.Errorf("请检查翻译服务和目标语言")
+		}
+		available, ok := a.voiceModel(ctx, mix.TTSModel)
+		if !ok || len(available) == 0 {
+			return fmt.Errorf("请选择可用的配音模型")
+		}
+		lines := []string{in.Prompt}
+		if track.Action == "cast" {
+			lines = strings.Split(in.Prompt, "\n")
+			if len(lines) < 2 || len(lines) > core.MaxDialogueLines {
+				return fmt.Errorf("请填写 2 至 %d 句对白", core.MaxDialogueLines)
+			}
+		}
+		if len(track.Voices) != len(lines) {
+			return fmt.Errorf("请为每句台词选择音色")
+		}
+		m, err := a.model(ctx, mix.TTSModel)
+		if err != nil {
+			return fmt.Errorf("配音模型不可用")
+		}
+		for i, text := range lines {
+			if strings.TrimSpace(text) == "" || utf8.RuneCountInString(text) > m.Settings.PromptLimit("audio") || !slices.Contains(available, track.Voices[i]) {
+				return fmt.Errorf("请检查第 %d 句的台词长度和音色", i+1)
+			}
+		}
+	case "effects", "music":
+		if mix.TTSModel != "" || len(track.Voices) > 0 || track.Stem != "" || !strings.HasPrefix(mix.Music, "asset:") ||
+			mix.MusicVolume <= 0 || mix.MusicVolume > 1 {
+			return fmt.Errorf("请上传音频并设置音量")
+		}
+		return a.mixAsset(ctx, user, mix.MusicAsset(), "audio")
+	case "separate":
+		if !a.MixTools.CanSeparate || mix.TTSModel != "" || len(track.Voices) > 0 || mix.Music != "" || track.Start != 0 ||
+			(track.Stem != "vocal" && track.Stem != "backing") {
+			return fmt.Errorf("请选择要保留的人声或伴奏")
+		}
+	default:
+		return fmt.Errorf("不支持的声音编辑方式")
+	}
+	return nil
+}

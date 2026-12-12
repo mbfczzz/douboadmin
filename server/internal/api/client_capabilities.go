@@ -17,7 +17,10 @@ const (
 	capabilityAgentAudio = "agent-audio-v1"
 	// Skills switched in a project (a main one, assists on top): a client
 	// without it is shown only the four skills it knows.
-	capabilityAgentSkills = "agent-skills-v2"
+	capabilityAgentSkills     = "agent-skills-v2"
+	capabilitySubtitles       = "agent-subtitles-v1"
+	capabilityRemoveSubtitles = "agent-remove-subtitles-v1"
+	capabilitySound           = "agent-sound-v1"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

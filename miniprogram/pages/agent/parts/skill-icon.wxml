@@ -1,0 +1,4 @@
+<view class="skill-icon" aria-hidden="true">
+  <image wx:if="{{skillIcons[item.id]}}" class="skill-sprite" src="/pages/agent/skill-studio.jpg" style="{{skillIcons[item.id].crop}}" />
+  <t-icon wx:else name="{{item.icon||'app'}}" size="18" />
+</view>

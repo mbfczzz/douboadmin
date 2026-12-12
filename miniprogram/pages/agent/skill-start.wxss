@@ -33,6 +33,8 @@
 }
 .tip-upload,
 .skill-action {
+  min-width: 0;
+  text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -78,4 +80,24 @@
   .composer.has-bar { margin: 5px 12px 8px; }
   .agent-bar { margin-top: 4px; }
   .skill-action, .subject-summary { margin-top: 4px; }
+}
+.caption-entry {
+  flex: none;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--ui-on-brand);
+  background: var(--ui-primary);
+  border-radius: var(--ui-radius-pill);
+}
+.post-actions {
+  flex: none;
+  display: flex;
+  gap: 6px;
+}
+.sound-entry {
+  background: var(--ui-field);
+  color: var(--ui-text);
+}
+@media (max-width: 375px) {
+  .post-actions { flex-direction: column; text-align: center; }
 }

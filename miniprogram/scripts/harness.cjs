@@ -97,9 +97,9 @@ function harness(timers = {}) {
     cache.set(file, module.exports);
     return module.exports;
   }
-  function page(name) {
+  function page(name, file = "index.ts") {
     capturedPage = undefined;
-    load(path.join(process.cwd(), "pages", name, "index.ts"));
+    load(path.join(process.cwd(), "pages", name, file));
     assert.ok(capturedPage);
     return {
       ...capturedPage,

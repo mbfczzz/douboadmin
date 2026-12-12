@@ -23,6 +23,8 @@ import (
 // or minimal FFmpeg build may have no libx264, xfade or libass; a server
 // may have no Chinese font).
 type Tools struct {
+	CanSeparate     bool // optional stereo spectral filter, independent of ordinary mixing
+	CanErase        bool // optional subtitle region repair
 	FFmpeg, FFprobe string
 	Font, FontsDir  string   // family and the directory holding its file
 	Missing         []string // empty: ready
@@ -44,6 +46,8 @@ func Find() Tools {
 		return string(out)
 	}
 	encoders, filters := list("-encoders"), list("-filters")
+	t.CanSeparate = strings.Contains(filters, " afftfilt ")
+	t.CanErase = strings.Contains(filters, " delogo ")
 	for _, need := range []struct{ list, name, label string }{
 		{encoders, " libx264 ", "libx264 编码"}, {encoders, " aac ", "aac 编码"},
 		{filters, " xfade ", "xfade 滤镜"}, {filters, " acrossfade ", "acrossfade 滤镜"}, {filters, " subtitles ", "subtitles 滤镜（libass）"},

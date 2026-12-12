@@ -85,7 +85,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     available,
     { label: "确认后剩余", value: `${points(q.availableUnits - q.units)} 积分` },
   ];
-  const footer = "提交后扣除，生成失败自动退回";
+  const footer = input.mix?.subtitles || input.mix?.sound || input.mix?.removeSubtitles ? "按时长档位预扣，按实际成片秒数结算，多余积分退回。原视频保留。" : "提交后扣除，生成失败自动退回";
   // The generation dialog says the balance in one line: before → after.
   const balance = { label: "积分余额", value: `${points(q.availableUnits)} → ${points(q.availableUnits - q.units)} 积分` };
   await approve(made

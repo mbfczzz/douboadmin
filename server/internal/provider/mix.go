@@ -110,6 +110,12 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix == nil {
 		return "", p.fail(ctx, &row, e, 0, "混剪参数缺失", "")
 	}
+	if j.Input.Mix.Sound != nil {
+		return p.soundVideo(ctx, j, &row, e)
+	}
+	if j.Input.Mix.RemoveSubtitles != nil {
+		return p.removeSubtitles(ctx, j, &row, e)
+	}
 	voice := ""
 	if j.Input.Mix.Narration { // read before a slot is taken: waiting for it holds none
 		_ = p.Store.Progress(ctx, j, 5, "正在配音…")
@@ -142,6 +148,9 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 			p.note(ctx, &row, e, "等待其他混剪完成")
 			return "", ErrPending
 		}
+	}
+	if j.Input.Mix.Subtitles != nil {
+		return p.subtitleVideo(ctx, j, &row, e)
 	}
 	return p.render(ctx, j, &row, e, voice, shots, words, picks)
 }
@@ -204,17 +213,23 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	case err != nil:
 		return "", p.fail(ctx, row, e, 0, "剪辑失败，请稍后重试", err.Error())
 	}
+	cover := max(0, min(mixplan.CoverAt(pieces, mixplan.Styles[mix.Style].Fade), seconds-0.5))
+	return p.saveRendered(ctx, j, row, e, out, seconds, cover, assets, pieces)
+}
+
+func (p *Mix) saveRendered(ctx context.Context, j core.Job, row *core.Record, e Execution, out string, seconds, cover float64, assets []media.MixAsset, pieces []mixplan.Piece) (string, error) {
 	if err := p.recordLength(ctx, j, seconds); err != nil {
 		return "", ErrRetryLater
 	}
 	_ = p.Store.Progress(ctx, j, 95, "正在保存…")
-	cover := max(0, min(mixplan.CoverAt(pieces, mixplan.Styles[mix.Style].Fade), seconds-0.5)) // within what was made
 	result, err := p.Media.SaveMix(ctx, j, out, cover)
 	if err != nil {
 		p.note(ctx, row, e, "结果保存失败，将重新剪辑："+err.Error())
 		return "", ErrRetryLater
 	}
-	p.remember(ctx, j, assets, pieces) // 跨任务去重: the next mix shows other parts
+	if len(pieces) > 0 {
+		p.remember(ctx, j, assets, pieces) // 跨任务去重: the next mix shows other parts
+	}
 	e.Phase, e.Note, e.Result = "succeeded", "", result
 	if p.checkpoint(ctx, row, e) != nil {
 		return "", ErrPending

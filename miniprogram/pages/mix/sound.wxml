@@ -1,0 +1,104 @@
+<nav-bar title="{{title}}" back />
+<view class="page sound-page">
+  <page-loading wx:if="{{loading}}" show mode="inline" text="正在准备素材…" />
+  <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
+  <block wx:if="{{!loading&&config&&action}}">
+    <view wx:if="{{!source}}" class="sound-pick" bindtap="pick" aria-role="button">
+      <t-icon name="video-camera" size="36" />
+      <text>{{processing||'选择视频'}}</text>
+      <text class="biz-small">从我的作品或手机相册添加视频</text>
+    </view>
+    <block wx:else>
+      <view class="source biz-card">
+        <view class="cover" bindtap="play" aria-role="button" aria-label="播放原视频">
+          <image wx:if="{{source.data.thumbnailUrl}}" src="{{source.data.thumbnailUrl}}" mode="aspectFill" />
+          <t-icon name="play-circle" size="24" />
+        </view>
+        <view class="source-copy">
+          <text class="biz-list-title">原视频 · {{duration}} 秒</text>
+          <text class="biz-small">保留画面和时长</text>
+        </view>
+        <view class="biz-link" bindtap="pick" aria-role="button">更换</view>
+      </view>
+      <block wx:if="{{voiceMode}}">
+        <view class="biz-card">
+          <picker range="{{modelNames}}" value="{{model}}" data-field="model" bindchange="change" disabled="{{busy||!!processing}}">
+            <view class="biz-row biz-picker-row"><text>配音模型</text><text class="selected-value">{{modelNames[model]}} ›</text></view>
+          </picker>
+          <picker wx:if="{{action==='translate'}}" range="{{config.soundLanguages}}" value="{{language}}" data-field="language" bindchange="change" disabled="{{busy||!!processing}}">
+            <view class="biz-row biz-picker-row"><text>目标语言</text><text class="selected-value">{{config.soundLanguages[language]}} ›</text></view>
+          </picker>
+          <picker wx:if="{{action!=='cast'}}" range="{{voices}}" value="{{voice}}" data-field="voice" bindchange="change" disabled="{{busy||!!processing}}">
+            <view class="biz-row biz-picker-row"><text>音色</text><text class="selected-value">{{voices[voice]}} ›</text></view>
+          </picker>
+          <text wx:if="{{action==='translate'}}" class="biz-note">请选择支持目标语言的音色，翻译后可校对译文。</text>
+        </view>
+        <view wx:if="{{action==='cast'}}" class="biz-card">
+          <text class="biz-heading">按出场顺序编排对白</text>
+          <view wx:for="{{lines}}" wx:key="index" class="actor">
+            <view class="actor-row">
+              <text class="line-num">{{index+1}}</text>
+              <picker range="{{voices}}" value="{{item.voice}}" data-field="role" data-index="{{index}}" bindchange="change" disabled="{{busy}}">
+                <view class="actor-voice">{{voices[item.voice]}} ›</view>
+              </picker>
+              <view wx:if="{{lines.length>2}}" bindtap="line" data-index="{{index}}" class="remove" aria-role="button" aria-label="删除台词"><t-icon name="close" size="15" /></view>
+            </view>
+            <input value="{{item.text}}" data-field="line" data-index="{{index}}" bindinput="change" placeholder="输入这句台词" class="biz-input" maxlength="500" disabled="{{busy}}" />
+          </view>
+          <view wx:if="{{config.maxDialogueLines>lines.length}}" class="add-line" bindtap="line" aria-role="button">＋ 添加一句</view>
+        </view>
+        <view wx:else class="biz-card">
+          <view class="row biz-title-row">
+            <text class="biz-heading">{{action==='translate'?'原文':'新台词'}}</text>
+            <view wx:if="{{config.transcribe}}" class="biz-link" data-read="{{true}}" bindtap="plan" aria-role="button">识别原声</view>
+          </view>
+          <textarea class="biz-input script" value="{{script}}" data-field="script" bindinput="change" placeholder="输入或粘贴台词" maxlength="{{config.scriptLimit}}" disabled="{{busy||!!processing}}" />
+          <block wx:if="{{action==='translate'}}">
+            <view class="row biz-title-row translated">
+              <text class="biz-heading">配音译文</text>
+              <view class="biz-link" bindtap="plan" aria-role="button">翻译成{{config.soundLanguages[language]}}</view>
+            </view>
+            <textarea class="biz-input script" value="{{translation}}" data-field="translation" bindinput="change" placeholder="翻译后校对，或直接输入译文" maxlength="{{config.scriptLimit}}" disabled="{{busy||!!processing}}" />
+          </block>
+        </view>
+        <text class="biz-note">配音会替换整条原声，包括原有音乐和环境音。画面及人物口型不变。</text>
+      </block>
+      <view wx:elif="{{musicMode}}" class="biz-card">
+        <view class="row biz-title-row">
+          <text class="biz-heading">{{action==='music'?'背景音乐':'音效文件'}}</text>
+          <view class="biz-link" bindtap="pick" data-kind="audio" aria-role="button">{{music?'更换音频':'上传音频'}}</view>
+        </view>
+        <text class="biz-small">{{musicName||'请使用自己有权使用的音频文件'}}</text>
+        <block wx:if="{{config.arrange}}">
+          <input class="biz-input description" value="{{description}}" data-field="description" bindinput="change" maxlength="120" disabled="{{busy||!!processing}}" placeholder="{{action==='music'?'例如：轻快的钢琴曲':'例如：开门声、转场音'}}" />
+          <view class="add-line" bindtap="plan" aria-role="button">根据画面推荐时间和音量</view>
+          <text wx:if="{{suggestion}}" class="biz-note">{{suggestion}}</text>
+        </block>
+        <view class="biz-row"><text>保留原声</text><switch checked="{{keep}}" data-field="keep" bindchange="change" disabled="{{busy||!!processing}}" color="#00c8dc" /></view>
+        <view class="range-row"><text>开始时间</text><text>{{start}} 秒</text></view>
+        <slider min="0" max="{{last}}" value="{{start*10}}" data-field="start" bindchange="change" block-size="18" activeColor="#00c8dc" disabled="{{busy||!!processing}}" />
+        <view class="range-row"><text>音量</text><text>{{volume}}%</text></view>
+        <slider min="1" max="100" value="{{volume}}" data-field="volume" bindchange="change" block-size="18" activeColor="#00c8dc" disabled="{{busy||!!processing}}" />
+        <text class="biz-note">{{action==='music'?'配乐从起点循环到片尾，保留原声时会自动压低配乐。':'音效从指定位置播放一次，超出原片的部分会截去。'}}</text>
+      </view>
+      <view wx:else class="biz-card">
+        <text class="biz-heading">选择要保留的声音</text>
+        <view class="biz-tabs stem-tabs">
+          <view data-stem="vocal" class="{{stem==='vocal'?'selected':''}}" bindtap="stem" aria-role="button">人声</view>
+          <view data-stem="backing" class="{{stem==='backing'?'selected':''}}" bindtap="stem" aria-role="button">伴奏</view>
+        </view>
+        <text class="biz-note">适合人声居中的双声道立体声。居中的乐器或偏向一侧的人声可能残留。每次输出一条带所选音轨的视频。</text>
+      </view>
+      <view class="sound-footer">
+        <view wx:if="{{processing}}" class="progress">
+          <t-loading size="16px" /><text>{{processing}}…</text>
+          <view wx:if="{{processing!=='添加中'}}" class="biz-link" bindtap="cancelPlan" aria-role="button">取消</view>
+        </view>
+        <text wx:else class="biz-small">另存到我的作品，不覆盖原片</text>
+        <button class="biz-action" bindtap="generate" loading="{{busy}}" disabled="{{busy||!!processing}}">合成视频</button>
+      </view>
+    </block>
+  </block>
+</view>
+<ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />

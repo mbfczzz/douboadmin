@@ -29,6 +29,86 @@ function buttons(data, handler = "useSkillAction") {
     .map(({ attr }) => ({ id: attr["data-id"], value: attr["data-value"], kind: attr["data-kind"] }));
 }
 
+test("the composer follows the last selected skill through history, attachments, unpinning and a failed save", async () => {
+  const h = harness(), p = h.page("agent");
+  const { skillState } = h.service("../pages/agent/skills");
+  const catalog = [...skills, { id: "knowledge", name: "知识解说", placeholder: "说说要讲的知识点…" }];
+  const composer = () => {
+    const tree = render(vm.runInContext("(" + JSON.stringify(p.data) + ")", ctx));
+    return nodes(tree).find((n) => n.attr?.id === "composer").attr;
+  };
+  p.setData({ ready: true, projectsReady: true, skills: catalog, session: row([]), ...skillState(catalog),
+    messages: [{ id: "a", role: "assistant", text: "之前的回复", lines: [] }] });
+  const api = h.service("agent");
+  api.updateSession = async (id, version, patch) => ({ ...row(patch.skills), version: version + 1 });
+  const toggle = (id) => p.toggleSkill(event({ id }));
+  assert.equal(composer().placeholder, "继续说说要怎么改…");
+  await toggle("knowledge");
+  assert.equal(composer().placeholder, "讲哪个知识点，给谁听？");
+  p.setData({ attached: [image] });
+  assert.equal(composer().placeholder, "讲哪个知识点，给谁听？");
+  await toggle("remake");
+  assert.match(composer().placeholder, /视频|链接/);
+  p.setData({ attached: [image, video] });
+  assert.match(composer().placeholder, /替换主体/);
+  await toggle("remake");
+  assert.equal(composer().placeholder, "说说想怎么用这些素材");
+  await toggle("knowledge");
+  assert.equal(composer().placeholder, "讲哪个知识点，给谁听？");
+  p.setData({ prompt: "给孩子讲彩虹怎么形成" });
+  api.updateSession = async () => { throw Error("网络中断"); };
+  h.api.error = () => {};
+  await toggle("product");
+  assert.equal(composer().value, "给孩子讲彩虹怎么形成");
+  assert.equal(composer().placeholder, "讲哪个知识点，给谁听？");
+});
+
+test("choosing a skill closes the grid, replaces the old opener and preserves written drafts", async () => {
+  const h = harness(), p = h.page("agent");
+  const { skillState } = h.service("../pages/agent/skills");
+  const saves = [];
+  h.service("agent").updateSession = async (id, version, patch) => {
+    saves.push(Array.from(patch.skills));
+    return { ...row(patch.skills), version: version + 1 };
+  };
+  p.setData({ skills, session: row(["product"]), ...skillState(skills, ["product"]), prompt: "帮我介绍" });
+  const pick = async (id) => {
+    p.openSkills();
+    const done = p.selectSkill(event({ id, pin: true }));
+    assert.equal(p.data.skillsOpen, false);
+    await done;
+    return Array.from(p.data.pinnedSkills, (s) => s.id);
+  };
+  assert.deepEqual(await pick("portrait"), ["portrait"]);
+  assert.equal(p.data.prompt, "");
+  p.setData({ prompt: "我自己写的草稿" });
+  assert.deepEqual(await pick("store"), ["store"]);
+  assert.deepEqual(await pick("store"), []);
+  assert.equal(p.data.prompt, "我自己写的草稿");
+  assert.deepEqual(saves, [["portrait"], ["store"], []]);
+});
+
+test("input guidance adapts to the material type, link capability and confirmed subject mapping", () => {
+  const h = harness(), p = h.page("agent");
+  const { skillState } = h.service("../pages/agent/skills");
+  const catalog = [
+    { id: "product", name: "商品带货视频", placeholder: "说说商品和卖点…" },
+    { id: "remake", name: "一键复刻", link: false },
+    { id: "review", name: "提示词诊断", placeholder: "粘贴要检查的提示词…" },
+  ];
+  const hint = (pins, attached, remakeSummary = "") => {
+    p.setData({ ready: true, session: row(pins), ...skillState(catalog, pins), attached, remakeSummary });
+    const tree = render(vm.runInContext("(" + JSON.stringify(p.data) + ")", ctx));
+    return nodes(tree).find((n) => n.attr?.id === "composer").attr.placeholder;
+  };
+  assert.equal(hint(["product"], [video]), "先加商品图，再说卖点");
+  assert.equal(hint(["product"], [image]), "说说商品和卖点…");
+  assert.equal(hint(["product", "review"], [image]), "粘贴要检查的提示词…");
+  assert.equal(hint(["remake"], []), "请先添加视频");
+  assert.equal(hint(["remake"], [image, video], "女主 → 图片1"), "可补充要求或直接发送");
+  assert.equal(hint([], [image]), "说说想怎么用这些素材");
+});
+
 test("small screens cap visible lines and the compiled counter agrees with the Unicode input limit", () => {
   const h = harness(), p = h.page("agent");
   for (const height of [568, 844]) {
@@ -65,7 +145,7 @@ test("the composer suggests relevant actions only, respecting the catalog, pin l
   assert.deepEqual(show([{ isAudio: true, data: {} }]), []);
   assert.deepEqual(show([video], { voiceBusy: true }), []);
   assert.deepEqual(show([video], { prompt: "我已经写好了" }), []);
-  assert.deepEqual(show([video], skillState(skills, ["store", "teardown", "hook"])), ["teardown"]);
+  assert.deepEqual(show([video], skillState(skills, ["store", "hook", "teardown"])), ["teardown", "remake", "remix"]);
   assert.deepEqual(show([], { prompt: link }), ["remake", "teardown"]);
   assert.deepEqual(show([], { prompt: "https://www.douyin.com/user/example" }), []);
   assert.deepEqual(show([], { prompt: link, ...skillState(skills.map((s) => ({ ...s, link: false }))) }), []);

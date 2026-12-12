@@ -115,7 +115,7 @@
     </view>
     <view wx:else class="prompt-card">
       <view class="prompt-head">
-        <text>{{job.input.purpose==='remake'?'原视频':'提示词'}}<text wx:if="{{job.input.prompt}}" class="prompt-size"> · {{job.input.prompt.length}} 字</text></text>
+        <text>{{job.input.mix.subtitles?'字幕文案':job.input.purpose==='remake'?'原视频':'提示词'}}<text wx:if="{{job.input.prompt}}" class="prompt-size"> · {{job.input.prompt.length}} 字</text></text>
         <view wx:if="{{job.input.prompt}}" class="prompt-copy" bindtap="copyPrompt" hover-class="act-pressed" aria-role="button" aria-label="复制提示词"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制</text></view>
       </view>
       <view class="full-prompt {{job.input.prompt.length>100&&!promptOpen?'folded':''}}"

@@ -4,12 +4,11 @@ import type { Row, Asset } from "./types";
 
 // Agent 创作项目: a skill, its materials, and the jobs carrying its id.
 // A skill the Agent can be given (all of one kind; category only groups
-// them); a project pins up to MAX_SKILLS. usage: how to use it, shown once
+// them); a project uses one skill at a time. usage: how to use it, shown once
 // it is chosen; link: a pasted Douyin link is read into the project first.
 export interface Skill { id: string; category?: string; usage?: string; name: string; hint: string; icon: string; kind: string; output?: string; starter: string; intro?: string; placeholder?: string; link?: boolean; examples?: string[]; followUps?: string[] }
 // skills: those pinned (absent: a project from before pinning, its skill).
 export interface Session { title: string; skill: string; skills?: string[] | null; assets: string[]; activeAt: string }
-export const MAX_SKILLS = 3;
 export type SessionRow = { id: string; version: number; data: Session };
 export type SessionDetail = SessionRow & { assets: Row<Asset>[] };
 

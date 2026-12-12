@@ -19,7 +19,7 @@
       }
     },
     { "root": "pages/activate", "pages": ["index"] },
-    { "root": "pages/mix", "pages": ["index"] },
+    { "root": "pages/mix", "pages": ["index", "subtitles", "remove-subtitles", "sound"] },
     { "root": "pages/create", "pages": ["index"] },
     { "root": "pages/template-detail", "pages": ["index"] },
     { "root": "pages/tasks", "pages": ["index"] },
