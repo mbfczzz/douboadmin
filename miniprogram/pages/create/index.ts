@@ -15,6 +15,7 @@ import { cancelPreview } from "./reference-preview";
 import { referenceHandlers } from "./reference-ui";
 import { removeOrReplace } from "./replace";
 import { applyFeature, featureHandlers, featureModel, startFeatureScript } from "./feature";
+import { optimizeHandlers } from "./optimize";
 import {
   restoreEditorAssets,
   clearEditorAssets,
@@ -23,6 +24,7 @@ Page({
   data: creationData,
   ...referenceHandlers,
   ...featureHandlers,
+  ...optimizeHandlers,
   assetRevision: 0,
   restoreIds: [] as string[],
   modelVersion: 0,
@@ -130,6 +132,7 @@ Page({
       const first = modelChoices(known.models, this.data.kind);
       const m = first.find((item) => item.id === this.data.model) || featureModel(first, this.data.feature) || first[0];
       if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
+      if (known.models.some((m) => m.kind === "chat")) this.setData({ promptOptimize: true });
     }
     this.setData({
       modelsLoading: !this.data.availableModels.some((m: ModelChoice) => m.kind === this.data.kind),
@@ -140,6 +143,8 @@ Page({
       // Always refresh: a model changed in the admin must show on return.
       const c = await loadConfig(true);
       if (version !== this.modelVersion) return;
+      const chat = c.models.some((m) => m.kind === "chat"); // 优化提示词 is a chat task
+      if (chat !== this.data.promptOptimize) this.setData({ promptOptimize: chat });
       const available = modelChoices(c.models, this.data.kind);
       if (available.length) {
         const m =

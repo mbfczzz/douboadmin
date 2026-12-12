@@ -12,7 +12,7 @@
 <view wx:if="{{feature}}" class="feature-bar">
   <text class="feature-tip">{{featureTip}}</text>
   <text wx:if="{{hasPrompt&&!busy}}" class="clear-prompt" bindtap="clearPrompt" aria-role="button">清空</text>
-  <view wx:if="{{featureScript}}" class="script-button {{scriptBusy||busy?'is-busy':''}}" bindtap="aiScript" hover-class="card-pressed" aria-role="button" aria-label="AI写剧本">
+  <view wx:if="{{featureScript}}" class="script-button {{scriptBusy||busy||optimizing?'is-busy':''}}" bindtap="aiScript" hover-class="card-pressed" aria-role="button" aria-label="AI写剧本">
     <image class="gl gl-16" src="/assets/glyphs/ai-pen-dark.png" /><text>{{scriptBusy?'正在写剧本…':'AI写剧本'}}</text>
   </view>
 </view>

@@ -109,7 +109,7 @@ export const featureHandlers = {
   },
   async aiScript(this: Page) {
     const f = FEATURES[this.data.feature];
-    if (!f?.script || this.data.scriptBusy || this.data.busy) return;
+    if (!f?.script || this.data.scriptBusy || this.data.busy || this.data.optimizing) return; // 优化提示词 first
     const count = (video: boolean) => this.data.assets.filter((a) => (video ? a.isVideo : a.isImage)).length;
     const images = count(false), videos = count(true);
     const refs = (images ? `用户上传了 ${images} 张参考图，用 @图片1…@图片${images} 指代并写进画面里。` : "") + (videos ? `参考视频用 @视频1…@视频${videos} 指代，沿用它的镜头和节奏。` : "");

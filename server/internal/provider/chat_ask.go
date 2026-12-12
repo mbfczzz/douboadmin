@@ -10,6 +10,10 @@ import (
 	"time"
 )
 
+// ErrAskTruncated: Ask's answer was cut at its reply cap (the text so far
+// comes with it, for a use that can take part of one).
+var ErrAskTruncated = errors.New("回复超出长度上限被截断")
+
 // Ask is one short text question to a direct chat model, for the platform's
 // own use (AI混剪 scores shots with it; the platform pays): the first usable
 // DeepSeek model in 模型管理 order, else 豆包.
@@ -48,6 +52,9 @@ func (p *DirectChat) Ask(ctx context.Context, system, user string) (string, erro
 	call, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	messages := []any{map[string]string{"role": "system", "content": system}, map[string]string{"role": "user", "content": user}}
-	text, _, err := p.Clients[provider].Complete(call, key, messages, 2000, nil)
+	text, usage, err := p.Clients[provider].Complete(call, key, messages, 2000, nil)
+	if err == nil && usage.Truncated {
+		err = ErrAskTruncated
+	}
 	return text, err
 }

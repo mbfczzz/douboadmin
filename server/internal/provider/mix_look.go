@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
@@ -139,7 +140,7 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 		}
 	}
 	reply, err := p.Ask(ctx, system, ask.String())
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrAskTruncated) { // a cut answer still scores the shots it reached
 		slog.Warn("AI混剪 shot scoring failed", "job", j.ID, "error", err)
 		return map[int][]mixplan.Shot{}, nil
 	}

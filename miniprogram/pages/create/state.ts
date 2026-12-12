@@ -17,6 +17,10 @@ export const creationData = {
   runningTasks: 0,
   prompt: "",
   hasPrompt: false,
+  promptOptimize: false, // 优化提示词 offered: a chat model is on (optimize.ts)
+  optimizing: false,
+  promptBefore: "", // what 优化提示词 replaced, for 撤销
+  promptAfter: "",
   allowImage: false,
   allowVideo: false,
   allowAudio: false,

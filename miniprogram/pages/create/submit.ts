@@ -13,6 +13,7 @@ export async function generate(page: Editor) {
   const data = page.data;
   if (data.busy || data.uploading || data.restoring || isNavigating(page))
     return;
+  if (data.optimizing) return void wx.showToast({ title: "正在优化提示词，稍等一下", icon: "none" });
   if (data.modelsLoading || data.modelError || !data.model) {
     error(new Error("请先加载并选择可用模型"));
     return;

@@ -77,6 +77,10 @@
         bind:blur="blurPrompt"
         bind:keyboard="promptKeyboard"
       />
+      <view wx:if="{{promptOptimize&&feature!=='remake'}}" class="optimize-row">
+        <view class="optimize-link {{hasPrompt&&!scriptBusy?'':'is-idle'}}" bindtap="optimizePrompt" aria-role="button" aria-label="优化提示词"><image class="gl gl-14" src="/assets/glyphs/rewrite.png" /><text>{{optimizing?'优化中…':'优化提示词'}}</text></view>
+        <text wx:if="{{promptBefore&&prompt===promptAfter&&!optimizing}}" class="optimize-undo" bindtap="undoOptimize" aria-role="button">撤销</text>
+      </view>
       <text class="count">{{prompt.length}} / {{maxPromptChars}}</text>
       <include src="./parts/mention.wxml" />
       <view class="editor-meta">

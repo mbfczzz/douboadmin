@@ -57,8 +57,9 @@ export function request<T>(
             ...(sentToken ? { Authorization: "Bearer " + sentToken } : {}),
             ...(key ? { "Idempotency-Key": key } : {}),
           },
-          // Large video operations may first fetch the original file.
-          timeout: path.endsWith("/reference-clip") || path === "/jobs/quote" ? 180000 : path.startsWith("/hot/") ? 45000 : 20000,
+          // Large video operations may first fetch the original file; a chat
+          // model's rewrite (45 s, plus two safety checks) is waited for longer.
+          timeout: path.endsWith("/reference-clip") || path === "/jobs/quote" ? 180000 : path === "/mix/rewrite" ? 65000 : path.startsWith("/hot/") ? 45000 : 20000,
           success(res) {
             const meta = res.data as ResponseMeta;
             if (storedToken() !== storedAtSend) {

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"doubo/server/internal/provider"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -52,8 +53,12 @@ func TestTheScriptIsRewrittenForTheCut(t *testing.T) {
 	if w := call(a, "POST", "/api/mix/rewrite", user, "", body); w.Code != 502 || strings.Contains(w.Body.String(), "deepseek") {
 		t.Fatal("the model's error shown", w.Code, w.Body.String())
 	}
+	failed = provider.ErrAskTruncated // cut at the reply cap: not half a script
+	if w := call(a, "POST", "/api/mix/rewrite", user, "", body); w.Code != 502 {
+		t.Fatal("a cut script given back", w.Code, w.Body.String())
+	}
 	failed = nil
-	for range rewritesPerMinute {
+	for range rewritesPerMinute - 1 {
 		w = call(a, "POST", "/api/mix/rewrite", user, "", body)
 	}
 	if w.Code != 429 {
