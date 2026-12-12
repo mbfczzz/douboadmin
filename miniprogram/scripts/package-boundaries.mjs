@@ -9,9 +9,10 @@ import path from "node:path";
 export function packageBoundaryErrors(root) {
   const app = JSON.parse(fs.readFileSync(path.join(root, "app.json"), "utf8"));
   const subs = (app.subpackages || []).map((p) => ({ root: p.root.replace(/\/$/, ""), independent: !!p.independent }));
+  const rel = (file) => path.relative(root, file).split(path.sep).join("/");
   const packOf = (file) => {
-    const rel = path.relative(root, file).split(path.sep).join("/");
-    return subs.filter((s) => rel.startsWith(s.root + "/")).sort((a, b) => b.root.length - a.root.length)[0];
+    const name = rel(file);
+    return subs.filter((s) => name.startsWith(s.root + "/")).sort((a, b) => b.root.length - a.root.length)[0];
   };
   const resolve = (from, spec, exts) => {
     const base = spec.startsWith("/") ? path.join(root, spec) : path.resolve(path.dirname(from), spec);
@@ -46,7 +47,6 @@ export function packageBoundaryErrors(root) {
           const target = resolve(file, spec, exts);
           if (!target) continue; // a missing file is reported by the other checks
           const from = packOf(file), to = packOf(target);
-          const rel = (f) => path.relative(root, f);
           if (to && to !== from) errors.push(`${rel(file)} uses ${rel(target)} from subpackage ${to.root}: move it to the main package`);
           else if (from?.independent && !to) errors.push(`${rel(file)} (independent subpackage) uses main-package ${rel(target)}`);
         }

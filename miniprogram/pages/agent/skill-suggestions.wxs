@@ -1,0 +1,44 @@
+function source(files, prompt, pattern) {
+  var images = 0, videos = 0;
+  for (var i = 0; i < files.length; i++) {
+    if (files[i].isImage) images++;
+    if (files[i].isVideo) videos++;
+  }
+  if (prompt && getRegExp(pattern, 'i').test(prompt)) {
+    if (videos || prompt.indexOf('/user/') !== -1) return '';
+    return 'link';
+  }
+  if (videos) return 'video';
+  return images ? 'image' : '';
+}
+function choose(actions, files, prompt, pinned, pattern, account) {
+  var kind = source(files, prompt, pattern);
+  var items = actions[kind] || [];
+  if (kind === 'link') {
+    if (account && getRegExp(account).test(prompt)) return [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].value && prompt.indexOf(items[i].value) !== -1) return [];
+    }
+  } else if (prompt && (!pinned.length || prompt !== pinned[0].starter)) {
+    for (var j = 0; j < pinned.length; j++) if (kind === 'video' && pinned[j].id === 'remake') return [actions.video[0]];
+    return [];
+  }
+  if (kind === 'image' && pinned.length === 1 && pinned[0].id === 'remake') return [];
+  return items;
+}
+function guide(skill, files, kind, upload) {
+  if (skill.id === 'remake') {
+    if (kind === 'image') return { text: '再添加想要复刻的原视频。', upload: 'video' };
+    if (kind === 'video' || (skill.link && kind === 'link')) return { text: '点「选替换主体」查看片中的人物和商品，给要替换的对象选图。' };
+  }
+  return { text: skill.usage || skill.hint, upload: files.length || (skill.link && kind) ? '' : upload };
+}
+function guides(pinned, files, prompt, pattern, uploads) {
+  var kind = source(files, prompt, pattern), tips = [];
+  for (var i = 0; i < pinned.length; i++) {
+    var skill = pinned[i], tip = guide(skill, files, kind, uploads[skill.id]);
+    tips.push({id: skill.id, name: skill.name, icon: skill.icon, text: tip.text, upload: tip.upload});
+  }
+  return tips;
+}
+module.exports = { choose: choose, guides: guides };

@@ -62,8 +62,9 @@ function harness(timers = {}) {
       [],
       `${file} must compile with TypeScript ${ts.version}`,
     );
+    const bootstrap = timers.legacyBuiltins ? "delete Array.prototype.flatMap; delete String.prototype.matchAll;\n" : "";
     vm.runInNewContext(
-      compiled.outputText,
+      bootstrap + compiled.outputText,
       {
         module,
         exports: module.exports,

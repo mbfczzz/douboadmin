@@ -1,5 +1,6 @@
 import type { Row, Asset, Plan, PlanView, Shot } from "../services/types";
 import { longestVideo } from "../services/model-names";
+import { collect, matches } from "./compat";
 export type { Plan, PlanView } from "../services/types";
 
 // A reply ends with a ```plan JSON block (core.agentContract). The text
@@ -10,7 +11,11 @@ export type { Plan, PlanView } from "../services/types";
 // block (reported as broken rather than shown as code).
 
 const fences = /```(plan|json)?\s*\n?([\s\S]*?)```/g;
-const str = (v: unknown, n: number) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, n) : "");
+function str(v: unknown, n: number) {
+  if (typeof v !== "string" && typeof v !== "number") return "";
+  const text = String(v).trim();
+  return text.length <= n ? text : Array.from(text).slice(0, n).join("");
+}
 const RATIOS: Record<string, string> = { 竖屏: "9:16", 竖版: "9:16", 横屏: "16:9", 横版: "16:9", 方形: "1:1", 正方形: "1:1" };
 
 export const planMeta = (p: Plan) => [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution].filter(Boolean).join(" · ");
@@ -47,7 +52,7 @@ export function planAsks(plan: Plan): string[] {
 // The video model is told the timeline (0-3秒 … 15-18秒), so a timeline from
 // 0 decides the length over a duration the model left unchanged.
 const span = /(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至到]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)/gi;
-const ranges = (text: string) => Array.from(text.matchAll(span), ([, from, to]) => [Number(from), Number(to)]);
+const ranges = (text: string) => matches(text, span).map(([, from, to]) => [Number(from), Number(to)]);
 // Without its @, 图片2张 is a count; @图片1 张开双臂 names the picture.
 export const mention = /(@\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
 export const counted = (m: string[]) => !m[1] && !!m[4];
@@ -55,18 +60,24 @@ export const counted = (m: string[]) => !m[1] && !!m[4];
 // Older plans may leave shots, lines or material references out of the prompt.
 // Add just the missing details so a shot's shorthand cannot restate a complete scene.
 export function planPrompt(plan: Plan): string {
-  if (!plan.shots.length) return plan.prompt;
+  if (plan.kind === "image" || !plan.shots.length) return plan.prompt;
   const timed = new Set(ranges(plan.prompt).map((pair) => pair.join("-")));
-  const named = new Set(Array.from(plan.prompt.matchAll(mention)).filter((m) => !counted(m)).map((m) => m[2] + m[3]));
-  const extra = plan.shots.flatMap(({ time, scene, asset, line }) => {
+  // Current plans put timing in the preview only. Repeating the shot's
+  // single thumbnail as a whole-scene reference can swap subject roles.
+  const edit = /编辑\s*[@＠]?\s*视频\s*\d+/.test(plan.prompt);
+  const numbered = /镜头\s*[一二三四五六七八九十\d]+/.test(plan.prompt);
+  const named = new Set(matches(plan.prompt, mention).filter((m) => !counted(m)).map((m) => m[2] + m[3]));
+  const extra = collect(plan.shots, ({ time, scene, asset, line }, i) => {
     const [range] = ranges(time);
-    const covered = !time || (range ? timed.has(range.join("-")) : plan.prompt.includes(time));
-    const missingAsset = asset && !named.has(asset);
+    const ordered = !timed.size && (edit || numbered);
+    const covered = ordered || !time || (range ? timed.has(range.join("-")) : plan.prompt.includes(time));
+    const missingAsset = !edit && asset && !named.has(asset);
     const missingLine = line && !plan.prompt.includes(line);
     if (covered && !missingAsset && !missingLine) return [];
-    const visual = (covered && time ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
+    const visual = (covered && (time || ordered) ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
     const detail = [visual, missingLine ? `台词：“${line}”` : ""].filter(Boolean).join("，");
-    return detail ? [time ? `${time}：${detail}` : detail] : [];
+    const label = ordered ? "镜头" + (i + 1) : time;
+    return detail ? [label ? `${label}：${detail}` : detail] : [];
   });
   return extra.length ? `${plan.prompt}\n分镜：\n${extra.join("\n")}` : plan.prompt;
 }
@@ -79,9 +90,14 @@ function timeline(text: string) {
 function parsePlan(body: string): PlanView | undefined {
   let v: Record<string, unknown>;
   try {
-    v = JSON.parse(body.replace(/,\s*([}\]])/g, "$1"));
+    v = JSON.parse(body);
   } catch {
-    return undefined;
+    // Repair trailing JSON commas without changing quoted copy such as "[A,]".
+    try {
+      v = JSON.parse(body.replace(/"(?:[^"\\]|\\.)*"|,\s*(?=[}\]])/g, (s) => s[0] === "," ? "" : s));
+    } catch {
+      return undefined;
+    }
   }
   const prompt = str(v?.prompt, 20000); // core.MaxPlanPromptChars
   if (!prompt) return undefined;

@@ -12,33 +12,41 @@ func storyboardOnly(question string) bool {
 	return containsAny(question, "只看分镜", "只按分镜", "只用分镜", "只用文字分镜", "只按文字分镜", "不要引用原", "不引用原", "不带原片", "不带原视频", "不使用原视频", "不上传原片", "原视频只用于理解", "视频仅供分析")
 }
 
+// A quoted draft may itself contain commands to remake a video. The
+// instruction preceding it controls whether this turn asks for a plan.
+var textRequest = regexp.MustCompile(`^(?:请|帮我|请帮我)?\s*(?:只检查|只诊断|只分析|只反推|只要文案|只要提示词|只优化.{0,6}提示词|(?:检查|诊断|优化)(?:一下)?(?:这段|以下|下面的)?提示词[：:])`)
+
+func AgentTextOnly(question string) bool {
+	return textRequest.MatchString(strings.TrimSpace(question))
+}
+
 // AgentRemakeEdit recognizes requests to reuse an actual project video:
 // a remake, or replacing someone or something in it with the user's own
 // material. With a video in the project both are edits of it (the text
 // says what changes, the video keeps the rest) unless only a storyboard
 // was asked for.
 func AgentRemakeEdit(question string, hasVideo bool) bool {
-	if !hasVideo || storyboardOnly(question) {
+	if !hasVideo || storyboardOnly(question) || AgentTextOnly(question) {
 		return false
 	}
 	remake := !containsAny(question, "不用复刻", "不做同款", "不要复刻") &&
-		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍", "编辑原片", "编辑原视频", "编辑@视频", "在原片上", "在原视频上", "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜")
+		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍", "编辑原片", "编辑原视频", "编辑@视频", "编辑 @视频", "在原片上", "在原视频上", "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜")
 	// After "脸没换" a replacement alone is not asked to use the original
 	// again: the rules write it as a storyboard unless a remake is said.
 	return remake || !reportedFaceMiss(question) && (AgentFaceIntent(question, true) || replacesWithMaterial(question))
 }
 
-// AgentSkillQuestion is the request as the edit rules read it: in a project
-// whose main skill edits its video (一键复刻, 二创改编) every request is about
-// that video, so it reads as one ("台词改成我的产品" after a remake) — unless
-// only a storyboard was asked for, or after 「脸没换」 (the storyboard fallback).
+// Resolve short edit follow-ups without forcing unrelated creations to
+// reuse a video just because the project still has an edit skill pinned.
 func AgentSkillQuestion(pinned []string, question string) string {
 	edits := slices.Contains(pinned, "remake") || slices.Contains(pinned, "remix")
-	// With 拆解反推 pinned too, taking the video apart is not an edit of it.
-	if slices.Contains(pinned, "teardown") && containsAny(question, "反推", "拆解", "为什么火", "分析") {
-		edits = false
+	if !edits || AgentTextOnly(question) || storyboardOnly(question) || reportedFaceMiss(question) || AgentRemakeEdit(question, true) {
+		return question
 	}
-	if edits && !storyboardOnly(question) && !reportedFaceMiss(question) {
+	if containsAny(question, "不用复刻", "不做同款", "不要复刻", "不沿用原片", "反推", "拆解", "为什么火", "分析", "只检查", "诊断", "优化提示词", "写发布文案", "只要文案", "做一张", "生成图片", "写真", "海报", "主图") {
+		return question
+	}
+	if containsAny(question, "原片", "原视频", "这段视频", "这个视频", "这条视频", "@视频", "改成", "改为", "换成", "换掉", "改一下", "延长", "续写", "再延", "运镜再", "只改") {
 		return "编辑原片：" + question
 	}
 	return question

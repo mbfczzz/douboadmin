@@ -1,0 +1,5 @@
+<view class="skill-photo" aria-hidden="true">
+  <t-icon name="{{item.icon}}" size="18" />
+  <image wx:if="{{skillFrames[item.id]}}" class="skill-frame" src="/pages/agent/skill-frames.jpg" style="{{skillFrames[item.id]}}" />
+  <image wx:if="{{!session&&art[item.id]}}" class="starter-photo" src="{{art[item.id]}}" mode="aspectFill" />
+</view>

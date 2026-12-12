@@ -1,0 +1,15 @@
+// A skill's own quick revisions, then the plan's (no repeats, four at most).
+function merge(a, b) {
+  var out = [], all = (a || []).concat(b || []);
+  for (var i = 0; i < all.length && out.length < 4; i++) if (out.indexOf(all[i]) < 0) out.push(all[i]);
+  return out;
+}
+function chars(text) {
+  var length = text.length;
+  for (var i = 0; i + 1 < text.length; i++) {
+    var a = text.charCodeAt(i), b = text.charCodeAt(i + 1);
+    if (a >= 55296 && a <= 56319 && b >= 56320 && b <= 57343) length--;
+  }
+  return length;
+}
+module.exports = { merge: merge, chars: chars };

@@ -5,6 +5,7 @@ import type { Plan } from "../../utils/agent-plan";
 import type { Model, Row, Asset, Input } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
 import { generationDetails } from "../../services/generation-confirm";
+import { matches } from "../../utils/compat";
 
 const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : type.startsWith("audio/") ? "音频" : "视频");
 
@@ -22,7 +23,7 @@ export function sentMaterials(prompt: string, assets: Row<Asset>[]) {
     counts[kind] = (counts[kind] || 0) + 1;
     return { asset: a, kind, name: kind + counts[kind] };
   });
-  const said = Array.from(prompt.matchAll(mention)).filter((m) => !counted(m)).map((m) => ({ at: !!m[1], name: m[2] + m[3] }));
+  const said = matches(prompt, mention).filter((m) => !counted(m)).map((m) => ({ at: !!m[1], name: m[2] + m[3] }));
   const used = named.filter((m) => said.some((s) => s.name === m.name));
   const missing = said.filter((s) => s.at && !named.some((m) => m.name === s.name)).map((s) => s.name);
   const renamed: Record<string, string> = {};

@@ -4,6 +4,7 @@
 /* Tools, attachments and text share one left edge (12px in). */
 .composer-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 2px 6px 4px;
 }
@@ -32,9 +33,18 @@
 }
 .attach-row {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   padding: 4px 6px 8px;
+}
+.draft-files {
+  width: 100%;
+}
+@media (max-height: 640px) {
+  .draft-files .attach {
+    width: 46px;
+    height: 46px;
+  }
+  .attach-row { padding-bottom: 4px; }
 }
 .attach {
   position: relative;

@@ -63,6 +63,8 @@ type JobInput struct {
 	ParentID string   `json:"parentId,omitempty"`
 	// SessionID ties chat and generation jobs to an Agent project.
 	SessionID string `json:"sessionId,omitempty"`
+	// Set by the API after session ownership checks. Older jobs have no snapshot.
+	AgentTurn *AgentTurn `json:"agentTurn,omitempty"`
 	// Revises is the earlier chat turn this one edits and asks again; that
 	// turn leaves the conversation the model sees.
 	Revises string `json:"revises,omitempty"`

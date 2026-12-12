@@ -119,6 +119,42 @@ func TestAgentPinnedFromBefore(t *testing.T) {
 	}
 }
 
+func TestTurnKeepsOnlyServerConfirmedPins(t *testing.T) {
+	a, one, _ := setup(t)
+	r := httptest.NewRequest("POST", "/api/agent/sessions", strings.NewReader(`{"skill":"general"}`))
+	r.Header.Set(capabilityHeader, capabilityAgentSkills)
+	r.Header.Set("Authorization", "Bearer "+one)
+	w := httptest.NewRecorder()
+	a.Handler().ServeHTTP(w, r)
+	var row sessionRow
+	if json.Unmarshal(w.Body.Bytes(), &row) != nil || row.ID == "" || row.Data.Skills == nil || len(row.Data.Skills) != 0 {
+		t.Fatal("new free projects need modern empty pins", w.Body.String())
+	}
+	in := core.JobInput{Kind: "chat", SessionID: row.ID, AgentTurn: &core.AgentTurn{Skills: []string{"douyin"}}}
+	if err := a.checkSession(t.Context(), "user-a", &in); err != nil || in.AgentTurn == nil || len(in.AgentTurn.Skills) != 0 {
+		t.Fatal("client skills must not override server", err, in.AgentTurn)
+	}
+	var queued core.JobInput
+	if err := json.Unmarshal(core.Data(in), &queued); err != nil || queued.AgentTurn.Skills == nil {
+		t.Fatal("empty pins lost in job storage", err)
+	}
+	change := call(a, "PUT", "/api/agent/sessions/"+row.ID, one, "", map[string]any{"version": row.Version, "skills": []string{"douyin", "remake"}})
+	if change.Code != 200 {
+		t.Fatal(change.Body.String())
+	}
+	queued.Prompt = "分析这个账号 https://v.douyin.com/abc/"
+	j := core.NewJob("user-a", "turn", queued)
+	if a.douyinNote(t.Context(), j) != "" {
+		t.Fatal("later pin affected the earlier request")
+	}
+	if err := a.checkSession(t.Context(), "user-a", &j.Input); err != nil || !slices.Equal(j.Input.AgentTurn.Skills, []string{"douyin", "remake"}) {
+		t.Fatal(err, j.Input.AgentTurn)
+	}
+	if a.douyinNote(t.Context(), j) == "" {
+		t.Fatal("account skill should now run")
+	}
+}
+
 // An older mini-program's new project works as before: its one skill, no
 // pinning (so no 「已使用」 line in replies it would show as text).
 func TestOlderClientsProjectsAreNotPinned(t *testing.T) {

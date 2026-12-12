@@ -1,6 +1,7 @@
 package hotvideo
 
 import (
+	"doubo/server/internal/core"
 	"doubo/server/internal/vision"
 	"fmt"
 	"regexp"
@@ -31,15 +32,11 @@ type Original struct {
 	Duration    float64
 }
 
-// The video model's own subtitles come out garbled, and the original's
-// watermarks are not the user's to copy.
-const cleanFrame = "画面中不要出现字幕、水印和平台标识。"
-
 func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) string {
 	lock, tail := lockRules(b, images, swaps)
 	// The binding opens the text and closes it; over the limit the shots (or
 	// an edit's lines) give way first.
-	head := remakeHead(b, o, seconds, images, swaps) + lock + cleanFrame
+	head := remakeHead(b, o, seconds, images, swaps) + lock + core.RemakeCleanFrame
 	if b == nil || len(b.Shots) == 0 { // no breakdown: the video itself, and what its caption says
 		head += "画面内容、人物动作和场景以@视频1为准，按它的镜头顺序复刻。"
 		if title := strings.TrimSpace(o.Title); title != "" && title != UploadTitle {

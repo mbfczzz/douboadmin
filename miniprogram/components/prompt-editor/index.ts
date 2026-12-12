@@ -17,6 +17,9 @@ Component({
   },
   data: { height: LINE, parts: [] as { text?: string; image?: boolean }[] },
   observers: {
+    grow() {
+      if (this.self().ctx) this.fit();
+    },
     // Outside changes (a pick, a draft, a removed reference) are redrawn;
     // the text the user just typed is not.
     "value, assets"(value: string, assets: unknown) {
@@ -65,7 +68,9 @@ Component({
       const s = this.self(), before = s.shown || "";
       const value = fromDelta(e.detail.delta?.ops || [], this.data.assets as never[]);
       if (value === before) return;
-      if (Array.from(value).length > this.data.max) {
+      // After switching to a smaller model limit, let a long draft shrink.
+      const chars = Array.from(value).length;
+      if (chars > this.data.max && chars >= Array.from(before).length) {
         this.render(); // back to the last allowed text
         wx.showToast({ title: `最多 ${this.data.max} 字`, icon: "none" });
         return;

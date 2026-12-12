@@ -49,6 +49,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		return
 	}
 	user := identity(r).ID
+	in.AgentTurn = nil // client input never controls the snapshot or idempotency hash
 	j := core.NewJob(user, key, in)
 	j.ActivationRequired = a.Config.RequireActivation && identity(r).Role == "user"
 	if old, e := a.Store.Job(r.Context(), j.ID); e == nil {

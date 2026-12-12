@@ -14,6 +14,16 @@ const all = [
 ];
 const session = (data) => ({ id: "s1", version: 1, data: { title: "项目", skill: "general", assets: [], ...data }, assets: [] });
 
+test("skill photographs stay bound by ID when categories are filtered or reordered", () => {
+  const { readFileSync } = require("node:fs");
+  const { skillFrames } = harness().page("agent").data;
+  const cells = Object.values(skillFrames);
+  assert.equal(new Set(cells).size, 25);
+  assert.equal(skillFrames.remake, "left:-210%;top:-210%");
+  assert.equal(skillFrames.variants, "left:-418%;top:-418%");
+  assert.ok(readFileSync("pages/agent/skill-frames.jpg").length < 82 * 1024);
+});
+
 // Skills of one kind, browsed by category; what a project pins (or, from
 // before pinning, the skill it began with) and what it then shows.
 test("pinned skills and what the page shows for them", () => {
@@ -24,6 +34,69 @@ test("pinned skills and what the page shows for them", () => {
   assert.deepEqual(json(s.skillGroups.map((g) => [g.name, g.items.length, g.out])), [["通用", 1, "视频或图片"], ["复刻同款", 1, "生成视频"], ["拆解分析", 2, "回复文字"], ["文案提示词", 3, "回复文字"]]);
   assert.deepEqual(json([s.pinnedSkills.map((k) => k.id), s.pinnedOn, s.linkSkill, s.followUps, s.examples, s.skillPlaceholder]), [["remake", "optimize"], { remake: true, optimize: true }, true, ["只换脸", "更细一点"], ["复刻这个"], "粘贴抖音链接…"]);
   assert.deepEqual(json(skillState(all, []).examples), ["想法"], "none pinned: 自由创作's");
+});
+
+test("skill dropdown opens the first pinned category, folds and switches without changing the selection", () => {
+  const h = harness(), page = h.page("agent");
+  const { skillState } = h.service("../pages/agent/skills");
+  const skills = ["teardown", "review", "copy"];
+  page.setData({ skills: all, session: session({ skills }), ...skillState(all, skills) });
+  const group = (index) => page.toggleSkillGroup({ currentTarget: { dataset: { index } } });
+  page.openSkills();
+  assert.equal(page.data.skillGroup, 2);
+  assert.equal(page.data.skillGroups[2].preview, "拆解反推、账号拆解");
+  assert.equal(page.data.skillGroups[3].selected, "提示词诊断、发布文案");
+  group(3);
+  assert.equal(page.data.skillGroup, 3);
+  group(3);
+  assert.equal(page.data.skillGroup, -1);
+  assert.deepEqual(json(page.data.session.data.skills), skills);
+  const actions = [];
+  page.newProject = (e) => actions.push("new " + e.currentTarget.dataset.id);
+  page.toggleSkill = (e) => actions.push("pin " + e.currentTarget.dataset.id);
+  const choose = (pin) => page.selectSkill({ currentTarget: { dataset: { id: "review", pin } } });
+  choose(true);
+  page.closeSkills();
+  choose(true); // late tap as the popup closes
+  choose(false);
+  assert.deepEqual(actions, ["pin review", "new review"]);
+  page.setData({ ...skillState(all), session: session({}) });
+  page.openSkills();
+  assert.equal(page.data.skillGroup, 0);
+});
+
+test("filtering skills preserves cross-category pins and only shows matching categories", () => {
+  const { wxmlToJs } = require("miniprogram-compiler");
+  const vm = require("node:vm");
+  const h = harness(), page = h.page("agent");
+  const { skillState } = h.service("../pages/agent/skills");
+  const skills = ["remake", "teardown", "copy"];
+  const code = wxmlToJs(process.cwd(), {
+    wxmlList: ["pages/agent/parts/skills.wxml", "pages/agent/parts/skill-list.wxml", "pages/agent/parts/skill-photo.wxml"], wxsList: [],
+  });
+  const gwx = vm.runInNewContext("(function(){" + code + "})()", { window: { __webview_engine_version__: 0.02 } });
+  const render = gwx("pages/agent/parts/skills.wxml");
+  const nodes = (node) => [node, ...Array.from(node.children || []).flatMap(nodes)];
+  const filter = (value) => {
+    page.filterSkills({ currentTarget: { dataset: { filter: value } } });
+    const tree = nodes(render(page.data));
+    assert.equal(tree.filter((n) => n.attr?.class === "pin-hit").length, 3);
+    for (const node of tree.filter((n) => n.attr?.bindtap === "selectSkill")) {
+      const frame = nodes(node).find((n) => n.attr?.class === "skill-frame");
+      assert.equal(frame.attr.style, page.data.skillFrames[node.attr["data-id"]]);
+    }
+    return tree.filter((n) => n.attr?.class === "category-title").map((n) => n.children[0]);
+  };
+  page.setData({ skills: all, session: session({ skills }), ...skillState(all, skills) });
+  page.openSkills();
+  assert.deepEqual(json(page.data.skillFilters), ["全部", "视频", "图片", "文字"]);
+  assert.deepEqual(filter("文字"), ["拆解分析", "文案提示词"]);
+  assert.equal(page.data.skillGroup, 2);
+  assert.deepEqual(filter("视频"), ["通用", "复刻同款"]);
+  assert.deepEqual(filter("图片"), ["通用"]);
+  assert.deepEqual(filter("全部"), ["通用", "复刻同款", "拆解分析", "文案提示词"]);
+  assert.deepEqual(json(page.data.session.data.skills), skills);
+  assert.deepEqual(json(skillState([{ id: "old" }]).skillFilters), []);
 });
 
 // Pinning: shown at once, saved as the whole list, at most three, put back

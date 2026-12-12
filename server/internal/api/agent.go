@@ -96,8 +96,8 @@ func (a *Server) createAgentSession(w http.ResponseWriter, r *http.Request) {
 		s.Skill = "general"
 	}
 	// Pinned only for a mini-program that knows pinning (an older one's works as before).
-	if skill.ID != "general" && clientCapability(r, capabilityAgentSkills) {
-		s.Skills = []string{skill.ID}
+	if clientCapability(r, capabilityAgentSkills) {
+		s.Skills = core.AgentPinned(core.AgentSession{Skill: skill.ID})
 	}
 	row, err := a.Store.Put(r.Context(), "agent_sessions", core.Record{ID: core.NewID(), Owner: identity(r).ID, Data: core.Data(s)}, 0)
 	if err != nil {
@@ -241,6 +241,7 @@ func (a *Server) sessionAssets(ctx context.Context, user string, ids []string) (
 // Jobs naming a project must name one of the caller's; chat in a project is
 // always an Agent turn (its history comes from the project).
 func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInput) error {
+	in.AgentTurn = nil
 	if in.SessionID == "" {
 		return nil
 	}
@@ -251,6 +252,7 @@ func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInpu
 	}
 	if in.Kind == "chat" {
 		in.Purpose = "agent"
+		in.AgentTurn = &core.AgentTurn{Skills: s.Skills}
 	}
 	if len(in.Revises) > 64 || in.Revises != "" && in.Kind != "chat" {
 		return fmt.Errorf("要修改的消息无效")

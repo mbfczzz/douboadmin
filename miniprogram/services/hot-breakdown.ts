@@ -29,6 +29,7 @@ export async function rerunBreakdown(videoId: string, assetId: string, alive: ()
   let state = await request<BreakdownState>(path, "POST", { assetId });
   for (let i = 0; state.status === "running" && i < 100 && alive(); i++) {
     await new Promise((resolve) => setTimeout(resolve, 3000));
+    if (!alive()) return null;
     state = await request<BreakdownState>(path + "?fresh=1"); // this run, not an older result
   }
   return state.status === "done" ? state.result : null;

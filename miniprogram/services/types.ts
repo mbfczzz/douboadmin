@@ -74,6 +74,7 @@ export interface Template {
   requiredImages: number;
 }
 export interface Asset {
+  sourceVideoId?: string; // original Douyin video, for the shared remake breakdown
   name: string;
   url: string;
   key: string;

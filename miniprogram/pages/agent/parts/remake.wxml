@@ -1,0 +1,59 @@
+<t-popup visible="{{remakeOpen}}" placement="bottom" bind:visible-change="closeRemake">
+  <view wx:if="{{remakeOpen}}" class="skills-sheet subject-sheet">
+    <view class="sheet-grip" />
+    <view class="skills-head">
+      <text class="skills-title">替换主体</text>
+      <text wx:if="{{remakeSources.length===1}}" class="skills-count">{{remakeSources[0].label}}</text>
+      <view class="skills-close" bindtap="closeRemake" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view>
+    </view>
+    <scroll-view wx:if="{{remakeSources.length>1}}" scroll-x class="subject-strip"><view class="subject-sources">
+      <view wx:for="{{remakeSources}}" wx:key="id" data-id="{{item.id}}" bindtap="chooseOriginal"
+        class="subject-source {{remakeSource===item.id?'chosen':''}}" aria-role="button">{{item.label}}</view>
+    </view></scroll-view>
+    <view wx:if="{{!remakeSource}}" class="skills-sub">有多个视频，请先选择要复刻的原片</view>
+    <view wx:elif="{{remakeLoading}}" class="subject-status"><t-loading size="20px" /><text>正在识别片中的人物和商品…</text></view>
+    <view wx:elif="{{remakeProblem}}" class="subject-status">
+      <text>{{remakeProblem}}</text><view class="subject-link" bindtap="chooseOriginal" aria-role="button">重新识别</view>
+    </view>
+    <block wx:else>
+      <text class="skills-sub">识别到 {{remakeRows.length}} 个主体，未配图的保持原样。</text>
+      <scroll-view scroll-y class="subject-list">
+        <view wx:for="{{remakeRows}}" wx:key="name" data-index="{{index}}" bindtap="focusSubject" aria-role="button"
+          aria-selected="{{remakeActive===index}}" class="subject-row {{remakeActive===index?'chosen':''}}">
+          <view class="skill-copy">
+            <text class="subject-name">{{item.name}}</text>
+            <text wx:if="{{item.look}}" class="tip-usage">{{item.look}}</text>
+            <text wx:if="{{item.when}}" class="subject-time">{{item.when}}</text>
+          </view>
+          <view wx:if="{{item.pick}}" class="subject-photo">
+            <image src="{{files[item.pick].thumb}}" mode="aspectFill" /><text>{{files[item.pick].label}}</text>
+          </view>
+          <text wx:else class="tip-usage">{{remakeActive===index?'待选图':'保持原样'}}</text>
+          <t-icon name="{{remakeActive===index?'check-circle-filled':'chevron-right'}}" size="17" />
+        </view>
+      </scroll-view>
+      <block wx:if="{{remakeActive>=0}}">
+        <view class="subject-target">
+          <text>为「{{remakeRows[remakeActive].name}}」选图</text>
+          <view wx:if="{{remakeRows[remakeActive].pick}}" class="subject-link" bindtap="bindSubject" aria-role="button">恢复原样</view>
+        </view>
+        <scroll-view scroll-x class="subject-strip">
+          <view class="subject-images">
+            <view class="subject-photo subject-add" bindtap="uploadSubject" aria-role="button" aria-label="上传替换图片">
+              <t-loading wx:if="{{uploading}}" size="18px" />
+              <block wx:else><t-icon name="add" size="18" />上传</block>
+            </view>
+            <view wx:for="{{attached}}" wx:if="{{item.isImage}}" wx:key="id" data-id="{{item.id}}" bindtap="bindSubject" aria-role="button"
+              class="subject-photo {{remakeRows[remakeActive].pick===item.id?'chosen':''}}">
+              <image src="{{item.data.thumbnailUrl||item.data.url}}" mode="aspectFill" /><text>{{item.label}}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </block>
+    </block>
+    <view wx:if="{{remakeSource}}" class="subject-footer">
+      <view class="subject-link" data-manual="{{true}}" bindtap="confirmSubjects" aria-role="button">自行描述</view>
+      <button wx:if="{{remakeRows.length}}" class="biz-action" disabled="{{uploading}}" bindtap="confirmSubjects">确认替换</button>
+    </view>
+  </view>
+</t-popup>

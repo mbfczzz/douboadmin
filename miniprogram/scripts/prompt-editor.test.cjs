@@ -62,6 +62,17 @@ test("the editor redraws outside changes and reports typing as plain text", () =
 
 // The Agent composer grows with its text (one line to five, then it
 // scrolls): a hidden copy laid out alike, thumbnails as boxes, gives the height.
+test("a long draft can be shortened after switching to a lower character limit", () => {
+  const { c, events } = editor(harness());
+  c.data.value = "春天的第一束光☀️";
+  c.render();
+  c.data.max = 4;
+  c.input({ detail: { delta: { ops: [{ insert: "春天的第一束光\n" }] } } });
+  assert.equal(events.at(-1)[1].value, "春天的第一束光");
+  c.input({ detail: { delta: { ops: [{ insert: "春天的第一束光多\n" }] } } });
+  assert.equal(events.length, 1);
+});
+
 test("a growing editor takes its text's height, from one line to its limit", () => {
   const h = harness(), { c } = editor(h);
   let measured = 0;

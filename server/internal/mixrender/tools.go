@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +75,18 @@ var fonts = []struct{ glob, family string }{
 }
 
 func findFont() (family, dir string) {
+	if windows := os.Getenv("SystemRoot"); runtime.GOOS == "windows" && windows != "" {
+		dir := filepath.Join(windows, "Fonts")
+		for _, f := range []struct{ file, family string }{
+			{"msyh.ttc", "Microsoft YaHei"},
+			{"NotoSansSC-VF.ttf", "Noto Sans SC"},
+			{"simsun.ttc", "SimSun"},
+		} {
+			if info, err := os.Stat(filepath.Join(dir, f.file)); err == nil && info.Mode().IsRegular() {
+				return f.family, dir
+			}
+		}
+	}
 	for _, f := range fonts {
 		if found, _ := filepath.Glob(f.glob); len(found) > 0 {
 			return f.family, filepath.Dir(found[0])

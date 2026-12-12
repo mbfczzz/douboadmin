@@ -58,7 +58,7 @@ test("each photo slot keeps a flat fallback", () => {
     "pages/create/parts/sheets.wxml": /wx:if="\{\{sourceArt\.image\}\}"[^]*?wx:else class="source-glyph/,
     "pages/template-detail/index.wxml": /wx:if="\{\{item\.image\}\}" class="source-photo"[^]*?wx:else class="source-glyph/,
     "pages/mix/parts/settings.wxml": /wx:if="\{\{item\.image\}\}"[^]*?<t-icon wx:else/,
-    "pages/agent/index.wxml": /wx:if="\{\{art\[item\.id\]\}\}" class="starter-photo"[^]*?wx:else/,
+    "pages/agent/parts/skill-photo.wxml": /<t-icon [^]*?class="skill-frame"[^]*?class="starter-photo" src="\{\{art\[item\.id\]\}\}"/,
     "pages/login/index.wxml": /wx:if="\{\{backdrop\}\}" class="page-backdrop"/,
     "pages/activate/index.wxml": /wx:if="\{\{backdrop\}\}" class="page-backdrop"/,
     "pages/wallet/index.wxml": /wx:if="\{\{backdrop\}\}" class="summary-photo"/,
@@ -86,7 +86,11 @@ test("generated icon art is bundled and every tab glyph has both states", () => 
 test("我的 subpages place a named backdrop inside a stacking layer", () => {
   const keys = new Set([...source.matchAll(/^  (\w+): "[a-z0-9-]+",/gm)].map((m) => m[1]));
   let pages = 0;
-  for (const dir of fs.readdirSync(path.join(root, "pages"))) {
+  const app = JSON.parse(read("app.json"));
+  const routes = [...app.pages, ...app.subpackages.flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
+  for (const route of routes) {
+    if (!route.startsWith("pages/")) continue;
+    const dir = route.split("/")[1];
     const wxml = read(`pages/${dir}/index.wxml`);
     const use = wxml.match(/<page-backdrop name="([^"]+)"/);
     if (!use) continue;

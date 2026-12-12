@@ -107,7 +107,10 @@ test("Agent reply lines bind the chip template and module in the page itself, wi
   assert.doesNotMatch(wxml, /parts\/messages\.wxml/);
   for (const text of ["line.text", "shot.scene", "item.plan.prompt"])
     assert.ok(wxml.includes(`<text wx:if="{{!refs.marks}}" selectable>{{${text}}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(${text},thumbs)}}" />`), text);
-  const code = wxmlToJs(process.cwd(), { wxmlList: ["pages/agent/index.wxml", "pages/agent/parts/projects.wxml", "pages/agent/parts/models.wxml", "utils/prompt-text.wxml"], wxsList: ["utils/mentions.wxs"] });
+  const code = wxmlToJs(process.cwd(), {
+    wxmlList: ["pages/agent/index.wxml", "pages/agent/parts/projects.wxml", "pages/agent/parts/models.wxml", "utils/prompt-text.wxml"],
+    wxsList: ["utils/mentions.wxs", "pages/agent/skill-suggestions.wxs", "pages/agent/composer.wxs"],
+  });
   assert.match(code, /f_\['pages\/agent\/index\.wxml'\]\['refs'\]/);
   const files = Function(`return ${code.match(/var x=(\[[^\]]*\])/)[1]}`)();
   const entry = code.match(new RegExp(`e_\\[x\\[${files.indexOf("pages/agent/index.wxml")}\\]\\]=\\{f:m\\d+,j:\\[\\],i:\\[\\],ti:\\[([^\\]]*)\\]`));

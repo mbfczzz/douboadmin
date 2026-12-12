@@ -1,6 +1,23 @@
 :host {
   display: block;
 }
+.editor-box {
+  position: relative;
+  height: 100%;
+}
+.editor-placeholder {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  color: var(--ui-muted, #a6a8ad);
+  font-size: 15px;
+  line-height: 22px;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .editor {
   width: 100%;
   height: 100%;

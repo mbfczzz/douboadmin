@@ -1,0 +1,8 @@
+<view wx:if="{{starts.length}}" class="skill-start">
+  <view wx:for="{{starts}}" wx:key="id" class="start-item" data-id="{{item.id}}" bindtap="newProject"
+    hover-class="starter-pressed" aria-role="button" aria-label="{{item.label+'，'+item.name}}">
+    <view class="start-cover"><include src="./skill-photo.wxml" /></view>
+    <text>{{item.label}}</text>
+  </view>
+</view>
+<include src="./skill-list.wxml" />

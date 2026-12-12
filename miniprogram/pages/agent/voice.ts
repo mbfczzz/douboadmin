@@ -15,6 +15,10 @@ export const voiceHandlers = {
   },
   voiceText(this: Page, e: WechatMiniprogram.CustomEvent<{ text: string }>) {
     const before = this.data.prompt, gap = before && !/\s$/.test(before) ? " " : "";
+    if (Array.from(before + gap).length >= this.data.limit) {
+      wx.showToast({ title: "已达字数上限，请先精简内容", icon: "none" });
+      return;
+    }
     const whole = Array.from(before + gap + e.detail.text); // counted as the input counts (by character)
     const prompt = whole.slice(0, this.data.limit).join("");
     this.setData({ prompt });

@@ -49,7 +49,7 @@ export const agentModels = {
     const saved = wx.getStorageSync(STORE) as string;
     const current = preferredChat(models, saved);
     const model = current?.id || "";
-    this.setData({ models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 500 });
+    this.setData({ models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 20000, priceHint: "" });
     if (model) {
       const hint = await priceHint(model);
       if (!this.destroyed && this.data.model === model) this.setData({ priceHint: hint });

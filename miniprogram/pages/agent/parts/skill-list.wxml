@@ -1,0 +1,30 @@
+<view wx:for="{{skillGroups}}" wx:for-item="group" wx:key="name" wx:if="{{!skillsOpen||!skillFilter||group.type===skillFilter||(group.type==='视频或图片'&&(skillFilter==='视频'||skillFilter==='图片'))}}"
+  id="skill-group-{{index}}" class="skill-group {{skillGroup===index?'is-open':''}}">
+  <view class="skill-category" data-index="{{index}}" bindtap="toggleSkillGroup" hover-class="starter-pressed"
+    aria-role="button" aria-expanded="{{skillGroup===index}}" aria-label="{{group.name+'，'+group.out+(skillsOpen&&group.selected?'，已固定'+group.selected:'')}}">
+    <view wx:if="{{skillGroup!==index}}" class="cover-set {{group.items.length>1?'pair':''}}">
+      <block wx:for="{{group.items}}" wx:key="id">
+        <view wx:if="{{index<2}}" class="cover-print"><include src="./skill-photo.wxml" /></view>
+      </block>
+    </view>
+    <view class="category-copy">
+      <text class="category-title">{{group.name}}</text>
+      <text wx:if="{{skillsOpen&&group.selected&&skillGroup!==index}}" class="category-info pinned">{{group.selected}}</text>
+      <text wx:else class="category-info">{{skillGroup===index?group.out:group.preview}}</text>
+    </view>
+    <view class="category-arrow"><t-icon name="chevron-down" size="17" /></view>
+  </view>
+  <view wx:if="{{skillGroup===index}}" class="skill-options">
+    <view wx:for="{{group.items}}" wx:key="id" class="skill-option {{skillsOpen&&pinnedOn[item.id]?'on':''}}"
+      data-id="{{item.id}}" data-pin="{{skillsOpen}}" bindtap="selectSkill" hover-class="starter-pressed"
+      aria-role="{{skillsOpen?'checkbox':'button'}}" aria-checked="{{skillsOpen&&!!pinnedOn[item.id]}}" aria-label="{{item.name+'，'+(skillsOpen&&pinnedOn[item.id]&&item.usage?item.usage:item.hint)}}">
+      <view class="option-print"><include src="./skill-photo.wxml" /></view>
+      <view class="skill-copy">
+        <text class="skill-name">{{item.name}}</text>
+        <text class="skill-hint">{{skillsOpen&&pinnedOn[item.id]&&item.usage?item.usage:item.hint}}</text>
+      </view>
+      <view wx:if="{{skillsOpen}}" class="skill-check"><t-icon name="{{pinnedOn[item.id]?'check':'add'}}" size="16" /></view>
+      <t-icon wx:else name="chevron-right" size="16" />
+    </view>
+  </view>
+</view>

@@ -19,11 +19,15 @@ type Material = ReturnType<typeof editorAsset>;
 // mentioned: brought along by an @ pick (mention.ts).
 export type Labelled = Material & { label: string; fresh?: boolean; mentioned?: boolean };
 type Page = {
-  data: { session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean; skills: unknown[]; prompt?: string; audio?: AudioLimit };
+  data: {
+    session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean;
+    skills: unknown[]; prompt?: string; audio?: AudioLimit; starting?: boolean; choosing?: boolean; busy?: boolean;
+  };
   destroyed: boolean;
   setData(data: Record<string, unknown>): void;
   priceLatest?(): Promise<void>;
   load?(force?: boolean): Promise<void>;
+  inspectRemake?(): void;
 };
 
 export function materialLabels(materials: Material[]): Labelled[] {
@@ -80,7 +84,7 @@ function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[
 
 export const materialHandlers = {
   async addMaterial(this: Page, e: WechatMiniprogram.TouchEvent) {
-    if (this.data.uploading) return;
+    if (this.data.uploading || this.data.starting || this.data.choosing || this.data.busy) return;
     const room = Math.min(MAX_ATTACHED - this.data.attached.length, MAX_MATERIALS - this.data.materials.length);
     if (room <= 0) return error(new Error(this.data.attached.length >= MAX_ATTACHED ? `每条消息最多 ${MAX_ATTACHED} 个素材` : `每个项目最多 ${MAX_MATERIALS} 个素材`));
     this.setData({ uploading: true });
@@ -101,6 +105,7 @@ export const materialHandlers = {
       if (source === "works" && !works.length) return;
       const files = source === "album" ? await chooseReferenceFiles(kind, room) : []; // pictures several at a time
       await join(this, works.map(editorAsset), files);
+      if (kind === "video" && !this.destroyed) this.inspectRemake?.();
     } catch (err) {
       if (!cancelled(err) && !this.destroyed) error(err);
     } finally {
@@ -114,7 +119,7 @@ export const materialHandlers = {
     const id = e.currentTarget.dataset.id as string;
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
-    this.setData({ attached });
+    this.setData({ attached, remakeSelection: null, remakeSummary: "" });
     const session = this.data.session;
     if (!gone?.fresh || !session) return;
     try {
@@ -244,7 +249,10 @@ async function replaceAttachment(page: Page, id: string) {
       const prompt = (page.data.prompt || "").replace(new RegExp(`[@＠]${was}(?!\\d)`, "g"), "@" + label);
       if (prompt !== page.data.prompt) page.setData({ prompt, mentionOpen: false });
     }
+    if (page.destroyed || page.data.session?.id !== session.id) return;
+    page.setData({ remakeSelection: null, remakeSummary: "" });
     wx.showToast({ title: old.fresh ? `已替换${label || ""}` : `已换成${label || "新素材"}`, icon: "none" });
+    if (old.isVideo && !page.destroyed) page.inspectRemake?.();
   } catch (err) {
     if (!cancelled(err) && !page.destroyed) error(err);
   } finally {

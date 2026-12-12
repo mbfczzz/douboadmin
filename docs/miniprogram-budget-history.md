@@ -329,3 +329,9 @@ Skills of one kind (as Claude's Skills): no main and assist; a project pins up t
 抖音链接助手 joins (its gradient tile; a bare link is taken apart and its prompt reversed instead of remade); a video in an Agent project (one read from a link too) can be saved to the album: tapping it offers 播放 / 保存到相册 (utils/save-video fetches the asset's address afresh): 1,367,985 B. -> 1336 KiB.
 Agent guidance: a reply's closing 「接下来：A｜B｜C」 line (asked of projects that pin skills) shows as buttons under the newest reply, also without a plan (utils/chat takeNext, held back while written); a suggestion tapped after a pasted Douyin link keeps the link: 1,369,325 B. -> 1338 KiB.
 Agent skills regrouped by the problem they solve (11 categories from the server's order, 25 skills: 开箱种草、剧情带货、漫画演绎、广告大片、产品展示 join; 拆解反推 and 账号拆解 renamed), each category's name followed by what its skills give (生成视频 / 生成图片 / 回复文字 / 配合其他技能 / 视频或图片), their tones: 1,371,029 B. -> 1340 KiB.
+Agent 技能选择改为按类型筛选和分类下拉，分类、技能选项和输入框按技能 ID 共用封面。引用源码估算从 1,371,029 增至 1,372,644 字节，预算从 1340 调整到 1341 KiB。Agent 分包新增的本地合图 skill-frames.jpg 为 80,424 字节，单独检查图片大小，微信最终包以上传报告为准。
+Agent 新建页复用技能封面，按最近项目提供快捷入口，按附件和链接提示下一步、填入可编辑草稿，并保护上传和技能保存期间的输入。引用源码估算从 1,372,644 增至 1,385,222 字节，预算从 1341 调整到 1353 KiB。未新增图片或第三方依赖，微信最终上传包另验。
+Agent 一键复刻复用已有视频拆解接口，新增多主体选图、原片切换、重试和按项目素材编号生成替换指令。引用源码估算从 1,385,222 增至 1,402,705 字节，预算从 1353 调整到 1370 KiB。未新增图片或第三方依赖，微信最终上传包另验。
+Agent 按顺序保存技能并在发送前等待确认，区分账号与作品链接，避免给原片编辑和已按镜头编号的提示词重复追加预览分镜。引用源码估算从 1,402,705 增至 1,404,725 字节，预算从 1370 调整到 1372 KiB。微信最终上传包另验。
+Agent 复刻按确认的原片和替换图筛选附件，区分文案、诊断和风格请求，保护切换项目或修改链接后的新草稿。引用源码估算从 1,404,725 增至 1,406,416 字节，预算从 1372 调整到 1374 KiB。未增加依赖和图片，微信最终上传包另验。
+Agent 兼容性回归修复了旧 JS 引擎缺少 flatMap 和 matchAll 时的启动与分镜解析，增加了项目草稿隔离、表情字数校验、长提示词解析和小屏附件滚动，复用业务按钮样式。引用源码估算从 1,406,416 增至 1,411,914 字节（增加 5,498 字节），预算从 1374 调整到 1379 KiB。无新增运行时依赖或图片，微信最终上传包另验。

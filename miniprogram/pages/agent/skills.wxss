@@ -1,8 +1,4 @@
-/* Skills. In the composer: 技能 as the first tool (the pinned skills'
-   tiles stacked, the name of one or how many, ▾), and with more than one
-   pinned, each as a small tag with × under it. The sheet: every skill as a
-   card by category (two columns, its own colour), ticked when pinned, and
-   how to use those pinned. An empty project shows the same tips. */
+/* The composer shows the pinned skills. Both pickers share the category list. */
 .skill-pill {
   display: flex;
   align-items: center;
@@ -17,10 +13,11 @@
   background: var(--ui-field);
   box-shadow: inset 0 0 0 1px #00c8dc59;
 }
-.skill-pill .skill-tile {
+.pill-plain,
+.pill-stack {
   width: 20px;
   height: 20px;
-  border-radius: 7px;
+  border-radius: 50%;
 }
 .skill-pill-more {
   color: var(--ui-muted);
@@ -34,12 +31,12 @@
 }
 .assist-tags {
   display: flex;
-  flex-wrap: wrap;
   gap: 6px;
   padding: 2px 6px 6px;
 }
 .assist-tag {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 2px;
   height: 22px;
@@ -49,7 +46,14 @@
   color: #7fe7f2;
   background: #00c8dc1f;
 }
+.assist-tag text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .assist-tag-x {
+  flex: none;
   width: 18px;
   height: 18px;
   display: flex;
@@ -57,93 +61,125 @@
   justify-content: center;
   color: #7fe7f2b3;
 }
-.skill-tile {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
+.pill-plain {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(135deg, #00c8dc, #3a7bff);
+  background: var(--ui-selected);
 }
-/* The sheet. */
+/* Pinned skills stay accessible while browsing other categories. */
 .skills-sheet {
-  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  background: var(--ui-surface);
+  padding: 8px 18px calc(12px + env(safe-area-inset-bottom));
+  border-radius: 24px 24px 0 0;
+  background: var(--ui-tabbar);
+}
+.skills-head,
+.skills-close,
+.pin-strip,
+.pin-hit,
+.pin-name {
+  display: flex;
+  align-items: center;
 }
 .skills-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 4px 0 6px;
+  gap: 10px;
+  padding: 0 4px;
 }
 .skills-title {
-  display: block;
-  font-size: 17px;
+  font-size: 22px;
+  line-height: 30px;
   font-weight: 600;
   color: var(--ui-text);
 }
+.skills-count,
 .skills-sub {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--ui-muted);
 }
 .skills-close {
-  width: 36px;
-  height: 36px;
-  margin: -6px -8px 0 0;
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 auto;
+  justify-content: center;
+  color: var(--ui-link);
+}
+.close-mark {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--ui-muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ui-field);
 }
-.skills-scroll {
-  max-height: 60vh;
-}
-.skills-label {
+.skills-sub {
   display: block;
-  margin: 14px 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ui-text);
+  padding: 8px 4px 16px;
 }
-.skills-label.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.skills-count {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--ui-muted);
-}
-.skill-grid2 {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.pin-strip {
   gap: 8px;
 }
-.skill-card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px;
-  border-radius: 14px;
+.pin-hit {
+  min-width: 0;
+  min-height: 44px;
+}
+.pin-name {
+  min-width: 0;
+  gap: 5px;
+  padding: 0 9px 0 11px;
+  line-height: 30px;
+  font-size: 13px;
+  border-radius: var(--ui-radius-pill);
   background: var(--ui-field);
-  box-shadow: inset 0 0 0 1.5px transparent;
-  transition: box-shadow 120ms ease, background 120ms ease;
+  color: var(--ui-link);
 }
-.skill-card.on {
-  background: #00c8dc14;
-  box-shadow: inset 0 0 0 1.5px var(--ui-brand);
+.pin-name text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.skill-pressed {
-  opacity: 0.8;
-  transform: scale(0.98);
+@media (max-width: 360px) {
+  .pin-strip { gap: 5px; }
+  .pin-name { padding: 0 6px 0 8px; font-size: 12px; gap: 4px; }
+}
+.skill-filters {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid #ffffff12;
+}
+.skill-filter {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 46px;
+  color: var(--ui-muted);
+}
+.skill-filter.active {
+  color: var(--ui-text);
+  font-weight: 600;
+}
+.skill-filter.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 22px;
+  height: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--ui-brand);
+}
+.skills-scroll {
+  margin-top: 4px;
+  height: 54vh;
+  max-height: calc(92vh - 232px - env(safe-area-inset-bottom));
+}
+button.skills-done {
+  margin-top: 12px;
 }
 .skill-copy {
   flex: 1;
@@ -154,56 +190,24 @@
 }
 .skill-name {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ui-text);
-}
-.skill-hint {
-  font-size: 11px;
-  color: var(--ui-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.skill-check {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ui-on-brand);
-  background: var(--ui-brand);
-}
-button.skills-done {
-  margin-top: 14px;
-}
-.chip-tile {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
 }
 .skill-pill.on {
   box-shadow: inset 0 0 0 1px #00c8dc80;
 }
-.skill-pill .pill-plain {
-  color: var(--ui-text);
-  background: var(--ui-selected);
+.pill-stack .skill-photo {
+  border-radius: 50%;
 }
 .skill-pill .pill-stack + .pill-stack {
   margin-left: -10px;
   box-shadow: 0 0 0 1.5px var(--ui-field);
 }
-.skill-tips,
-.skills-howto {
+.skill-tips {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-.skill-tips {
-  margin: 4px 16px 12px;
+  margin: 20px 0 0;
 }
 .skill-tip {
   display: flex;
@@ -213,41 +217,15 @@ button.skills-done {
   border-radius: 14px;
   background: var(--ui-surface);
 }
-.skill-tile.tip-tile {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
+.tip-tile {
+  flex: none;
+  width: 56px;
+  height: 56px;
 }
 .tip-usage {
-  font-size: 12px;
-  line-height: 18px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--ui-muted);
-}
-.skills-howto {
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--ui-field);
-}
-.skills-howto .skills-label {
-  margin: 0;
-}
-.howto-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-.howto-row .tip-tile {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-}
-.howto-name {
-  color: var(--ui-text);
-  font-weight: 600;
-}
-.starters .skills-label:first-child {
-  margin-top: 0;
 }
 /* A reply's 「已使用」: the skills it used, small, above its text. */
 .used-skills {
@@ -269,18 +247,4 @@ button.skills-done {
   line-height: 20px;
   color: #7fe7f2;
   background: #00c8dc1f;
-}
-/* An admin's picture for a skill (ui-art) in place of its tile. */
-.skill-card .starter-photo {
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  border-radius: 12px;
-}
-.skills-status {
-  display: block;
-  margin-top: 10px;
-  font-size: 12px;
-  text-align: center;
-  color: var(--ui-muted);
 }

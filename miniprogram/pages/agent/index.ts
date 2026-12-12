@@ -23,8 +23,11 @@ import { generateHandlers } from "./generate";
 import { mentionHandlers, namedOnly } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
-import { skillHandlers } from "./skills";
-import { douyinLink, readLink } from "./link";
+import { pinnedOf, skillFrames, skillHandlers, skillState } from "./skills";
+import { skillUpload, useSkillAction } from "./skill-actions";
+import { accountPattern, accountRequest, douyinLink, linkPattern } from "./link";
+import { importDraftLink, remakeHandlers, remakeState, selectedRemake } from "./remake";
+import { selectedFiles } from "./remake-draft";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -40,8 +43,12 @@ Page({
   ...mentionHandlers,
   ...voiceHandlers,
   ...skillHandlers,
+  ...remakeHandlers,
+  useSkillAction,
   data: {
+    ...remakeState,
     navBottom: 68,
+    compactComposer: false,
     models: [] as ChatModel[], // chat models to talk to (DeepSeek / 豆包)
     model: "",
     current: null as ChatModel | null, // shown on the model pill
@@ -52,17 +59,21 @@ Page({
     session: null as SessionDetail | null,
     projects: [] as ProjectView[],
     projectsOpen: false,
+    newSkillsOpen: false,
     projectsReady: false, // projects and skills have loaded once
     projectsError: "",
     skills: [] as Skill[],
     // The project's skills (skills.ts): those pinned, the picker by category.
     skillsOpen: false,
-    skillGroups: [] as { name: string; items: Skill[] }[],
-    pinnedSkills: [] as Skill[],
-    pinnedOn: {} as Record<string, boolean>,
-    linkSkill: false, // a pinned one reads a pasted Douyin link first (一键复刻)
-    skillPlaceholder: "",
-    justPinned: null as Skill | null, // the skill pinned last in the open sheet: how to use it
+    skillFilter: "",
+    skillGroup: -1,
+    starting: false,
+    choosing: false,
+    linkPattern,
+    accountPattern: accountPattern.source,
+    skillUpload,
+    skillFrames,
+    ...skillState([]),
     materials: [] as ReturnType<typeof materialLabels>,
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
@@ -89,8 +100,6 @@ Page({
     mentionOpen: false, // "@" typed: the project's materials to reference
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
-    followUps: [] as string[], // a skill's own revisions for video plans (session.ts)
-    examples: [] as string[], // first messages to try in an empty project
     planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
     planModels: [] as { id: string; label: string }[], // models that fit it (model-picker)
     planModel: "",
@@ -101,6 +110,7 @@ Page({
     art: {} as Record<string, string>,
   },
   timer: 0,
+  pendingSkills: undefined as Promise<void> | undefined,
   fetching: false,
   failed: false,
   loadVersion: 0,
@@ -130,7 +140,8 @@ Page({
       .then(() => this.poll());
   },
   onResize() {
-    this.setData({ navBottom: navBottom() });
+    const height = wx.getWindowInfo().windowHeight;
+    this.setData({ navBottom: navBottom(), compactComposer: !!height && height < 650 });
   },
   onHide() {
     this.loadVersion++;
@@ -172,7 +183,14 @@ Page({
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
   },
   async send() {
-    if (this.data.busy || this.data.voiceBusy || this.data.voiceMode) return;
+    if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.starting || this.data.choosing) return;
+    let project = this.data.session?.id;
+    if (this.pendingSkills) {
+      const original = this.data.prompt, pins = pinnedOf(this.data.session).join();
+      await this.pendingSkills;
+      if (this.destroyed || this.pendingSkills || project !== this.data.session?.id || original !== this.data.prompt || pins !== pinnedOf(this.data.session).join()) return;
+      if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
+    }
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).
     const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;
@@ -182,27 +200,22 @@ Page({
     }
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
     // 一键复刻 (a link skill): a pasted Douyin link is read into the project first.
-    if (this.data.linkSkill && douyinLink(this.data.prompt)) {
-      // The video goes with the message: the chat model must take one (DeepSeek / 豆包 watch it on the server).
-      const m = this.data.current;
-      if (m && !m.watches && !/^(deepseek|ark):/.test(m.key || "")) return error(new Error(`${m.name} 不能看视频，请换用 DeepSeek 或豆包后再复刻`));
-      this.setData({ uploading: true });
-      try {
-        const rest = await readLink(this as never, this.data.prompt);
-        if (this.destroyed || !rest) return;
-        this.setData({ prompt: rest });
-      } catch (e) {
-        return void (!this.destroyed && error(e));
-      } finally {
-        if (!this.destroyed) this.setData({ uploading: false });
-      }
-    }
-    const attached = namedOnly(this.data.attached as Labelled[], this.data.prompt); // an @-brought picture goes only while named
+    const account = accountRequest(this.data.pinnedOn, this.data.prompt);
+    if (!account && this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
+    const binding = account ? "" : selectedRemake(this);
+    if (binding === null) return;
+    const draft = this.data.prompt;
+    const files = namedOnly(this.data.attached as Labelled[], binding + draft);
+    const attached = binding && this.data.remakeSelection ? selectedFiles(this.data.remakeSelection, files, draft) : files;
     // Attachments alone ask for an analysis of them; audio alone (the Agent
     // does not hear it) needs a word on how to use it.
     const seen = attached.filter((m) => !m.isAudio);
     if (!this.data.prompt.trim() && attached.length && !seen.length) return error(new Error("说说这段音频怎么用，例如做背景音乐或口播"));
-    const submitted = this.data.prompt.trim() ? this.data.prompt : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
+    const submitted = binding ? [binding, draft].filter(Boolean).join("\n") :
+      draft.trim() ? draft : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
+    if (Array.from(submitted).length > this.data.limit) {
+      return error(new Error((binding ? "加上主体替换要求后" : "") + "超出字数限制，请精简描述"));
+    }
     if (!submitted) {
       error(new Error("请输入要发送的内容"));
       return;
@@ -210,10 +223,12 @@ Page({
     this.setData({ busy: true });
     try {
       const model = await chatModel(this.data.model);
-      if (this.destroyed) return;
+      if (this.destroyed || this.data.session?.id !== project || (binding && selectedRemake(this) !== binding)) return;
       if (model.id !== this.data.model) void this.loadModels(); // signed in again: show the picker
       if (!this.data.session) {
         const row = await createSession("general"); // a first message starts a free project
+        if (this.destroyed || this.data.session) return;
+        project = row.id;
         remember(row.id); // and is the one shown next visit
         this.setData({ session: { ...row, assets: [] }, projects: [projectView(row, this.data.skills), ...this.data.projects] });
         await this.load(true); // adopt the new project before its first turn shows
@@ -221,15 +236,16 @@ Page({
       // This message's attachments only. Pictures need a model that reads
       // them; videos are watched by 视频理解 for any model. A picture an @
       // brought along is left out for one that does not (its name is enough).
+      if (this.destroyed || this.data.session?.id !== project) return;
       const sees = (model.referenceTypes || []).includes("image");
       const assets = attached.filter((m) => sees || !m.mentioned).map((m) => m.id);
       if (!sees && attached.some((m) => m.isImage && !m.mentioned)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
       const job = await submitInput(
-        { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: this.data.session!.id, ...(this.data.editing ? { revises: this.data.editing } : {}) },
+        { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: project, ...(this.data.editing ? { revises: this.data.editing } : {}) },
         "agent",
         true, // the composer already shows the price; no dialog per message
       );
-      if (this.destroyed) return;
+      if (this.destroyed || this.data.session?.id !== project) return;
       const added = chatMessages([job]);
       this.follow = true; // a new question follows its reply down
       this.setData({
@@ -237,8 +253,8 @@ Page({
         bottom: "m" + job.id + "a",
         replying: true,
       });
-      if (this.data.prompt === submitted || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
-      this.setData({ attached: [], editing: "" }); // the next message starts without them
+      if (this.data.prompt === draft || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
+      this.setData({ attached: [], editing: "", ...remakeState }); // the next message starts without them
       await this.load(true);
       this.poll();
     } catch (e) {

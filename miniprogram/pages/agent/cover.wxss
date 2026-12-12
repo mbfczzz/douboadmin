@@ -103,12 +103,6 @@
   color: #ff8a94;
   background: #ff4d5a1f;
 }
-.chip-thumb {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  border-radius: 8px;
-}
 .row-thumb {
   width: 36px;
   height: 36px;

@@ -2,6 +2,7 @@ import { request } from "../../utils/api";
 import { uid } from "../../services/ids";
 import { editorAsset } from "../../utils/editor-assets";
 import { join } from "./materials";
+import { MAX_ATTACHED, MAX_MATERIALS } from "./constants";
 import type { HotVideo } from "../../services/hot-video-types";
 import type { Job, Row, Asset } from "../../services/types";
 
@@ -18,6 +19,11 @@ const WAIT_MS = 2000, GIVE_UP_MS = 5 * 60 * 1000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const douyinLink = (text: string) => LINK.exec(text)?.[0] || "";
+export const linkPattern = LINK.source;
+// Keep account links in the message for the server's aboutAccount rule.
+export const accountPattern = /\/user\/|账号|主页|博主|作者|粉丝/;
+export const accountRequest = (pins: Record<string, boolean>, text: string) =>
+  !!pins.douyin && accountPattern.test(text) && !!douyinLink(text);
 
 // The user's own words around a link: a share text's boilerplate (all
 // before the link, its closing line) dropped; none left: what the pinned
@@ -38,23 +44,29 @@ type Page = Parameters<typeof join>[0] & { data: { prompt: string; pinnedSkills?
 // link and a share text's boilerplate taken out. "" when the project was
 // left meanwhile (nothing sent into another one).
 export async function readLink(page: Page, text: string): Promise<string> {
+  if (page.data.attached.length >= MAX_ATTACHED || page.data.materials.length >= MAX_MATERIALS) {
+    throw new Error("请先移除一个素材，再导入视频");
+  }
   const link = douyinLink(text), project = page.data.session?.id;
+  const stale = () => page.destroyed || page.data.session?.id !== project || douyinLink(page.data.prompt) !== link;
   wx.showToast({ title: "正在读取抖音视频，约需几十秒", icon: "none", duration: 3000 });
   const video = await request<HotVideo>("/hot/link", "POST", { text: link });
   if (video.imagePost) throw new Error("这是图文作品，没有可读取的视频");
+  if (stale()) return "";
   let job = await request<Job>("/hot/videos/" + video.id + "/import", "POST", {}, uid());
   const started = Date.now();
   while (job.status === "queued" || job.status === "running") {
     if (Date.now() - started > GIVE_UP_MS) throw new Error("视频还在读取，可稍后在任务队列里查看，读好后点「视频」从我的作品添加");
     await sleep(WAIT_MS);
-    if (page.destroyed) return "";
+    if (stale()) return "";
     job = await request<Job>("/jobs/" + job.id);
   }
+  if (stale()) return "";
   if (job.status !== "succeeded" || !job.resultAssetId) throw new Error(job.error || "抖音视频读取失败，请检查链接后重试");
   const row = await request<Row<Asset>>("/assets/" + job.resultAssetId);
-  if (page.destroyed || page.data.session?.id !== project) return "";
-  await join(page, [editorAsset(row)], []);
-  if (page.destroyed || page.data.session?.id !== project) return "";
+  if (stale()) return "";
+  await join(page, [editorAsset({ ...row, data: { ...row.data, sourceVideoId: video.id } })], []);
+  if (stale()) return "";
   const remake = (page.data.pinnedSkills || []).some((s) => s.id === "remake");
-  return ownWords(page.data.prompt.includes(link) ? page.data.prompt : text, remake ? undefined : "拆解这个视频，并反推提示词");
+  return ownWords(page.data.prompt, remake ? undefined : "拆解这个视频，并反推提示词");
 }

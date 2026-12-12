@@ -53,7 +53,8 @@ export function tell(content: string) {
 }
 
 function systemModal(options: DialogOptions): Promise<boolean> {
-  const rows = [...(options.rows || []), ...(options.groups || []).flatMap((g) => g.rows)];
+  const rows = [...(options.rows || [])];
+  for (const group of options.groups || []) rows.push(...group.rows);
   const text = [options.caption, options.amount && `${options.amount} ${options.unit || ""}`.trim(), ...rows.map((r) => `${r.label} ${r.value}`), ...(options.notes || []), options.content, options.footer]
     .filter(Boolean)
     .join("\n");

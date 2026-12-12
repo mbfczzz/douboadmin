@@ -2,7 +2,7 @@
   <view class="projects-sheet">
     <view class="sheet-grip" />
     <view class="projects-head"><text>对话模型</text><view class="projects-close" bindtap="closeModels" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view></view>
-    <view class="model-list">
+    <scroll-view scroll-y class="model-scroll"><view class="model-list">
       <view wx:for="{{models}}" wx:key="id" class="model-card {{item.id===model?'on':''}}" data-id="{{item.id}}" bindtap="pickModel" hover-class="starter-pressed" aria-role="button" aria-label="{{'使用 '+item.name}}">
         <view class="model-logo"><image wx:if="{{item.icon}}" class="model-logo-img" src="{{item.icon}}" mode="aspectFit" /><t-icon wx:else name="chat" size="20" /></view>
         <view class="model-copy">
@@ -17,7 +17,7 @@
         </view>
         <view class="model-check"><t-icon wx:if="{{item.id===model}}" name="check" size="14" /></view>
       </view>
-    </view>
+    </view></scroll-view>
     <text class="models-note">按实际用量结算，多余积分自动退回；切换后从下一条消息生效。</text>
   </view>
 </t-popup>

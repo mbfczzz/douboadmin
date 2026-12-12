@@ -1,6 +1,7 @@
 import type { Job, ChatMessage } from "../services/types";
 import { splitReply, planText, plainReply } from "./agent-plan";
 import { keyContent } from "./snippets";
+import { collect } from "./compat";
 export type { ChatMessage } from "../services/types";
 
 // "镜头 1（0–3 秒）：…" or "【开场】…" become a highlighted label and its text,
@@ -45,12 +46,13 @@ export function streaming(job: Job, partial: string): ChatMessage {
 // A reply's first line 「已使用：提示词优化、发布文案」 (the skills it used,
 // asked of the Agent with skills pinned): shown as tags, not as text. Being
 // written, the line is held back until it ends.
-const USED = /^\s*已使用[:：]\s*([^\n]*)(\n|$)/;
+const USED = /^\s*已使用[:：][ \t]*([^\n]*)(\n|$)/;
 export function takeUsed(text: string, streaming = false): { used: string[]; text: string } {
   const m = USED.exec(text);
   if (!m) return { used: [], text: streaming && /^\s*已(使(用[:：]?)?)?$/.test(text) ? "" : text };
   if (streaming && !m[2]) return { used: [], text: "" };
-  return { used: m[1].split(/[、,，\s]+/).filter(Boolean).slice(0, 3), text: text.slice(m[0].length) };
+  const used = m[1].split(/[、,，]+/).map((name) => name.trim()).filter(Boolean);
+  return { used: used.slice(0, 3), text: text.slice(m[0].length) };
 }
 
 // A reply's last line 「接下来：按这个生成｜换成我的产品」 (asked of the Agent
@@ -66,10 +68,10 @@ export function takeNext(text: string, streaming = false): { next: string[]; tex
 }
 
 export function chatMessages(jobs: Job[], partials: Record<string, string> = {}): ChatMessage[] {
-  const messages = jobs
+  const turns = jobs
     .filter((job) => job.input.kind === "chat" || (job.input.sessionId && (job.input.kind === "image" || job.input.kind === "video")))
-    .reverse()
-    .flatMap((job): ChatMessage[] => {
+    .reverse();
+  const messages = collect(turns, (job): ChatMessage[] => {
       if (job.input.kind !== "chat") return [genMessage(job)];
       const partial = job.status === "running" || job.status === "queued" ? partials[job.id] : "";
       const asked: ChatMessage = { id: job.id + "u", role: "user", text: job.input.prompt, ...(job.input.assets?.length ? { files: job.input.assets } : {}) };

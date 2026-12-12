@@ -19,10 +19,14 @@ import (
 func (a *Server) douyinNote(ctx context.Context, j core.Job) string {
 	row, err := a.Store.Get(ctx, "agent_sessions", j.Input.SessionID)
 	var s core.AgentSession
-	if err != nil || json.Unmarshal(row.Data, &s) != nil || !slices.Contains(core.AgentPinned(s), "douyin") {
+	if err != nil || json.Unmarshal(row.Data, &s) != nil {
 		return ""
 	}
-	if _, _, err := hotvideo.ParseLink(j.Input.Prompt); err != nil || !aboutAccount(core.AgentPinned(s), j.Input.Prompt) {
+	pinned := core.AgentPinned(s.ForTurn(j.Input))
+	if !slices.Contains(pinned, "douyin") {
+		return ""
+	}
+	if _, _, err := hotvideo.ParseLink(j.Input.Prompt); err != nil || !aboutAccount(pinned, j.Input.Prompt) {
 		return ""
 	}
 	head := "【抖音账号数据（系统读取，用户看不到这段，不要提它的来源）】\n"

@@ -31,6 +31,21 @@ type facePlan struct {
 // PrepareAgentVideoPlan binds a remake to its edit source and validates face
 // replacements before the reply is saved and shown as a generation card.
 func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
+	if AgentTextOnly(question) {
+		// A misplaced plan fence would otherwise turn the draft under review
+		// into a billable generation button. Keep its prompt as ordinary text.
+		return planFence.ReplaceAllStringFunc(reply, func(block string) string {
+			m := planFence.FindStringSubmatch(block)
+			if m[1] != "plan" && !strings.Contains(m[2], `"prompt"`) {
+				return block
+			}
+			var plan facePlan
+			if json.Unmarshal([]byte(m[2]), &plan) == nil && plan.Prompt != "" {
+				return plan.Prompt
+			}
+			return m[2]
+		})
+	}
 	retry := reportedFaceMiss(question)
 	hasVideo := false
 	for material := range have {
@@ -38,6 +53,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 	}
 	needsBinding := retry || AgentFaceIntent(question, hasVideo)
 	remake := AgentRemakeEdit(question, hasVideo)
+	selected := selectedSubjects(question)
 	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
 	for i := len(blocks) - 1; i >= 0; i-- {
 		b := blocks[i]
@@ -53,13 +69,19 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			return reply
 		}
 		if plan.Kind == "image" || plan.Kind == "图片" {
+			if len(selected) > 0 {
+				return "这版没有按所选主体编辑原视频，请让我重写视频方案。"
+			}
 			return reply
 		}
 		face := len(plan.FaceReplacement) > 0
 		if !face && needsBinding {
 			return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会重写方案。"
 		}
-		if !face && !remake && plan.EditVideo == "" {
+		// Even a plain video plan may have dropped the user's no-subtitle
+		// request. Keep its prefix outside the source and face instructions.
+		full := videoPrompt(plan.Prompt, question)
+		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
 			return reply
 		}
 		var ref faceReplacement
@@ -67,6 +89,9 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
 				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
 			}
+		}
+		if issue := checkSelectedSubjects(selected, question, plan, ref, have); issue != "" {
+			return issue
 		}
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
 		if edit && storyboardOnly(question) {
@@ -83,9 +108,9 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 				return issue
 			}
 		}
-		prompt := plan.Prompt
+		prompt, noSubtitles := strings.CutPrefix(full, noSubtitlePrefix+"\n")
 		if edit {
-			if strings.TrimSpace(plan.Prompt) == "" {
+			if strings.TrimSpace(prompt) == "" {
 				return "这版还缺少要修改的内容，请让我按原片重写编辑方案。"
 			}
 			source, issue := editVideoSource(plan, question, have, attached)
@@ -96,6 +121,12 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			prompt = videoEditPrompt(source, prompt, binding)
 		} else if face {
 			prompt = binding + "\n" + prompt
+		}
+		if noSubtitles {
+			prompt = noSubtitlePrefix + "\n" + prompt
+			if len([]rune(prompt)) > MaxPlanPromptChars {
+				return "添加无字幕约束后方案过长，请让我精简内容后重新出方案。"
+			}
 		}
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)

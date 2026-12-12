@@ -2,25 +2,23 @@
   <view class="skills-sheet">
     <view class="sheet-grip" />
     <view class="skills-head">
-      <view><text class="skills-title">技能</text><text class="skills-sub">最多固定 3 个，每条消息只用到相关的</text></view>
-      <view class="skills-close" bindtap="closeSkills" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view>
+      <text class="skills-title">技能</text>
+      <text class="skills-count" aria-live="polite">{{pinnedSkills.length?'已固定 '+pinnedSkills.length+'/3':'最多固定 3 个'}}</text>
+      <view class="skills-close" bindtap="closeSkills" hover-class="starter-pressed" aria-role="button" aria-label="关闭"><view class="close-mark"><t-icon name="close" size="17" /></view></view>
     </view>
-    <scroll-view scroll-y class="skills-scroll" enhanced show-scrollbar="{{false}}">
-      <block wx:for="{{skillGroups}}" wx:for-item="group" wx:key="name">
-        <view class="skills-label"><text>{{group.name}}</text><text wx:if="{{group.out}}" class="skill-out out-{{group.outClass}}">{{group.out}}</text></view>
-        <view class="skill-grid2">
-          <view wx:for="{{group.items}}" wx:key="id" class="skill-card {{pinnedOn[item.id]?'on':''}}" data-id="{{item.id}}" bindtap="toggleSkill" hover-class="skill-pressed" aria-role="checkbox" aria-checked="{{!!pinnedOn[item.id]}}" aria-label="{{item.name}}">
-            <view class="skill-tile tone-{{item.id}}"><t-icon name="{{item.icon}}" size="20" /></view>
-            <view class="skill-copy"><text class="skill-name">{{item.name}}</text><text class="skill-hint">{{item.hint}}</text></view>
-            <view wx:if="{{pinnedOn[item.id]}}" class="skill-check"><t-icon name="check" size="10" /></view>
-          </view>
-        </view>
-      </block>
+    <view wx:if="{{pinnedSkills.length}}" class="pin-strip">
+      <view wx:for="{{pinnedSkills}}" wx:key="id" class="pin-hit" data-id="{{item.id}}" bindtap="toggleSkill" hover-class="starter-pressed" aria-role="button" aria-label="{{'取消固定'+item.name}}">
+        <view class="pin-name"><text>{{item.name}}</text><t-icon name="close" size="13" /></view>
+      </view>
+    </view>
+    <text wx:else class="skills-sub">固定后，每条消息只使用相关技能</text>
+    <view wx:if="{{skillFilters.length}}" class="skill-filters" aria-role="tablist">
+      <view wx:for="{{skillFilters}}" wx:key="*this" class="skill-filter {{(skillFilter||'全部')===item?'active':''}}" data-filter="{{item}}"
+        bindtap="filterSkills" hover-class="starter-pressed" aria-role="tab" aria-selected="{{(skillFilter||'全部')===item}}">{{item}}</view>
+    </view>
+    <scroll-view scroll-y class="skills-scroll" enhanced show-scrollbar="{{false}}" scroll-into-view="{{skillsOpen&&skillGroup>=0?'skill-group-'+skillGroup:''}}">
+      <block wx:if="{{skillsOpen}}"><include src="./skill-list.wxml" /></block>
     </scroll-view>
-    <view wx:if="{{justPinned}}" class="skills-howto">
-      <view class="howto-row"><view class="skill-tile tone-{{justPinned.id}} tip-tile"><t-icon name="{{justPinned.icon}}" size="12" /></view><text class="tip-usage"><text class="howto-name">{{justPinned.name}}怎么用：</text>{{justPinned.usage||justPinned.hint}}</text></view>
-    </view>
-    <text wx:elif="{{pinnedSkills.length}}" class="skills-status">已固定 {{pinnedSkills.length}}/3 · 再点一次可去掉 · 用法在对话页</text>
     <button class="biz-action skills-done" bindtap="closeSkills">完成</button>
   </view>
 </t-popup>

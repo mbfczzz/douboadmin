@@ -1,0 +1,81 @@
+.agent-empty.guided {
+  justify-content: center;
+  padding-bottom: 16px;
+}
+.skill-start {
+  display: flex;
+  gap: 12px;
+  margin: 16px 0 6px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--ui-border);
+}
+.start-item {
+  flex: 1;
+  min-width: 0;
+  max-width: 96px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+  color: var(--ui-text);
+}
+.start-cover {
+  position: relative;
+  width: 100%;
+  padding-top: 100%;
+  margin-bottom: 8px;
+}
+.start-cover .skill-photo {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 14px;
+}
+.tip-upload,
+.skill-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.tip-upload {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 0 14px;
+  min-height: 36px;
+  color: var(--ui-on-brand);
+  background: var(--ui-primary);
+  border-radius: 18px;
+}
+.skill-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 0 16px;
+}
+.skill-action {
+  min-height: 36px;
+  flex: 1;
+  max-width: 128px;
+  margin-top: 8px;
+  border-radius: 18px;
+  background: var(--ui-surface);
+  color: var(--ui-link);
+}
+@media (max-width: 400px) {
+  .composer-tools.with-audio { gap: 4px; }
+  .with-audio .attach-btn { padding: 0 6px; }
+}
+@media (max-width: 374px) {
+  .with-audio .attach-btn text { display: none; }
+  .with-audio .attach-btn { padding: 0 10px; }
+  .skill-start, .skill-actions { gap: 6px; }
+  .start-item, .skill-action { font-size: 12px; }
+}
+@media (max-height: 640px) {
+  .composer.has-bar { margin: 5px 12px 8px; }
+  .agent-bar { margin-top: 4px; }
+  .skill-action, .subject-summary { margin-top: 4px; }
+}

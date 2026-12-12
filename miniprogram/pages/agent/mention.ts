@@ -57,7 +57,7 @@ export const mentionHandlers = {
     // "＠" becomes "@" so the Agent reads a standard reference.
     const head = at.text.slice(0, at.cursor - 1) + "@" + m.label + " ";
     const prompt = head + at.text.slice(at.cursor);
-    if (prompt.length > this.data.limit) {
+    if (Array.from(prompt).length > this.data.limit) {
       wx.showToast({ title: "引用后超出字数限制", icon: "none" });
       return;
     }

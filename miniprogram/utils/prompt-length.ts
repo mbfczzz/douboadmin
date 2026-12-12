@@ -1,3 +1,5 @@
+import { matches } from "./compat";
+
 // The video length a prompt asks for in words ("做一个15秒的宣传视频",
 // "时长10秒", "8s 的短片"), else 0. A timeline (0-3秒), a moment (前3秒,
 // 每3秒, 第3秒) says nothing, nor do two different lengths.
@@ -10,7 +12,7 @@ const moment = /[-–—~～至到前后每第末]\s*$/;
 
 export function promptSeconds(text: string): number {
   const found = new Set<number>();
-  for (const m of text.matchAll(length)) {
+  for (const m of matches(text, length)) {
     const n = Number(m[1]);
     const head = text.slice(0, m.index), tail = text.slice((m.index || 0) + m[0].length);
     if (n < 1 || moment.test(head)) continue;
