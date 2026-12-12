@@ -1,15 +1,15 @@
 import { error, hasSession } from "../../utils/api";
 import { sessionUserId } from "../../services/session";
 import { ask } from "../../services/dialog";
-import { skills, sessions, createSession, sessionDetail, updateSession } from "../../services/agent";
+import { skills, sessions, createSession, sessionDetail, updateSession, metadataVersion } from "../../services/agent";
 import type { Skill, SessionRow, SessionDetail } from "../../services/agent";
 import type { ChatMessage } from "../../services/types";
 import { editorAsset } from "../../utils/editor-assets";
-import { materialData, dropDraft } from "./materials";
+import type { Labelled } from "./materials";
+import { draftFor, materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
 import { skillState, pinnedOf, quickStarts } from "./skills";
-import { collect } from "../../utils/compat";
 
 // A draft's unsent attachments leave its project when the user moves on
 // (awaited: once the page shows another project, its list is not this one's).
@@ -36,7 +36,7 @@ const skillHints = (skills: Skill[], s?: SessionDetail | null) => skillState(ski
 type Page = {
   data: {
     session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean;
-    prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean; mentioned?: boolean }[];
+    prompt: string; materials: Labelled[]; attached: Labelled[];
     messages: ChatMessage[]; voiceBusy?: boolean; starting: boolean; choosing: boolean; uploading: boolean; busy: boolean;
   };
   destroyed: boolean;
@@ -53,6 +53,16 @@ type Page = {
 };
 
 export const sessionHandlers = {
+  // An attachment write can also return another device's skill change.
+  syncedSkill(this: Page, s: SessionDetail) {
+    const old = this.data.session;
+    if (!old) return {};
+    if (this.pendingSkills || old.version > s.version) {
+      s.data.skills = old.data.skills;
+      return {};
+    }
+    return pinnedOf(old).join() === pinnedOf(s).join() ? {} : skillHints(this.data.skills, s);
+  },
   // The open project (or none: the skill picker), with its materials signed.
   async loadSession(this: Page) {
     const account = hasSession() ? sessionUserId() : "";
@@ -100,12 +110,9 @@ export const sessionHandlers = {
     const data = materialData(detail.assets.map((a) => shown.get(a.id) || editorAsset(a)));
     // A draft (its attachments, an edit) stays only within its own project.
     const same = this.data.session?.id === detail.id;
-    const attached = same ? collect(this.data.attached, (a) => {
-      const file = data.materials.find((m) => m.id === a.id);
-      return file ? [{ ...file, fresh: a.fresh, mentioned: a.mentioned }] : [];
-    }) : [];
-    const reset = same ? {} : { editing: "", mentionOpen: false, ...(previous || switching ? { prompt: "" } : {}) };
-    this.setData({ session: detail, ...skillHints(this.data.skills, detail), ...data, attached, ...reset });
+    const draft = same ? draftFor(this.data.materials, data.materials, this.data.attached, this.data.prompt)
+      : { attached: [], editing: "", mentionOpen: false, ...(previous || switching ? { prompt: "" } : {}) };
+    this.setData({ session: detail, ...skillHints(this.data.skills, detail), ...data, ...draft });
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {
@@ -188,10 +195,10 @@ export const sessionHandlers = {
     if (!s || !plan || !this.data.skills.some((k) => k.name === s.data.title) || this.titling) return;
     this.titling = true;
     try {
-      const row = await updateSession(s.id, s.version, { title: plan.title });
+      const row = await updateSession(s.id, s.version, { title: plan.title }, s.data.title);
       if (this.destroyed || this.data.session?.id !== s.id || row.version <= this.data.session.version) return;
       const data = { ...this.data.session.data, title: row.data.title };
-      this.setData({ session: { ...this.data.session, version: row.version, data } });
+      this.setData({ session: { ...this.data.session, version: metadataVersion(this.data.session, row), data } });
       this.setData({ projects: this.data.projects.map((p) => (p.id === row.id ? projectView(row, this.data.skills) : p)) });
     } catch {
       // a rename race (version) is harmless: the next visit tries again

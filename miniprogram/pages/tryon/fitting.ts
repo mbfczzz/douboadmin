@@ -34,7 +34,7 @@ async function pickImage(page: Page, flag: "personBusy" | "garmentBusy") {
 export function tryPrompt(garment: Garment, keepBackground: boolean) {
   const named = garment.title ? `（${garment.title}${garment.description ? "：" + garment.description : ""}）` : "";
   const scene = keepBackground ? "保留原照片的背景与光线" : "换成干净明亮的影棚背景";
-  return `让@图片1中的人物换穿@图片2中的服装${named}。保持人物的脸、发型、肤色、体型和姿势不变，${scene}；服装的款式、颜色、图案和材质与@图片2一致，自然贴合身形，真实摄影质感。`;
+  return `让@图片1中的人物换穿@图片2中的服装${named}。保持人物的脸、发型、肤色、体型和姿势不变，${scene}；服装的款式、颜色、图案和材质与@图片2一致，随原姿势自然垂坠，保持手、头发与衣料的遮挡关系，不带入服装图的人物或背景。`;
 }
 
 export function wearOutfit(page: Page, o: Outfit) {

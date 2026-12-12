@@ -18,7 +18,7 @@ type Page = {
 };
 
 const PICTURE = "请提取这张图片中的全部文字，按原有段落和换行原样输出；只输出文字本身，不要解释。没有文字时回答：图片中没有识别到文字。";
-const VIDEO = "请把这段视频里的口播、台词和画面字幕按时间顺序整理成完整文案；只输出文案本身，不要分析和解释。没有可识别的文字时回答：视频中没有识别到文案。";
+const VIDEO = "请把这段视频里的口播、台词和画面字幕按时间顺序转写，字幕与口播重复时只写一次，不输出分镜或分析。没有可识别的文字时回答：视频中没有识别到文案。";
 
 async function read(page: Page, key: string, row: Row<Asset>) {
   const video = row.data.type.startsWith("video/");

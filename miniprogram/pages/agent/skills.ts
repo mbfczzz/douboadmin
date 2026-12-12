@@ -1,5 +1,5 @@
 import { error } from "../../utils/api";
-import { updateSession } from "../../services/agent";
+import { metadataVersion, updateSession } from "../../services/agent";
 import type { Skill, SessionDetail, SessionRow } from "../../services/agent";
 import { skillActions } from "./skill-actions";
 import { collect } from "../../utils/compat";
@@ -133,7 +133,7 @@ async function apply(page: Page, skills: string[]) {
     if (row.data && row.data.skills?.join() !== skills.join()) throw new Error("技能未保存，请重新打开项目后再试");
     batch.confirmed = skills;
     const now = page.data.session;
-    if (!page.destroyed && now?.id === s.id && row.version > now.version) page.setData({ session: { ...now, version: row.version } });
+    if (!page.destroyed && now?.id === s.id && row.version > now.version) page.setData({ session: { ...now, version: metadataVersion(now, row) } });
   } catch (e) {
     const now = page.data.session;
     if (page.destroyed || now?.id !== s.id) return;

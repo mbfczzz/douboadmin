@@ -85,8 +85,8 @@ test("late voice text cannot truncate an over-limit draft, mentions count emoji 
   p.setData({ limit: 3, prompt: "不要删除这段" });
   p.voiceText({ detail: { text: "新语音" } });
   assert.equal(p.data.prompt, "不要删除这段");
-  p.setData({ prompt: "🎨", limit: 6, materials: [{ id: "p", label: "图片1" }] });
+  p.setData({ prompt: "🎨", limit: 6, attached: [{ id: "p", label: "图片1" }] });
   p.input({ detail: { value: "🎨@", cursor: 3 } });
-  p.pickMention({ currentTarget: { dataset: { index: 0 } } });
+  p.pickMention({ currentTarget: { dataset: { id: "p" } } });
   assert.equal(p.data.prompt, "🎨@图片1 ");
 });

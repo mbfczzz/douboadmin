@@ -40,6 +40,9 @@ func chatInputCap(in core.JobInput, perAsset int) int {
 	n := len([]rune(in.Prompt)) + perAsset*len(in.Assets)
 	if in.Purpose == "" || in.Purpose == "agent" {
 		n += chatHistoryChars
+	} else {
+		// Standalone writing gets one short system message and no history.
+		n += len([]rune(core.WritingDirection(in)))
 	}
 	if in.SessionID != "" {
 		n += SummaryInputChars

@@ -164,3 +164,53 @@ test("numbered shots and source edits never reapply the preview thumbnail to the
   assert.match(actual.prompt, /编辑@视频1。将女子换成@图片1/);
   assert.equal(planPrompt({ kind: "image", prompt: "静物", shots }), "静物");
 });
+
+test("legacy retries keep text-only references without attaching files or opening the history picker", async () => {
+  const { h, p, sent } = setup([]);
+  const materials = h.service("../pages/agent/materials").materialLabels([
+    { id: "clip", isVideo: true }, { id: "pic", isImage: true }, { id: "other", isImage: true },
+  ]);
+  // Old clients named project videos and pictures even for text-only models.
+  const prompt = "按@视频1和＠图片1 写文案";
+  p.history = [{ id: "original", status: "failed", input: { kind: "chat", sessionId: "p", assets: [], prompt } }];
+  p.setData({ materials });
+  p.retry(tap("originala"));
+  assert.equal(p.data.editing, "original");
+  assert.equal(p.data.attached.length, 0);
+  p.setData({ prompt: prompt + "加上@图片2" });
+  await p.send();
+  assert.equal(sent.length, 0);
+  p.setData({ prompt: prompt + "，精简一点" });
+  await p.send();
+  assert.equal(sent[0].revises, "original");
+  assert.deepEqual(Array.from(sent[0].assets), []);
+  assert.equal(sent[0].prompt, prompt + "，精简一点");
+  p.setData({ prompt });
+  await p.send();
+  assert.equal(sent.length, 1, "a new draft cannot reuse old labels");
+  p.onUnload();
+});
+
+test("a removed attachment cannot silently become an old name-only reference", async () => {
+  const { p, sent } = setup([]);
+  p.history = [{ id: "origin", input: { kind: "chat", sessionId: "p", assets: ["pic"], prompt: "@图片1" } }];
+  p.setData({ editing: "origin", prompt: "@图片1", materials: [{ id: "pic", label: "图片1" }], attached: [] });
+  await p.send();
+  assert.equal(sent.length, 0);
+  p.onUnload();
+});
+
+test("older plans normalize full-width markers and never drop a missing reference when opening the editor", () => {
+  const { p, h } = setup([]);
+  const files = [{ id: "a", data: { type: "image/png" } }, { id: "b", data: { type: "image/png" } }];
+  const { sentMaterials } = h.service("../pages/agent/plan");
+  const original = sentMaterials("参考＠图片2", files);
+  assert.equal(original.prompt, "参考@图片1");
+  assert.equal(original.assets[0].id, "b");
+  const plan = { kind: "image", prompt: "用＠图片3", shots: [] };
+  p.setData({ messages: [{ plan }], materials: files });
+  p.use({ currentTarget: { dataset: { index: 0 } } });
+  assert.equal(h.wx.getStorageSync("edit-draft"), undefined);
+  assert.equal(h.nav.length, 0);
+  p.onUnload();
+});

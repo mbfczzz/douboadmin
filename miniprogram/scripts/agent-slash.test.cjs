@@ -42,7 +42,7 @@ test("the native editor removes only the slash and keeps both sides, emoji and i
   const { h, p, pick } = fixture(["product"]);
   const editor = h.component("components/prompt-editor");
   const { toDelta, fromDelta } = h.service("../utils/prompt-delta");
-  const image = { id: "pic", label: "图片1", mentioned: true, isImage: true, data: { url: "https://fixture.test/i" } };
+  const image = { id: "pic", label: "图片1", isImage: true, data: { url: "https://fixture.test/i" } };
   const prompt = "🎬 @图片1\n拍一组写真";
   p.setData({ prompt, materials: [image], attached: [image], typing: true });
   let visible, closed = false;
@@ -88,7 +88,7 @@ test("ordinary slash characters, pasted text and unavailable actions remain lite
 
 test("the @ picker and slash picker stay separate, and tools keep the selected skill", async () => {
   const { p, h, input, pick } = fixture(["portrait"]);
-  p.setData({ materials: [{ id: "v", label: "视频1" }] });
+  p.setData({ attached: [{ id: "v", label: "视频1" }] });
   input("＠", 1);
   assert.equal(p.data.mentionOpen, true);
   input("／＠", 1);

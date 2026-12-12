@@ -44,6 +44,16 @@ test("优化 keeps every material, or changes nothing", async () => {
   }
 });
 
+test("剧本丢失或新增商品图编号时保留原文", async () => {
+  for (const result of ["展示面霜", "展示@图片1和@图片2"]) {
+    const { page } = setup(result);
+    page.setData({ feature: "ad", prompt: "面霜", assets: [{ id: "cream", isImage: true }] });
+    await page.aiScript();
+    assert.equal(page.data.prompt, "面霜");
+    assert.equal(page.data.scriptBusy, false);
+  }
+});
+
 test("a paid answer is never dropped unseen: a prompt changed meanwhile asks first", async () => {
   for (const [replace, want] of [[true, "镜头1：@图片1 优化后"], [false, "@图片1 女孩海边，夏天"]]) {
     let page;
@@ -99,4 +109,41 @@ test("优化提示词 sits on the count's line, only where a chat model is on", 
   // Not in 一键复刻: its brief keeps the original's time ranges.
   assert.match(wxml, /<view wx:if="\{\{promptOptimize&&feature!=='remake'\}\}" class="optimize-row">/);
   assert.match(wxml, /bindtap="undoOptimize"/);
+});
+
+test("优化只把实际引用且可读取的素材交给所选模型，保留原编号", async () => {
+  for (const [key, types, ids] of [
+    ["deepseek:chat", ["image"], ["cat", "clip"]],
+    ["ark:chat", [], ["clip"]],
+    ["relay:chat", ["image", "video"], ["cat"]],
+    ["relay:text", [], []],
+  ]) {
+    const { h, page, sent } = setup("用@图片2为主角，参考@视频1，保留@音频1");
+    h.service("../utils/config-cache").loadConfig = async () => ({
+      models: [{ id: "chat-1", kind: "chat", key, referenceTypes: types }],
+    });
+    page.setData({ prompt: "@视频1 @图片2 @音频1", assets: [
+      { id: "other", isImage: true }, { id: "cat", isImage: true },
+      { id: "clip", isVideo: true }, { id: "sound", isAudio: true },
+    ] });
+    await page.optimizePrompt();
+    const input = sent[0][0];
+    assert.deepEqual([...input.assets], ids);
+    assert.equal(input.prompt.includes("实附图片依次为@图片2"), ids.includes("cat"));
+    assert.equal(input.prompt.includes("视频分析依次对应@视频1"), ids.includes("clip"));
+  }
+});
+
+test("AI写剧本不截断结果，不覆盖后改的文字", async () => {
+  for (const change of [false, true]) {
+    const { page, sent } = setup(() => {
+      if (change) page.setData({ prompt: "我刚刚修改了" });
+      return change ? "旧剧本" : "字".repeat(2100);
+    });
+    page.setData({ feature: "shop" });
+    await page.aiScript();
+    assert.equal(sent[0][0].purpose, "script-shop");
+    assert.equal(page.data.prompt, change ? "我刚刚修改了" : "@图片1 女孩海边");
+    assert.equal(page.data.scriptBusy, false);
+  }
 });

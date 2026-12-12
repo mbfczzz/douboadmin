@@ -46,6 +46,7 @@ test("AI写剧本 asks the chat model and puts its reply in the prompt", async (
   page.setData({ prompt: "面霜，冬天保湿", assets: [{ id: "a", isImage: true, data: { url: "u" } }] });
   await page.aiScript();
   assert.equal(sent[0].kind, "chat");
+  assert.equal(sent[0].purpose, "script-ad");
   assert.match(sent[0].prompt, /剧情带货短视频[^]*@图片1[^]*面霜，冬天保湿/);
   assert.equal(page.data.prompt, "女生拿起@图片1 的面霜…");
   assert.equal(page.data.scriptBusy, false);

@@ -218,7 +218,7 @@ func coverPrompt(t core.Template) string {
 		}
 		return ""
 	}
-	parts := []string{"为短视频模板「" + t.Title + "」生成一张竖版封面图，像这条视频里最好看的一帧。"}
+	parts := []string{"为短视频模板「" + t.Title + "」生成一张竖版封面图，像这条视频里最好看的一帧。只选能让人看懂主题的一个动作瞬间，主体与背景有明暗分离，关键细节放在中上部，避开底部和右侧遮挡区，缩成小图仍能辨认轮廓。"}
 	if s := section("场景与光线"); s != "" {
 		parts = append(parts, "画面："+coverText(s))
 	} else if s := unreferenced(section("环境")) + unreferenced(section("光线")); s != "" {

@@ -84,7 +84,7 @@ export async function optimizeDraft(page: DraftPage) {
       }
       page.setData({ optimizing: true, optimizePrice: "" });
       return true;
-    });
+    }, { purpose: "script-remake", files: plan.pictures.map((id) => ({ id, isImage: true })) });
     if (!active() || !result) return;
     const text = result.trim();
     validateDraft(text, plan, "ai");

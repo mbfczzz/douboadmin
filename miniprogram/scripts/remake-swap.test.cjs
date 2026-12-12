@@ -80,6 +80,14 @@ test("each subject has its own slot: upload replaces it, × keeps the original; 
   page.onUnload && page.onUnload();
 });
 
+test("只换商品的 AI 优化不夹带换人指令", () => {
+  const { remakeInstruction } = harness().service("remake-brief");
+  const swaps = [{ name: "杯子", kind: "product", ref: "@图片1" }];
+  const brief = remakeInstruction({ title: "t", images: 1, swaps }, 10, 800);
+  assert.match(brief, /把【杯子】换成@图片1中的商品[^]*握持点/);
+  assert.doesNotMatch(brief, /人脸参考|脸部必须|某人替换/);
+});
+
 test("pictures given with an older remake are the first guess, shown in their slots", async () => {
   const h = harness();
   await h.api.signIn();

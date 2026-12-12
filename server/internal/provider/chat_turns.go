@@ -34,6 +34,9 @@ func recentTurns(ctx context.Context, s store.Store, j core.Job) ([]core.Job, er
 		if revised[old.ID] {
 			continue
 		}
+		if old.Input.Purpose != "" && old.Input.Purpose != "agent" {
+			continue
+		}
 		if old.Input.SessionID == j.Input.SessionID && old.ID != j.ID && old.CreatedAt.Before(j.CreatedAt) {
 			out = append(out, old)
 		}

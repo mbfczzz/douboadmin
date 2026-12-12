@@ -46,6 +46,21 @@ test("编辑 keeps the old question's attachments when the draft's own are dropp
   page.onUnload();
 });
 
+test("retrying a stale add does not resurrect removed files or duplicate a concurrent upload", async () => {
+  const h = harness();
+  await h.api.signIn();
+  const sent = [];
+  h.wx.request = (o) => {
+    const ok = (data, statusCode = 200) => o.success({ statusCode, data });
+    if (o.method !== "PUT") return ok({ id: "s", version: 8, data: { assets: ["kept", "shared", "remote"] } });
+    sent.push(plain(o.data));
+    if (sent.length === 1) return ok({ error: "版本冲突" }, 409);
+    return ok({ id: "s", version: 9, data: { assets: o.data.assets } });
+  };
+  await h.service("agent").updateSession("s", 7, { assets: ["gone", "kept", "shared", "local"] }, ["gone", "kept"]);
+  assert.deepEqual(sent[1], { version: 8, assets: ["kept", "shared", "remote", "local"] });
+});
+
 test("quick × on several attachments saves one change after another, none coming back", async () => {
   const h = harness();
   await h.api.signIn();

@@ -17,7 +17,7 @@ import (
 const keepAfterFold = 4
 
 const summarySystem = "你负责为创作助手压缩对话记录。把已有摘要和新增对话合并成一份不超过 300 字的中文摘要：" +
-	"保留用户确定的需求、风格、时长比例、素材用法、已出方案的标题与关键参数、被否定的方向和尚未解决的问题；不写客套话，不编造。只输出摘要正文。"
+	"保留用户确定的需求、风格、时长比例、素材原编号与各自用途、当前替换关系、必须保留的原话与禁用项、方案标题与关键参数、被否定的方向和尚未解决的问题。新旧要求冲突按用户最后确认的版本，区分建议和已采纳内容；不写客套话，不编造。只输出摘要正文。"
 
 // names: the materials' project names, so a folded question keeps what it
 // carried (图片3) in the summary.

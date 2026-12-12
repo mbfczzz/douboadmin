@@ -12,8 +12,11 @@ func TestSkillMethodSelection(t *testing.T) {
 		if skillMethods[skill.ID] == "" || !strings.Contains(notes, skillMethods[skill.ID]) {
 			t.Errorf("missing method for %s", skill.ID)
 		}
+		if craftChecks[skill.ID] == "" || !strings.Contains(notes, craftChecks[skill.ID]) {
+			t.Errorf("missing review for %s", skill.ID)
+		}
 		for other, method := range skillMethods {
-			if other != skill.ID && !(skill.ID == "optimize" && other == "general") && strings.Contains(notes, method) {
+			if other != skill.ID && !(skill.ID == "optimize" && other == "general") && (strings.Contains(notes, method) || strings.Contains(notes, craftChecks[other])) {
 				t.Errorf("unexpected %s in %s", other, skill.ID)
 			}
 		}

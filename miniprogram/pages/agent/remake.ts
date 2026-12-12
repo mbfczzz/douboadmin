@@ -3,8 +3,7 @@ import { isNavigating } from "../../utils/navigation";
 import { choose } from "../../services/choice";
 import { passRemake } from "../../services/remake-entry";
 import { douyinLink, ownWords, readLink } from "./link";
-import { named } from "./mention";
-import type { Labelled } from "./materials";
+import { currentMentions } from "./mention";
 
 type Page = Parameters<typeof readLink>[0] & {
   data: {
@@ -49,19 +48,12 @@ export function wantsRemake(page: Page) {
     !!source && /(?:一键复刻|复刻这|帮我复刻|做个同款|做同款)/.test(prompt);
 }
 
-function references(page: Page) {
-  const { attached, materials, prompt } = page.data;
-  const files = new Map<string, Labelled>();
-  for (const m of attached) if (!m.mentioned || named(prompt, m.label)) files.set(m.id, m);
-  for (const m of materials) if (named(prompt, m.label)) files.set(m.id, m);
-  return Array.from(files.values());
-}
-
 export async function openRemake(this: Page) {
   const d = this.data;
   if (this.destroyed || isNavigating(this) || d.busy || d.uploading || d.voiceBusy || d.voiceMode || d.starting || d.choosing) return;
   const { session, prompt } = d;
-  const files = references(this);
+  if (!currentMentions(d)) return;
+  const files = d.attached;
   const link = douyinLink(prompt);
   const videos = files.filter((m) => m.isVideo);
   const pictures = files.filter((m) => m.isImage);
@@ -74,7 +66,7 @@ export async function openRemake(this: Page) {
     const pick = sources.length > 1 ? await choose("选择要复刻的原视频", sources) : sources[0]?.key;
     if (sources.length && !pick) return;
     if (this.destroyed || !this.visible || this.data.session?.id !== session?.id || this.data.prompt !== prompt ||
-      references(this).map((a) => a.id).join() !== files.map((a) => a.id).join()) return;
+      this.data.attached.map((a) => a.id).join() !== files.map((a) => a.id).join()) return;
     const video = videos.find((v) => v.id === pick);
     const words = d.pinnedSkills?.some((s) => s.starter === prompt) ? "" : ownWords(prompt, "");
     const note = /^(?:请|帮我|请帮我)?(?:一键)?(?:复刻(?:这个|这条|这段)?(?:视频)?|做个?同款)[。！!]*$/.test(words) ? "" : words;

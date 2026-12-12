@@ -3,6 +3,7 @@ package api
 import (
 	"doubo/server/internal/core"
 	"errors"
+	"net/http"
 )
 
 func (a *Server) selectableSkill(id string) bool {
@@ -32,4 +33,19 @@ func (a *Server) agentPinned(ids []string) ([]string, error) {
 		return nil, errors.New("技能不可用，请重新选择")
 	}
 	return ids, nil
+}
+
+// Pre-picker clients display only Skill. Project a compatible name into
+// the response without replacing the project's original creation skill.
+func (a *Server) sessionView(r *http.Request, s core.AgentSession) core.AgentSession {
+	s.Skills = a.activeAgentSkills(s.Skills)
+	if s.Skills != nil && !clientCapability(r, capabilityAgentSkills) {
+		s.Skill = "general"
+		if len(s.Skills) == 1 {
+			if skill, ok := core.AgentSkillByID(s.Skills[0]); ok && skill.Legacy {
+				s.Skill = skill.ID
+			}
+		}
+	}
+	return s
 }

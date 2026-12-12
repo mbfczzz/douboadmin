@@ -18,7 +18,7 @@ export const ID_OPTIONS: Option[] = [
 
 export function idPrompt(choice: IdChoice) {
   const pick = (o: Option) => o.values[choice[o.key] || 0].text;
-  return `将@图片1中的人物生成标准证件照：正面免冠，五官清晰，表情自然，光线均匀，${pick(ID_OPTIONS[0])}纯色背景，${pick(ID_OPTIONS[1])}，按${pick(ID_OPTIONS[2])}证件照比例头肩构图，保持本人长相不变。`;
+  return `将@图片1中的人物生成标准证件照：正面免冠，五官清晰，表情自然，光线均匀，${pick(ID_OPTIONS[0])}纯色背景，${pick(ID_OPTIONS[1])}，按${pick(ID_OPTIONS[2])}证件照比例头肩构图，保持本人五官比例，双眼水平、双肩平衡，头顶留白，发丝边缘自然，不加标尺。`;
 }
 
 export const ID_CASES: { id: string; title: string; art: keyof Art; choice: IdChoice }[] = [

@@ -136,7 +136,11 @@ test("Agent takes works from 我的作品 into the project", async () => {
   await settle();
   assert.ok(h.opened.includes("kinds=image"));
   assert.deepEqual(json(saved), [["p0", "p1"]]);
-  assert.deepEqual(json(page.data.attached.map((a) => a.id)), ["p1"]);
+  assert.deepEqual(json(page.data.attached.map((a) => a.id)), ["p0", "p1"]);
+  page.setData({ prompt: "用@图片1和@图片2" });
+  await page.detach({ currentTarget: { dataset: { id: "p0" } } });
+  assert.equal(page.data.prompt, "用和@图片2");
+  assert.deepEqual(json(page.data.materials.map((a) => a.id)), ["p0", "p1"]);
   assert.equal(uploads, 0);
   page.onUnload();
 });

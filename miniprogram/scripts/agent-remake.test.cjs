@@ -234,3 +234,13 @@ test("bare picture numbers and full-width @ are remapped, material counts are le
     pictures: [{ label: "图片3", id: "face" }, { label: "图片4", id: "coat" }] };
   assert.equal(remakeNote(entry, ["face", "coat"]).text, "@视频1里用@图片2，配合@图片1。图片2张");
 });
+
+test("pasting a historical video into a new turn cannot start a remake", async () => {
+  const { agent, h, imports } = setup([video], ["remake"]);
+  agent.setData({ prompt: "编辑@视频1，换成@图片1" });
+  await agent.send();
+  await agent.openRemake();
+  assert.equal(h.nav.length, 0);
+  assert.equal(imports.length, 0);
+  assert.equal(agent.data.attached[0].id, video.id);
+});

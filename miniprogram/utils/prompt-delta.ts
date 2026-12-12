@@ -2,7 +2,7 @@
 // <editor>), while the prompt itself keeps the text "@图片N". These convert
 // between the prompt string and the editor's Quill delta. (Drawing it from
 // HTML broke signed image links on devices, so the delta is used both ways.)
-type Ref = { id: string; isImage: boolean; isVideo?: boolean; data: { url: string; thumbnailUrl?: string } };
+type Ref = { id: string; label?: string; isImage: boolean; isVideo?: boolean; data: { url: string; thumbnailUrl?: string } };
 type Op = { insert?: unknown; attributes?: Record<string, unknown> };
 const SIZE = "22px";
 
@@ -12,10 +12,11 @@ const SIZE = "22px";
 // under the box shows it as 待上传.
 function thumbnails(assets: Ref[]) {
   const map: Record<string, string> = {};
+  // Agent drafts keep their project labels even when earlier files aren't attached.
   let image = 0, video = 0;
   for (const a of assets) {
-    if (a.isImage) map["@图片" + ++image] = a.data.thumbnailUrl || a.data.url; // scaled, not the original
-    else if (a.isVideo) map["@视频" + ++video] = a.data.thumbnailUrl || "";
+    if (a.isImage) map["@" + (a.label || "图片" + ++image)] = a.data.thumbnailUrl || a.data.url; // scaled, not the original
+    else if (a.isVideo) map["@" + (a.label || "视频" + ++video)] = a.data.thumbnailUrl || "";
   }
   return map;
 }

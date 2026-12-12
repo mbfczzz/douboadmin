@@ -75,7 +75,8 @@ func TestRemakePromptWithoutSwaps(t *testing.T) {
 	// A product swap is pinned as a 商品 (no face); a limit too small even
 	// for the opening keeps the opening.
 	got := RemakePrompt(b, Original{Duration: 9}, 9, 20000, 1, []Swap{{Name: "口红", Picture: 1}})
-	if !strings.Contains(got, "仅将@视频1中的口红替换为@图片1中的商品") || !strings.Contains(got, "商品严格匹配@图片1：") || strings.Contains(got, "脸部必须和") || strings.Contains(got, "【人脸参考】") {
+	if !strings.Contains(got, "仅将@视频1中的口红替换为@图片1中的商品") || !strings.Contains(got, "商品严格匹配@图片1：") || strings.Contains(got, "脸部必须和") || strings.Contains(got, "【人脸参考】") ||
+		strings.Contains(got, "双脚") || !strings.Contains(got, "遮挡顺序") {
 		t.Fatal(got)
 	}
 	if got := RemakePrompt(b, Original{Duration: 9}, 9, 300, 1, []Swap{{Name: "口红", Picture: 1}}); runes(got) != 300 || !strings.HasPrefix(got, "编辑@视频1：仅将") {

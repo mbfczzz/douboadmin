@@ -18,7 +18,7 @@ var (
 	// A Chinese numeral counts only before a word that ends the name
 	// (图片二的、图片三中), so 视频一定 or 图片一张 are not names; digits
 	// followed by a measure word (图片2张、视频3秒) are a count, not a name.
-	mention = regexp.MustCompile(`(@\s*)?(图片|视频|音频)\s*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
+	mention = regexp.MustCompile(`([@＠]+\s*)?(图片|视频|音频)\s*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
 )
 
 func MarkMaterials(reply string, have map[string]bool) string {
@@ -39,6 +39,32 @@ func MarkMaterials(reply string, have map[string]bool) string {
 			return "@" + g[2] + strconv.Itoa(n) + g[4] + g[6]
 		})
 	})
+}
+
+// Older chats could reference project files by name without attaching
+// them. Protect explicit mentions and the plan's numbered references,
+// ignoring counts and ordinary prose outside the plan.
+func AgentReferencedNames(question, reply string) []string {
+	var names []string
+	collect := func(text string, explicit bool) {
+		for _, m := range mention.FindAllStringSubmatch(text, -1) {
+			if m[1] == "" && (explicit || strings.TrimSpace(m[4]) != "") {
+				continue
+			}
+			if n := materialNumber(m[3], m[5]); n > 0 && n <= MaxAgentAssets {
+				names = append(names, m[2]+strconv.Itoa(n))
+			}
+		}
+	}
+	if strings.ContainsAny(question, "@＠") {
+		collect(question, true)
+	}
+	for _, block := range planFence.FindAllStringSubmatch(reply, -1) {
+		if block[1] == "plan" || strings.Contains(block[2], `"prompt"`) {
+			collect(block[2], false)
+		}
+	}
+	return names
 }
 
 // materialNumber reads 3, ３ or 三 (up to 九十九); 0 when it is none.

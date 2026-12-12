@@ -2,8 +2,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { harness } = require("./harness.cjs");
 
-// "@" in the Agent composer references the project's materials by their
-// project numbers, as plans do.
+// Only current attachments can be mentioned. They keep their project numbers.
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const files = [
   { id: "p1", isImage: true, data: { type: "image/png", url: "/m/1.png" } },
@@ -17,13 +16,13 @@ function setup(sees = true) {
   const toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
   const materials = h.service("../pages/agent/materials").materialLabels(files);
-  page.setData({ materials, attached: [], sees, prompt: "这个" });
+  page.setData({ materials, attached: [materials[2], materials[1]], sees, prompt: "这个" });
   const type = (value, cursor = value.length) => page.input({ detail: { value, cursor } });
-  const pick = (index) => page.pickMention({ currentTarget: { dataset: { index } } });
+  const pick = (index) => page.pickMention({ currentTarget: { dataset: { id: materials[index].id } } });
   return { page, toasts, type, pick };
 }
 
-test("typing @ lists the project's materials; a pick writes @图片N and shows the picture to the model", () => {
+test("typing @ lists only current attachments and keeps their existing numbers", () => {
   const { page, type, pick } = setup();
   let closed = 0;
   page.selectComponent = (id) => (id === "#composer" ? { close: () => closed++ } : null);
@@ -33,26 +32,30 @@ test("typing @ lists the project's materials; a pick writes @图片N and shows t
   pick(2);
   assert.equal(page.data.prompt, "这个@图片2 ", "the composer shows it as the picture");
   assert.equal(page.data.mentionOpen, false);
-  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2"]);
+  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2", "v1"]);
   // In the middle, with a full-width ＠: the rest stays, the @ is standard; no second copy attached.
   page.setData({ prompt: "参考和背景" });
   type("参考＠和背景", 3);
   pick(2);
   assert.equal(page.data.prompt, "参考@图片2 和背景");
-  assert.equal(page.data.attached.length, 1);
-  // A video is named only (watching it is its own request).
+  assert.equal(page.data.attached.length, 2);
+  // Both types retain their own numbering.
   type(page.data.prompt + "@");
   pick(1);
   assert.match(page.data.prompt, /@视频1 $/);
-  assert.equal(page.data.attached.length, 1);
+  assert.equal(page.data.attached.length, 2);
 });
 
-test("a model that cannot see pictures gets the name only", () => {
-  const { page, type, pick } = setup(false);
+test("a stale history pick cannot add a file and a new turn starts empty", () => {
+  const { page, type, pick, toasts } = setup();
   type("这个@");
   pick(0);
-  assert.equal(page.data.prompt, "这个@图片1 ");
-  assert.equal(page.data.attached.length, 0);
+  assert.equal(page.data.prompt, "这个@");
+  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2", "v1"]);
+  page.setData({ attached: [], prompt: "" });
+  type("@");
+  assert.equal(page.data.mentionOpen, false);
+  assert.equal(toasts.pop(), "请先添加素材");
 });
 
 test("no list for a pasted or kept @, none without materials, and a stale pick changes nothing", () => {
@@ -69,35 +72,24 @@ test("no list for a pasted or kept @, none without materials, and a stale pick c
   page.setData({ prompt: "这个" });
   type("这个@");
   page.closeMention({});
-  pick(0);
+  pick(2);
   assert.equal(page.data.prompt, "这个@", "closed: the @ stays as typed");
   type("这个@@");
   page.setData({ prompt: "改了" });
-  pick(0);
+  pick(2);
   assert.equal(page.data.prompt, "改了", "typed on meanwhile");
   page.setData({ prompt: "x", limit: 4 });
   type("x@");
-  pick(0);
+  pick(2);
   assert.equal(page.data.prompt, "x@");
   assert.equal(toasts.pop(), "引用后超出字数限制");
-  page.setData({ materials: [], prompt: "" });
+  page.setData({ materials: [], attached: [], prompt: "" });
   type("@");
   assert.equal(page.data.mentionOpen, false);
   assert.equal(toasts.pop(), "请先添加素材");
 });
 
-test("a picture an @ brought along leaves with its @, and stays out for a model that cannot see it", async () => {
-  const { page, type, pick } = setup();
-  type("这个@");
-  pick(0);
-  assert.equal(page.data.attached[0].mentioned, true);
-  page.setData({ attached: [...page.data.attached, { ...page.data.materials[2] }] }); // 图片2 attached by hand
-  type("这个@图片1 和@图片10");
-  assert.equal(page.data.attached.length, 2, "@图片10 is not 图片1, but 图片1 is still named");
-  type("这个 和@图片10");
-  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2"], "its @ gone: it leaves; one attached by hand stays");
-
-  // A model that does not read pictures gets the name; one attached by hand still stops it.
+test("a model that cannot read a current picture cannot submit it by name alone", async () => {
   const h = harness();
   await h.api.signIn();
   const chat = h.page("agent");
@@ -111,10 +103,10 @@ test("a picture an @ brought along leaves with its @, and stays out for a model 
     return ok({ items: [], total: 0 });
   };
   const labelled = h.service("../pages/agent/materials").materialLabels(files);
-  chat.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] }, materials: labelled, model: "ds", prompt: "按@图片1 写", attached: [{ ...labelled[0], mentioned: true }] });
+  chat.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] }, materials: labelled, model: "ds", prompt: "按@图片1 写", attached: [labelled[0]] });
   await chat.send();
-  assert.deepEqual(plain(sent[0].assets), []);
-  assert.equal(sent[0].prompt, "按@图片1 写");
+  assert.equal(sent.length, 0);
+  assert.equal(chat.data.prompt, "按@图片1 写");
   chat.onUnload();
 });
 

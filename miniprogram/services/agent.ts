@@ -26,15 +26,23 @@ export const sessionDetail = (id: string) => request<SessionDetail>("/agent/sess
 // project and apply the same change once more. Materials changed from base
 // are applied as that change (what was added or removed) to the project's
 // current list, never as the page's whole list over another device's.
-export async function updateSession(id: string, version: number, patch: { assets?: string[]; title?: string; deleted?: boolean; skills?: string[] }, base?: string[]): Promise<SessionRow> {
+export async function updateSession(id: string, version: number, patch: { assets?: string[]; title?: string; deleted?: boolean; skills?: string[] }, base?: string[] | string): Promise<SessionRow> {
   const put = (v: number, p = patch) => request<SessionRow>("/agent/sessions/" + id, "PUT", { version: v, ...p });
   try {
     return await put(version);
   } catch (e) {
     if (!(e instanceof RequestError) || e.status !== 409) throw e;
     const fresh = await sessionDetail(id), want = patch.assets;
+    if (typeof base === "string") return fresh.data.title === base ? put(fresh.version) : fresh;
     if (!want || !base) return put(fresh.version);
-    const now = fresh.data.assets.filter((a) => want.includes(a) || !base.includes(a));
-    return put(fresh.version, { ...patch, assets: [...now, ...want.filter((a) => !now.includes(a))] });
+    const now = (fresh.data.assets || []).filter((a) => want.includes(a) || !base.includes(a));
+    return put(fresh.version, { ...patch, assets: [...now, ...want.filter((a) => !base.includes(a) && !now.includes(a))] });
   }
+}
+
+// Only advance the version for a title/skill change if the same material
+// list is on screen. Otherwise the next asset edit must merge on conflict.
+export function metadataVersion(s: SessionRow, row: SessionRow) {
+  const ids = row.data?.assets;
+  return ids && ids.join() !== s.data.assets?.join() ? s.version : row.version;
 }

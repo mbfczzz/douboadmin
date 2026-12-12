@@ -16,7 +16,7 @@ export const BACKDROPS = ["浅粉色", "浅蓝色", "米白色", "浅灰色"];
 const BACKDROP = /柔和的(\S{1,4}?)纯色影棚背景/;
 export const OUTFIT_PROMPT =
   "参考@图片1 中的整套穿搭，生成一张服装电商产品图：整套服装完整地穿在隐形人台上，保持衣服自然的立体穿着形态，不出现人物、脸、皮肤、手和人台；" +
-  "正面全身，鞋子摆在下方，居中并四周留白；柔和的浅粉色纯色影棚背景，均匀柔光，面料纹理清晰，真实摄影质感；" +
+  "按原图可见单品分层，原有鞋子摆在下方，居中并四周留白；柔和的浅粉色纯色影棚背景，均匀柔光，面料纹理清晰，真实摄影质感；" +
   "服装的款式、颜色、图案和材质与@图片1 完全一致；画面中没有文字和水印。";
 // The AI sheet: the photo, a backdrop, the prompt (editable).
 // models / model: the image models that take a picture, the one picked.

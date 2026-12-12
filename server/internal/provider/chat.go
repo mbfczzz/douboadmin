@@ -25,24 +25,29 @@ type Summarizer func(ctx context.Context, text string) (string, error)
 // other agent chat sees the latest turns outside projects.
 func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string]any, summarize Summarizer) error {
 	if j.Input.Purpose != "" && j.Input.Purpose != "agent" {
+		if direction := core.WritingDirection(j.Input); direction != "" {
+			current, ok := body["messages"].([]any)
+			if ok && len(current) > 0 {
+				body["messages"] = append([]any{map[string]string{"role": "system", "content": direction}}, current...)
+			}
+		}
 		return nil
+	}
+	turns, err := recentTurns(ctx, s, j)
+	if err != nil {
+		return err
 	}
 	system, keep := assistantSystem, 2000
 	var session *sessionRow
 	names := map[string]string{} // material id -> 图片3 / 视频1
 	if j.Input.SessionID != "" {
-		var err error
 		if session, err = loadSession(ctx, s, j); err != nil {
 			return err
 		}
-		system, names = sessionSystem(ctx, s, j, session.AgentSession)
+		system, names = sessionSystem(ctx, s, j, session.AgentSession, turns...)
 		models := videoModels(ctx, s)
 		system += videoLengths(models) + referenceLengths(models)
 		keep = 4000 // the last plan must reach the model whole
-	}
-	turns, err := recentTurns(ctx, s, j)
-	if err != nil {
-		return err
 	}
 	if session != nil {
 		turns = foldTurns(ctx, s, session, turns, summarize, names)
@@ -98,7 +103,7 @@ func attachedNote(j core.Job, names map[string]string) string {
 }
 
 // sessionSystem is the project's system prompt, and its materials' names.
-func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession) (string, map[string]string) {
+func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
 	session = session.ForTurn(j.Input)
 	skill, ok := core.AgentSkillByID(session.Skill)
 	if !ok {
@@ -134,11 +139,11 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 			skill, _ = core.AgentSkillByID("general")
 		}
 	}
-	system := core.AgentSystemPrompt(skill, counts, seconds, audio...)
+	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, seconds, audio)
 	if session.Skills != nil {
 		system += core.AgentSkillsText(pinned)
 	}
-	system += core.AgentDirection(pinned, j.Input.Prompt)
+	system += core.AgentDirection(pinned, j.Input.Prompt, history...)
 	question := core.AgentSkillQuestion(pinned, j.Input.Prompt)
 	if core.AgentTextOnly(question) {
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。", names

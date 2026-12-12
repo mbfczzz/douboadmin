@@ -56,10 +56,24 @@ const agentCraft = `
 // known) and audio the length of each audio, so a plan can say a reference
 // is too long before 确认生成 refuses it.
 func AgentSystemPrompt(skill AgentSkill, counts map[string]int, seconds []float64, audio ...float64) string {
+	return agentSystemPrompt(skill, counts, seconds, audio, true)
+}
+
+// Only include original-video and face editing examples for relevant turns.
+func AgentTurnPrompt(skill AgentSkill, pinned []string, question string, counts map[string]int, seconds, audio []float64) string {
+	remake := len(pinned) > 0 && (pinned[0] == "remake" || pinned[0] == "remix")
+	edit := remake || counts["video"] > 0 || AgentRemakeEdit(question, true) || reportedFaceMiss(question) ||
+		containsAny(question, "原片", "原视频", "替换", "换人", "换脸", "复刻", "视频编辑")
+	return agentSystemPrompt(skill, counts, seconds, audio, edit)
+}
+
+func agentSystemPrompt(skill AgentSkill, counts map[string]int, seconds, audio []float64, edit bool) string {
 	b := strings.Builder{}
 	b.WriteString(agentContract)
-	b.WriteString(agentRemakeRules)
-	b.WriteString(agentFacePlanRules)
+	if edit {
+		b.WriteString(agentRemakeRules)
+		b.WriteString(agentFacePlanRules)
+	}
 	b.WriteString(agentGuide)
 	b.WriteString("\n" + skill.Instruction)
 	names := []string{}

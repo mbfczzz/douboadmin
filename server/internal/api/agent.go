@@ -59,7 +59,7 @@ func (a *Server) agentSessions(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		var s core.AgentSession
 		if json.Unmarshal(row.Data, &s) == nil && !s.Deleted {
-			s.Skills = a.activeAgentSkills(s.Skills)
+			s = a.sessionView(r, s)
 			out = append(out, item{row.ID, row.Version, s})
 		}
 	}
@@ -114,7 +114,7 @@ func (a *Server) agentSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.Skills = a.activeAgentSkills(s.Skills)
+	s = a.sessionView(r, s)
 	assets := []core.Record{}
 	for _, id := range s.Assets {
 		if asset, err := a.Store.Get(r.Context(), "assets", id); err == nil && asset.Owner == row.Owner {
@@ -129,6 +129,11 @@ func (a *Server) agentSession(w http.ResponseWriter, r *http.Request) {
 				assets = append(assets, asset)
 			}
 		}
+	}
+	// Both client generations derive reference numbers from array order.
+	if len(assets) != len(s.Assets) {
+		fail(w, 503, "项目素材未能完整读取，已保留原有记录，请稍后重试")
+		return
 	}
 	reply(w, 200, map[string]any{"id": row.ID, "version": row.Version, "data": s, "assets": assets})
 }
@@ -193,8 +198,8 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	if in.Skills == nil && len(s.Skills) > 0 {
-		s.Skills = a.activeAgentSkills(s.Skills)
+	if s.Skills != nil {
+		s = a.sessionView(r, s)
 		out.Data = core.Data(s)
 	}
 	reply(w, 200, out)
@@ -257,6 +262,13 @@ func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInpu
 		return fmt.Errorf("创作项目不存在或已删除")
 	}
 	if in.Kind == "chat" {
+		// A stale client may still have an unsent file another device
+		// replaced. Never give that file the new one's project number.
+		for _, id := range in.Assets {
+			if !slices.Contains(s.Assets, id) {
+				return fmt.Errorf("项目素材已变更，请重新打开项目后再发送")
+			}
+		}
 		in.Purpose = "agent"
 		in.AgentTurn = &core.AgentTurn{Skills: a.activeAgentSkills(s.Skills)}
 	}

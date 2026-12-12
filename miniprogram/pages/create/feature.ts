@@ -1,8 +1,9 @@
 import { error } from "../../utils/api";
-import { writeScript, chatChoices } from "../../services/ai-script";
+import { assetKey, writeScript, chatChoices } from "../../services/ai-script";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import { loadConfig } from "../../utils/config-cache";
 import { remakeInstruction } from "../../services/remake-brief";
+import { refsOf } from "./optimize";
 import { loadCases, openCase } from "./feature-cases";
 import { ID_OPTIONS, idPrompt, loadIdCases, applyIdCase } from "./id-photo";
 import type { Option } from "./id-photo";
@@ -110,19 +111,28 @@ export const featureHandlers = {
   async aiScript(this: Page) {
     const f = FEATURES[this.data.feature];
     if (!f?.script || this.data.scriptBusy || this.data.busy || this.data.optimizing) return; // 优化提示词 first
-    const count = (video: boolean) => this.data.assets.filter((a) => (video ? a.isVideo : a.isImage)).length;
-    const images = count(false), videos = count(true);
-    const refs = (images ? `用户上传了 ${images} 张参考图，用 @图片1…@图片${images} 指代并写进画面里。` : "") + (videos ? `参考视频用 @视频1…@视频${videos} 指代，沿用它的镜头和节奏。` : "");
+    const { prompt: before, duration, feature } = this.data;
+    const files = this.data.assets.slice();
+    let images = 0, videos = 0;
+    const labels = files.map((a) => a.isImage ? "@图片" + ++images : a.isVideo ? "@视频" + ++videos : "").filter(Boolean);
+    const refs = labels.length ? `逐个引用 ${labels.join("、")} 并写清用途，保留原有音频引用。` : "";
     const idea = this.data.prompt.trim() || "（未填写，请根据参考图自由发挥）";
     const limit = Math.min(this.data.maxPromptChars, 20000);
     const source = this.data.feature === "remake" ? this.data.remakeSource : null;
-    const instruction = source ? remakeInstruction(source, this.data.duration || 5, limit) : `你是短视频编剧。为一条 ${this.data.duration || 5} 秒的${f.script}写一段可直接用于 AI 视频生成的画面描述：按时间顺序写清场景、人物动作、镜头运动和要展示的重点，一般 800 字左右，用户要求更细时可以更长，最长 ${limit} 字。${refs}只输出画面描述本身，不要标题和解释。\n用户的想法：${idea}`;
+    const instruction = source ? remakeInstruction(source, this.data.duration || 5, limit) : `你是短视频编剧。为一条 ${this.data.duration || 5} 秒的${f.script}写一段可直接用于 AI 视频生成的画面描述：按时间顺序写清场景、人物动作、镜头运动和要展示的重点，按事件分配篇幅，最长 ${limit} 字。${refs}只输出画面描述本身，不要标题和解释。\n用户的想法：${idea}`;
     this.setData({ scriptBusy: true });
     try {
-      const script = await writeScript(instruction, () => this.visible && !this.destroyed, this.data.scriptModel);
+      const script = await writeScript(instruction, () => this.visible && !this.destroyed, this.data.scriptModel, undefined,
+        { purpose: "script-" + feature, files });
       if (script && !this.destroyed) {
-        const prompt = Array.from(script).slice(0, this.data.maxPromptChars).join("");
-        this.setData({ prompt, hasPrompt: true });
+        if (script.includes("回复达到长度上限") || Array.from(script).length > this.data.maxPromptChars) throw new Error("剧本过长，请精简后重试");
+        const d = this.data;
+        if (d.prompt !== before || d.feature !== feature || d.duration !== duration || assetKey(d.assets) !== assetKey(files)) {
+          throw new Error("内容已修改，剧本可在任务中查看");
+        }
+        const expected = refsOf(labels.join(" ") + " " + before);
+        if (!source && refsOf(script).join() !== expected.join()) throw new Error("剧本素材引用有误，已保留原文");
+        this.setData({ prompt: script, hasPrompt: true });
       }
     } catch (e) {
       if (!this.destroyed) error(e);

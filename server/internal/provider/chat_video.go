@@ -53,7 +53,29 @@ func (p *DirectChat) videoNote(ctx context.Context, j core.Job, assetID, url str
 	if watched {
 		_ = p.Store.Progress(ctx, j, 10, "")
 	}
+	if j.Input.Purpose == "extract-video" && len(n.Shots) > 0 {
+		return videoNoteText(label, transcriptNote(n.Shots))
+	}
 	return videoNoteText(label, n.Note)
+}
+
+// Transcription needs the original words. The creative summary, scene
+// directions and camera moves must not be transcribed as dialogue.
+func transcriptNote(shots []vision.Shot) string {
+	var lines []string
+	for _, shot := range shots {
+		speech := strings.TrimSpace(shot.Speech)
+		if speech != "" {
+			lines = append(lines, "台词："+speech)
+		}
+		if text := strings.TrimSpace(shot.Caption); text != "" && text != speech {
+			lines = append(lines, "画面文字："+text)
+		}
+	}
+	if len(lines) == 0 {
+		return "没有识别到台词或画面文字。"
+	}
+	return boundedNote(lines)
 }
 
 func videoNoteText(label, note string) string {

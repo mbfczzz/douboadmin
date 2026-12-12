@@ -54,7 +54,7 @@ export function planAsks(plan: Plan): string[] {
 const span = /(\d+(?:\.\d+)?)\s*(?:秒|s)?\s*[-–—~～至到]\s*(\d+(?:\.\d+)?)\s*(?:秒|s)/gi;
 const ranges = (text: string) => matches(text, span).map(([, from, to]) => [Number(from), Number(to)]);
 // Without its @, 图片2张 is a count; @图片1 张开双臂 names the picture.
-export const mention = /(@\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
+export const mention = /([@＠]+\s*)?(图片|视频|音频)\s*(\d+)(?!\d)(\s*[张个幅份条段秒组套])?/g;
 export const counted = (m: string[]) => !m[1] && !!m[4];
 
 // Older plans may leave shots, lines or material references out of the prompt.

@@ -117,11 +117,43 @@ func noteOf(b vision.Breakdown) string {
 		}
 		lines = append(lines, shot)
 	}
-	note := []rune(strings.NewReplacer("【", "", "】", "").Replace(strings.Join(lines, "\n")))
-	if len(note) > videoNoteRunes {
-		note = note[:videoNoteRunes]
+	return boundedNote(lines)
+}
+
+// Reserve space for later shots instead of cutting the ending off. Keep
+// both ends of a long line (time/subject and outcome). The structured
+// shots saved for editing are always complete.
+func boundedNote(lines []string) string {
+	clean := strings.NewReplacer("【", "", "】", "")
+	total := len(lines) - 1
+	for i, line := range lines {
+		lines[i] = clean.Replace(line)
+		total += len([]rune(lines[i]))
 	}
-	return string(note)
+	if total <= videoNoteRunes {
+		return strings.Join(lines, "\n")
+	}
+	// For unusually dense breakdowns sample the timeline, including its end.
+	const maxLines = videoNoteRunes / 25
+	if len(lines) > maxLines {
+		for i := range maxLines {
+			lines[i] = lines[i*(len(lines)-1)/(maxLines-1)]
+		}
+		lines = lines[:maxLines]
+	}
+	left := videoNoteRunes - len(lines) + 1
+	for i, line := range lines {
+		n := left / (len(lines) - i)
+		r := []rune(line)
+		if len(r) <= n {
+			left -= len(r)
+			continue
+		}
+		head := n * 2 / 3
+		lines[i] = string(r[:head]) + "…" + string(r[len(r)-(n-head-1):])
+		left -= n
+	}
+	return strings.Join(lines, "\n")
 }
 
 var shotLine = regexp.MustCompile(`^(\d+(?:\.\d+)?)–(\d+(?:\.\d+)?)秒 (.+)$`)

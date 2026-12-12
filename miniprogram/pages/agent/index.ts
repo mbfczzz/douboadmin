@@ -20,7 +20,7 @@ import { remember } from "./remember";
 import { materialHandlers, materialLabels } from "./materials";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
-import { mentionHandlers, namedOnly } from "./mention";
+import { mentionHandlers, currentMentions } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
 import { skillHandlers, skillState, syncLegacySkills } from "./skills";
@@ -96,7 +96,7 @@ Page({
     hasOlder: false,
     loadingOlder: false,
     typing: false, // the composer has the keyboard (its outline)
-    mentionOpen: false, // "@" typed: the project's materials to reference
+    mentionOpen: false, // "@" typed: this message's attachments
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
     planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
@@ -163,7 +163,7 @@ Page({
   quick(e: WechatMiniprogram.TouchEvent) {
     const value = String(e.currentTarget.dataset.value || ""), link = douyinLink(this.data.prompt);
     const prompt = link && !value.includes(link) ? link + " " + value : value;
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
+    this.setData({ prompt, mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
@@ -171,7 +171,7 @@ Page({
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
     const prompt = e.currentTarget.dataset.prompt || "";
-    this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
+    this.setData({ prompt, mentionOpen: false });
   },
   // The composer (components/prompt-editor) shows @图片N as its thumbnail;
   // it cannot be focused from here, so a filled-in text waits for a tap.
@@ -213,7 +213,9 @@ Page({
     const account = accountRequest(this.data.pinnedOn, this.data.prompt);
     if (!account && this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
     const draft = this.data.prompt;
-    const attached = namedOnly(this.data.attached as Labelled[], draft);
+    const previous = this.data.editing ? this.history.find((j: Job) => j.id === this.data.editing && j.input.sessionId === project) : undefined;
+    if (!currentMentions(this.data, previous?.input)) return;
+    const attached = this.data.attached as Labelled[];
     // Attachments alone ask for an analysis of them; audio alone (the Agent
     // does not hear it) needs a word on how to use it.
     const seen = attached.filter((m) => !m.isAudio);
@@ -239,13 +241,10 @@ Page({
         this.setData({ session: { ...row, assets: [] }, projects: [projectView(row, this.data.skills), ...this.data.projects] });
         await this.load(true); // adopt the new project before its first turn shows
       }
-      // This message's attachments only. Pictures need a model that reads
-      // them; videos are watched by 视频理解 for any model. A picture an @
-      // brought along is left out for one that does not (its name is enough).
       if (this.destroyed || this.data.session?.id !== project) return;
       const sees = (model.referenceTypes || []).includes("image");
-      const assets = attached.filter((m) => sees || !m.mentioned).map((m) => m.id);
-      if (!sees && attached.some((m) => m.isImage && !m.mentioned)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
+      const assets = attached.map((m) => m.id);
+      if (!sees && attached.some((m) => m.isImage)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
       const job = await submitInput(
         { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: project, ...(this.data.editing ? { revises: this.data.editing } : {}) },
         "agent",
@@ -260,7 +259,7 @@ Page({
         replying: true,
       });
       if (this.data.prompt === draft || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
-      this.setData({ attached: [], editing: "" }); // the next message starts without them
+      this.setData({ attached: [], editing: "", mentionOpen: false }); // the next message starts without them
       await this.load(true);
       this.poll();
     } catch (e) {
@@ -280,6 +279,7 @@ Page({
     // The plan's materials, renumbered as the editor will number them (the
     // project's 图片3 alone is the editor's @图片1).
     const sent = sentMaterials(planPrompt(plan), this.data.materials);
+    if (sent.missing.length) return error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
     wx.setStorageSync("edit-draft", {
       kind: plan.kind,
       model: this.data.planModel, // the card's pick: its lengths and ratios

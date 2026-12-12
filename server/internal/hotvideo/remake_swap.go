@@ -25,18 +25,23 @@ func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice 
 	// An edit of the original: what changes first, everything else kept.
 	paras := []string{editSource(b, o, seconds) + "：仅" + strings.Join(cast, "，") + "；" + editKeep +
 		fmt.Sprintf("场景与环境%s、背景布局、透视关系与光线方向跟随原片。", placesOf(b))}
-	if face := faceBinding(b, swaps); face != "" {
+	face := faceBinding(b, swaps)
+	if face != "" {
 		paras = append(paras, face)
 	}
 	clothing := wardrobeRefs(b, swaps)
 	for _, s := range swaps {
 		paras = append(paras, swapLines(b, s, clothing)...)
 	}
-	paras = append(paras,
-		"手中的物品作为独立真实道具保留，不能随替换而消失或变形；握持位置、单手与双手状态、交接时机均跟随@视频1，手指自然握住，物品不粘在手上、不穿过身体。快速动作允许真实运动模糊，不能出现多余物品、残留手臂或重复身体。",
-		"人物始终站在@视频1中对应的位置，双脚准确接触地面，步伐带动真实重心变化，不滑步、不漂浮。保持头身比例正常，完整保留动作所需的头顶、手臂、手中物品和脚下空间，不因替换而裁掉头部、脚部或道具。",
-		"人物面部、服装和手部受光适配@视频1的光线，脚下接触阴影与环境一致，深色衣物保留层次，不糊成黑块；人物边缘与背景自然融合，无白边、光晕或生硬抠图感。",
-		finish(b, voice))
+	if face == "" {
+		paras = append(paras, "仅替换指定主体。保留原片当时的支撑面、遮挡顺序和接触关系。按实际位置延续投影与反射，转动或遮挡后仍为同一主体，不引入参考图背景。")
+	} else {
+		paras = append(paras,
+			"原片有手持动作时，手中的物品作为独立真实道具保留，不能随替换而消失或变形；握持位置、单手与双手状态、交接时机均跟随@视频1，手指自然握住，物品不粘在手上、不穿过身体。快速动作允许真实运动模糊，不能出现多余物品、残留手臂或重复身体。",
+			"人物位置与姿势跟随@视频1，不改变原有坐姿、倚靠或构图。仅在站立或行走入镜时，双脚准确接触地面，步伐带动真实重心变化，不滑步、不漂浮。保持原有景别与头身比例，不补画画外身体。",
+			"人物面部、服装和手部受光适配@视频1的光线，脚下接触阴影与环境一致，深色衣物保留层次，不糊成黑块；人物边缘与背景自然融合，无白边、光晕或生硬抠图感。")
+	}
+	paras = append(paras, finish(b, voice))
 	return strings.Join(paras, "\n")
 }
 
@@ -80,7 +85,7 @@ func finish(b *vision.Breakdown, voice string) string {
 	if b != nil && strings.TrimSpace(b.Style) != "" {
 		out += "（" + strings.TrimRight(strings.TrimSpace(b.Style), "。.") + "）"
 	}
-	return out + "，动作连续自然，面部稳定，画面清晰；" + voice + "不额外生成 Logo、水印或文字。"
+	return out + "，动作连续自然，画面清晰；" + voice + "不额外生成 Logo、水印或文字。"
 }
 
 // placesOf names the original's places (each shot's first phrase, up to

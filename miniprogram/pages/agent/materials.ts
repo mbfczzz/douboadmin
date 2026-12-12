@@ -7,7 +7,7 @@ import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
-import { removeMention } from "../../utils/mention-text";
+import { collect } from "../../utils/compat";
 import { playVideo } from "../../utils/play-video";
 import { saveVideo } from "../../utils/save-video";
 
@@ -16,15 +16,16 @@ import { saveVideo } from "../../utils/save-video";
 // per type (图片3, 视频1, 音频1), so plans can still say @图片3 and generate with it.
 type Material = ReturnType<typeof editorAsset>;
 // fresh: uploaded for the message being written (not yet named by any plan);
-// mentioned: brought along by an @ pick (mention.ts).
-export type Labelled = Material & { label: string; fresh?: boolean; mentioned?: boolean };
+export type Labelled = Material & { label: string; fresh?: boolean };
 type Page = {
   data: {
     session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean;
     skills: unknown[]; prompt?: string; audio?: AudioLimit; starting?: boolean; choosing?: boolean; busy?: boolean;
   };
   destroyed: boolean;
+  saving?: Promise<void>;
   setData(data: Record<string, unknown>): void;
+  syncedSkill?(session: SessionDetail): object;
   priceLatest?(): Promise<void>;
   load?(force?: boolean): Promise<void>;
 };
@@ -49,36 +50,47 @@ export function materialData(list: Material[]) {
   return { materials, thumbs, files };
 }
 
-// Saves the project's materials, one change after another: each change is
-// applied to the list as the page has it when its turn comes (taps in quick
-// succession), and the draft's attachments are relabelled as they are when
-// the save returns (an 编辑 meanwhile is kept), edit applied to them.
-type Saving = { saving?: Promise<unknown> };
-function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[], edit: (a: Labelled[]) => Labelled[] = (a) => a) {
+// Project numbers may shift on refresh or conflict. Resolve each old name
+// exactly once by file ID, including swaps where both labels change.
+export function draftFor(before: Labelled[], after: Labelled[], files: Labelled[], text = "", swap?: [string, string]) {
+  const byID = new Map(after.map((m) => [m.id, m]));
+  const attached = collect(files, (a) => {
+    const file = byID.get(a.id);
+    return file ? [{ ...file, fresh: a.fresh }] : [];
+  });
+  const prompt = text.replace(/[@＠]\s*((?:图片|视频|音频)\s*\d+)/g, (token, label: string) => {
+    const old = before.find((m) => m.label === label.replace(/\s/g, ""));
+    if (!old) return token;
+    const file = byID.get(swap && old.id === swap[0] ? swap[1] : old.id);
+    return !file ? "" : file.label === old.label ? token : "@" + file.label;
+  });
+  return prompt === text ? { attached } : { attached, prompt, mentionOpen: false };
+}
+
+// Serialize draft changes. While saving, the composer may switch to an edit.
+function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[], edit: (a: Labelled[]) => Labelled[] = (a) => a, swap?: [string, string]) {
   const run = async () => {
     if (page.data.session?.id !== s.id) return; // switched before its turn: another project's list
     const base = page.data.materials, materials = change(base);
-    const row = await updateSession(s.id, page.data.session?.version ?? s.version, { assets: materials.map((m) => m.id) }, base.map((m) => m.id));
+    const ids = materials.map((m) => m.id);
+    let row = await updateSession(s.id, page.data.session.version, { assets: ids }, base.map((m) => m.id));
     // Merged with another device's change: number from the project's list as saved.
     let list = materials;
-    if (row.data.assets.join() !== materials.map((m) => m.id).join()) {
+    if (row.data.assets.join() !== ids.join()) {
       const known = new Map(materials.map((m) => [m.id, m]));
-      list = (await sessionDetail(s.id)).assets.map((a) => known.get(a.id) || editorAsset(a));
+      const latest = await sessionDetail(s.id);
+      row = latest;
+      list = latest.assets.map((a) => known.get(a.id) || editorAsset(a));
     }
     if (page.destroyed || page.data.session?.id !== s.id) return; // switched project meanwhile
     const data = materialData(list);
-    const attached: Labelled[] = [];
-    for (const a of edit(page.data.attached)) {
-      const m = data.materials.find((x) => x.id === a.id);
-      if (m) attached.push({ ...m, fresh: a.fresh, mentioned: a.mentioned });
-    }
-    page.setData({ session: { ...page.data.session!, version: row.version, data: row.data }, ...data, attached });
+    const draft = draftFor(page.data.materials, data.materials, edit(page.data.attached), page.data.prompt, swap);
+    const session = { ...row, assets: list };
+    page.setData({ session, ...page.syncedSkill?.(session), ...data, ...draft });
     void page.priceLatest?.(); // a material can change which model the plan uses
   };
-  const self = page as unknown as Saving;
-  const next = (self.saving || Promise.resolve()).catch(() => undefined).then(run);
-  self.saving = next;
-  return next;
+  page.saving = (page.saving || Promise.resolve()).then(run, run);
+  return page.saving;
 }
 
 export const materialHandlers = {
@@ -97,10 +109,8 @@ export const materialHandlers = {
       const kind = asked === "video" ? "video" : "image";
       const source = await chooseSource(kind === "video" ? "视频" : "图片，可多选");
       if (!source) return;
-      // 我的作品: made before, nothing to upload (none the project has already).
-      const picked = source === "works" ? await pickWorks(this, [kind], room, {}, this.data.materials.map((m) => m.id)) : [];
-      const works = picked.filter((r) => !this.data.materials.some((m) => m.id === r.id));
-      if (picked.length && !works.length) return void wx.showToast({ title: "已在本项目素材中，可直接 @ 引用", icon: "none" });
+      // Previously used works may be explicitly attached again.
+      const works = source === "works" ? await pickWorks(this, [kind], room, {}, this.data.attached.map((m) => m.id)) : [];
       if (source === "works" && !works.length) return;
       const files = source === "album" ? await chooseReferenceFiles(kind, room) : []; // pictures several at a time
       await join(this, works.map(editorAsset), files);
@@ -117,20 +127,13 @@ export const materialHandlers = {
     const id = e.currentTarget.dataset.id as string;
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
-    this.setData({ attached });
+    const draft = this.data.prompt || "";
+    const prompt = gone && !gone.fresh ? draft.replace(new RegExp(`[@＠]${gone.label}(?!\\d)`, "g"), "") : draft;
+    this.setData({ attached, mentionOpen: false, ...(prompt === draft ? {} : { prompt }) });
     const session = this.data.session;
     if (!gone?.fresh || !session) return;
     try {
-      // Later ones of its kind move up a number: so do their @ in the draft.
-      let label = "";
-      await save(this, session, (m) => {
-        label = materialLabels(m).find((x) => x.id === id)?.label || "";
-        return m.filter((x) => x.id !== id);
-      });
-      if (label && !this.destroyed && this.data.session?.id === session.id) {
-        const prompt = removeMention(this.data.prompt || "", label.slice(0, 2) as "图片" | "视频" | "音频", Number(label.slice(2)));
-        if (prompt !== this.data.prompt) this.setData({ prompt, mentionOpen: false }); // an open @ list was for the old text
-      }
+      await save(this, session, (m) => m.filter((x) => x.id !== id));
     } catch (err) {
       error(err);
     }
@@ -210,7 +213,16 @@ export async function join(page: Page, works: Material[], files: { path: string 
   }
   if (page.destroyed) return;
   if (page.data.session?.id !== session.id) return error(new Error("已切换项目，刚才的素材没有加入，请重新添加"));
-  if (added.length) await save(page, session, (m) => [...m, ...added], (a) => [...a, ...added.map((m) => ({ ...m, label: "", fresh: true }))]);
+  if (added.length) {
+    // Reuse the original ID and label. Removing a reused work must never
+    // remove the project material or renumber earlier plans.
+    const known = new Map(page.data.materials.map((m) => [m.id, m]));
+    const incoming = added.filter((m) => !page.data.attached.some((a) => a.id === m.id));
+    const fresh = incoming.filter((m) => !known.has(m.id));
+    const attach = (a: Labelled[]) => [...a, ...incoming.map((m) => known.get(m.id) || { ...m, label: "", fresh: true })];
+    if (fresh.length) await save(page, session, (m) => [...m, ...fresh], attach);
+    else page.setData({ attached: attach(page.data.attached) });
+  }
   if (failed) error(new Error(`${failed} 个素材上传失败，请重新添加`));
 }
 
@@ -239,14 +251,8 @@ async function replaceAttachment(page: Page, id: string) {
     const [file] = old.isAudio ? [await chooseReferenceFile("audio")] : await chooseReferenceFiles(old.isImage ? "image" : "video", 1);
     const row = editorAsset(await upload(file.path));
     if (page.destroyed || page.data.session?.id !== session.id || !page.data.attached.some((m) => m.id === id)) return;
-    const was = page.data.attached.find((m) => m.id === id)?.label || "";
-    await save(page, page.data.session, (m) => (old.fresh ? m.map((x) => (x.id === id ? row : x)) : [...m, row]), (a) => a.map((m) => (m.id === id ? { ...row, label: "", fresh: true } : m)));
+    await save(page, page.data.session, (m) => (old.fresh ? m.map((x) => (x.id === id ? row : x)) : [...m, row]), (a) => a.map((m) => (m.id === id ? { ...row, label: "", fresh: true } : m)), [id, row.id]);
     const label = page.data.attached.find((m) => m.id === row.id)?.label;
-    // The new file joined as the next number: the draft's @ to the old one follows it.
-    if (!old.fresh && was && label && page.data.session?.id === session.id) {
-      const prompt = (page.data.prompt || "").replace(new RegExp(`[@＠]${was}(?!\\d)`, "g"), "@" + label);
-      if (prompt !== page.data.prompt) page.setData({ prompt, mentionOpen: false });
-    }
     if (page.destroyed || page.data.session?.id !== session.id) return;
     wx.showToast({ title: old.fresh ? `已替换${label || ""}` : `已换成${label || "新素材"}`, icon: "none" });
   } catch (err) {

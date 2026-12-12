@@ -14,9 +14,9 @@ function setup(list = [pic("p1"), pic("p2")]) {
   const toasts = [];
   h.wx.showToast = (o) => toasts.push(o.title);
   const materials = h.service("../pages/agent/materials").materialLabels(list);
-  page.setData({ materials, attached: [], sees: true, prompt: "" });
+  page.setData({ materials, attached: materials, sees: true, prompt: "" });
   const type = (value, cursor) => page.input({ detail: { value, cursor } });
-  const pick = (index) => page.pickMention({ currentTarget: { dataset: { index } } });
+  const pick = (index) => page.pickMention({ currentTarget: { dataset: { id: materials[index].id } } });
   return { h, page, toasts, type, pick, materials };
 }
 
@@ -40,22 +40,17 @@ test("the @ is found without a caret from the composer, or with a wrong one", ()
   assert.equal(page.data.mentionOpen, false, "two characters at once are not a typed @");
 });
 
-test("text replaced by a starter or a retry, or sent without its @, leaves the picture behind", async () => {
+test("changes to draft text do not add or remove uploaded files", () => {
   const { page, type, pick } = setup();
   type("@", 1);
   pick(0);
-  assert.equal(page.data.attached.length, 1);
   page.quick({ currentTarget: { dataset: { value: "缩短到 10 秒" } } });
-  assert.deepEqual(plain(page.data.attached), [], "the starter does not name it");
-  page.setData({ prompt: "@图片1 和" });
-  type("@图片1 和@", 7);
-  pick(1);
-  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2"]);
+  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p1", "p2"]);
   page.retry({ currentTarget: { dataset: { id: "gone", prompt: "按@图片2 改" } } });
-  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p2"], "still named: it stays");
+  assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["p1", "p2"]);
 });
 
-test("sending never carries an @-brought picture its text no longer names", async () => {
+test("only this turn's attachments go to chat, including when references are pasted", async () => {
   const { h, page, materials } = setup();
   await h.api.signIn();
   const sent = [];
@@ -68,22 +63,31 @@ test("sending never carries an @-brought picture its text no longer names", asyn
     return ok({ items: [], total: 0 });
   };
   page.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: [] }, assets: [] }, model: "db" });
-  page.setData({ prompt: "换个背景", attached: [{ ...materials[0], mentioned: true }, materials[1]] });
+  for (const prompt of ["用@图片1", "用＠图片 1", "用@图片20", "用@图片１", "用@图片一", "用@图1"]) {
+    page.setData({ prompt, attached: [materials[1]] });
+    await page.send();
+    assert.equal(sent.length, 0);
+    assert.equal(page.data.prompt, prompt);
+  }
+  page.setData({ prompt: "用@图片2 换个背景" });
   await page.send();
-  assert.deepEqual(plain(sent[0].assets), ["p2"], "the one attached by hand goes; the unnamed @ one does not");
+  assert.deepEqual(plain(sent[0].assets), ["p2"]);
+  assert.equal(page.data.attached.length, 0);
   page.onUnload();
 });
 
-test("a full attachment row says the picture goes by name only", () => {
+test("a full attachment row still cannot include a historical tenth file", () => {
   const list = Array.from({ length: 10 }, (_, i) => pic("p" + i));
-  const { page, toasts, type, pick, materials } = setup(list);
+  const { page, type, pick, materials } = setup(list);
   page.setData({ attached: materials.slice(0, 9) });
   page.setData({ prompt: "" });
   type("@", 1);
   pick(9);
-  assert.equal(page.data.prompt, "@图片10 ");
+  assert.equal(page.data.prompt, "@");
   assert.equal(page.data.attached.length, 9);
-  assert.equal(toasts.pop(), "附件已满 9 个，图片10只引用名字");
+  type("@@", 2);
+  pick(8);
+  assert.equal(page.data.prompt, "@@图片9 ");
 });
 
 test("removing or replacing a material keeps the draft's @ right and closes a stale list", async () => {
@@ -109,4 +113,36 @@ test("removing or replacing a material keeps the draft's @ right and closes a st
   assert.deepEqual(plain(page.data.materials.map((m) => m.label)), ["图片1", "图片2", "图片3"]);
   assert.equal(page.data.prompt, "把@图片3 换成夜景，@图片10 不动");
   page.onUnload();
+});
+
+test("the picker, count and inline thumbnails all use the same current attachment list", () => {
+  const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
+  const strip = wxml.slice(wxml.indexOf('class="mention-strip"'), wxml.indexOf('class="composer-row"'));
+  assert.match(strip, /\{\{attached.length\}\}/);
+  assert.match(strip, /wx:for="\{\{attached\}\}"[^>]+data-id="\{\{item.id\}\}"[^>]+bindtap="pickMention"/);
+  const { h, page, materials, type, pick } = setup(Array.from({ length: 60 }, (_, i) => pic("p" + (i + 1))));
+  const attached = [materials[59]];
+  page.setData({ attached });
+  type("@");
+  pick(59);
+  assert.equal(page.data.prompt, "@图片60 ");
+  const delta = h.service("../utils/prompt-delta");
+  const ops = delta.toDelta(page.data.prompt + "@图片1", attached);
+  assert.equal(ops[0].insert.image, "/m/p60.png");
+  assert.equal(ops[1].insert, " @图片1\n");
+  assert.equal(delta.fromDelta(ops, attached), "@图片60 @图片1");
+});
+
+test("video and audio mentions use only the current attachments", () => {
+  const { page, type, pick, materials } = setup([
+    { id: "old", isVideo: true }, { id: "v", isVideo: true }, { id: "a", isAudio: true },
+  ]);
+  page.setData({ attached: materials.slice(1) });
+  type("@"); pick(1);
+  type(page.data.prompt + "＠"); pick(2);
+  assert.equal(page.data.prompt, "@视频2 @音频1 ");
+  type(page.data.prompt + "@");
+  page.setData({ attached: [materials[2]] });
+  pick(1);
+  assert.equal(page.data.prompt, "@视频2 @音频1 @");
 });
