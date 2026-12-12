@@ -108,7 +108,7 @@ test("all available skills appear once in open groups, across selections and too
   assert.ok(options.every((a) => a["data-pin"] === true));
   assert.deepEqual(ids(options.filter((a) => a.class.endsWith(" on"))), ["copy"]);
   assert.deepEqual(ids(options.filter((a) => a.ariaRole === "radio" && a.ariaChecked)), ["copy"]);
-  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "button")), ["remove-subtitles", "sound-music", "subtitles"]);
+  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "button")), ["remake", "remove-subtitles", "sound-music", "subtitles"]);
   assert.deepEqual(tree.filter((n) => n.attr?.bindtap && n.attr.bindtap !== "selectSkill").map((n) => n.attr.bindtap), ["closeSkills"]);
   assert.deepEqual(json(page.data.session.data.skills), skills);
   page.setData(skillState([{ id: "future", name: "新技能", icon: "edit" }]));

@@ -96,8 +96,8 @@ test("input guidance adapts to the material type, link capability and confirmed 
     { id: "remake", name: "一键复刻", link: false },
     { id: "review", name: "提示词诊断", placeholder: "粘贴要检查的提示词…" },
   ];
-  const hint = (pins, attached, remakeSummary = "") => {
-    p.setData({ ready: true, session: row(pins), ...skillState(catalog, pins), attached, remakeSummary });
+  const hint = (pins, attached) => {
+    p.setData({ ready: true, session: row(pins), ...skillState(catalog, pins), attached });
     const tree = render(vm.runInContext("(" + JSON.stringify(p.data) + ")", ctx));
     return nodes(tree).find((n) => n.attr?.id === "composer").attr.placeholder;
   };
@@ -105,7 +105,7 @@ test("input guidance adapts to the material type, link capability and confirmed 
   assert.equal(hint(["product"], [image]), "说说商品和卖点…");
   assert.equal(hint(["product", "review"], [image]), "粘贴要检查的提示词…");
   assert.equal(hint(["remake"], []), "请先添加视频");
-  assert.equal(hint(["remake"], [image, video], "女主 → 图片1"), "可补充要求或直接发送");
+  assert.match(hint(["remake"], [image, video]), /一键复刻/);
   assert.equal(hint([], [image]), "说说想怎么用这些素材");
 });
 
@@ -184,30 +184,17 @@ test("a link shortcut creates one project and keeps the instruction, without imp
   assert.deepEqual(buttons(p.data), []);
 });
 
-test("the subject picker waits for a successful pin, keeps attachments and respects typing during a save", async () => {
+test("the remake shortcut opens the shared tool without changing the selected chat skill", async () => {
   const h = harness(), p = h.page("agent");
-  await h.api.signIn();
   const { skillState } = h.service("../pages/agent/skills");
-  p.setData({ skills, ...skillState(skills), session: row([]), attached: [image, video] });
+  p.setData({ skills, ...skillState(skills, ["product"]), session: row(["product"]), attached: [image, video] });
   const [face] = buttons(p.data);
   assert.equal(face.id, "remake");
-  assert.equal(face.value, "", "no guessed character");
-  h.api.error = () => {};
-  h.wx.request = (o) => o.success({ statusCode: 400, data: { error: "保存失败" } });
   await p.useSkillAction(event(face));
-  assert.equal(p.data.prompt, "");
-  assert.equal(p.data.pinnedSkills.length, 0);
-  h.wx.request = (o) => o.success({ statusCode: 200, data: { ...row(o.data.skills), version: 2 } });
-  const saving = p.useSkillAction(event(face));
-  p.setData({ prompt: "换成我的商品" });
-  await saving;
-  assert.equal(p.data.prompt, "换成我的商品");
-  p.setData({ prompt: "" });
-  await p.useSkillAction(event(face));
-  assert.equal(p.data.remakeOpen, true);
-  assert.equal(p.data.prompt, "");
-  assert.equal(p.data.pinnedOn.remake, true);
+  assert.match(h.nav[0].url, /^\/pages\/remake\/index\?entry=/);
+  assert.equal(p.data.pinnedOn.product, true);
   assert.equal(p.data.attached.length, 2);
+  assert.equal(h.sent.length, 0);
 });
 
 test("returning from the album cannot discard the first upload with an older project list", async () => {

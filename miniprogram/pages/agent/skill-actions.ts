@@ -4,7 +4,7 @@ import { choose } from "../../services/choice";
 import { openPage } from "../../utils/navigation";
 
 const video = [
-  { id: "remake", label: "选替换主体", value: "" },
+  { id: "remake", label: "一键复刻", value: "" },
   { id: "teardown", label: "反推提示词", value: "按镜头拆解这段视频，反推可直接使用的提示词。" },
   { id: "remix", label: "改风格", value: "保留视频的动作和节奏，给我三个不同的画面风格供选择。" },
 ];
@@ -127,12 +127,13 @@ export async function openSound(this: Page, e?: WechatMiniprogram.TouchEvent, co
 // Never send here. A pin must succeed before the new draft is offered.
 export async function useSkillAction(this: Page, e: WechatMiniprogram.TouchEvent) {
   const { id, value } = e.currentTarget.dataset;
+  if (id === "remake") return this.openRemake();
   if (id === "subtitles" || id === "subtitle-menu") return openSubtitles.call(this, e);
   const { session, prompt, attached, busy, uploading, starting, choosing, voiceBusy, pinnedSkills } = this.data;
   if (busy || uploading || starting || choosing || voiceBusy) return;
   const link = douyinLink(prompt);
   if (value && link && prompt.includes(value)) return;
-  if (id !== "remake" && prompt.trim() && !link && !pinnedSkills.some((s) => s.starter === prompt)) return;
+  if (prompt.trim() && !link && !pinnedSkills.some((s) => s.starter === prompt)) return;
   const ids = attached.map((a) => a.id).join();
   this.setData({ choosing: true });
   try {
@@ -140,7 +141,6 @@ export async function useSkillAction(this: Page, e: WechatMiniprogram.TouchEvent
     else if (!this.data.pinnedOn[id]) await this.toggleSkill(e);
     if (this.destroyed || !this.data.pinnedOn[id] || (session && this.data.session?.id !== session.id)) return;
     if (this.data.prompt !== prompt || this.data.attached.map((a) => a.id).join() !== ids) return;
-    if (id === "remake") return await this.openRemake();
     const draft = link ? [link, ownWords(prompt, ""), value].filter(Boolean).join("\n") : value;
     this.setData({ prompt: draft, mentionOpen: false });
   } finally {

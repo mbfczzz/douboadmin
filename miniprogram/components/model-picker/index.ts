@@ -9,6 +9,7 @@ Component({
     value: { type: String, value: "" },
     title: { type: String, value: "选择模型" },
     disabled: { type: Boolean, value: false },
+    compact: { type: Boolean, value: false },
   },
   data: { open: false, current: null as ModelItem | null },
   observers: {

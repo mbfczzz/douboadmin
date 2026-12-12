@@ -51,7 +51,3 @@ export async function fetchBreakdown(videoId: string): Promise<Breakdown | null>
 // every shot (an older breakdown, or one that found nobody, is worth 重新拆解).
 export const usableBreakdown = (b: Breakdown | null) =>
   !!b?.subjects?.length && b.shots.some((s) => (s.scene + s.action).includes("【"));
-
-export async function readBreakdown(videoId: string): Promise<Breakdown | null> {
-  return fetchBreakdown(videoId).catch(() => null);
-}

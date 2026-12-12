@@ -28,3 +28,9 @@
 .choice-off {
   opacity: 0.45;
 }
+.choice-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  flex: none;
+}

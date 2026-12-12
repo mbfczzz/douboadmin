@@ -9,7 +9,6 @@ import { materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
 import { skillState, pinnedOf, quickStarts } from "./skills";
-import { remakeState } from "./remake";
 import { collect } from "../../utils/compat";
 
 // A draft's unsent attachments leave its project when the user moves on
@@ -49,6 +48,7 @@ type Page = {
   projectRead?: number;
   account?: string;
   pendingSkills?: Promise<void>;
+  openRemake(): Promise<void>;
   titling?: boolean;
 };
 
@@ -86,7 +86,7 @@ export const sessionHandlers = {
   async showSession(this: Page, id: string, switching = false) {
     const mine = this.projectRead = (this.projectRead || 0) + 1;
     if (!id) return this.setData({
-      session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", mentionOpen: false, ...remakeState,
+      session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", mentionOpen: false,
       starts: quickStarts(this.data.skills, this.data.projects), ...skillHints(this.data.skills), ...(this.data.session ? { prompt: "" } : {}),
     });
     const previous = this.data.session;
@@ -104,7 +104,7 @@ export const sessionHandlers = {
       const file = data.materials.find((m) => m.id === a.id);
       return file ? [{ ...file, fresh: a.fresh, mentioned: a.mentioned }] : [];
     }) : [];
-    const reset = same ? {} : { editing: "", mentionOpen: false, ...remakeState, ...(previous || switching ? { prompt: "" } : {}) };
+    const reset = same ? {} : { editing: "", mentionOpen: false, ...(previous || switching ? { prompt: "" } : {}) };
     this.setData({ session: detail, ...skillHints(this.data.skills, detail), ...data, attached, ...reset });
   },
   // 新建: back to the skill picker; the current project stays in the list.
@@ -157,6 +157,7 @@ export const sessionHandlers = {
     if (this.data.voiceBusy || this.data.starting || this.data.uploading || this.data.busy) return;
     const skill = this.data.skills.find((s) => s.id === e.currentTarget.dataset.id);
     if (!skill) return;
+    if (skill.id === "remake") return this.openRemake();
     const fresh = !this.data.session;
     this.setData({ projectsOpen: false, starting: true });
     try {
@@ -168,7 +169,7 @@ export const sessionHandlers = {
       // A new project starts with an empty draft (no attachments or edit from the last one).
       const prompt = fresh && this.data.prompt.trim() ? this.data.prompt : skill.starter || "";
       const session = { ...row, assets: [] };
-      this.setData({ session, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...remakeState, ...skillHints(this.data.skills, session), prompt, mentionOpen: false });
+      this.setData({ session, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, session), prompt, mentionOpen: false });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();

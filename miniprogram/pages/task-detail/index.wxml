@@ -71,12 +71,14 @@
     </view>
     <view wx:if="{{job.status==='succeeded'&&!job.deleted&&job.input.purpose==='remake'&&swapLoaded}}" class="swap-list">
       <view class="swap-head"><text class="swap-title">替换人物或商品（可选）</text><text class="swap-hint">{{swaps.length?'在主体右侧上传图片替换，不传保持原样':'未识别到明确主体，上传图片后将作为整体替换参考'}}</text></view>
+      <text wx:if="{{candidateCount}}" class="swap-hint">可从 Agent 带来的 {{candidateCount}} 张图片中选择，或重新上传。</text>
       <block wx:if="{{swaps.length}}">
         <view wx:for="{{swaps}}" wx:for-item="row" wx:for-index="i" wx:key="name" class="swap-row">
           <view class="swap-copy"><text class="swap-name">{{row.name}}</text><text class="swap-look">{{row.look}}{{row.when?' · '+row.when:''}}</text></view>
           <view class="swap-slot {{row.pick?'filled':''}} {{swapUploading===i?'is-busy':''}}" data-index="{{i}}" bindtap="uploadSwap" aria-role="button" aria-label="{{row.pick?'更换替换'+row.name+'的图片':'上传图片替换'+row.name}}">
             <image wx:if="{{row.pick&&swapUrls[row.pick]}}" src="{{swapUrls[row.pick]}}" mode="aspectFill" />
             <block wx:else><art-icon name="tryonUpload" size="20" icon="add" /><text>{{swapUploading===i?'上传中':'替换'}}</text></block>
+            <text wx:if="{{row.pick&&remakeLabels[row.pick]}}" class="swap-ref">{{remakeLabels[row.pick]}}</text>
             <view wx:if="{{row.pick}}" class="swap-clear" data-index="{{i}}" catchtap="clearSwap" aria-role="button" aria-label="{{row.name+'保持原样'}}">×</view>
           </view>
         </view>
@@ -87,16 +89,48 @@
         <view wx:if="{{assets.length<3}}" class="swap-add {{genericUploading||busy?'is-busy':''}}" bindtap="addGenericPicture" aria-role="button" aria-label="上传替换图片"><t-loading wx:if="{{genericUploading}}" size="20px" /><art-icon wx:else name="tryonUpload" size="20" icon="add" /><text>{{genericUploading?'上传中':'上传图片'}}</text></view>
       </view>
     </view>
-    <view wx:if="{{job.status==='succeeded'&&!job.deleted&&job.input.purpose==='remake'}}" class="remake-ready">
-      <view class="remake-copy">
-        <text>{{!swapLoaded?'正在读取原视频拆解…':breakdownUnread?'原视频拆解没有读取到，请检查网络':breakdownMissing?'原视频没有拆解成功，生成同款只能参考原视频画面':breakdownStale?'原视频的拆解较旧或没认出人物，重新拆解后替换更准确':'原视频已拆解，确认积分后直接生成同款'}}</text>
+    <block wx:if="{{job.status==='succeeded'&&!job.deleted&&job.input.purpose==='remake'}}">
+      <view wx:if="{{!swapLoaded||breakdownUnread||breakdownMissing||breakdownStale}}" class="remake-note">
+        <text>{{!swapLoaded?'正在读取原视频拆解…':breakdownUnread?'原视频的拆解没有读取到，请检查网络':breakdownMissing?'没有拆解结果，将使用原视频作为参考':'重新拆解可以更准确地识别替换主体'}}</text>
         <text wx:if="{{breakdownUnread}}" class="remake-edit" bindtap="reloadSwaps">重新读取 ›</text>
         <text wx:elif="{{breakdownMissing||breakdownStale}}" class="remake-edit" bindtap="retryBreakdown">{{rebreaking?'正在重新拆解…':'重新拆解 ›'}}</text>
-        <model-picker models="{{remakeModels}}" value="{{remakeModel}}" title="生成同款用的模型" disabled="{{busy}}" bind:change="chooseRemakeModel" />
-        <text class="remake-edit" bindtap="editRemake">调整后再生成 ›</text>
       </view>
-      <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||genericUploading||swapUploading>=0||loadingAssets}}" bindtap="generateRemake">生成同款</button>
-    </view>
+      <view wx:if="{{swapLoaded}}" class="detail-card remake-draft">
+        <view class="prompt-head">
+          <text class="swap-title">复刻提示词</text>
+          <text wx:if="{{optimized}}" class="optimized">已优化</text>
+          <view wx:if="{{remakePrompt&&!draftError}}" class="prompt-copy" bindtap="copyRemakePrompt" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" />复制</view>
+        </view>
+        <view wx:if="{{unboundNote}}" class="draft-error">{{draftError}}<view class="remake-edit" bindtap="dropRemakeNote" aria-role="button">忽略补充要求</view></view>
+        <view wx:elif="{{draftError}}" class="draft-error" bindtap="retryRemakeDraft">{{draftError}} · 点击重试</view>
+        <view wx:elif="{{draftLoading||assetError||(!remakeModel&&!remakeSpecs.length)}}" class="detail-empty">正在准备提示词…</view>
+        <block wx:else>
+          <textarea class="draft-text {{draftExpanded?'draft-expanded':''}}" value="{{remakePrompt}}" bindinput="editRemakePrompt" maxlength="{{-1}}" cursor-spacing="72"
+            disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" placeholder="输入复刻提示词，使用 @视频1 指代原片" aria-label="编辑复刻提示词" />
+          <view class="draft-meta">
+            <text wx:if="{{optimizing}}">正在优化提示词…</text>
+            <text wx:elif="{{draftExpanded||remakeCount>90}}" class="remake-edit" bindtap="expandRemake" aria-role="button">{{draftExpanded?'收起':'展开编辑'}}</text>
+            <text wx:else>可直接修改</text>
+            <text class="{{remakeCount>remakeLimit?'draft-error':''}}">{{remakeCount}} / {{remakeLimit}}</text>
+          </view>
+          <view wx:if="{{scriptModel}}" class="draft-tools">
+            <view class="remake-copy"><model-picker compact models="{{scriptModels}}" value="{{scriptModel}}" title="优化提示词用的模型" disabled="{{busy||optimizing}}" bind:change="chooseScriptModel" /></view>
+            <button class="draft-ai" bindtap="optimizeRemake" disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" loading="{{optimizing}}">{{optimizing?'优化中':optimized?'重新优化':'AI 优化'}}{{optimizePrice?' · '+optimizePrice:''}}</button>
+          </view>
+          <text wx:if="{{optimizeError}}" class="draft-error">{{optimizeError}}</text>
+        </block>
+      </view>
+      <view wx:if="{{remakeSpecs.length}}" class="remake-specs">
+        <picker wx:for="{{remakeSpecs}}" wx:key="key" range="{{item.labels}}" value="{{item.index}}" data-index="{{index}}" bindchange="changeRemakeSpec"
+          disabled="{{item.values.length<2||busy||optimizing||draftLoading||rebreaking||genericUploading||swapUploading>=0}}" aria-label="{{item.label+item.text}}">
+          <view class="remake-spec">{{item.text}}<t-icon wx:if="{{item.values.length>1}}" name="chevron-down" size="13" /></view>
+        </picker>
+      </view>
+      <view class="remake-ready">
+        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" title="生成同款用的模型" disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
+        <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||genericUploading||swapUploading>=0||loadingAssets||assetError||draftLoading||draftError||optimizing||!remakePrompt||remakeCount>remakeLimit}}" bindtap="generateRemake">生成同款</button>
+      </view>
+    </block>
     <view wx:elif="{{job.status==='succeeded'&&!job.deleted}}" class="result-actions">
       <view class="act" bindtap="save" hover-class="act-pressed" aria-role="button"><view class="act-icon primary"><t-loading wx:if="{{busy}}" size="20px" /><image wx:else class="gl gl-22" src="/assets/glyphs/download-dark.png" /></view><text>{{job.results.length>1?'保存全部':'保存'}}</text></view>
       <view class="act" bindtap="share" hover-class="act-pressed" aria-role="button"><view class="act-icon"><image class="gl gl-22" src="/assets/glyphs/share.png" /></view><text>分享</text></view>
@@ -108,21 +142,23 @@
       <button wx:elif="{{job.retryable}}" class="retry-pill" loading="{{busy}}" disabled="{{busy}}" bindtap="retry"><image wx:if="{{!busy}}" class="gl gl-18" src="/assets/glyphs/refresh-dark.png" />重新生成</button>
       <text wx:if="{{job.input.kind!=='import'}}" class="edit-link" bindtap="edit" aria-role="button">{{job.editable?'修改后再试':'重新编辑'}} ›</text>
     </view>
-    <view wx:if="{{!job.input.prompt&&job.input.templateId}}" class="prompt-card template-card" bindtap="openTemplate" hover-class="card-pressed" aria-role="button" aria-label="{{'查看模板 '+(job.templateTitle||'')}}">
-      <view class="prompt-head"><text>创作模板</text><text class="template-go">查看模板 ›</text></view>
-      <text class="template-name">{{job.templateTitle||'模板创作'}}</text>
-      <text class="template-note">提示词由模板提供</text>
-    </view>
-    <view wx:else class="prompt-card">
-      <view class="prompt-head">
-        <text>{{job.input.mix.subtitles?'字幕文案':job.input.purpose==='remake'?'原视频':'提示词'}}<text wx:if="{{job.input.prompt}}" class="prompt-size"> · {{job.input.prompt.length}} 字</text></text>
-        <view wx:if="{{job.input.prompt}}" class="prompt-copy" bindtap="copyPrompt" hover-class="act-pressed" aria-role="button" aria-label="复制提示词"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制</text></view>
+    <block wx:if="{{job.input.purpose!=='remake'||job.status!=='succeeded'||job.input.prompt!=='一键复刻：我上传的视频'}}">
+      <view wx:if="{{!job.input.prompt&&job.input.templateId}}" class="prompt-card template-card" bindtap="openTemplate" hover-class="card-pressed" aria-role="button" aria-label="{{'查看模板 '+(job.templateTitle||'')}}">
+        <view class="prompt-head"><text>创作模板</text><text class="template-go">查看模板 ›</text></view>
+        <text class="template-name">{{job.templateTitle||'模板创作'}}</text>
+        <text class="template-note">提示词由模板提供</text>
       </view>
-      <view class="full-prompt {{job.input.prompt.length>100&&!promptOpen?'folded':''}}"
-        ><block wx:for="{{chips.segments(job.input.prompt||'未填写提示词',assets)}}" wx:key="index"><text wx:if="{{!item.chip}}" selectable>{{item.text}}</text><view wx:else class="prompt-chip" data-id="{{item.id}}" bindtap="previewChip" aria-role="button" aria-label="{{'查看'+item.label}}"><image src="{{item.url||'/assets/glyphs/'+(item.video?'video':'image')+'-muted.png'}}" class="{{item.url?'':'chip-glyph'}}" mode="aspectFill" /><text>{{item.label}}</text></view></block></view>
-      <view wx:if="{{job.input.prompt.length>100}}" class="prompt-more" bindtap="togglePrompt" aria-role="button">{{promptOpen?'收起':'展开全文'}}<image class="gl gl-14 {{promptOpen?'up':''}}" src="/assets/glyphs/open-muted.png" /></view>
-    </view>
-    <view class="detail-card">
+      <view wx:else class="prompt-card">
+        <view class="prompt-head">
+          <text>{{job.input.mix.subtitles?'字幕文案':job.input.purpose==='remake'?'原视频':'提示词'}}<text wx:if="{{job.input.prompt}}" class="prompt-size"> · {{job.input.prompt.length}} 字</text></text>
+          <view wx:if="{{job.input.prompt}}" class="prompt-copy" bindtap="copyPrompt" hover-class="act-pressed" aria-role="button" aria-label="复制提示词"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制</text></view>
+        </view>
+        <view class="full-prompt {{job.input.prompt.length>100&&!promptOpen?'folded':''}}"
+          ><block wx:for="{{chips.segments(job.input.prompt||'未填写提示词',assets)}}" wx:key="index"><text wx:if="{{!item.chip}}" selectable>{{item.text}}</text><view wx:else class="prompt-chip" data-id="{{item.id}}" bindtap="previewChip" aria-role="button" aria-label="{{'查看'+item.label}}"><image src="{{item.url||'/assets/glyphs/'+(item.video?'video':'image')+'-muted.png'}}" class="{{item.url?'':'chip-glyph'}}" mode="aspectFill" /><text>{{item.label}}</text></view></block></view>
+        <view wx:if="{{job.input.prompt.length>100}}" class="prompt-more" bindtap="togglePrompt" aria-role="button">{{promptOpen?'收起':'展开全文'}}<image class="gl gl-14 {{promptOpen?'up':''}}" src="/assets/glyphs/open-muted.png" /></view>
+      </view>
+    </block>
+    <view wx:if="{{job.input.purpose!=='remake'||job.status!=='succeeded'||assetError||loadingAssets}}" class="detail-card">
       <view class="detail-head">
         <text>参考素材</text>
         <text wx:if="{{job.input.assets.length}}">{{job.input.assets.length}} 个</text>
@@ -149,4 +185,5 @@
   </view>
 </view>
 <ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />
 <audio-recorder show="{{!!audioSrc}}" max="{{0}}" src="{{audioSrc}}" length="{{audioLength}}" bind:close="closeAudio" />

@@ -236,8 +236,8 @@ func TestRemakePromptBindsTheSwapsToEveryShot(t *testing.T) {
 		!strings.HasSuffix(short, "人物和商品。）") || strings.Contains(short, "2–15秒：") {
 		t.Fatal(runes(short), short)
 	}
-	// People only: their pictures give the clothes; nothing swapped: nothing bound.
-	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 1, swaps[:1]); !strings.Contains(got, "服装采用@图片1中的穿着") || strings.Contains(got, "商品严格匹配") {
+	// An independently listed outfit that was not selected stays unchanged.
+	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 1, swaps[:1]); !strings.Contains(got, "穿着保持原样") || strings.Contains(got, "商品严格匹配") {
 		t.Fatal(got)
 	}
 	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 0, nil); strings.Contains(got, "严格匹配") || strings.Contains(got, "全片要求") {

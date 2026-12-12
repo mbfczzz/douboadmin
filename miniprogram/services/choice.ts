@@ -1,6 +1,6 @@
 // A few ways to go on, in the page's own <choice-sheet id="choice-sheet" />
 // (dark, as the app's sheets); a page without one asks with WeChat's sheet.
-export type Choice = { key: string; title: string; hint?: string; icon?: string; glyph?: string; off?: boolean }; // off: shown dimmed (a tap still says why)
+export type Choice = { key: string; title: string; hint?: string; icon?: string; glyph?: string; thumb?: string; off?: boolean }; // off: shown dimmed (a tap still says why)
 type Sheet = { open(options: { title: string; items: Choice[] }): Promise<string | null> };
 
 export function choose(title: string, items: Choice[]): Promise<string | null> {

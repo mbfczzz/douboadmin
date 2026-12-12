@@ -2,7 +2,7 @@
   <image wx:if="{{current.iconURL}}" class="mp-logo" src="{{current.iconURL}}" mode="aspectFit" />
   <t-icon wx:else name="app" size="18" />
   <text class="mp-name">{{current.label}}</text>
-  <text wx:if="{{models.length>1}}" class="mp-change">更换</text>
+  <text wx:if="{{models.length>1&&!compact}}" class="mp-change">更换</text>
   <t-icon wx:if="{{models.length>1}}" name="chevron-down" size="14" />
 </view>
 <t-popup visible="{{open}}" placement="bottom" bind:visible-change="hide">

@@ -13,10 +13,11 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   let pending = wx.getStorageSync(storage) as
     { fingerprint: string; key: string; input?: Input } | undefined;
   if (!pending || pending.fingerprint !== fingerprint) {
-    pending = { fingerprint, key: uid(), input: await confirmBudget(input, quietPerToken, details) };
-    wx.setStorageSync(storage, pending);
+    pending = { fingerprint, key: uid() };
   }
-  if (!pending.input) {
+  // A task page may start a new quote just by opening. Never let an
+  // interrupted script submission skip the current inline confirmation.
+  if (!pending.input || details?.confirmScript) {
     pending.input = await confirmBudget(input, quietPerToken, details);
     wx.setStorageSync(storage, pending);
   }

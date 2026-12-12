@@ -5,6 +5,7 @@
     "result-gallery": "/components/result-gallery/index",
     "video-cover": "/components/video-cover/index",
     "points-balance": "/components/points-balance/index",
+    "choice-sheet": "/components/choice-sheet/index",
     "model-picker": "/components/model-picker/index",
     "t-loading": "tdesign-miniprogram/loading/loading",
     "audio-recorder": "/components/audio-recorder/index"

@@ -21,10 +21,9 @@ type Page = {
   };
   destroyed: boolean;
   skillChange?: number; // the newest change asked (taps in quick succession)
-  remakeWasPinned?: boolean;
   pendingSkills?: Promise<void>;
   savingPins?: { project: string; confirmed: string[] };
-  inspectRemake?(): void;
+  openRemake(): Promise<void>;
   setData(data: Record<string, unknown>): void;
   closeSkills(): Promise<void>;
   toggleSkill(e: WechatMiniprogram.TouchEvent): Promise<void> | undefined;
@@ -164,23 +163,19 @@ export const skillHandlers = {
   openSkills(this: Page) {
     const d = this.data;
     if (!d.skills.length || d.busy || d.uploading || d.starting || d.choosing || d.voiceBusy) return false;
-    this.remakeWasPinned = pinnedOf(d.session, d.skills).includes("remake");
     this.setData({ skillsOpen: true, typing: false });
     return true;
   },
   async closeSkills(this: Page) {
     if (!this.data.skillsOpen) return;
     this.setData({ skillsOpen: false });
-    if (this.remakeWasPinned || !pinnedOf(this.data.session, this.data.skills).includes("remake")) return;
-    const id = this.data.session?.id;
-    await this.pendingSkills;
-    if (!this.destroyed && this.data.session?.id === id) this.inspectRemake?.();
   },
   toggleNewSkills(this: Page) {
     this.setData({ newSkillsOpen: !this.data.newSkillsOpen });
   },
   selectSkill(this: Page, e: WechatMiniprogram.TouchEvent) {
     if (e.currentTarget.dataset.pin !== this.data.skillsOpen) return;
+    if (e.currentTarget.dataset.id === "remake") return this.openRemake();
     if (["subtitles", "remove-subtitles"].includes(e.currentTarget.dataset.id)) return this.openSubtitles(e);
     if (String(e.currentTarget.dataset.id).startsWith("sound-")) return this.openSound(e);
     if (!this.data.skillsOpen || !this.data.session) {

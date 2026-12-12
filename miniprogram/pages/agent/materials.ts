@@ -27,7 +27,6 @@ type Page = {
   setData(data: Record<string, unknown>): void;
   priceLatest?(): Promise<void>;
   load?(force?: boolean): Promise<void>;
-  inspectRemake?(): void;
 };
 
 export function materialLabels(materials: Material[]): Labelled[] {
@@ -105,7 +104,6 @@ export const materialHandlers = {
       if (source === "works" && !works.length) return;
       const files = source === "album" ? await chooseReferenceFiles(kind, room) : []; // pictures several at a time
       await join(this, works.map(editorAsset), files);
-      if (kind === "video" && !this.destroyed) this.inspectRemake?.();
     } catch (err) {
       if (!cancelled(err) && !this.destroyed) error(err);
     } finally {
@@ -119,7 +117,7 @@ export const materialHandlers = {
     const id = e.currentTarget.dataset.id as string;
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
-    this.setData({ attached, remakeSelection: null, remakeSummary: "" });
+    this.setData({ attached });
     const session = this.data.session;
     if (!gone?.fresh || !session) return;
     try {
@@ -250,9 +248,7 @@ async function replaceAttachment(page: Page, id: string) {
       if (prompt !== page.data.prompt) page.setData({ prompt, mentionOpen: false });
     }
     if (page.destroyed || page.data.session?.id !== session.id) return;
-    page.setData({ remakeSelection: null, remakeSummary: "" });
     wx.showToast({ title: old.fresh ? `已替换${label || ""}` : `已换成${label || "新素材"}`, icon: "none" });
-    if (old.isVideo && !page.destroyed) page.inspectRemake?.();
   } catch (err) {
     if (!cancelled(err) && !page.destroyed) error(err);
   } finally {

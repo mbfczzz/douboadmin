@@ -1,5 +1,6 @@
 import { chooseReferenceFile, upload, media, cancelled, error } from "../../utils/api";
 import { longestReference } from "../../services/reference-clip";
+import type { Row, Asset } from "../../services/types";
 
 // 一键复刻 from a video on the phone (not only a Douyin link): uploaded as
 // the user's material, then remade like any other (services/hot-import.ts).
@@ -12,6 +13,19 @@ type Page = {
   setData(data: Record<string, unknown>): void;
   start(): Promise<void>;
 };
+
+// A video attached to an Agent conversation is already an uploaded asset.
+export function useUpload(page: Page, row: Row<Asset>, limit: number, duration?: number) {
+  if (page.destroyed) return;
+  page.revision++;
+  page.id = "";
+  page.uploadId = row.id;
+  const seconds = Math.round(row.data.duration || duration || 0);
+  const tooLong = !!limit && seconds > limit;
+  const video = { id: "", uploaded: true, title: "我上传的视频", url: media(row.data.url), cover: row.data.thumbnailUrl ? media(row.data.thumbnailUrl) : "", author: "", dateText: "" };
+  page.setData({ video, seconds, tooLong, limit, imagePost: false, loadError: "", loading: false });
+  if (!tooLong) void page.start();
+}
 
 export const uploadHandlers = {
   async uploadVideo(this: Page) {
@@ -30,14 +44,7 @@ export const uploadHandlers = {
       const row = await upload(file.path, false, undefined, (p) => {
         if (!this.destroyed && p !== shown) this.setData({ uploadPercent: (shown = p) });
       });
-      if (this.destroyed) return;
-      this.revision++; // a link being read meanwhile no longer applies
-      this.id = "";
-      this.uploadId = row.id;
-      const seconds = Math.round(file.duration || 0);
-      const video = { id: "", uploaded: true, title: "我上传的视频", url: media(row.data.url), cover: row.data.thumbnailUrl ? media(row.data.thumbnailUrl) : "", author: "", dateText: "" };
-      this.setData({ video, seconds, tooLong: false, loadError: "" });
-      void this.start(); // no confirmation step: straight to the breakdown
+      useUpload(this, row, limit, file.duration);
     } catch (e) {
       if (!this.destroyed && !cancelled(e)) error(e);
     } finally {

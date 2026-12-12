@@ -16,13 +16,10 @@ import (
 // @视频1 or leak in from the picture.
 func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice string) string {
 	cast := make([]string, len(swaps))
-	var products []string
 	for i, s := range swaps {
 		cast[i] = "将@视频1中的" + s.Name + "替换为" + pictureOf(b, s)
 		if kindOf(b, s.Name) == "person" {
 			cast[i] += fmt.Sprintf("（脸部必须和@图片%d完全一样）", s.Picture)
-		} else {
-			products = append(products, pictureOf(b, s))
 		}
 	}
 	// An edit of the original: what changes first, everything else kept.
@@ -31,8 +28,9 @@ func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice 
 	if face := faceBinding(b, swaps); face != "" {
 		paras = append(paras, face)
 	}
+	clothing := wardrobeRefs(b, swaps)
 	for _, s := range swaps {
-		paras = append(paras, swapLines(b, s, products)...)
+		paras = append(paras, swapLines(b, s, clothing)...)
 	}
 	paras = append(paras,
 		"手中的物品作为独立真实道具保留，不能随替换而消失或变形；握持位置、单手与双手状态、交接时机均跟随@视频1，手指自然握住，物品不粘在手上、不穿过身体。快速动作允许真实运动模糊，不能出现多余物品、残留手臂或重复身体。",
@@ -44,7 +42,7 @@ func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice 
 
 // swapLines pins one replacement: a person's identity, clothes and actions;
 // a product's look; anything else's look and place.
-func swapLines(b *vision.Breakdown, s Swap, products []string) []string {
+func swapLines(b *vision.Breakdown, s Swap, clothing []string) []string {
 	pic := pictureOf(b, s)
 	ref := fmt.Sprintf("@图片%d", s.Picture)
 	look := ""
@@ -54,8 +52,15 @@ func swapLines(b *vision.Breakdown, s Swap, products []string) []string {
 	switch kindOf(b, s.Name) {
 	case "person":
 		clothes := "服装采用" + ref + "中的穿着，全程同一套，领口、纽扣和袖口前后一致；布料随抬臂、转身和迈步产生真实褶皱，不变回@视频1中" + s.Name + "原来的服装。" + ref + "只负责人物身份和服装，不保留图片里的背景、姿势和手势，也不作为开场画面。"
-		if len(products) > 0 {
-			clothes = "衣着以" + strings.Join(products, "、") + "为准，不要换成" + ref + "里的衣服；" + ref + "只负责人物身份，不保留图片里的背景、姿势和手势，也不作为开场画面。"
+		if len(clothing) > 0 {
+			clothes = "衣着以" + strings.Join(clothing, "、") + "为准，不要换成" + ref + "里的衣服；" + ref + "只负责人物身份，不保留图片里的背景、姿势和手势，也不作为开场画面。"
+		} else if b != nil {
+			for _, subject := range b.Subjects {
+				if subject.Kind == "product" && garment.MatchString(subject.Name) {
+					clothes = ref + "只负责人物身份和发型，原片已单独识别的服装未选替换，穿着保持原样；不带入参考图背景、姿势或构图。"
+					break
+				}
+			}
 		}
 		return []string{
 			"脸部必须和" + ref + "完全一样" + look + "，这是最重要的要求：以" + ref + "的脸为唯一标准，脸型与下颌线、眉形、眼型与双眼皮、鼻梁与鼻头、嘴唇形状、痣和斑点的位置、肤色都与图片一致，保留自然皮肤纹理和年龄感，发型与发际线也以" + ref + "为准；不参考@视频1中" + s.Name + "的脸，不把两张脸融合，不美颜、不磨皮、不瘦脸、不改脸型，不换成网红脸。近景、远景、侧脸、低头、转身和快速运动时都保持这张脸，全片每个镜头都是同一个人，不串回@视频1中的" + s.Name + "。表情自然、贴合画面情绪，不套用原人物的表情习惯。",

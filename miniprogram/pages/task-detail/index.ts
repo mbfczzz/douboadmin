@@ -16,12 +16,21 @@ import type { Job, Row, Asset } from "../../services/types";
 import { confirmBudget } from "../../services/business";
 import { assetViews } from "./assets";
 import { remakeHandlers } from "./remake";
+import { draftHandlers, draftState, stopOptimization } from "./remake-draft";
 import { swapHandlers } from "./swap";
+import { takeRemake } from "../../services/remake-entry";
+import type { RemakeEntry } from "../../services/remake-entry";
 import type { SwapRow } from "./swap";
 Page({
   ...remakeHandlers,
+  ...draftHandlers,
   ...swapHandlers,
   data: {
+    ...draftState,
+    remakeLabels: {} as Record<string, string>,
+    candidateCount: 0,
+    scriptModels: [] as { id: string; label: string }[],
+    remakeSpecs: [] as ReturnType<typeof import("./remake-plan").remakeSpecs>,
     audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
     audioLength: 0,
     job: null as ReturnType<typeof jobView> | null,
@@ -48,6 +57,7 @@ Page({
     promptOpen: false, // long prompts start folded to five lines
   },
   id: "",
+  entry: undefined as RemakeEntry | undefined,
   timer: 0,
   fetching: false,
   retryKey: "",
@@ -56,6 +66,8 @@ Page({
   visible: true,
   onLoad(o: Record<string, string>) {
     this.id = o.id;
+    this.entry = takeRemake(o.id);
+    this.setData({ candidateCount: this.entry?.pictures.length || 0 });
     // Opened from the queue or works list: show that row now, then refresh.
     const known = recallRow<ReturnType<typeof jobView>>(o.id);
     if (known) this.setData({ job: jobView(known), loading: false });
@@ -99,11 +111,13 @@ Page({
   onUnload() {
     this.visible = false;
     this.destroyed = true;
+    stopOptimization(this);
     clearInterval(this.timer);
   },
   requireLogin() {
     clearInterval(this.timer);
-    this.setData({ needsLogin: true, loading: false, loadError: "", job: null, assets: [], assetError: "" });
+    this.resetRemake();
+    this.setData({ ...draftState, needsLogin: true, loading: false, loadError: "", job: null, assets: [], assetError: "", swaps: [], swapLoaded: false });
   },
   async load() {
     if (!hasSession()) return this.requireLogin();
@@ -127,11 +141,12 @@ Page({
       else if (wasFinal) this.startPolling(); // shown as done, but retried since
       if (
         (j.input.assets || []).length &&
+        !this.data.swapLoaded &&
         !this.data.assets.length &&
         !this.data.assetError
       )
         await this.loadAssets();
-      void this.loadSwaps(); // a ready 一键复刻 with pictures: match them to its subjects
+      if (!this.data.assetError) void this.loadSwaps();
       void this.loadRemakeModels().catch(() => undefined); // its 生成同款 model choice
     } catch (e) {
       if (this.destroyed) return;
@@ -161,7 +176,10 @@ Page({
         else this.setData({ assetError: "参考素材暂时无法加载，点击重试" });
       }
     } finally {
-      if (!this.destroyed) this.setData({ loadingAssets: false });
+      if (!this.destroyed) {
+        this.setData({ loadingAssets: false });
+        if (!this.data.assetError && !this.fetching) void this.loadSwaps();
+      }
     }
   },
   async retry() {

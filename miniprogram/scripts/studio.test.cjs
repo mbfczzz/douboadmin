@@ -84,9 +84,9 @@ test("做同款 opens 一键复刻; starting queues the preparation task and ope
   assert.match(detail, /在主体右侧上传图片替换/);
 });
 
-test("a finished 一键复刻 task hands video, pictures and breakdown to the editor", async () => {
+test("a finished 一键复刻 keeps the original title, duration and caption", async () => {
   const h = harness(), calls = [];
-  const { startRemake, remakeHandoff, remakeOriginal } = h.service("hot-import");
+  const { startRemake, remakeOriginal } = h.service("hot-import");
   h.service("request").request = async (path, method, body, key) => { calls.push([path, method, body, !!key]); return { id: "job-1" }; };
   await startRemake("7301", { title: "开箱口红", text: "黄皮也能涂", duration: 17.6 }, ["pic-1"]);
   assert.deepEqual(calls[0].slice(0, 2), ["/hot/videos/7301/import", "POST"]);
@@ -94,13 +94,6 @@ test("a finished 一键复刻 task hands video, pictures and breakdown to the ed
   assert.equal(calls[0][3], true, "idempotency key");
   const job = { id: "job-1", resultAssetId: "asset-1", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：开箱口红\n黄皮也能涂", duration: 18, assets: ["pic-1", "pic-2"] } };
   assert.deepEqual(JSON.parse(JSON.stringify(remakeOriginal(job))), { title: "开箱口红", text: "黄皮也能涂", duration: 18 });
-  remakeHandoff(job, { hook: "撕快递", shots: [] });
-  const source = h.storage.get("remake-source"), draft = h.storage.get("edit-draft");
-  assert.equal(source.breakdown.hook, "撕快递");
-  assert.equal(source.images, 2);
-  assert.deepEqual(Array.from(draft.assets), ["asset-1", "pic-1", "pic-2"]);
-  assert.match(draft.prompt, /^编辑@视频1：把片中的商品或人物换成@图片1、@图片2中的商品或人物；其余[^]*保持原片不变。视频主题：开箱口红$/);
-  assert.equal(draft.duration, 18);
 });
 
 test("生成同款 picks a fitting model, has the server write the description and submits after one confirmation", async () => {
@@ -143,7 +136,6 @@ test("生成同款 picks a fitting model, has the server write the description a
 test("生成同款 never sends pictures to a model that only accepts video", async () => {
   const h = harness(), messages = [], video = { id: "video-only", kind: "video", name: "video-only", referenceTypes: ["video"], modes: ["omni_ref"], durations: [10], resolutions: ["720p"], ratios: ["9:16"], settings: {} };
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [video] });
-  h.service("hot-breakdown").readBreakdown = async () => ({ subjects: [], shots: [] });
   h.wx.showToast = (o) => messages.push(o.title);
   h.wx.showModal = async (o) => (messages.push(o.content), { confirm: true }); // a long one, read whole
   let submitted = 0;
@@ -156,14 +148,13 @@ test("生成同款 never sends pictures to a model that only accepts video", asy
   assert.match(messages[0], /同时支持原视频和这些图片/);
 });
 
-test("调整后再生成 still opens the editor preset; labels say 一键复刻", async () => {
+test("一键复刻 keeps the draft on task details without opening the editor", async () => {
   const h = harness();
-  h.service("hot-breakdown").readBreakdown = async (id) => (id === "7301" ? { hook: "钩子", shots: [] } : null);
   const detail = h.page("task-detail");
   detail.setData({ swapLoaded: true, job: { id: "job-1", status: "succeeded", resultAssetId: "asset-1", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：标题", duration: 10, assets: [] } } });
-  await detail.editRemake();
-  assert.equal(h.storage.get("remake-source").breakdown.hook, "钩子");
-  assert.equal(h.nav[0].url, "/pages/create/index?feature=remake");
+  assert.equal(detail.editRemake, undefined);
+  assert.equal(h.storage.has("remake-source"), false);
+  assert.equal(h.nav.length, 0);
   const { jobView } = h.api;
   const remake = jobView({ ...detail.data.job, createdAt: "2026-11-20T00:00:00Z", input: { ...detail.data.job.input, prompt: "一键复刻：标题\n文案" } });
   assert.equal(remake.kindText, "一键复刻");

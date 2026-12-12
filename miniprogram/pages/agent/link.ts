@@ -6,10 +6,8 @@ import { MAX_ATTACHED, MAX_MATERIALS } from "./constants";
 import type { HotVideo } from "../../services/hot-video-types";
 import type { Job, Row, Asset } from "../../services/types";
 
-// 一键复刻 as an Agent skill (link: true): a pasted Douyin share link is read
-// into the project first — the same import 一键复刻 uses (no watermark, kept
-// as the user's material) — then the message goes with that video attached,
-// so the Agent watches it (视频理解) and writes an edit of it.
+// Chat analysis reads a pasted Douyin video into the project. 一键复刻
+// sends its link to the shared remake page and avoids this second import.
 
 const LINK = /(?:https?:\/\/)?(?:[a-z]+\.)?(?:iesdouyin|douyin)\.com\/[^\s，。！]+/i;
 // What a Douyin share text wraps around the link ("4.12 abc:/ 【标题】#话题 …
@@ -37,7 +35,7 @@ export function ownWords(text: string, bare = "复刻这个视频") {
   return rest.replace(/^[\s，,。！!]+|[\s，,]+$/g, "") || bare;
 }
 
-type Page = Parameters<typeof join>[0] & { data: { prompt: string; pinnedSkills?: { id: string }[] } };
+type Page = Parameters<typeof join>[0] & { data: { prompt: string; pinnedSkills?: { id: string; starter?: string }[] } };
 
 // The video of the link in the project and the message's attachments; the
 // words to send, from the composer as it is now (typed on meanwhile), the

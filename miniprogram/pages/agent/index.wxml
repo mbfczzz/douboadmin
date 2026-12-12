@@ -159,14 +159,11 @@
     </view>
   </scroll-view>
   <view wx:if="{{!busy&&!replying&&!editing&&!uploading&&!voiceBusy&&!voiceMode&&!mentionOpen&&!starting&&!choosing&&(attached.length||prompt)}}" class="skill-actions">
-    <view wx:if="{{pinnedOn.remake&&remakeSummary&&attached.length}}" class="subject-summary" bindtap="openRemake" aria-role="button">
-      <text>{{remakeSummary}}</text><t-icon name="edit" size="15" />
-    </view>
-    <block wx:else><view wx:for="{{suggest.choose(actions,attached,prompt,pinnedSkills,linkPattern,pinnedOn.douyin&&accountPattern)}}" wx:key="label" class="skill-action"
+    <view wx:for="{{suggest.choose(actions,attached,prompt,pinnedSkills,linkPattern,pinnedOn.douyin&&accountPattern)}}" wx:key="label" class="skill-action"
       data-id="{{item.id}}" data-value="{{item.value}}" bindtap="useSkillAction" hover-class="starter-pressed"
-      aria-role="button" aria-label="{{(pinnedOn[item.id]||item.id==='subtitles'||item.id==='subtitle-menu'?'':'固定技能，')+item.label}}">
+      aria-role="button" aria-label="{{(pinnedOn[item.id]||item.id==='remake'||item.id==='subtitles'||item.id==='subtitle-menu'?'':'固定技能，')+item.label}}">
       <text>{{item.label}}</text><t-icon wx:if="{{actions.video.length<4||!attached.length}}" name="arrow-right-up" size="12" />
-    </view></block>
+    </view>
   </view>
   <view wx:if="{{current||priceHint}}" class="agent-bar">
     <view wx:if="{{current}}" class="model-pill {{models.length>1?'':'solo'}}" bindtap="openModels" hover-class="{{models.length>1?'icon-pressed':''}}" aria-role="button" aria-label="{{'对话模型：'+current.name+(models.length>1?'，点按切换':'')}}">
@@ -221,7 +218,7 @@
     <view class="composer-row">
       <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{materials}}" max="{{limit}}" grow="{{compactComposer?3:5}}"
-          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,remakeSummary)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
+          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
           bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
       </voice-input>
       <text wx:if="{{!voiceMode&&!voiceBusy&&!(current||priceHint)&&prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="composer-count {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
@@ -235,7 +232,6 @@
 <include src="./parts/projects.wxml" />
 <include src="./parts/models.wxml" />
 <include src="./parts/skills.wxml" />
-<include src="./parts/remake.wxml" />
 <ui-dialog id="ui-dialog" />
 <choice-sheet id="choice-sheet" />
 <audio-recorder show="{{recordOpen}}" max="{{recordMax}}" min="{{recordMin}}" src="{{recordSrc}}" length="{{recordLength}}" bind:close="closeRecord" bind:done="useRecording" />

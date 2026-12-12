@@ -2,170 +2,235 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { harness } = require("./harness.cjs");
 
-const subjects = [
-  { kind: "person", name: "女主人", look: "短发，穿针织衫", when: "0–10秒" },
-  { kind: "person", name: "男顾客", look: "戴眼镜", when: "2–6秒" },
-  { kind: "other", name: "橘猫", look: "白色短毛", when: "3–5秒" },
-  { kind: "product", name: "保温杯", look: "红色", when: "1–4秒" },
-];
+const plain = (value) => JSON.parse(JSON.stringify(value));
 const tap = (dataset = {}) => ({ currentTarget: { dataset } });
-const photo = (id) => ({ id, isImage: true, data: { type: "image/png", url: "photo" } });
-const clip = (id) => ({ id, isVideo: true, data: { type: "video/mp4", url: "video" } });
+const tick = () => new Promise(setImmediate);
+const photo = (id) => ({ id, isImage: true, data: { type: "image/jpeg", url: "https://fixture.test/" + id } });
+const clip = (id, duration = 10) => ({ id, isVideo: true, data: { type: "video/mp4", url: "https://fixture.test/" + id, duration } });
 const video = clip("a".repeat(32));
-const next = () => new Promise((r) => setImmediate(r));
-function setup(list = [video, photo("x"), photo("y")]) {
-  const h = harness(), page = h.page("agent");
-  const service = h.service("hot-breakdown");
-  const data = h.service("../pages/agent/materials").materialData([clip("old"), photo("first"), ...list]);
-  const session = { id: "p", version: 1, data: { skill: "general", skills: ["remake"], assets: data.materials.map((m) => m.id) } };
-  const skills = [{ id: "remake", link: true }];
-  page.setData({
-    ...data, session, skills, attached: data.materials.slice(2),
-    ...h.service("../pages/agent/skills").skillState(skills, ["remake"]),
-  });
-  const calls = [];
-  h.service("request").request = async (path, method, body) => {
-    calls.push([path, method, body?.assetId]);
-    return { status: "done", result: { subjects } };
+const link = "https://v.douyin.com/abc/";
+const subjects = [
+  { name: "女生", kind: "person", look: "短发", when: "0-10秒" },
+  { name: "大衣", kind: "product", look: "深灰", when: "2-10秒" },
+];
+const breakdown = { subjects, shots: [{ start: 0, end: 10, scene: "窗边", action: "【女生】转身展示【大衣】", camera: "中景" }] };
+function setup(files = [], pins = []) {
+  const h = harness(), agent = h.page("agent"), imports = [], drafts = [], scripts = [], submitted = [], clips = [];
+  const materials = h.service("../pages/agent/materials").materialData([clip("old"), photo("old-photo"), ...files]);
+  const session = { id: "proj", version: 1, data: { skill: "general", skills: pins, assets: materials.materials.map((m) => m.id) } };
+  const skills = [{ id: "remake", name: "一键复刻", link: true }, { id: "optimize", name: "优化" }];
+  agent.setData({ ...materials, session, skills, attached: materials.materials.slice(2),
+    ...h.service("../pages/agent/skills").skillState(skills, pins) });
+  const models = [
+    { id: "v", key: "arkvideo:test", name: "视频", kind: "video", referenceTypes: ["image", "video"], modes: ["omni_ref"],
+      durations: [5, 10], resolutions: ["720p"], ratios: ["9:16", "16:9"], settings: {} },
+    { id: "c", name: "编剧", kind: "chat" },
+  ];
+  h.service("../utils/config-cache").loadConfig = async () => ({ models });
+  h.service("reference-clip").longestReference = async () => 15;
+  h.service("reference-clip").referenceClip = async (id, model) => { clips.push([id, model.id]); return "muted"; };
+  const routes = [];
+  h.wx.redirectTo = (o) => routes.push(o.url);
+  h.api.request = async (path, method, body) => {
+    assert.equal(path, "/hot/link");
+    assert.equal(body.text, link);
+    return { id: "7301", title: "穿搭", duration: 10, publishedAt: "2026-01-01", text: "试穿" };
   };
-  return { h, page, service, calls };
+  h.service("request").request = async (path, method, body) => {
+    imports.push({ path, method, body });
+    return { id: "task" };
+  };
+  h.service("hot-breakdown").fetchBreakdown = async () => breakdown;
+  h.service("hot-import").remakeBrief = async (...args) => {
+    drafts.push(plain(args));
+    return { prompt: args[3] ? "编辑@视频1，女生替换为@图片1" : "参考@视频1 复刻", width: 1200, height: 800 };
+  };
+  h.service("ai-script").writeScript = async (instruction, alive, model) => {
+    scripts.push([instruction, model]);
+    return instruction.includes("女生替换为@图片1") ? "编辑@视频1，@图片1 的女生转身" : "参考@视频1 复刻";
+  };
+  h.api.submitInput = async (input, channel) => {
+    assert.equal(channel, "remake");
+    submitted.push(plain(input));
+    return { id: "gen", input, status: "queued" };
+  };
+  async function originalPage(fromAgent) {
+    const page = h.page("remake");
+    page.loadPicks = async () => {};
+    const token = fromAgent && h.nav[0].url.split("?entry=")[1];
+    page.onLoad(token ? { entry: token } : {});
+    page.onShow();
+    await tick();
+    return page;
+  }
+  async function details() {
+    assert.deepEqual(routes, ["/pages/task-detail/index?id=task"]);
+    const page = h.page("task-detail");
+    page.onLoad({ id: "task" });
+    page.setData({ job: { id: "task", status: "succeeded", resultAssetId: video.id,
+      input: { kind: "import", purpose: "remake", sourceId: "u" + video.id, duration: 10, assets: [], prompt: "一键复刻：我上传的视频" } } });
+    await Promise.all([page.loadSwaps(), page.loadRemakeModels()]);
+    await tick();
+    return page;
+  }
+  return { h, agent, imports, routes, drafts, scripts, clips, submitted, originalPage, details };
 }
 
-test("uploaded video uses the existing owner-scoped breakdown and binds distinct subjects by project numbers", async () => {
-  const { h, page, calls } = setup();
-  await page.inspectRemake();
-  assert.deepEqual(calls, [["/hot/videos/u" + video.id + "/breakdown", "POST", video.id]]);
-  assert.equal(page.data.remakeActive, -1);
-  assert.ok(page.data.remakeRows.every((s) => !s.pick));
-  page.focusSubject(tap({ index: 1 }));
-  page.bindSubject(tap({ id: "y" }));
-  page.focusSubject(tap({ index: 3 }));
-  page.bindSubject(tap({ id: "x" }));
-  page.confirmSubjects(tap());
-  assert.equal(page.data.remakeOpen, false);
-  assert.equal(page.data.remakeSummary, "男顾客 → 图片3、保温杯 → 图片2");
-  assert.equal(calls.length, 1, "confirm does not submit a job");
-  const { selectedRemake } = h.service("../pages/agent/remake");
-  const text = selectedRemake(page);
-  assert.match(text, /编辑 @视频2/);
-  assert.match(text, /替换人物【男顾客】.*戴眼镜.*2–6秒.*@图片3/);
-  assert.match(text, /替换商品【保温杯】.*@图片2/);
-  assert.match(text, /女主人、橘猫保持原样/);
-  page.setData({ attached: page.data.attached.filter((m) => m.id !== "y") });
-  assert.equal(selectedRemake(page), null, "missing image reopens the picker instead of guessing");
-});
-
-test("single person is selected, clearing a photo and choosing manual description stay explicit", async () => {
-  const { h, page, service } = setup([video, photo("x")]);
-  service.rerunBreakdown = async () => ({ subjects: subjects.slice(0, 1) });
-  await page.inspectRemake();
-  assert.equal(page.data.remakeActive, 0);
-  assert.equal(page.data.remakeRows[0].pick, "x");
-  page.bindSubject(tap());
-  assert.equal(page.data.remakeRows[0].pick, "");
-  page.confirmSubjects(tap({ manual: true }));
-  assert.equal(h.service("../pages/agent/remake").selectedRemake(page), "");
-});
-
-test("multiple originals wait for a choice and a late result never overrides a newer choice", async () => {
-  const { page, service } = setup([video, clip("second")]);
-  const pending = {};
-  service.rerunBreakdown = (_, id) => new Promise((resolve) => { pending[id] = resolve; });
-  await page.inspectRemake();
-  assert.deepEqual(Object.keys(pending), []);
-  const a = page.chooseOriginal(tap({ id: video.id }));
-  const b = page.chooseOriginal(tap({ id: "second" }));
-  pending.second({ subjects: [subjects[2]] });
-  await b;
-  pending[video.id]({ subjects });
-  await a;
-  assert.equal(page.data.remakeRows.length, 1);
-  assert.equal(page.data.remakeRows[0].name, "橘猫");
-  const stale = page.chooseOriginal(tap({ id: video.id }));
-  await page.showSession("");
-  pending[video.id]({ subjects });
-  await stale;
-  assert.equal(page.data.remakeOpen, false);
-  assert.equal(page.data.remakeRows.length, 0);
-});
-
-test("link shortcut imports once, uses the Douyin breakdown and keeps the user's words", async () => {
-  const { h, page, calls } = setup([]);
-  const path = [];
-  h.api.request = async (url) => {
-    path.push(url);
-    if (url === "/hot/link") return { id: "7301" };
-    if (url.endsWith("/import")) return { id: "j", status: "succeeded", resultAssetId: video.id };
-    return video;
-  };
-  h.service("agent").updateSession = async (_, version, data) => ({ version: version + 1, data });
-  page.setData({ prompt: "https://v.douyin.com/x/ 保留对白" });
-  await page.useSkillAction(tap({ id: "remake", value: "" }));
-  await next();
-  assert.equal(page.data.prompt, "保留对白");
-  assert.equal(page.data.remakeRows.length, 4);
-  assert.deepEqual(calls, [["/hot/videos/7301/breakdown", "POST", video.id]]);
-  assert.equal(path.filter((s) => s.endsWith("/import")).length, 1);
-});
-
-test("failed or empty recognition can retry, never falls back to a guessed main character", async () => {
-  const { page, service } = setup();
-  service.rerunBreakdown = async () => { throw new Error("网络不可用"); };
-  await page.send();
-  await next();
-  assert.equal(page.data.remakeProblem, "网络不可用");
-  service.rerunBreakdown = async () => ({ subjects: [] });
-  await page.chooseOriginal(tap());
-  assert.match(page.data.remakeProblem, /没有识别/);
-  assert.equal(page.data.remakeSelection, null);
-  assert.equal(page.data.prompt, "");
-  assert.equal(page.data.busy, false);
-});
-
-test("a new photo joins the selected row and only Send submits the mapped chat message", async () => {
-  const { page, h } = setup([video, photo("unused"), clip("other")]);
-  const sent = [];
-  h.api.chooseReferenceFile = async () => ({ path: "local.jpg" });
-  h.api.upload = async () => photo("portrait");
-  h.service("agent").updateSession = async (_, version, data) => ({
-    version: version + 1, data: { ...page.data.session.data, ...data },
-  });
-  h.service("chat-model").chatModel = async () => ({ id: "vision", name: "模型", referenceTypes: ["image"] });
-  h.api.submitInput = async (input) => {
-    sent.push(input);
-    return { id: "job", input, status: "queued" };
-  };
-  page.load = async () => {};
-  page.setData({ prompt: "保留原声", model: "vision" });
-  await page.inspectRemake();
-  await page.chooseOriginal(tap({ id: video.id }));
-  page.focusSubject(tap({ index: 1 }));
-  await page.uploadSubject();
-  assert.equal(page.data.remakeRows[1].pick, "portrait");
-  assert.equal(page.data.remakeRows[0].pick, "");
-  page.confirmSubjects(tap());
-  assert.equal(sent.length, 0);
-  await page.send();
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].kind, "chat");
-  assert.deepEqual(Array.from(sent[0].assets), [video.id, "portrait"]);
-  assert.match(sent[0].prompt, /编辑 @视频2.*\n替换人物【男顾客】.*@图片3/);
-  assert.ok(sent[0].prompt.endsWith("保留原声"));
-  assert.equal(page.data.remakeSelection, null);
-  assert.equal(page.data.remakeSummary, "");
-});
-
-test("adding a video to a remake project opens analysis automatically, ordinary projects do not", async () => {
-  for (const pinned of [true, false]) {
-    const { page, h, calls } = setup([]);
-    if (!pinned) page.setData({ pinnedOn: {} });
-    h.service("../utils/work-picker").chooseSource = async () => "album";
-    h.api.chooseReferenceFiles = async () => [{ path: "clip.mp4" }];
-    h.api.upload = async () => video;
-    h.service("agent").updateSession = async (_, version, data) => ({ version: version + 1, data });
-    await page.addMaterial(tap({ kind: "video" }));
-    await next();
-    assert.equal(page.data.remakeOpen, pinned);
-    assert.equal(calls.length, pinned ? 1 : 0);
+test("Agent and standalone use identical preparation, replacement mapping, AI script and video payload", async () => {
+  async function run(viaAgent) {
+    const f = setup([video, photo("face")]);
+    if (viaAgent) {
+      f.agent.openSkills();
+      await f.agent.selectSkill(tap({ pin: true, id: "remake" }));
+      assert.equal(f.agent.data.skillsOpen, false);
+      assert.equal(f.agent.data.attached.length, 2);
+      assert.equal(f.agent.data.pinnedSkills.length, 0);
+      assert.match(f.h.nav[0].url, /^\/pages\/remake\/index\?entry=/);
+      assert.ok(!f.h.nav[0].url.includes(video.id));
+    }
+    const page = await f.originalPage(viaAgent);
+    if (!viaAgent) {
+      f.h.api.chooseReferenceFile = async () => ({ path: "clip.mp4", duration: 10 });
+      f.h.api.upload = async () => video;
+      await page.uploadVideo();
+      await tick();
+    }
+    assert.equal(f.imports.length, 1);
+    assert.equal(f.imports[0].path, "/remake/upload");
+    const task = await f.details();
+    assert.ok(task.data.swaps.every((r) => !r.pick));
+    f.h.service("choice").choose = async () => "face";
+    f.h.api.chooseReferenceFile = async () => ({ path: "face.jpg" });
+    f.h.api.upload = async () => photo("face");
+    await task.uploadSwap(tap({ index: 0 }));
+    await tick();
+    assert.equal(task.data.remakeLabels.face, "图片1");
+    assert.equal(task.data.optimized, true);
+    assert.equal(f.submitted.length + f.clips.length, 0);
+    await task.generateRemake();
+    assert.equal(f.submitted.length, 1);
+    const { sessionId, ...input } = f.submitted[0];
+    assert.equal(sessionId, viaAgent ? "proj" : undefined);
+    assert.equal(input.feature, "remake");
+    assert.deepEqual(input.assets, ["muted", "face"]);
+    return plain({ imports: f.imports, drafts: f.drafts, scripts: f.scripts, clips: f.clips, input });
   }
+  assert.deepEqual(await run(true), await run(false));
+});
+
+test("an Agent link goes straight to one remake import and keeps the draft and original request separate", async () => {
+  const f = setup();
+  const prompt = link + " 保留对白";
+  f.agent.setData({ prompt });
+  await f.agent.useSkillAction(tap({ id: "remake" }));
+  const page = await f.originalPage(true);
+  page.onShow();
+  await tick();
+  assert.equal(f.imports.length, 1);
+  assert.equal(f.imports[0].path, "/hot/videos/7301/import");
+  assert.equal(f.imports[0].body.purpose, "remake");
+  assert.equal(f.agent.data.prompt, prompt);
+  assert.doesNotMatch(f.h.nav[0].url, /douyin|保留对白/);
+  const task = await f.details();
+  assert.match(f.scripts[0][0], /用户补充要求（优先）：保留对白/);
+  assert.equal(task.data.candidateCount, 0);
+  assert.equal(f.submitted.length, 0);
+});
+
+test("project references are re-numbered after selecting subjects, not guessed from upload order", async () => {
+  const f = setup([video, photo("coat"), photo("face")], ["remake"]);
+  f.agent.setData({ prompt: "编辑@视频2，女生用@图片3，大衣用@图片2" });
+  await f.agent.send();
+  await f.originalPage(true);
+  const task = await f.details();
+  assert.equal(task.data.unboundNote, true);
+  await task.generateRemake();
+  assert.equal(f.submitted.length + f.scripts.length, 0);
+  f.h.service("choice").choose = async () => "coat";
+  await task.uploadSwap(tap({ index: 1 }));
+  assert.equal(task.data.unboundNote, true);
+  f.h.service("choice").choose = async () => "face";
+  await task.uploadSwap(tap({ index: 0 }));
+  await tick();
+  assert.deepEqual(f.drafts.at(-1)[5], ["face", "coat"]);
+  assert.match(f.scripts.at(-1)[0], /编辑@视频1，女生用@图片1，大衣用@图片2/);
+  assert.equal(task.data.unboundNote, false);
+  await task.clearSwap(tap({ index: 1 }));
+  assert.equal(task.data.unboundNote, true);
+});
+
+test("several originals wait for a choice, cancelling or leaving a project creates no task", async () => {
+  const f = setup([video, clip("other")]);
+  f.h.service("choice").choose = async () => null;
+  await f.agent.openRemake();
+  assert.equal(f.h.nav.length, 0);
+  let done;
+  f.h.service("choice").choose = () => new Promise((resolve) => { done = resolve; });
+  const opening = f.agent.openRemake();
+  f.agent.setData({ session: null });
+  done("other");
+  await opening;
+  assert.equal(f.h.nav.length, 0);
+  f.h.service("choice").choose = async () => "other";
+  await f.agent.openRemake();
+  await f.originalPage(true);
+  assert.equal(f.imports[0].body.video, "other");
+});
+
+test("the quick start and slash grid can open remake without creating a chat project", async () => {
+  for (const how of ["quick", "slash"]) {
+    const { agent, h } = setup([]);
+    agent.setData({ session: null });
+    if (how === "quick") await agent.newProject(tap({ id: "remake" }));
+    else {
+      agent.input({ detail: { value: "/", cursor: 1 } });
+      await agent.selectSkill(tap({ id: "remake", pin: true }));
+    }
+    assert.equal(h.nav[0].url, "/pages/remake/index");
+    assert.equal(h.sent.length, 0);
+  }
+});
+
+test("overlong videos cannot start a remake via Agent, and handoffs are scoped to one account", async () => {
+  const f = setup([clip("long", 16)]);
+  await f.agent.openRemake();
+  const page = await f.originalPage(true);
+  assert.equal(page.data.tooLong, true);
+  assert.equal(f.imports.length, 0);
+  const service = f.h.service("remake-entry");
+  const key = service.passRemake({ note: "私有草稿", pictures: [], link: "" });
+  f.h.storage.set("douboSession", { userId: "other" });
+  assert.equal(service.takeRemake(key), undefined);
+});
+
+test("text-only, diagnosis, unrelated skills and revisions stay in chat", () => {
+  const f = setup([video], ["remake"]);
+  const { wantsRemake } = f.h.service("../pages/agent/remake");
+  for (const prompt of ["只反推这个视频", "帮我优化提示词：一键复刻", "为什么脸没换", "如何复刻这条视频"]) {
+    f.agent.setData({ prompt });
+    assert.equal(wantsRemake(f.agent), false);
+  }
+  f.agent.setData({ prompt: "复刻这个视频", editing: "prior" });
+  assert.equal(wantsRemake(f.agent), false);
+  f.agent.setData({ editing: "", pinnedOn: { optimize: true } });
+  assert.equal(wantsRemake(f.agent), false);
+});
+
+test("old pinned projects also open the tool, and double taps cannot replace a pending handoff", async () => {
+  const f = setup([video], ["remake"]);
+  f.agent.openSkills();
+  await f.agent.selectSkill(tap({ pin: true, id: "remake" }));
+  await f.agent.openRemake();
+  assert.equal(f.h.nav.length, 1);
+  await f.originalPage(true);
+  assert.equal(f.imports.length, 1);
+  assert.equal(f.imports[0].body.video, video.id);
+});
+
+test("bare picture numbers and full-width @ are remapped, material counts are left alone", () => {
+  const { h } = setup();
+  const { remakeNote } = h.service("remake-entry");
+  const entry = { note: "视频2里用图片4，配合＠图片3。图片2张", video: { label: "视频2" },
+    pictures: [{ label: "图片3", id: "face" }, { label: "图片4", id: "coat" }] };
+  assert.equal(remakeNote(entry, ["face", "coat"]).text, "@视频1里用@图片2，配合@图片1。图片2张");
 });

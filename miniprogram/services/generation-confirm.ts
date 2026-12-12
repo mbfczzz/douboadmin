@@ -7,7 +7,11 @@ import type { Asset, Input, Model, Row } from "./types";
 // Every picture or video is confirmed before it is made, free ones too, in
 // one dialog: what will be made (生成参数) above what it costs (积分), and
 // anything to heed (a length changed, a reference video limit) between.
-export type BudgetDetails = { rows: { label: string; value: string; media?: DialogMedia[] }[]; notes: string[] };
+export type BudgetDetails = {
+  rows: { label: string; value: string; media?: DialogMedia[] }[];
+  notes: string[];
+  confirmScript?: (units: number, perToken: boolean) => Promise<boolean>;
+};
 type Billing = { caption: string; amount?: string; rows: { label: string; value: string }[]; footer: string };
 
 const KINDS = [["image", "图片"], ["video", "视频"], ["audio", "音频"]] as const;

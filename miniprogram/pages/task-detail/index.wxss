@@ -219,7 +219,7 @@ button.retry-pill::after {
 .live-stage .stage-note {
   margin: 0;
 }
-/* 一键复刻: the prepared task continues in the editor. */
+/* 一键复刻 */
 .remake-ready {
   display: flex;
   align-items: center;
@@ -231,7 +231,7 @@ button.retry-pill::after {
 }
 button.remake-go {
   flex: none;
-  padding: 0 28px;
+  padding: 0 20px;
 }
 .remake-copy {
   flex: 1;
@@ -240,6 +240,14 @@ button.remake-go {
   flex-direction: column;
   gap: 6px;
 }
+.remake-note {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
 .remake-edit {
+  flex: none;
   color: var(--ui-link);
 }

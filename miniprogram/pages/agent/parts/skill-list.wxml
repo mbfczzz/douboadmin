@@ -7,7 +7,7 @@
     <view wx:for="{{group.items}}" wx:key="id" class="skill-option {{skillsOpen&&pinnedOn[item.id]?'on':''}}"
       style="--skill-light:{{skillIcons[item.id].light||'#373c49'}}"
       data-id="{{item.id}}" data-pin="{{skillsOpen}}" bindtap="selectSkill" hover-class="starter-pressed"
-      aria-role="{{skillsOpen&&!item.tool?'radio':'button'}}" aria-checked="{{skillsOpen&&!!pinnedOn[item.id]}}" aria-label="{{item.label}}">
+      aria-role="{{skillsOpen&&!item.tool&&item.id!=='remake'?'radio':'button'}}" aria-checked="{{skillsOpen&&!!pinnedOn[item.id]}}" aria-label="{{item.label}}">
       <view class="option-art"><include src="./skill-icon.wxml" /></view>
       <text>{{item.name}}</text>
       <view wx:if="{{skillsOpen&&pinnedOn[item.id]}}" class="option-check" aria-hidden="true"><t-icon name="check" size="12" /></view>

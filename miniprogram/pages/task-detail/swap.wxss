@@ -110,6 +110,14 @@
   height: 100%;
   border-radius: 12px;
 }
+.swap-ref {
+  position: absolute;
+  bottom: 1px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: #0009;
+  color: var(--ui-text);
+}
 .swap-clear {
   position: absolute;
   top: -6px;

@@ -2,8 +2,23 @@ package hotvideo
 
 import (
 	"doubo/server/internal/vision"
+	"regexp"
 	"strings"
 )
+
+// Only a separately identified garment may dress a person. Handheld
+// products, bags and shoes have their own bindings, not a wardrobe role.
+var garment = regexp.MustCompile(`(?i)服装|衣服|穿搭|上衣|外套|大衣|毛衣|卫衣|衬衫|t恤|羽绒服|风衣|西装|西服|连衣裙|半身裙|长裙|短裙|裤子|长裤|短裤|牛仔裤|针织衫|夹克|旗袍|礼服`)
+
+func wardrobeRefs(b *vision.Breakdown, swaps []Swap) []string {
+	var refs []string
+	for _, s := range swaps {
+		if kindOf(b, s.Name) == "product" && garment.MatchString(s.Name) {
+			refs = append(refs, pictureOf(b, s))
+		}
+	}
+	return refs
+}
 
 // A long remake follows @视频1 cut by cut, and at each cut the model drifts
 // back to the original people and products: only the first shots keep the
@@ -33,8 +48,8 @@ func lockRules(b *vision.Breakdown, images int, swaps []Swap) (head, tail string
 	if len(things) > 0 {
 		head += "主体严格匹配：" + strings.Join(things, "、") + "在全片每一个镜头里都保持图片中的同一款，颜色、材质、款式和细节始终不变，不能换回@视频1中原来的样子。"
 	}
-	if len(people) > 0 && len(things) > 0 {
-		head += "人物图片只用来确定长相和发型；衣着以" + strings.Join(things, "、") + "为准，不要换成人物图片里的衣服。"
+	if clothes := wardrobeRefs(b, swaps); len(people) > 0 && len(clothes) > 0 {
+		head += "人物图片只用来确定长相和发型；衣着以" + strings.Join(clothes, "、") + "为准，不要换成人物图片里的衣服。"
 	}
 	face := ""
 	if len(people) > 0 {

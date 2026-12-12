@@ -1,6 +1,6 @@
 // <choice-sheet id="choice-sheet" />: the page's own dark sheet for a few
 // ways to go on (services/choice.ts opens it); closed: none chosen.
-type ChoiceItem = { key: string; title: string; hint?: string; icon?: string; glyph?: string; off?: boolean }; // off: shown dimmed (a tap still says why)
+import type { Choice as ChoiceItem } from "../../services/choice";
 type ChoiceSelf = {
   data: { visible: boolean; title: string; items: ChoiceItem[] };
   setData(v: Record<string, unknown>): void;

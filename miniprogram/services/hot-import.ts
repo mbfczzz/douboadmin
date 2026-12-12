@@ -5,8 +5,7 @@ import type { Breakdown } from "./hot-breakdown";
 
 // 一键复刻 runs as a task in the queue: the server saves the original without
 // watermark into the user's materials and breaks it down (hook, shots,
-// selling points). When it is done, the task page hands it to the editor's
-// 一键复刻 preset (pages/create/feature.ts writes the description).
+// selling points). Its task page prepares and edits the description in place.
 
 // What 一键复刻 hands the editor about the original.
 export type RemakeSource = {
@@ -61,27 +60,4 @@ export function remakeBrief(job: string, seconds: number, limit: number, images:
   const picture = (s: Swap) => Number(s.ref.replace("@图片", ""));
   const body = { job, seconds, limit, images, pictures, swaps: swaps.map((s) => ({ name: s.name, picture: picture(s) })) };
   return request<RemakeBrief>("/remake/prompt", "POST", body);
-}
-
-// Opens the editor's preset with the saved video (@视频1) and pictures (@图片N).
-export function remakeHandoff(job: Job, breakdown: Breakdown | null, chosen?: { swaps: Swap[]; pictures: string[] }, ratio = "9:16") {
-  const original = remakeOriginal(job);
-  const pictures = chosen ? chosen.pictures : job.input.assets || [];
-  const refs = pictures.map((_, i) => "@图片" + (i + 1)).join("、");
-  const swap = chosen?.swaps.length
-    ? chosen.swaps.map((s) => `把${s.name}换成${s.ref}`).join("，")
-    : refs ? `把片中的商品或人物换成${refs}中的商品或人物` : "";
-  const source: RemakeSource = { ...original, breakdown, images: pictures.length, swaps: chosen?.swaps };
-  wx.setStorageSync(REMAKE_SOURCE_KEY, source);
-  wx.setStorageSync("edit-draft", {
-    kind: "video",
-    // Replacing: an edit of the original (as 生成同款 writes it); else a remake from it.
-    prompt: swap
-      ? `编辑@视频1：${swap}；其余动作、机位、构图、节奏和场景保持原片不变。视频主题：${original.title}`
-      : `参考@视频1的画面内容、镜头运动和节奏，复刻一条同款视频。视频主题：${original.title}`,
-    ratio,
-    resolution: "",
-    duration: Math.round(original.duration) || 5,
-    assets: [job.resultAssetId, ...pictures],
-  });
 }

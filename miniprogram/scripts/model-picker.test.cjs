@@ -35,12 +35,12 @@ test("生成同款 offers the models that take the original video and uses the p
   assert.equal(ids(page.data.remakeModels), "both,video-only");
   assert.equal(page.data.remakeModel, "both");
   // With a picture, a pick that cannot take it says so instead of switching.
-  page.chooseRemakeModel({ detail: { id: "video-only" } });
+  await page.chooseRemakeModel({ detail: { id: "video-only" } });
   page.setData({ assets: [{ id: "pic", isImage: true, data: { type: "image/jpeg", size: 1 } }] });
   await page.generateRemake();
   assert.equal(submitted.length, 0);
   assert.match(toasts.at(-1), /video-only 不能同时带上原视频和这些图片/);
-  page.chooseRemakeModel({ detail: { id: "both" } });
+  await page.chooseRemakeModel({ detail: { id: "both" } });
   await page.generateRemake();
   assert.equal(submitted[0].model, "both");
   assert.equal(h.wx.getStorageSync("model-pick:remake"), "both", "remembered");
@@ -107,11 +107,11 @@ test("an original longer than the chosen model's reference limit is refused, nam
   h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "src", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：t", duration: 20, assets: [] } } });
-  page.chooseRemakeModel({ detail: { id: "sd20" } });
+  await page.chooseRemakeModel({ detail: { id: "sd20" } });
   await page.generateRemake();
   assert.equal(submitted.length, 0);
   assert.match(toasts.at(-1), /原视频 20 秒，Seedance 2\.0 最长只能参考 15 秒的视频，生成不了，可换成 Seedance 2\.5/);
-  page.chooseRemakeModel({ detail: { id: "sd25" } });
+  await page.chooseRemakeModel({ detail: { id: "sd25" } });
   await page.generateRemake();
   assert.equal(submitted[0].model, "sd25");
   assert.equal(submitted[0].assets[0], "src-muted");
@@ -126,7 +126,7 @@ test("生成同款 offers the official Seedance models first: they mark pictures
   await page.loadRemakeModels();
   assert.equal(ids(page.data.remakeModels), "ark,relay,video-only");
   assert.equal(page.data.remakeModel, "ark");
-  const { remakeInstruction } = h.service("../pages/create/remake-brief");
+  const { remakeInstruction } = h.service("remake-brief");
   const brief = remakeInstruction({ title: "t", text: "", duration: 10, images: 1, swaps: [{ name: "主角", kind: "person", look: "长发", ref: "@图片1" }] }, 10, 2000);
   assert.match(brief, /编辑@视频1：仅将@视频1中的某人替换为@图片N中的人物[^]*脸部必须和@图片N完全一样，这是最重要的要求[^]*图片不作为开场画面/);
 });

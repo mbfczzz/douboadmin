@@ -80,7 +80,11 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		}
 		// Even a plain video plan may have dropped the user's no-subtitle
 		// request. Keep its prefix outside the source and face instructions.
-		full := videoPrompt(plan.Prompt, question)
+		visual := plan.Prompt
+		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
+			visual = completeNumberedScenes(plan)
+		}
+		full := videoPrompt(visual, question)
 		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
 			return reply
 		}

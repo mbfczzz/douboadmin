@@ -3,7 +3,8 @@
     <view class="sheet-handle" />
     <view class="choice-head"><text>{{title}}</text><view class="choice-close" bindtap="close" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view></view>
     <view wx:for="{{items}}" wx:key="key" class="source-row {{item.off?'choice-off':''}}" data-key="{{item.key}}" bindtap="pick" hover-class="source-pressed" aria-role="button" aria-label="{{item.title}}">
-      <view class="source-row-icon">
+      <image wx:if="{{item.thumb}}" class="choice-thumb" src="{{item.thumb}}" mode="aspectFill" />
+      <view wx:else class="source-row-icon">
         <image wx:if="{{item.glyph}}" class="gl gl-20" src="{{item.glyph}}" />
         <t-icon wx:else name="{{item.icon}}" size="20" />
       </view>

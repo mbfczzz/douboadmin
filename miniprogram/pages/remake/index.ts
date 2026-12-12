@@ -1,7 +1,9 @@
 import { request, error, enterPage, replacePage } from "../../utils/api";
 import { hotView } from "../../services/hot-video";
 import { startRemake, startUploadRemake } from "../../services/hot-import";
-import { uploadHandlers } from "./upload";
+import { uploadHandlers, useUpload } from "./upload";
+import { passRemake, takeRemake } from "../../services/remake-entry";
+import type { RemakeEntry } from "../../services/remake-entry";
 import { longestReference } from "../../services/reference-clip";
 import { pickHandlers } from "./picks";
 import type { HotVideo } from "../../services/hot-video";
@@ -12,7 +14,7 @@ import type { HotVideo } from "../../services/hot-video";
 // 一键复刻 (after Clipcat's flow): a hot video (做同款) or a pasted Douyin link,
 // Starting adds a task
 // to the queue (services/hot-import.ts) that saves the original without
-// watermark and breaks it down; its task page then opens the editor.
+// watermark and breaks it down; its task page handles replacements and generation.
 Page({
   ...uploadHandlers,
   ...pickHandlers,
@@ -35,18 +37,29 @@ Page({
   },
   id: "",
   uploadId: "",
+  entry: undefined as RemakeEntry | undefined,
   pickRevision: 0,
   revision: 0,
   visible: true,
   destroyed: false,
   onLoad(query: Record<string, string>) {
+    this.entry = takeRemake(query.entry);
     this.id = query.id || "";
+    if (this.entry?.link) this.setData({ link: this.entry.link });
+    if (this.entry?.link || this.entry?.video) this.setData({ loading: true });
   },
   onShow() {
     this.visible = true;
     enterPage(this);
-    if (this.id && !this.data.video) void this.load();
-    void this.loadPicks();
+    if (this.entry?.video && this.data.loading && !this.revision) {
+      const original = this.entry.video;
+      const run = ++this.revision;
+      void longestReference().catch(() => 0).then((limit) => {
+        if (this.revision === run) useUpload(this, original, limit);
+      });
+    } else if (this.entry?.link && !this.revision) void this.load();
+    else if (this.id && !this.data.video && !this.data.loading) void this.load();
+    if (!this.data.loading && !this.data.video) void this.loadPicks();
   },
   onHide() {
     this.visible = false;
@@ -87,7 +100,7 @@ Page({
     wx.getClipboardData({ success: (r) => this.setData({ link: r.data.slice(0, 500) }) });
   },
   readLink() {
-    if (this.data.loading) return;
+    if (this.data.loading || this.data.uploadingVideo || this.data.busy) return;
     if (!this.data.link.trim()) return error(new Error("请粘贴抖音视频的分享链接"));
     this.id = "";
     void this.load();
@@ -95,6 +108,7 @@ Page({
   change() {
     this.id = "";
     this.uploadId = "";
+    if (this.entry) this.entry = { ...this.entry, link: "", video: undefined };
     this.revision++;
     this.setData({ video: null, seconds: 0, tooLong: false, imagePost: false, link: "", loadError: "", loading: false });
   },
@@ -108,7 +122,9 @@ Page({
         ? await startUploadRemake(this.uploadId, { title: video.title, duration: this.data.seconds }, pictures)
         : await startRemake(video.id, { title: video.title, text: video.text, duration: video.duration }, pictures);
       // The task page replaces this one, so Back does not return here.
-      if (!this.destroyed) replacePage(this, "/pages/task-detail/index?id=" + job.id);
+      if (this.destroyed) return;
+      if (this.entry) passRemake(this.entry, job.id);
+      replacePage(this, "/pages/task-detail/index?id=" + job.id);
     } catch (e) {
       if (!this.destroyed) error(e);
     } finally {

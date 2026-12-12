@@ -36,9 +36,79 @@ func TestEverySkillReachesTheChatRequestOnce(t *testing.T) {
 		if !strings.Contains(system, "【"+skill.Name+" · "+skill.Output+"】") {
 			t.Errorf("%s lacks its output type", skill.ID)
 		}
+		if strings.Count(system, core.AgentDirection(session.Skills, j.Input.Prompt)) != 1 {
+			t.Errorf("%s lost or duplicated its directing notes", skill.ID)
+		}
 	}
 	if len(seen) != len(core.AgentSkills) || len(seen) != 25 {
 		t.Fatal("check skill coverage", len(seen))
+	}
+}
+
+func TestDirectSkillRequestUsesQueuedMethodAndActualMaterialNumber(t *testing.T) {
+	s, p, j, bodies := directFixture(t, `{"choices":[{"message":{"content":"给你一版。"}}],"usage":{"prompt_tokens":2400,"completion_tokens":8}}`, 200)
+	ctx := t.Context()
+	for _, id := range []string{"other", "coat"} {
+		_, err := s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": "image/jpeg"})}, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	session := core.AgentSession{Skill: "general", Skills: []string{"adfilm"}, Assets: []string{"other", "coat"}}
+	_, err := s.Put(ctx, "agent_sessions", core.Record{ID: "project", Owner: "u", Data: core.Data(session)}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := p.model(ctx, "ds")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.ReferenceTypes = []string{"image"}
+	model, _ := s.Get(ctx, "models", "ds")
+	model.Data = core.Data(m)
+	if _, err := s.Put(ctx, "models", model, model.Version); err != nil {
+		t.Fatal(err)
+	}
+	j.Input.SessionID, j.Input.Assets = "project", []string{"coat"}
+	j.Input.AgentTurn = &core.AgentTurn{Skills: []string{"optimize"}}
+	j.Input.Prompt = "写一段穿搭知识解说的视频提示词：美拉德穿搭为什么显高级？"
+	if _, err := p.Generate(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	if len(*bodies) != 1 {
+		t.Fatal("extra request", len(*bodies))
+	}
+	msgs := (*bodies)[0]["messages"].([]any)
+	system := msgs[0].(map[string]any)["content"].(string)
+	for _, want := range []string{"【本项目固定的技能：提示词优化】", "只改变一个变量", "衣摆才回落", "【本轮仅回复文字】"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(system, "技能：广告大片。") || strings.Contains(system, "【引导用户】") {
+		t.Error("a later selection or unrelated follow-up leaked into the prompt")
+	}
+	parts := msgs[len(msgs)-1].(map[string]any)["content"].([]any)
+	text := parts[0].(map[string]any)["text"].(string)
+	if !strings.Contains(text, j.Input.Prompt) || !strings.Contains(text, "依次是：图片2") {
+		t.Fatal(text)
+	}
+}
+
+func TestOptimizingAnEditDraftDoesNotTriggerFaceReplacement(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	session := core.AgentSession{Skill: "general", Skills: []string{"optimize"}, Assets: []string{"v"}}
+	_, _ = s.Put(ctx, "assets", core.Record{ID: "v", Owner: "u", Data: core.Data(map[string]string{"type": "video/mp4"})}, 0)
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "s", Owner: "u", Data: core.Data(session)}, 0)
+	job := core.NewJob("u", "draft", core.JobInput{Kind: "chat", SessionID: "s", Prompt: "把视频里的女主换成我，保留原片动作"})
+	system, _ := sessionSystem(ctx, s, job, session)
+	if !strings.Contains(system, "【本轮仅回复文字】") || !strings.Contains(system, "遮挡或转身") ||
+		strings.Contains(system, "【本轮原片编辑】") || strings.Contains(system, "【本轮人物替换】") {
+		t.Fatal("copywriting was treated as an edit job")
+	}
+	reply := "```plan\n" + `{"kind":"video","prompt":"编辑@视频1，保留原片动作。"}` + "\n```"
+	if got := markedPlan(ctx, s, job, reply); got != "编辑@视频1，保留原片动作。" {
+		t.Fatal(got)
 	}
 }
 

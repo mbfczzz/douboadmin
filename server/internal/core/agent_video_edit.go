@@ -14,10 +14,37 @@ func storyboardOnly(question string) bool {
 
 // A quoted draft may itself contain commands to remake a video. The
 // instruction preceding it controls whether this turn asks for a plan.
-var textRequest = regexp.MustCompile(`^(?:请|帮我|请帮我)?\s*(?:只检查|只诊断|只分析|只反推|只要文案|只要提示词|只优化.{0,6}提示词|(?:检查|诊断|优化)(?:一下)?(?:这段|以下|下面的)?提示词[：:])`)
+var (
+	textRequest   = regexp.MustCompile(`^(?:请|帮我|请帮我)?\s*(?:只检查|只诊断|只分析|只反推|只要文案|只(?:要|给我?|输出|写|推荐)[^，。；,]{0,18}提示词|只优化.{0,6}提示词)`)
+	promptRequest = regexp.MustCompile(`^(?:请|帮我|请帮我|给我|请给我)?\s*(?:写|推荐|生成|改写|优化|润色|检查|诊断|反推|设计)[^，。；,]{0,48}?提示词(?:$|[，。！、,\s])`)
+	planRequest   = regexp.MustCompile(`(?:出|给|写|改|生成|做|调整|更新|重写).{0,10}方案|(?:^|直接|按这个|照这个|(?:按|根据|照着).{0,10}(?:提示词|版本|这版|上一版)|然后|并|再|帮我|给我)(?:直接|请)?(?:生成|制作|出片|出图|做一条|做一张|做个视频)`)
+)
+
+// Commands inside a pasted draft are material to review, not a request
+// to generate. Only use the lead-in when deciding what to return.
+func requestLead(question string) string {
+	q := strings.TrimSpace(question)
+	if i := strings.IndexAny(q, "：\n"); i >= 0 {
+		q = q[:i]
+	}
+	// Don't split aspect ratios like 9:16.
+	if i := strings.IndexByte(q, ':'); i > 0 && (q[i-1] < '0' || q[i-1] > '9') {
+		q = q[:i]
+	}
+	return strings.TrimSpace(q)
+}
 
 func AgentTextOnly(question string) bool {
-	return textRequest.MatchString(strings.TrimSpace(question))
+	lead := requestLead(question)
+	if textRequest.MatchString(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") {
+		return true
+	}
+	// “生成一段视频提示词” asks for copy. “优化提示词，再出方案” also
+	// asks for a plan, so leave it on the normal plan path.
+	if match := promptRequest.FindStringIndex(lead); match != nil {
+		return !strings.Contains(lead[:match[1]], "方案") && !planRequest.MatchString(lead[match[1]:])
+	}
+	return false
 }
 
 // AgentRemakeEdit recognizes requests to reuse an actual project video:
@@ -39,6 +66,13 @@ func AgentRemakeEdit(question string, hasVideo bool) bool {
 // Resolve short edit follow-ups without forcing unrelated creations to
 // reuse a video just because the project still has an edit skill pinned.
 func AgentSkillQuestion(pinned []string, question string) string {
+	if len(pinned) == 1 && (pinned[0] == "optimize" || pinned[0] == "review") &&
+		!AgentTextOnly(question) && !planRequest.MatchString(requestLead(question)) {
+		if pinned[0] == "review" {
+			return "只诊断提示词：" + question
+		}
+		return "只优化提示词：" + question
+	}
 	edits := slices.Contains(pinned, "remake") || slices.Contains(pinned, "remix")
 	if !edits || AgentTextOnly(question) || storyboardOnly(question) || reportedFaceMiss(question) || AgentRemakeEdit(question, true) {
 		return question

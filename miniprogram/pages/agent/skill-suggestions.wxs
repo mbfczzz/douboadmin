@@ -32,7 +32,7 @@ function choose(actions, files, prompt, pinned, pattern, account) {
 function guide(skill, files, kind, upload) {
   if (skill.id === 'remake') {
     if (kind === 'image') return { text: '再添加想要复刻的原视频。', upload: 'video' };
-    if (kind === 'video' || (skill.link && kind === 'link')) return { text: '点「选替换主体」查看片中的人物和商品，给要替换的对象选图。' };
+    if (kind === 'video' || (skill.link && kind === 'link')) return { text: '点「一键复刻」在任务详情里选择要替换的主体。' };
   }
   return { text: skill.usage || skill.hint, upload: files.length || (skill.link && kind) ? '' : upload };
 }
@@ -67,7 +67,7 @@ var shortHint = {
   variants: '说主题，给你 3 个方向',
   thrifty: '想省积分做什么内容？'
 };
-function placeholder(pinned, files, fallback, mapped) {
+function placeholder(pinned, files, fallback) {
   var skill = pinned[pinned.length - 1];
   if (!skill) return '';
   var id = skill.id;
@@ -81,7 +81,7 @@ function placeholder(pinned, files, fallback, mapped) {
   if (id === 'remake' || id === 'teardown') {
     if (!video) return skill.link ? '加视频或粘贴抖音链接' : '请先添加视频';
     if (id === 'teardown') return '说说想拆解哪一段';
-    return mapped ? '可补充要求或直接发送' : '选替换主体，或说要换谁';
+    return '点一键复刻，选替换主体';
   }
   if (id === 'remix' && !video) return '先加视频，再说怎么改';
   return skill.placeholder || skill.usage || fallback || skill.hint || '';

@@ -123,7 +123,7 @@ test("non-replacement skill requests with an attached video bypass the subject p
     const { p, sent } = setup([prompt.includes("风格") ? "remix" : "remake"]);
     p.setData({ prompt, attached: [{ id: "v", isVideo: true, label: "视频1" }] });
     await p.send();
-    assert.equal(p.data.remakeOpen, false, prompt);
+    assert.equal(p.data.choosing, false, prompt);
     assert.equal(sent[0]?.prompt, prompt);
   }
 });

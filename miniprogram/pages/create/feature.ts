@@ -2,7 +2,7 @@ import { error } from "../../utils/api";
 import { writeScript, chatChoices } from "../../services/ai-script";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import { loadConfig } from "../../utils/config-cache";
-import { remakeInstruction } from "./remake-brief";
+import { remakeInstruction } from "../../services/remake-brief";
 import { loadCases, openCase } from "./feature-cases";
 import { ID_OPTIONS, idPrompt, loadIdCases, applyIdCase } from "./id-photo";
 import type { Option } from "./id-photo";

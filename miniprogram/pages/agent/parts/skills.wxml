@@ -3,7 +3,8 @@
     <view class="sheet-grip" />
     <view class="skills-head">
       <text class="skills-title">技能</text>
-      <text class="skills-count">{{pinnedSkills.length?'再点已选技能可取消':'单选'}}</text>
+      <view wx:if="{{pinnedOn.remake}}" class="skills-count" data-id="remake" bindtap="toggleSkill" aria-role="button">取消固定一键复刻</view>
+      <text wx:else class="skills-count">{{pinnedSkills.length?'再点已选技能可取消':'单选'}}</text>
       <view class="skills-close" bindtap="closeSkills" hover-class="starter-pressed" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view>
     </view>
     <scroll-view scroll-y class="skills-scroll" enhanced show-scrollbar="{{false}}">

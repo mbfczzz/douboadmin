@@ -27,9 +27,7 @@ import { skillHandlers, skillState, syncLegacySkills } from "./skills";
 import { skillFrames, skillIcons } from "./skill-art";
 import { asksForSubtitles, asksToRemoveSubtitles, openSound, openSubtitles, skillUpload, soundCommand, useSkillAction } from "./skill-actions";
 import { accountPattern, accountRequest, douyinLink, linkPattern } from "./link";
-import { importDraftLink, remakeHandlers, remakeState, selectedRemake } from "./remake";
-import { selectedFiles } from "./remake-draft";
-
+import { importDraftLink, openRemake, wantsRemake } from "./remake";
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
 // card that generates (generate.ts) from the project's materials.
@@ -44,12 +42,11 @@ Page({
   ...mentionHandlers,
   ...voiceHandlers,
   ...skillHandlers,
-  ...remakeHandlers,
+  openRemake,
   useSkillAction,
   openSubtitles,
   openSound,
   data: {
-    ...remakeState,
     navBottom: 68,
     compactComposer: false,
     models: [] as ChatModel[], // chat models to talk to (DeepSeek / 豆包)
@@ -117,6 +114,7 @@ Page({
   failed: false,
   loadVersion: 0,
   destroyed: false,
+  visible: true,
   historyPage: 1,
   history: [] as Job[],
   historyKey: "",
@@ -126,6 +124,7 @@ Page({
   streamClose: undefined as undefined | (() => void),
   follow: true,
   onShow() {
+    this.visible = true;
     this.onResize();
     showArt(this, (art) => ({ art: { product: art.skillProduct, store: art.skillStore, image: art.skillImage, general: art.skillGeneral } }));
     tab(this, 3);
@@ -146,6 +145,7 @@ Page({
     this.setData({ navBottom: navBottom(), compactComposer: !!height && height < 650 });
   },
   onHide() {
+    this.visible = false;
     this.loadVersion++;
     this.fetching = false;
     this.setData({ loadingOlder: false });
@@ -209,22 +209,18 @@ Page({
       if (this.destroyed || this.pendingSkills || project !== this.data.session?.id || original !== this.data.prompt || pins !== this.data.session?.data.skills?.join()) return;
       if (this.data.busy || this.data.uploading || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
     }
-    // 一键复刻 (a link skill): a pasted Douyin link is read into the project first.
+    if (wantsRemake(this)) return this.openRemake();
     const account = accountRequest(this.data.pinnedOn, this.data.prompt);
     if (!account && this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
-    const binding = account ? "" : selectedRemake(this);
-    if (binding === null) return;
     const draft = this.data.prompt;
-    const files = namedOnly(this.data.attached as Labelled[], binding + draft);
-    const attached = binding && this.data.remakeSelection ? selectedFiles(this.data.remakeSelection, files, draft) : files;
+    const attached = namedOnly(this.data.attached as Labelled[], draft);
     // Attachments alone ask for an analysis of them; audio alone (the Agent
     // does not hear it) needs a word on how to use it.
     const seen = attached.filter((m) => !m.isAudio);
     if (!this.data.prompt.trim() && attached.length && !seen.length) return error(new Error("说说这段音频怎么用，例如做背景音乐或口播"));
-    const submitted = binding ? [binding, draft].filter(Boolean).join("\n") :
-      draft.trim() ? draft : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
+    const submitted = draft.trim() ? draft : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
     if (Array.from(submitted).length > this.data.limit) {
-      return error(new Error((binding ? "加上主体替换要求后" : "") + "超出字数限制，请精简描述"));
+      return error(new Error("超出字数限制，请精简描述"));
     }
     if (!submitted) {
       error(new Error("请输入要发送的内容"));
@@ -233,7 +229,7 @@ Page({
     this.setData({ busy: true });
     try {
       const model = await chatModel(this.data.model);
-      if (this.destroyed || this.data.session?.id !== project || (binding && selectedRemake(this) !== binding)) return;
+      if (this.destroyed || this.data.session?.id !== project) return;
       if (model.id !== this.data.model) void this.loadModels(); // signed in again: show the picker
       if (!this.data.session) {
         const row = await createSession("general"); // a first message starts a free project
@@ -264,7 +260,7 @@ Page({
         replying: true,
       });
       if (this.data.prompt === draft || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
-      this.setData({ attached: [], editing: "", ...remakeState }); // the next message starts without them
+      this.setData({ attached: [], editing: "" }); // the next message starts without them
       await this.load(true);
       this.poll();
     } catch (e) {

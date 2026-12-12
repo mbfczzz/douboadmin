@@ -1,159 +1,201 @@
 import { openPage, openTask, error, submitInput } from "../../utils/api";
 import { loadConfig } from "../../utils/config-cache";
-import { longestVideo } from "../../services/model-names";
 import { rememberRows } from "../../utils/view-cache";
-import { readBreakdown } from "../../services/hot-breakdown";
-import { remakeBrief, remakeHandoff, remakeOriginal } from "../../services/hot-import";
-import { modelChoices, modelSettings, nearestRatio } from "../../services/creation/models";
-import { referenceError, creationMode, referenceSettings } from "../../services/creation/references";
-import type { Job, Row, Asset, Model } from "../../services/types";
-import type { Breakdown } from "../../services/hot-breakdown";
+import { nearestRatio } from "../../services/creation/models";
+import { referenceClip } from "../../services/reference-clip";
+import { remakeNote } from "../../services/remake-entry";
+import { chatChoices } from "../../services/ai-script";
 import { RequestError } from "../../services/errors";
-import { chosenSwaps } from "./swap";
-import { referenceClip, lengthProblem } from "../../services/reference-clip";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
-import type { Config } from "../../services/types";
+import { prepareRemake, remakeModels, remakeSpecs } from "./remake-plan";
+import { allowDraftChange, optimizeDraft, setDraft, stopOptimization, validateDraft } from "./remake-draft";
+import type { DraftPage } from "./remake-draft";
+import type { AssetView, Settings, Shape } from "./remake-plan";
+import type { Job, Config } from "../../services/types";
 import type { SwapRow } from "./swap";
 
-type AssetView = ReturnType<typeof import("./assets").assetViews>[number];
-type Page = {
-  data: {
-    job: (Job & { status: string }) | null;
-    busy: boolean;
-    swaps: SwapRow[];
-    assets: AssetView[];
-    loadingAssets: boolean;
-    swapUploading: number;
-    genericUploading: boolean;
-    remakeModel: string;
-    rebreaking: boolean;
-    swapLoaded: boolean;
-  };
-  breakdown?: Breakdown | null; // the subjects' (swap.ts)
-  shape?: Shape; // the original's size, once the video has loaded
-  destroyed: boolean;
-  visible: boolean;
-  setData(data: Record<string, unknown>): void;
-};
-
-const ready = (page: Page) => {
-  const job = page.data.job;
-  // (the subjects first: without them the pictures would go unassigned)
-  return job && page.data.swapLoaded && !page.data.busy && !page.data.rebreaking && !page.data.loadingAssets && page.data.swapUploading < 0 && !page.data.genericUploading && job.status === "succeeded" && job.resultAssetId ? job : null;
-};
-
-function pictureSwaps(job: Job, rows: SwapRow[], assets: AssetView[]) {
-  const pictures = assets.filter((a) => a.isImage).map((a) => a.id);
-  return rows.length ? chosenSwaps(rows) : { swaps: [], pictures: pictures.length ? pictures : job.input.assets || [] };
-}
-
-type Shape = { width: number; height: number };
-const STANDARD_RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16"];
 export { nearestRatio };
 
-// The video models that can take the original video (the 生成同款 choices).
-const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row<Asset>;
-// Strongest at keeping swapped people and products first: the official
-// Seedance models (方舟 direct, "arkvideo:"; their request marks the pictures
-// as reference images, where a relay may take one as the opening frame),
-// then models that take pictures alongside the original, the most pictures
-// first (else the admin's order).
-const keepsSwaps = (m: Model) =>
-  (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
-const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
-const remakeModels = (config: Config) => modelChoices(config.models, "video").filter((m) => !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
-
-// The server writes the description from the task's breakdown.
-async function remakeInput(job: Job, swapRows: SwapRow[], pictureAssets: AssetView[], chosen: string, shape?: Shape) {
-  const config = await loadConfig();
-  const { swaps, pictures } = pictureSwaps(job, swapRows, pictureAssets);
-
-  const models = modelChoices(config.models, "video").sort(byKeeping);
-  const references = [
-    { id: job.resultAssetId!, data: { type: "video/mp4", size: 0 } } as Row<Asset>,
-    ...pictures.map((id) => pictureAssets.find((a) => a.id === id) || ({ id, data: { type: "image/jpeg", size: 0 } } as Row<Asset>)),
-  ] as Row<Asset>[];
-  const picked = models.find((m) => m.id === chosen);
-  if (picked && referenceError(picked, references, true)) throw new Error(`${picked.name} 不能同时带上原视频和这些图片，请换个模型或少放几张图`);
-  const model = picked || models.find((m) => !referenceError(m, references, true));
-  if (!model) throw new Error(pictures.length ? "暂无同时支持原视频和这些图片的模型，请减少图片或联系管理员" : "暂无支持参考视频的模型，无法生成同款");
-  const original = remakeOriginal(job);
-  const tooLong = lengthProblem(original.duration, model, config.models);
-  if (tooLong) throw new Error(tooLong);
-  const s = modelSettings(model, { resolution: "", ratio: nearestRatio(model.ratios, shape), duration: Math.round(original.duration) || 5, assets: references });
-  // The original goes without its sound; the server writes the description meanwhile.
-  const [clip, brief] = await Promise.all([
-    referenceClip(job.resultAssetId!, model),
-    // The model's own length for the original (s.duration); a model listing no
-    // lengths: the original's, no longer than the video models make.
-    remakeBrief(job.id, s.duration || Math.min(longestVideo() || 120, Math.round(original.duration) || 5), Math.min(s.maxPromptChars, 20000), pictures.length, swaps, pictures),
-  ]);
-  // The original's shape as the server read it from the file, else as its cover (first frame) shows it.
-  const ratio = nearestRatio(model.ratios, brief.width && brief.height ? brief : shape);
-  return {
-    kind: "video",
-    feature: "remake",
-    model: model.id,
-    resolution: s.resolution,
-    ratio: model.ratios.includes(ratio) ? ratio : s.ratio,
-    duration: s.duration,
-    quality: s.quality,
-    mode: creationMode(model, references),
-    prompt: brief.prompt,
-    assets: [clip, ...pictures],
+type Page = DraftPage & {
+  data: {
+    job: Job | null;
+    assets: AssetView[];
+    swaps: SwapRow[];
+    loadingAssets: boolean;
+    assetError: string;
+    swapLoaded: boolean;
+    remakeModel: string;
+    remakeSpecs: ReturnType<typeof remakeSpecs>;
   };
+  shape?: Shape;
+  sourceShape?: Shape;
+  prefs?: Settings;
+  remakeConfig?: Config;
+  draftLoad?: number;
+  reloadBreakdown?: boolean;
+  loadSwaps(): Promise<void>;
+  refreshRemake(force?: boolean): Promise<void>;
+};
+
+function ready(page: Page) {
+  const d = page.data, job = d.job;
+  return job?.input.purpose === "remake" && job.status === "succeeded" && !job.deleted && job.resultAssetId &&
+    d.swapLoaded && !d.busy && !d.rebreaking && !d.loadingAssets && !d.assetError && d.swapUploading < 0 && !d.genericUploading ? job : null;
+}
+
+function planFor(page: Page, job: Job, config: Config) {
+  const d = page.data;
+  return prepareRemake(config, job, d.swaps, d.assets, d.remakeModel, page.prefs || {}, page.sourceShape || page.shape);
+}
+
+function staleBreakdown(page: Page, e: unknown) {
+  if (!(e instanceof RequestError && e.status === 409)) return;
+  page.breakdown = undefined;
+  page.setData({ swapLoaded: false });
+  void page.loadSwaps();
 }
 
 export const remakeHandlers = {
+  resetRemake(this: Page) {
+    stopOptimization(this);
+    this.entry = undefined;
+    this.setData({ candidateCount: 0, swapUrls: {} });
+    this.breakdown = undefined;
+    this.draftPlan = undefined;
+    this.remakeConfig = undefined;
+    this.dirtyDraft = false;
+    this.draftLoad = (this.draftLoad || 0) + 1;
+  },
   videoShape(this: Page, e: WechatMiniprogram.CustomEvent<Shape>) {
-    if (e.detail.width && e.detail.height) this.shape = { width: e.detail.width, height: e.detail.height };
+    if (!e.detail.width || !e.detail.height) return;
+    this.shape = e.detail;
+    if (this.draftPlan && !this.sourceShape && !this.prefs?.ratio) this.setData({ remakeSpecs: remakeSpecs(this.draftPlan, this.shape) });
   },
-  // The models 生成同款 can use, the last one picked first (once the job is ready).
   async loadRemakeModels(this: Page) {
-    if (this.data.job?.input.purpose !== "remake" || this.data.job.status !== "succeeded") return;
-    const list = remakeModels(await loadConfig());
-    if (!this.destroyed) this.setData({ remakeModels: pickerItems(list), remakeModel: savedModel("remake", list)?.id || "" });
+    const job = this.data.job;
+    if (job?.input.purpose !== "remake" || job.status !== "succeeded" || job.deleted) return;
+    try {
+      const config = await loadConfig();
+      if (this.destroyed || this.data.job?.id !== job.id) return;
+      const list = remakeModels(config), writers = chatChoices(config.models);
+      this.remakeConfig = config;
+      this.setData({
+        remakeModels: pickerItems(list), remakeModel: savedModel("remake", list)?.id || "",
+        scriptModels: pickerItems(writers), scriptModel: savedModel("script", writers)?.id || "",
+      });
+      await this.refreshRemake();
+    } catch (e) {
+      if (!this.destroyed) this.setData({ draftError: (e as Error).message || "模型读取失败" });
+    }
   },
-  chooseRemakeModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+  async chooseRemakeModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    if (this.data.busy || this.data.optimizing || this.data.remakeModel === e.detail.id) return;
+    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     saveModel("remake", e.detail.id);
     this.setData({ remakeModel: e.detail.id });
+    return this.refreshRemake();
   },
-  // A preparation that failed starts over from the remake page (an uploaded
-  // video, "u" + asset id, is chosen there again).
+  async changeRemakeSpec(this: Page, e: WechatMiniprogram.CustomEvent<{ value: string }>) {
+    if (this.data.busy || this.data.optimizing) return;
+    const spec = this.data.remakeSpecs[Number(e.currentTarget.dataset.index)];
+    const value = spec?.values[Number(e.detail.value)];
+    if (!value || value === spec.value) return;
+    if (spec.key === "duration" && this.dirtyDraft && !(await allowDraftChange(this))) return;
+    this.prefs = { ...this.prefs, [spec.key]: value };
+    return this.refreshRemake();
+  },
+  // The breakdown and models load independently. Same input on a repeated
+  // onShow (album, model picker, task switch) keeps the user's exact text.
+  async refreshRemake(this: Page, force = false) {
+    const job = ready(this);
+    if (!job || !this.remakeConfig || this.destroyed) return;
+    const rev = this.draftLoad = (this.draftLoad || 0) + 1;
+    const active = () => !this.destroyed && this.draftLoad === rev && this.data.job?.id === job.id;
+    try {
+      const plan = planFor(this, job, this.remakeConfig);
+      const labels: Record<string, string> = {};
+      plan.pictures.forEach((id, i) => (labels[id] = "图片" + (i + 1)));
+      this.setData({ remakeSpecs: remakeSpecs(plan), remakeLimit: plan.limit, remakeLabels: labels });
+      if (!force && this.draftPlan?.key === plan.key && !this.data.draftLoading && !this.data.draftError) {
+        this.draftPlan = plan;
+        return;
+      }
+      stopOptimization(this);
+      this.dirtyDraft = false;
+      this.draftPlan = plan;
+      this.setData({ draftLoading: true, draftError: "", draftExpanded: false, unboundNote: false });
+      setDraft(this, "");
+      const note = remakeNote(this.entry, plan.pictures);
+      if (note.missing) {
+        this.setData({ draftLoading: false, draftError: "补充要求中的" + note.missing + "未关联，请选择对应素材", unboundNote: true });
+        return;
+      }
+      const brief = await plan.brief();
+      if (!active()) return;
+      if (!brief?.prompt?.trim()) throw new Error("复刻提示词为空，请重试");
+      if (brief.width && brief.height) this.sourceShape = { width: brief.width, height: brief.height };
+      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape) });
+      setDraft(this, note.text ? brief.prompt + "\n用户补充要求（优先）：" + note.text : brief.prompt);
+      if (this.breakdown?.shots?.length || plan.original.text) void optimizeDraft(this);
+    } catch (e) {
+      if (!active()) return;
+      stopOptimization(this);
+      this.draftPlan = undefined;
+      this.reloadBreakdown = e instanceof RequestError && e.status === 409;
+      this.setData({ draftLoading: false, unboundNote: false, draftError: (e as Error).message || "提示词准备失败", remakeSpecs: [] });
+    }
+  },
+  retryRemakeDraft(this: Page) {
+    if (this.reloadBreakdown) {
+      this.reloadBreakdown = false;
+      this.breakdown = undefined;
+      this.setData({ swapLoaded: false });
+      return this.loadSwaps();
+    }
+    if (!this.remakeConfig) return remakeHandlers.loadRemakeModels.call(this);
+    return this.refreshRemake(true);
+  },
+  dropRemakeNote(this: Page) {
+    if (!this.entry || !this.data.unboundNote) return;
+    this.entry.note = "";
+    return this.refreshRemake(true);
+  },
   remakeAgain(this: Page) {
     const id = this.data.job?.input.sourceId;
     if (id) openPage(this, { url: id.startsWith("u") ? "/pages/remake/index" : "/pages/remake/index?id=" + id });
   },
   async generateRemake(this: Page) {
     const job = ready(this);
-    if (!job) return;
+    if (!job || this.data.draftLoading || this.data.optimizing || this.data.draftError) return;
     this.setData({ busy: true });
     try {
-      const created = await submitInput(await remakeInput(job, this.data.swaps, this.data.assets, this.data.remakeModel, this.shape), "remake"); // shows the points first
+      const plan = planFor(this, job, await loadConfig());
+      if (this.draftPlan && this.draftPlan.key !== plan.key) {
+        this.setData({ draftError: "模型设置已变化，请更新提示词" });
+        return;
+      }
+      if (this.draftPlan) validateDraft(this.data.remakePrompt, plan, this.dirtyDraft ? "manual" : "base");
+      const { model, pictures, settings: s } = plan;
+      // Revalidate the subject names against the latest server breakdown,
+      // but never replace the text the user reviewed with a new server draft.
+      const brief = await plan.brief();
+      if (this.destroyed || !this.visible || this.data.job?.id !== job.id) return;
+      const prompt = this.draftPlan ? this.data.remakePrompt : brief.prompt;
+      if (!this.draftPlan) validateDraft(prompt, plan, "base");
+      const ratio = this.prefs?.ratio ? s.ratio : nearestRatio(model.ratios, brief.width && brief.height ? brief : this.shape);
+      const clip = await referenceClip(job.resultAssetId!, model);
+      if (this.destroyed || !this.visible || this.data.job?.id !== job.id) return;
+      const created = await submitInput({
+        kind: "video", feature: "remake", model: model.id, resolution: s.resolution, duration: s.duration,
+        ...(this.entry?.project ? { sessionId: this.entry.project } : {}),
+        ratio: model.ratios.includes(ratio) ? ratio : s.ratio, quality: s.quality, mode: plan.mode, prompt, assets: [clip, ...pictures],
+      }, "remake");
       rememberRows([created]);
       if (!this.destroyed) openTask(created.id, this);
     } catch (e) {
       if (this.destroyed) return;
-      error(e); // a declined charge stays silent
-      // The breakdown changed since the subjects were read: read them again.
-      if (e instanceof RequestError && e.status === 409) {
-        this.breakdown = undefined;
-        this.setData({ swapLoaded: false });
-        void (this as unknown as { loadSwaps(): Promise<void> }).loadSwaps();
-      }
-    } finally {
-      if (!this.destroyed) this.setData({ busy: false });
-    }
-  },
-  async editRemake(this: Page) {
-    const job = ready(this);
-    if (!job) return;
-    this.setData({ busy: true });
-    try {
-      const breakdown = await readBreakdown(job.input.sourceId || "");
-      if (this.destroyed) return;
-      remakeHandoff(job, breakdown, pictureSwaps(job, this.data.swaps, this.data.assets), nearestRatio(STANDARD_RATIOS, this.shape));
-      openPage(this, { url: "/pages/create/index?feature=remake" });
+      error(e);
+      staleBreakdown(this, e);
     } finally {
       if (!this.destroyed) this.setData({ busy: false });
     }

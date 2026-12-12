@@ -44,8 +44,12 @@ export async function askChat(instruction: string, opts: { assets?: string[]; ne
   return waitFor(job, opts.alive || (() => true), "还在识别，可稍后在任务队列里查看");
 }
 
-export async function writeScript(instruction: string, alive: () => boolean = () => true, chosen?: string) {
+export async function writeScript(instruction: string, alive: () => boolean = () => true, chosen?: string,
+  confirmScript?: (units: number, perToken: boolean) => Promise<boolean>) {
   const model = await chatModel(chosen);
-  const job = await submitInput({ kind: "chat", model: model.id, prompt: instruction, resolution: "", ratio: "", duration: 0, assets: [] }, "script");
+  if (!alive()) return "";
+  const input = { kind: "chat", model: model.id, prompt: instruction, resolution: "", ratio: "", duration: 0, assets: [] };
+  const job = await submitInput(input, confirmScript ? "remake-script" : "script", false,
+    confirmScript ? { rows: [], notes: [], confirmScript } : undefined);
   return waitFor(job, alive, "剧本还在生成，可稍后在 Agent 里查看");
 }

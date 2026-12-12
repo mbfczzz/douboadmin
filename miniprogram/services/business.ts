@@ -55,6 +55,14 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
   const approve = async (ok: Promise<boolean>) => {
     if (!(await ok)) throw new AuthCancelledError();
   };
+  // A remake can quote script writing in place. Only a tap on the displayed
+  // price approves a paid script. Video generation always has its own dialog.
+  if (input.kind === "chat" && details?.confirmScript) {
+    const units = q.billingEnabled ? each : 0;
+    if (units && !q.sufficient) throw new Error("AI 优化积分不足，可直接编辑提示词");
+    await approve(details.confirmScript(units, !!q.perToken));
+    return { ...input, expectedCostUnits: units };
+  }
   if (!q.billingEnabled || !q.units) {
     if (made) await approve(confirmGeneration(input, { caption: "本次不扣积分", rows: [], footer: "" }, details));
     return { ...input, expectedCostUnits: 0 };
