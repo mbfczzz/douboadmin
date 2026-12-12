@@ -28,6 +28,22 @@ func AgentRemakeEdit(question string, hasVideo bool) bool {
 	return remake || !reportedFaceMiss(question) && (AgentFaceIntent(question, true) || replacesWithMaterial(question))
 }
 
+// AgentSkillQuestion is the request as the edit rules read it: in a project
+// whose main skill edits its video (一键复刻, 二创改编) every request is about
+// that video, so it reads as one ("台词改成我的产品" after a remake) — unless
+// only a storyboard was asked for, or after 「脸没换」 (the storyboard fallback).
+func AgentSkillQuestion(pinned []string, question string) string {
+	edits := slices.Contains(pinned, "remake") || slices.Contains(pinned, "remix")
+	// With 拆解反推 pinned too, taking the video apart is not an edit of it.
+	if slices.Contains(pinned, "teardown") && containsAny(question, "反推", "拆解", "为什么火", "分析") {
+		edits = false
+	}
+	if edits && !storyboardOnly(question) && !reportedFaceMiss(question) {
+		return "编辑原片：" + question
+	}
+	return question
+}
+
 // replacesWithMaterial: something in the video is to become the user's own
 // material ("把杯子换成图片2", "背景音乐换成@音频1", "把里面的人换成我上传的
 // 照片"): what is replaced comes before the verb, the material after it. A

@@ -1,0 +1,78 @@
+package core
+
+import "strings"
+
+// AgentSkill is one ability the Agent can be given, all of one kind (as
+// Claude's Skills, 扣子's plugins): a project pins up to MaxAgentSkills of
+// them and every turn uses those that fit it (AgentSkillsText says how they
+// work together). Their category only groups them for browsing. The
+// instruction steers the chat model; a reply that makes something ends with
+// the same ```plan contract so the mini-program can show it as a card.
+type AgentSkill struct {
+	ID          string   `json:"id"`
+	Category    string   `json:"category"` // one of AgentSkillCategories: for browsing only
+	Usage       string   `json:"usage"`    // how to use it, shown once it is chosen
+	Name        string   `json:"name"`
+	Hint        string   `json:"hint"`
+	Icon        string   `json:"icon"`
+	Kind        string   `json:"kind"`   // what the plan generates: video or image ("" for assists)
+	Output      string   `json:"output"` // what the user gets, shown on its card: 视频、图片、视频或图片、文字 or 辅助 (works on another skill's plan)
+	Starter     string   `json:"starter"`
+	Intro       string   `json:"intro"`          // what to do first, under the skill in an empty project
+	Placeholder string   `json:"placeholder"`    // the composer's hint while it is chosen
+	Examples    []string `json:"examples"`       // what to say first
+	FollowUps   []string `json:"followUps"`      // quick revisions under the newest reply
+	Link        bool     `json:"link,omitempty"` // a pasted Douyin link is read into the project first (一键复刻)
+	Legacy      bool     `json:"-"`              // offered to mini-programs before skill switching
+	Instruction string   `json:"-"`
+}
+
+// MaxAgentSkills bounds the skills a project pins together.
+const MaxAgentSkills = 3
+
+func AgentSkillByID(id string) (AgentSkill, bool) {
+	for _, s := range AgentSkills {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return AgentSkill{}, false
+}
+
+// AgentPinned is what a project uses: its pinned skills, or (a project from
+// before pinning) the skill it began with, 自由创作 being none.
+func AgentPinned(session AgentSession) []string {
+	if session.Skills != nil {
+		return session.Skills
+	}
+	if session.Skill != "" && session.Skill != "general" {
+		return []string{session.Skill}
+	}
+	return []string{}
+}
+
+// AgentSkillsText is the pinned skills' instructions and how they work
+// together in a turn (only those fitting it; materials first, one main
+// result, then the finishing touches; the user's words first).
+// AgentNextText, for a mini-program that shows a reply's 「接下来：」 line
+// as buttons (a project from one that pins skills): the next steps, in the
+// user's words, so a tap sends one.
+const AgentNextText = "\n【引导用户】用户说得笼统、不知道做什么或问能做什么时，按本项目固定的技能和已有素材给出 2–3 个具体可做的事，不要只问「你想做什么」；缺素材或信息时一次只问最关键的一件，并说清在哪里添加（如点「图片」上传正脸照）。" +
+	"没有输出方案代码块的回复，最后单独一行写「接下来：」加 2–3 个用户下一步最可能说的话，用「｜」分隔，例如「接下来：按这个提示词生成一条｜换成我的产品再写一版｜提示词再简洁些」：用用户的口吻，每个不超过 14 个字，点一下就能直接发送；你在问用户问题时写成他可能的回答；只写本项目现在真能做到的事。出了方案代码块的回复不写这一行。"
+
+func AgentSkillsText(ids []string) string {
+	names, text := []string{}, ""
+	for _, id := range ids {
+		if s, ok := AgentSkillByID(id); ok {
+			names = append(names, s.Name)
+			text += "\n" + s.Instruction
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "\n【本项目固定的技能：" + strings.Join(names, "、") + "】每条消息只用跟这次请求有关的技能，不相关的不用。" +
+		"顺序：先用取材料的技能（一键复刻、拆解反推读到的视频，账号拆解附带的账号数据），再出一个主要结果（创作方案、改好的提示词或分析报告，每条回复最多一个方案代码块），最后用加工类技能（开头钩子、发布文案、多版裂变、省积分、提示词优化）完善它。" +
+		"用户这条消息的要求优先于技能说明；两个技能都要出主要结果时能合并就合并（例如口播形式的剧情短剧），合不了就先问用户这次做哪个。" +
+		"回复第一行单独写「已使用：」加上这次真正用到的技能名（用顿号分隔），一个都没用到时不写这一行。" + text
+}

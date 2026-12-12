@@ -28,7 +28,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 			attached = append(attached, name)
 		}
 	}
-	return core.PrepareAgentVideoPlan(core.MarkMaterials(reply, have), j.Input.Prompt, have, attached...)
+	return core.PrepareAgentVideoPlan(core.MarkMaterials(reply, have), core.AgentSkillQuestion(core.AgentPinned(session.AgentSession), j.Input.Prompt), have, attached...)
 }
 
 // nameAttachments tells a relay chat model the project names of what this

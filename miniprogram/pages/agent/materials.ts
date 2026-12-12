@@ -9,6 +9,7 @@ import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
 import { removeMention } from "../../utils/mention-text";
 import { playVideo } from "../../utils/play-video";
+import { saveVideo } from "../../utils/save-video";
 
 // Pictures, videos and audio are attached to the message being written and
 // go with that message only. Each upload is also kept on the project, numbered
@@ -153,28 +154,41 @@ export const materialHandlers = {
   // Tap on a draft attachment: 查看 (试听) or 替换.
   attachAction(this: Page, e: WechatMiniprogram.TouchEvent) {
     const id = e.currentTarget.dataset.id as string;
-    const audio = this.data.attached.find((m) => m.id === id)?.isAudio;
+    const m = this.data.attached.find((x) => x.id === id);
+    if (m?.isVideo) return videoAction(this, m, true);
     wx.showActionSheet({
-      itemList: [audio ? "试听" : "查看", "替换"],
+      itemList: [m?.isAudio ? "试听" : "查看", "替换"],
       success: (r) => (r.tapIndex === 0 ? materialHandlers.previewMaterial.call(this, e) : void replaceAttachment(this, id)),
     });
   },
-  // Tap shows a material full screen (an attachment, or one in a sent message).
+  // Tap shows a material full screen (an attachment, or one in a sent
+  // message); a video can also be saved to the album.
   previewMaterial(this: Page, e: WechatMiniprogram.TouchEvent) {
     const m = this.data.materials.find((x) => x.id === e.currentTarget.dataset.id);
     if (!m) return;
     if (m.isImage) wx.previewImage({ urls: [m.data.url], current: m.data.url });
     else if (m.isAudio) listen(this, m);
-    else playVideo(this, m.data.url, m.label);
+    else videoAction(this, m, false);
   },
 };
+
+function videoAction(page: Page, m: Labelled, replaceable: boolean) {
+  wx.showActionSheet({
+    itemList: replaceable ? ["播放", "保存到相册", "替换"] : ["播放", "保存到相册"],
+    success: (r) => {
+      if (r.tapIndex === 0) playVideo(page, m.data.url, m.label);
+      else if (r.tapIndex === 1) void saveVideo(m.id);
+      else void replaceAttachment(page, m.id);
+    },
+  });
+}
 
 // New materials join the project and the message being written: works as
 // they are, files uploaded each on its own (one failing keeps the others).
 // As with videos, a length is not judged here: the Agent is told each one's
 // length and the models' limits, and 确认生成 checks the model it uses.
 // A first one starts a project.
-async function join(page: Page, works: Material[], files: { path: string }[]) {
+export async function join(page: Page, works: Material[], files: { path: string }[]) {
   if (!page.data.session) {
     const row = await createSession("general"); // a first upload starts a free project
     remember(row.id); // and is the one shown next visit

@@ -5,6 +5,8 @@
 @import "./cover.wxss";
 @import "./details.wxss";
 @import "./attach.wxss";
+@import "./skills.wxss";
+@import "./skill-tones.wxss";
 .agent-page {
   height: calc(100vh - var(--nav-bottom, 68px) - var(--ui-tabbar-height) - 1px - env(safe-area-inset-bottom));
   display: flex;

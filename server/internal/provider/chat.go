@@ -124,8 +124,17 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 			}
 		}
 	}
+	// Pinned skills: the general contract and theirs; a project from before
+	// pinning keeps its one skill's instruction.
+	pinned := core.AgentPinned(session)
+	if session.Skills != nil {
+		skill, _ = core.AgentSkillByID("general")
+	}
 	system := core.AgentSystemPrompt(skill, counts, seconds, audio...)
-	if core.AgentRemakeEdit(j.Input.Prompt, counts["video"] > 0) {
+	if session.Skills != nil {
+		system += core.AgentSkillsText(pinned) + core.AgentNextText
+	}
+	if core.AgentRemakeEdit(core.AgentSkillQuestion(pinned, j.Input.Prompt), counts["video"] > 0) {
 		system += "\n【本轮原片编辑】本轮要用项目中的视频复刻，或替换其中的人物、商品等元素。请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改，不要改成参考原片重新生成。若同时换人脸，使用 motion 并绑定目标人脸图。"
 	}
 	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {

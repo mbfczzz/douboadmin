@@ -134,9 +134,11 @@ test("a reply being written shows its prose so far, then a plan placeholder", ()
   assert.equal(done.streaming, undefined); // the finished reply replaces the partial
 });
 
+// Without a plan only the reply's own next steps show (agent-guide.test).
 test("plan revisions (缩短到 10 秒…) are offered only under a plan", () => {
   const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
-  assert.match(wxml, /index===messages\.length-1&&!busy&&!item\.streaming&&item\.plan\}\}" scroll-x class="follow-ups"/);
+  assert.match(wxml, /index===messages\.length-1&&!busy&&!item\.streaming&&\(item\.plan\|\|item\.next\.length\)\}\}" scroll-x class="follow-ups"/);
+  assert.match(wxml, /asks\.merge\(item\.plan\?followUps:item\.next,item\.plan\.asks\)/);
 });
 
 test("waiting shows what the server is doing (正在观看视频1…)", () => {

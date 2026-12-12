@@ -195,3 +195,12 @@ func TestLegacyVideoNoteIsReused(t *testing.T) {
 		t.Fatal(note, calls.Load())
 	}
 }
+
+// The note tells the chat model each shot's camera work (拆解反推 writes it
+// into the reversed prompt; remakes keep it).
+func TestVideoNoteKeepsTheCamera(t *testing.T) {
+	note := noteOf(vision.Breakdown{Summary: "s", Shots: []vision.Shot{{Start: 0, End: 3, Scene: "厨房", Action: "切菜", Camera: "特写缓推"}}})
+	if !strings.Contains(note, "0–3秒 厨房，切菜（运镜：特写缓推）") {
+		t.Fatal(note)
+	}
+}

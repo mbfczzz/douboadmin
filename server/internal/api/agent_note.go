@@ -27,10 +27,14 @@ func (a *Server) AgentNote(ctx context.Context, j core.Job) string {
 	lines = append(lines, a.projectGenerations(ctx, j)...)
 	lines = append(lines, a.otherFailures(ctx, j)...)
 	lines = append(lines, a.failedTurns(ctx, j)...)
-	if len(lines) == 0 {
-		return ""
+	douyin := a.douyinNote(ctx, j) // 账号拆解: the account a pasted link points to
+	if douyin != "" {
+		douyin += "\n\n"
 	}
-	return "【账户与生成记录（系统提供，用户看不到这段，不要提它的来源）】\n" + strings.Join(lines, "\n") +
+	if len(lines) == 0 {
+		return strings.TrimSpace(douyin)
+	}
+	return douyin + "【账户与生成记录（系统提供，用户看不到这段，不要提它的来源）】\n" + strings.Join(lines, "\n") +
 		"\n只在用户问到积分、生成进度、生成结果或失败原因，或积分明显不够生成时才用：失败原因按上面的原文转述，再给出能做的调整（换模型、改提示词或素材、缩短时长、降低清晰度）；" +
 		"不要猜测其他原因或编造技术细节。用户问你上一条为什么报错或没回复时，按「回复失败」的原因解释：图片问题就建议换成 JPG 或 PNG、减少张数或换小一点的图，内容审核就换个说法或换张图，内容太长就精简或新建项目，繁忙、中断或超时就重新发送，多次失败可以换一个对话模型。积分只说数字和省积分的办法，不提充值、购买、付款或优惠；生成实际所需积分以「确认生成」时显示的为准。"
 }

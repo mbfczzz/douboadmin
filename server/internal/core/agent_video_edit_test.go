@@ -97,3 +97,18 @@ func TestAgentFaceMissKeepsTheStoryboard(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// In a 一键复刻 / 视频二创 project every request is about its video, unless
+// only a storyboard is asked for or after 「脸没换」.
+func TestAgentSkillQuestionReadsAsAnEdit(t *testing.T) {
+	if !AgentRemakeEdit(AgentSkillQuestion([]string{"remake"}, "台词改成我的产品"), true) || AgentRemakeEdit(AgentSkillQuestion([]string{"optimize"}, "台词改成我的产品"), true) {
+		t.Fatal("remake skill")
+	}
+	if AgentRemakeEdit(AgentSkillQuestion([]string{"remake"}, "只用文字分镜"), true) || AgentSkillQuestion([]string{"remix"}, "脸没换") != "脸没换" {
+		t.Fatal("storyboard and face-miss stay as they are")
+	}
+	both := []string{"remake", "teardown"}
+	if AgentSkillQuestion(both, "反推这条视频的提示词") != "反推这条视频的提示词" || !AgentRemakeEdit(AgentSkillQuestion(both, "台词改成我的产品"), true) {
+		t.Fatal("with 拆解反推, taking the video apart is not an edit")
+	}
+}

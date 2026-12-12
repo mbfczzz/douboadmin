@@ -18,7 +18,30 @@ import (
 // conversation is GET /api/jobs?session=id (chat turns and generations).
 
 func (a *Server) agentSkills(w http.ResponseWriter, r *http.Request) {
-	reply(w, 200, core.AgentSkills)
+	if clientCapability(r, capabilityAgentSkills) {
+		all := []core.AgentSkill{}
+		for _, s := range core.AgentSkillsByCategory() {
+			if !a.Hot.Ready() { // 抖音 data off: no account to read, a video is uploaded instead of a link
+				if s.ID == "douyin" {
+					continue
+				}
+				s = core.AgentSkillUploaded(s)
+			}
+			all = append(all, s)
+		}
+		reply(w, 200, all)
+		return
+	}
+	// Older mini-programs: the four they know, as they knew them (their own
+	// follow-ups from the plan, no examples).
+	known := []core.AgentSkill{}
+	for _, s := range core.AgentSkills {
+		if s.Legacy {
+			s.Examples, s.FollowUps = nil, nil
+			known = append(known, s)
+		}
+	}
+	reply(w, 200, known)
 }
 
 func (a *Server) agentSessions(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +90,15 @@ func (a *Server) createAgentSession(w http.ResponseWriter, r *http.Request) {
 	if title == "" {
 		title = skill.Name
 	}
+	// Skill stays one an older mini-program knows (it reads only that).
 	s := core.AgentSession{Title: clip(title, 30), Skill: skill.ID, Assets: []string{}, ActiveAt: time.Now().UTC()}
+	if !skill.Legacy {
+		s.Skill = "general"
+	}
+	// Pinned only for a mini-program that knows pinning (an older one's works as before).
+	if skill.ID != "general" && clientCapability(r, capabilityAgentSkills) {
+		s.Skills = []string{skill.ID}
+	}
 	row, err := a.Store.Put(r.Context(), "agent_sessions", core.Record{ID: core.NewID(), Owner: identity(r).ID, Data: core.Data(s)}, 0)
 	if err != nil {
 		dbError(w, err)
@@ -105,6 +136,7 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Version int64     `json:"version"`
 		Title   *string   `json:"title"`
+		Skills  *[]string `json:"skills"` // the skills pinned (replacing the list)
 		Assets  *[]string `json:"assets"`
 		Deleted bool      `json:"deleted"`
 	}
@@ -124,6 +156,14 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, unsafeText)
 			return
 		}
+	}
+	if in.Skills != nil {
+		pinned, err := agentPinned(*in.Skills)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		s.Skills = pinned
 	}
 	if in.Assets != nil {
 		audio, err := a.sessionAssets(r.Context(), row.Owner, *in.Assets)
@@ -237,4 +277,20 @@ func clip(s string, n int) string {
 		return string(r[:n])
 	}
 	return s
+}
+
+// agentPinned checks the skills pinned: known ones, none twice, at most
+// core.MaxAgentSkills.
+func agentPinned(ids []string) ([]string, error) {
+	if len(ids) > core.MaxAgentSkills {
+		return nil, fmt.Errorf("最多同时固定 %d 个技能", core.MaxAgentSkills)
+	}
+	out := []string{}
+	for _, id := range ids {
+		if _, ok := core.AgentSkillByID(id); !ok || slices.Contains(out, id) {
+			return nil, fmt.Errorf("技能不可用，请重新选择")
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }

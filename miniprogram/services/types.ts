@@ -26,6 +26,8 @@ export interface ChatMessage {
   gen?: { status: string; progress: number; kind: string; thumb: string; error: string; count: number }; // a generation from a plan
   latest?: boolean; // the newest plan, the one that can still generate
   copy?: string; // what 复制 puts on the clipboard
+  used?: string[];
+  next?: string[]; // its 「接下来：」 line: what the user may say next (buttons) // the skills a reply says it used (its 「已使用：」 line)
   version?: number; // 第 N 版 among the conversation's plans
   broken?: boolean; // the reply had a plan the app could not read (cut off or malformed)
 }

@@ -93,6 +93,7 @@ test("referenced videos in 任务详情, 创作 and Agent play on the plugin's p
   h = harness();
   const agent = h.page("agent");
   agent.setData({ materials: [clip] });
+  h.wx.showActionSheet = (o) => (assert.deepEqual([...o.itemList], ["播放", "保存到相册"]), o.success({ tapIndex: 0 }));
   agent.previewMaterial({ currentTarget: { dataset: { id: "clip" } } });
   assert.deepEqual(handed(h).sent, [["video", { src: "https://cdn.test/c.mp4", title: "视频1" }]]);
 });

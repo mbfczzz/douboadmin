@@ -37,8 +37,32 @@ export function streaming(job: Job, partial: string): ChatMessage {
   // Only a plan block (```plan / ```json) waits for the card; other code
   // (an English prompt) shows as it comes.
   const fence = partial.search(/```(plan|json)/);
-  const text = plainReply(fence >= 0 ? partial.slice(0, fence) : partial);
+  const shown = takeUsed(takeNext(fence >= 0 ? partial.slice(0, fence) : partial, true).text, true);
+  const text = plainReply(shown.text);
   return { id: job.id + "a", role: "assistant", text, prompt: job.input.prompt, lines: scriptLines(text), pending: true, streaming: true, ...(fence >= 0 ? { planning: true } : {}) };
+}
+
+// A reply's first line 「已使用：提示词优化、发布文案」 (the skills it used,
+// asked of the Agent with skills pinned): shown as tags, not as text. Being
+// written, the line is held back until it ends.
+const USED = /^\s*已使用[:：]\s*([^\n]*)(\n|$)/;
+export function takeUsed(text: string, streaming = false): { used: string[]; text: string } {
+  const m = USED.exec(text);
+  if (!m) return { used: [], text: streaming && /^\s*已(使(用[:：]?)?)?$/.test(text) ? "" : text };
+  if (streaming && !m[2]) return { used: [], text: "" };
+  return { used: m[1].split(/[、,，\s]+/).filter(Boolean).slice(0, 3), text: text.slice(m[0].length) };
+}
+
+// A reply's last line 「接下来：按这个生成｜换成我的产品」 (asked of the Agent
+// in a project that pins skills): the user's likely next words, shown as
+// buttons that fill the composer. Being written, the line is held back.
+const NEXT = /\n[ \t]*接下来[:：][ \t]*([^\n]*)\s*$/;
+export function takeNext(text: string, streaming = false): { next: string[]; text: string } {
+  const at = text.search(/\n[ \t]*接(下(来[:：]?)?)?[^\n]*$/);
+  const m = NEXT.exec(text);
+  if (!m) return { next: [], text: streaming && at >= 0 && /\n[ \t]*接(下(来([:：].*)?)?)?$/.test(text) ? text.slice(0, at) : text };
+  const next = m[1].split(/[｜|]/).map((t) => t.trim().replace(/^[「“"]|[」”"]$/g, "")).filter((t) => t && t.length <= 30);
+  return { next: next.slice(0, 3), text: text.slice(0, m.index).replace(/\s+$/, "") };
 }
 
 export function chatMessages(jobs: Job[], partials: Record<string, string> = {}): ChatMessage[] {
@@ -51,7 +75,10 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
       const asked: ChatMessage = { id: job.id + "u", role: "user", text: job.input.prompt, ...(job.input.assets?.length ? { files: job.input.assets } : {}) };
       if (partial) return [asked, streaming(job, partial)];
       const failed = job.status === "failed";
-      const split = job.status === "succeeded" ? splitReply(job.result || "") : { text: failed ? job.error || "回复失败" : waiting(job) };
+      const said = takeUsed(job.status === "succeeded" ? job.result || "" : "");
+      const after = takeNext(said.text);
+      said.text = after.text;
+      const split = job.status === "succeeded" ? splitReply(said.text) : { text: failed ? job.error || "回复失败" : waiting(job) };
       const reply = { ...split, text: job.status === "succeeded" ? plainReply(split.text) : split.text };
       const snippets = job.status === "succeeded" ? keyContent(split.text) : [];
       return [
@@ -66,6 +93,8 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
           pending: job.status === "queued" || job.status === "running",
           copy: [reply.text, reply.plan && planText(reply.plan)].filter(Boolean).join("\n\n"),
           ...(snippets.length ? { snippets } : {}),
+          ...(said.used.length ? { used: said.used } : {}),
+          ...(after.next.length && !reply.plan ? { next: after.next } : {}),
           ...(reply.plan ? { plan: reply.plan } : {}),
           ...("broken" in reply && reply.broken ? { broken: true } : {}),
         },

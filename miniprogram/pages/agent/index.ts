@@ -23,6 +23,8 @@ import { generateHandlers } from "./generate";
 import { mentionHandlers, namedOnly } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
+import { skillHandlers } from "./skills";
+import { douyinLink, readLink } from "./link";
 
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -37,6 +39,7 @@ Page({
   ...generateHandlers,
   ...mentionHandlers,
   ...voiceHandlers,
+  ...skillHandlers,
   data: {
     navBottom: 68,
     models: [] as ChatModel[], // chat models to talk to (DeepSeek / 豆包)
@@ -52,6 +55,14 @@ Page({
     projectsReady: false, // projects and skills have loaded once
     projectsError: "",
     skills: [] as Skill[],
+    // The project's skills (skills.ts): those pinned, the picker by category.
+    skillsOpen: false,
+    skillGroups: [] as { name: string; items: Skill[] }[],
+    pinnedSkills: [] as Skill[],
+    pinnedOn: {} as Record<string, boolean>,
+    linkSkill: false, // a pinned one reads a pasted Douyin link first (一键复刻)
+    skillPlaceholder: "",
+    justPinned: null as Skill | null, // the skill pinned last in the open sheet: how to use it
     materials: [] as ReturnType<typeof materialLabels>,
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
@@ -134,8 +145,11 @@ Page({
     clearInterval(this.timer);
     this.stopStream();
   },
+  // A suggestion fills the composer; a Douyin link pasted there stays (a
+  // skill's example after the link: 「反推这条视频的提示词」).
   quick(e: WechatMiniprogram.TouchEvent) {
-    const prompt = e.currentTarget.dataset.value;
+    const value = String(e.currentTarget.dataset.value || ""), link = douyinLink(this.data.prompt);
+    const prompt = link && !value.includes(link) ? link + " " + value : value;
     this.setData({ prompt, attached: namedOnly(this.data.attached, prompt), mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
@@ -167,6 +181,22 @@ Page({
       return;
     }
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
+    // 一键复刻 (a link skill): a pasted Douyin link is read into the project first.
+    if (this.data.linkSkill && douyinLink(this.data.prompt)) {
+      // The video goes with the message: the chat model must take one (DeepSeek / 豆包 watch it on the server).
+      const m = this.data.current;
+      if (m && !m.watches && !/^(deepseek|ark):/.test(m.key || "")) return error(new Error(`${m.name} 不能看视频，请换用 DeepSeek 或豆包后再复刻`));
+      this.setData({ uploading: true });
+      try {
+        const rest = await readLink(this as never, this.data.prompt);
+        if (this.destroyed || !rest) return;
+        this.setData({ prompt: rest });
+      } catch (e) {
+        return void (!this.destroyed && error(e));
+      } finally {
+        if (!this.destroyed) this.setData({ uploading: false });
+      }
+    }
     const attached = namedOnly(this.data.attached as Labelled[], this.data.prompt); // an @-brought picture goes only while named
     // Attachments alone ask for an analysis of them; audio alone (the Agent
     // does not hear it) needs a word on how to use it.

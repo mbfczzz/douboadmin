@@ -83,3 +83,15 @@ func TestAReplyIsKeptWithItsPlanRepaired(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+// Only a project from a mini-program that pins skills (and so shows the
+// 「接下来：」 line as buttons) is asked for it.
+func TestNextStepsOnlyForPinningClients(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "能做什么"})
+	old, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "store", Assets: []string{}})
+	pinned, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "general", Skills: []string{}, Assets: []string{}})
+	if strings.Contains(old, "【引导用户】") || !strings.Contains(pinned, "【引导用户】") {
+		t.Fatal("next steps asked of the wrong project")
+	}
+}

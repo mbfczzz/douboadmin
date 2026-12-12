@@ -15,6 +15,9 @@ const (
 	// Agent projects may hold audio (音频N): a client without it numbers
 	// every non-picture as a video, so it is asked to update instead.
 	capabilityAgentAudio = "agent-audio-v1"
+	// Skills switched in a project (a main one, assists on top): a client
+	// without it is shown only the four skills it knows.
+	capabilityAgentSkills = "agent-skills-v2"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

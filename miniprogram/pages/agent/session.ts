@@ -8,6 +8,7 @@ import { editorAsset } from "../../utils/editor-assets";
 import { materialData, dropDraft } from "./materials";
 import { remember, remembered } from "./remember";
 import { date } from "../../utils/ui";
+import { skillState, pinnedOf } from "./skills";
 
 // A draft's unsent attachments leave its project when the user moves on
 // (awaited: once the page shows another project, its list is not this one's).
@@ -17,20 +18,17 @@ const drop = (page: unknown) => dropDraft(page as Parameters<typeof dropDraft>[0
 // project sheet, starting one from a skill, and deleting one.
 // (remember.ts keeps which one.)
 
-// A row in the project sheet: its skill (for the picture and name) and when it was last used.
+// A row in the project sheet: its skills (named) and when it was last used.
 export type ProjectView = SessionRow & { skillName: string; when: string };
 export const projectView = (row: SessionRow, skills: Skill[]): ProjectView => ({
   ...row,
-  skillName: skills.find((s) => s.id === row.data.skill)?.name || "创作",
+  skillName: pinnedOf({ ...row, assets: [] }).map((id) => skills.find((s) => s.id === id)?.name).filter(Boolean).join("、") || "自由创作",
   when: row.data.activeAt ? date(row.data.activeAt) : "",
 });
 
-// What an open project suggests: first messages when empty; a skill's own
-// quick revisions for its video plans (others come from the plan, planAsks).
-const skillHints = (skills: Skill[], id?: string) => {
-  const skill = skills.find((s) => s.id === id);
-  return { examples: skill?.examples || [], followUps: skill?.followUps || [] };
-};
+// What an open project suggests (skills.ts): its skills above the composer,
+// first messages when empty, a skill's own quick revisions for its plans.
+const skillHints = (skills: Skill[], s?: SessionDetail | null) => skillState(skills, pinnedOf(s));
 
 type Page = {
   data: { session: SessionDetail | null; skills: Skill[]; projects: ProjectView[]; projectsOpen: boolean; prompt: string; materials: ReturnType<typeof editorAsset>[]; attached: { id: string; fresh?: boolean; mentioned?: boolean }[]; messages: ChatMessage[]; voiceBusy?: boolean };
@@ -48,7 +46,7 @@ export const sessionHandlers = {
   async loadSession(this: Page) {
     if (!hasSession()) {
       const all = await skills(); // signed out: the picker still shows what can be made
-      if (!this.destroyed) this.setData({ session: null, skills: all, projectsReady: true, projectsError: "" });
+      if (!this.destroyed) this.setData({ session: null, skills: all, ...skillHints(all), projectsReady: true, projectsError: "" });
       return;
     }
     const [list, all] = await Promise.all([sessions(), skills()]);
@@ -58,11 +56,11 @@ export const sessionHandlers = {
     // "new": the user went back to the skill picker and stays there.
     const mine = saved.user === sessionUserId();
     const id = mine && saved.id === "new" ? "" : mine && list.some((s) => s.id === saved.id) ? saved.id! : list[0]?.id;
-    this.setData({ projects: list.map((row) => projectView(row, all)), skills: all });
+    this.setData({ projects: list.map((row) => projectView(row, all)), skills: all, ...(this.data.session ? {} : skillHints(all)) });
     await this.showSession(id || "");
   },
   async showSession(this: Page, id: string) {
-    if (!id) return this.setData({ session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", mentionOpen: false, ...skillHints([]) });
+    if (!id) return this.setData({ session: null, materials: [], thumbs: {}, files: {}, attached: [], editing: "", mentionOpen: false, ...skillHints(this.data.skills) });
     const detail = await sessionDetail(id);
     if (this.destroyed) return;
     remember(id);
@@ -72,7 +70,7 @@ export const sessionHandlers = {
     // A draft (its attachments, an edit) stays only within its own project.
     const same = this.data.session?.id === detail.id;
     const attached = same ? this.data.attached.flatMap((a) => data.materials.filter((m) => m.id === a.id).map((m) => ({ ...m, fresh: a.fresh, mentioned: a.mentioned }))) : [];
-    this.setData({ session: detail, ...skillHints(this.data.skills, detail.data.skill), ...data, attached, ...(same ? {} : { editing: "", mentionOpen: false }) });
+    this.setData({ session: detail, ...skillHints(this.data.skills, detail), ...data, attached, ...(same ? {} : { editing: "", mentionOpen: false }) });
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {
@@ -124,7 +122,7 @@ export const sessionHandlers = {
       if (this.destroyed) return;
       remember(row.id);
       // A new project starts with an empty draft (no attachments or edit from the last one).
-      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, skill.id), prompt: skill.starter || this.data.prompt, mentionOpen: false });
+      this.setData({ session: { ...row, assets: [] }, materials: [], thumbs: {}, files: {}, attached: [], editing: "", ...skillHints(this.data.skills, { ...row, assets: [] }), prompt: skill.starter || this.data.prompt, mentionOpen: false });
       this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
       await this.load(true);
       this.poll();
@@ -136,9 +134,9 @@ export const sessionHandlers = {
   // so the project sheet does not fill with identical names.
   async autoTitle(this: Page) {
     const s = this.data.session;
-    const skill = this.data.skills.find((k) => k.id === s?.data.skill);
     const plan = this.data.messages.find((m) => m.plan)?.plan;
-    if (!s || !plan || !skill || s.data.title !== skill.name || this.titling) return;
+    // Still named after a skill (the one it began with, before a switch).
+    if (!s || !plan || !this.data.skills.some((k) => k.name === s.data.title) || this.titling) return;
     this.titling = true;
     try {
       const row = await updateSession(s.id, s.version, { title: plan.title });

@@ -106,6 +106,9 @@ func noteOf(b vision.Breakdown) string {
 	}
 	for _, s := range b.Shots {
 		shot := fmt.Sprintf("%g–%g秒 %s，%s", s.Start, s.End, s.Scene, s.Action)
+		if s.Camera != "" { // 拆解反推 and remakes need the camera work too
+			shot += "（运镜：" + s.Camera + "）"
+		}
 		if s.Speech != "" {
 			shot += "（台词：" + s.Speech + "）"
 		}
