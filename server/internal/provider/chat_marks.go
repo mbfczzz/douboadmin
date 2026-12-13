@@ -13,11 +13,19 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	if j.Input.SessionID == "" {
 		return reply
 	}
+	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
 	session, err := loadSession(ctx, s, j)
 	if err != nil {
+		if planBlock.MatchString(reply) {
+			return unavailable
+		}
 		return reply
 	}
-	_, names := sessionSystem(ctx, s, j, session.AgentSession)
+	files := projectMaterials(ctx, s, j, session.AgentSession)
+	if !files.complete(session.AgentSession, j.Input) && planBlock.MatchString(reply) {
+		return unavailable
+	}
+	names := files.names
 	have := map[string]bool{}
 	for _, name := range names {
 		have[name] = true
@@ -28,8 +36,27 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 			attached = append(attached, name)
 		}
 	}
-	pinned := core.AgentPinned(session.ForTurn(j.Input))
-	return core.PrepareAgentVideoPlan(core.MarkMaterials(reply, have), core.AgentSkillQuestion(pinned, j.Input.Prompt), have, attached...)
+	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
+	question := core.AgentSkillQuestion(pinned, j.Input.Prompt)
+	reply = core.MarkMaterials(reply, have)
+	current := core.SingleTurnPicture(j.Input, names)
+	if current != "" && !core.AgentTextOnly(question) {
+		reply = core.RepairSharedPicture(reply, current, false)
+		// If roles differ, never silently substitute the new picture for a
+		// different subject, or expose an unrequested old picture to generation.
+		for _, name := range core.AgentReferencedNames("", reply) {
+			if strings.HasPrefix(name, "图片") && name != current {
+				return "这次只附带了" + current + "，方案中还出现了" + name + "。为避免用错图，请确认只用本次图片，或说明两张图各自的用途。"
+			}
+		}
+	}
+	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
+		return core.PrepareAgentVideoPlan(reply, question, have, attached...)
+	}
+	memory := projectMemory(ctx, s, j, names)
+	reply = memory.RestorePlan(reply, j.Input, question)
+	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
+	return memory.CheckPlanSources(reply, j.Input, have, current)
 }
 
 // nameAttachments tells a relay chat model the project names of what this
@@ -43,7 +70,7 @@ func nameAttachments(ctx context.Context, s store.Store, j core.Job, body map[st
 	if err != nil {
 		return
 	}
-	_, names := sessionSystem(ctx, s, j, session.AgentSession)
+	names := projectMaterials(ctx, s, j, session.AgentSession).names
 	list, sounds := []string{}, []string{} // what it sees, and audio (named only)
 	for _, id := range j.Input.Assets {
 		if n := names[id]; strings.HasPrefix(n, materialWords["audio"]) {

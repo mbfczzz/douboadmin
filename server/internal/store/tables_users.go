@@ -44,6 +44,9 @@ func init() {
 			c("title", Short), c("skill", Key), c("skills", JSON), c("assets", JSON), c("deleted", Bool), c("activeAt", Time),
 			c("summary", Long), c("summaryUntil", Int),
 		}},
+		Table{Name: "agent_memories", Comment: "Agent 项目创作记忆，可从任务重建；id = 项目 id", Owner: "用户", Cols: []Col{
+			c("state", JSON),
+		}},
 		Table{Name: "favorites", Comment: "模板收藏；id = 摘要(用户:模板)", Owner: "用户", Cols: []Col{
 			c("templateId", Key), c("active", Bool),
 		}},

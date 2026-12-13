@@ -21,8 +21,11 @@ type Page = {
   historyPage: number;
   history: Job[];
   historyKey: string;
+  visit: number;
   partials: Record<string, string>;
   setData(data: Record<string, unknown>): void;
+  priceKey?: string;
+  priceRun?: number;
   priceLatest?(): Promise<void>;
   stream(): void;
   stopStream(): void;
@@ -30,6 +33,13 @@ type Page = {
 };
 const filter = (page: Page) => "&session=" + page.data.session!.id;
 const SIZE = 12; // turns per page: the newest first, older ones on request
+// Number from the start of the project, not from the oldest loaded page.
+// A plan keeps the same number even after more history is prepended.
+function numbered(items: Job[], total: number, page: number) {
+  const first = total - (page - 1) * SIZE;
+  return items.map((item, i) => ({ ...item, projectNo: first - i }));
+}
+
 const running = (jobs: Job[]) => jobs.some((j) => /queued|running/.test(j.status));
 
 export const historyHandlers = {
@@ -42,11 +52,24 @@ export const historyHandlers = {
     this.pollMs = replying ? 1500 : 3000;
     this.timer = setInterval(() => void this.load(), this.pollMs);
   },
+  async retryHistory(this: Page & { load(force?: boolean): Promise<void>; poll(): void }) {
+    if (this.fetching) return;
+    await this.load(true);
+    if (!this.destroyed && running(this.history)) this.poll();
+  },
   async load(this: Page, force = false) {
     const session = this.data.session;
     const key = sessionToken() + ":" + (session?.id || "");
     if (key !== this.historyKey) {
+      if (this.historyKey) this.setData({ expanded: {} });
       this.historyKey = key;
+      this.visit++;
+      this.loadVersion++;
+      this.fetching = false;
+      this.failed = false;
+      this.priceRun = (this.priceRun || 0) + 1;
+      this.priceKey = "";
+      this.setData({ planPrice: {id:"",text:""}, planModels: [], planModel: "", historyError: "", review: null, loadingOlder: false });
       this.stopStream();
       this.partials = {};
       this.history = [];
@@ -68,11 +91,11 @@ export const historyHandlers = {
     try {
       const result = await jobPage(1, filter(this), SIZE);
       if (version !== this.loadVersion) return;
-      const fresh = result.items;
+      const fresh = numbered(result.items, result.total, 1);
       const jobs = [...fresh, ...this.history.filter((j) => !fresh.some((n) => n.id === j.id))];
       this.failed = false;
       this.history = jobs;
-      this.setData({ hasOlder: jobs.length < result.total });
+      this.setData({ hasOlder: jobs.length < result.total, historyError: "" });
       if (!running(jobs)) clearInterval(this.timer);
       else if (this.pollMs === 1500 && !jobs.some((j) => j.input.kind === "chat" && j.status === "queued"))
         (this as unknown as { poll(): void }).poll(); // the reply started: back to the slower pace
@@ -87,7 +110,7 @@ export const historyHandlers = {
       // Checked on every look, not only when the messages changed: a stale
       // 停止 never outlives the reply it was for.
       else if (this.data.replying !== replying(messages)) this.setData({ replying: replying(messages) });
-      if (changed) void this.priceLatest?.();
+      if (changed || (!this.priceKey && messages.some((m) => m.latest))) void this.priceLatest?.();
       if (changed) void this.autoTitle?.();
       if (!this.data.ready) this.setData({ ready: true });
       this.stream();
@@ -95,9 +118,8 @@ export const historyHandlers = {
       if (changed) writeView("agent:" + session.id, messages.filter((m) => !m.pending).slice(-30));
     } catch (e) {
       if (version !== this.loadVersion) return;
-      if (!this.failed) error(e); // one toast per outage
       this.failed = true;
-      if (!this.data.ready) this.setData({ ready: true });
+      this.setData({ ready: true, historyError: "对话加载失败，点此重试" });
     } finally {
       if (version === this.loadVersion) this.fetching = false;
     }
@@ -106,18 +128,21 @@ export const historyHandlers = {
   // of a running reply or generation must not leave it loading for ever).
   async older(this: Page) {
     if (this.data.loadingOlder || !this.data.hasOlder || !this.data.session) return;
-    const id = this.data.session.id, current = () => this.data.session?.id === id;
+    const id = this.data.session.id, visit = this.visit;
+    const current = () => !this.destroyed && this.data.session?.id === id && this.visit === visit;
     this.setData({ loadingOlder: true });
     try {
       const result = await jobPage(this.historyPage + 1, filter(this), SIZE);
       if (!current()) return;
       this.historyPage++;
-      this.history = [...this.history, ...result.items.filter((j) => !this.history.some((old) => old.id === j.id))];
+      const earlier = numbered(result.items, result.total, this.historyPage);
+      this.history = [...this.history, ...earlier.filter((j) => !this.history.some((old) => old.id === j.id))];
       this.setData({ messages: chatMessages(this.history, this.partials), hasOlder: this.history.length < result.total });
+      void this.priceLatest?.();
     } catch (e) {
       if (current()) error(e);
     } finally {
-      if (!this.destroyed) this.setData({ loadingOlder: false });
+      if (current()) this.setData({ loadingOlder: false });
     }
   },
 };

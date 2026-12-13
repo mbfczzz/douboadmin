@@ -1,15 +1,13 @@
 import { modelChoices, modelSettings } from "../../services/creation/models";
 import { referenceError, creationMode } from "../../services/creation/references";
-import { counted, mention, planPrompt } from "../../utils/agent-plan";
-import type { Plan } from "../../utils/agent-plan";
-import type { Model, Row, Asset, Input } from "../../services/types";
+import { counted, mention, planPrompt, normalizeRefs } from "../../utils/agent-plan";
+import type { Model, Row, Asset, Input, Plan } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
 import { generationDetails } from "../../services/generation-confirm";
 import { matches } from "../../utils/compat";
+import { numbered } from "../../utils/plan-review";
 
-const labelOf = (type: string) => (type.startsWith("image/") ? "图片" : type.startsWith("audio/") ? "音频" : "视频");
-
-export { planPrompt } from "../../utils/agent-plan";
+export { planPrompt };
 
 // Only the materials the prompt mentions are sent, and a model numbers its
 // references by what it receives. So the mentions are renumbered to match
@@ -17,20 +15,21 @@ export { planPrompt } from "../../utils/agent-plan";
 // project does not have loses its @ (listed as missing). A plain 图片1 (the
 // @ dropped) is the project's picture too.
 export function sentMaterials(prompt: string, assets: Row<Asset>[]) {
-  const counts: Record<string, number> = {};
-  const named = assets.map((a) => {
-    const kind = labelOf(a.data.type);
-    counts[kind] = (counts[kind] || 0) + 1;
-    return { asset: a, kind, name: kind + counts[kind] };
+  prompt = normalizeRefs(prompt);
+  const names = numbered(assets);
+  const said = matches(prompt, mention).filter(m => !counted(m));
+  const wanted = new Set(said.map(m => m[2] + m[3]));
+  const used = assets.filter((_, i) => wanted.has(names[i]));
+  const labels = numbered(used);
+  const renamed = new Map(names.filter(n => wanted.has(n)).map((n, i) => [n, labels[i]]));
+  const missing = new Set<string>();
+  const text = prompt.replace(mention, (whole, at, kind, n, unit = "") => {
+    if (counted([whole, at, kind, n, unit])) return whole;
+    const name = renamed.get(kind + n);
+    if (at && !name) missing.add(kind + n);
+    return (name ? "@" + name : kind + n) + unit;
   });
-  const said = matches(prompt, mention).filter((m) => !counted(m)).map((m) => ({ at: !!m[1], name: m[2] + m[3] }));
-  const used = named.filter((m) => said.some((s) => s.name === m.name));
-  const missing = said.filter((s) => s.at && !named.some((m) => m.name === s.name)).map((s) => s.name);
-  const renamed: Record<string, string> = {};
-  const next: Record<string, number> = {};
-  for (const m of used) renamed[m.name] = m.kind + (next[m.kind] = (next[m.kind] || 0) + 1);
-  const text = prompt.replace(mention, (whole, at, kind: string, n: string, unit = "") => (counted([whole, at, kind, n, unit]) ? whole : (renamed[kind + n] ? "@" + renamed[kind + n] : kind + n) + unit));
-  return { assets: used.map((m) => m.asset), prompt: text, missing: Array.from(new Set(missing)) };
+  return { assets: used, prompt: text, missing: Array.from(missing) };
 }
 
 // The resolution a plan asks for; one without says the Agent's defaults
@@ -50,9 +49,9 @@ function sentResolution(plan: Plan, s: ReturnType<typeof settingsFor>) {
 }
 
 // The project's names of its materials (图片1, 视频2), as the Agent and the user say them.
-function projectNames(assets: Row<Asset>[]) {
-  const counts: Record<string, number> = {}, names: Record<string, string> = {};
-  for (const a of assets) names[a.id] = labelOf(a.data.type) + (counts[labelOf(a.data.type)] = (counts[labelOf(a.data.type)] || 0) + 1);
+export function projectNames(assets: Row<Asset>[]) {
+  const names: Record<string, string> = {};
+  numbered(assets).forEach((name, i) => names[assets[i].id] = name);
   return names;
 }
 
@@ -68,8 +67,8 @@ function planProblem(plan: Plan, model: ModelChoice, sent: { assets: Row<Asset>[
 export function planModels(plan: Plan, models: Model[], assets: Row<Asset>[]) {
   const sent = sentMaterials(planPrompt(plan), assets);
   const fits = modelChoices(models, plan.kind).filter((m) => !planProblem(plan, m, sent));
-  const fit = new Map(fits.map((m) => [m.id, planFit(plan, m, sent.assets)]));
-  return fits.map((m, i) => ({ m, i })).sort((a, b) => fit.get(b.m.id)! - fit.get(a.m.id)! || a.i - b.i).map(({ m }) => m);
+  return fits.map((m, i) => ({ m, i, score: planFit(plan, m, sent.assets) }))
+    .sort((a, b) => b.score - a.score || a.i - b.i).map(({ m }) => m);
 }
 
 // How well a model makes the plan as written: the length nearest the plan's
@@ -158,9 +157,9 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const changes = planChanges(plan, input);
   const notes = [...(changes ? [changes + "，可取消后在方案卡片上换模型"] : []), ...base.notes];
   const sent = assets.filter((a) => input.assets.includes(a.id));
-  const images = sent.filter((a) => labelOf(a.data.type) === "图片").map((a) => names[a.id]);
-  const videos = sent.filter((a) => labelOf(a.data.type) === "视频");
-  const audio = sent.filter((a) => labelOf(a.data.type) === "音频");
+  const images = sent.filter((a) => names[a.id].startsWith("图片")).map((a) => names[a.id]);
+  const videos = sent.filter((a) => names[a.id].startsWith("视频"));
+  const audio = sent.filter((a) => names[a.id].startsWith("音频"));
   const limit = videos.length ? videoLimit(model || ({} as Model)) : 0;
   const heard = audio.length ? model?.referenceRules?.omni_ref?.audio?.maxSeconds || 0 : 0;
   const total = model?.key?.startsWith("arkvideo:") ? "合计" : ""; // 火山方舟 counts the videos together

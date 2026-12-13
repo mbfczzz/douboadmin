@@ -30,7 +30,7 @@ func MarkMaterials(reply string, have map[string]bool) string {
 		if parts[1] != "plan" && !strings.Contains(parts[2], `"prompt"`) {
 			return block
 		}
-		return mention.ReplaceAllStringFunc(block, func(m string) string {
+		return mention.ReplaceAllStringFunc(canonicalFiles(block), func(m string) string {
 			g := mention.FindStringSubmatch(m)
 			n := materialNumber(g[3], g[5])
 			if n == 0 || !have[g[2]+strconv.Itoa(n)] || g[1] == "" && strings.TrimSpace(g[4]) != "" {
@@ -44,24 +44,26 @@ func MarkMaterials(reply string, have map[string]bool) string {
 // Older chats could reference project files by name without attaching
 // them. Protect explicit mentions and the plan's numbered references,
 // ignoring counts and ordinary prose outside the plan.
-func AgentReferencedNames(question, reply string) []string {
-	var names []string
-	collect := func(text string, explicit bool) {
-		for _, m := range mention.FindAllStringSubmatch(text, -1) {
-			if m[1] == "" && (explicit || strings.TrimSpace(m[4]) != "") {
-				continue
-			}
-			if n := materialNumber(m[3], m[5]); n > 0 && n <= MaxAgentAssets {
-				names = append(names, m[2]+strconv.Itoa(n))
-			}
+func appendMaterialNames(names []string, text string, explicit bool) []string {
+	for _, m := range mention.FindAllStringSubmatch(text, -1) {
+		if m[1] == "" && (explicit || strings.TrimSpace(m[4]) != "") {
+			continue
+		}
+		if n := materialNumber(m[3], m[5]); n > 0 && n <= MaxAgentAssets {
+			names = append(names, m[2]+strconv.Itoa(n))
 		}
 	}
+	return names
+}
+
+func AgentReferencedNames(question, reply string) []string {
+	var names []string
 	if strings.ContainsAny(question, "@＠") {
-		collect(question, true)
+		names = appendMaterialNames(names, canonicalFiles(question), true)
 	}
 	for _, block := range planFence.FindAllStringSubmatch(reply, -1) {
 		if block[1] == "plan" || strings.Contains(block[2], `"prompt"`) {
-			collect(block[2], false)
+			names = appendMaterialNames(names, canonicalFiles(block[2]), false)
 		}
 	}
 	return names

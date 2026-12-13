@@ -49,7 +49,7 @@ func TestCatCommercialWithProjectImage12(t *testing.T) {
 	}
 	messages := (*calls)[0]["messages"].([]any)
 	system := messages[0].(map[string]any)["content"].(string)
-	for _, cue := range []string{"【本项目固定的技能：广告大片】", "宠物照只约束动物", "颗粒纹理", "无遮挡的近景", "产品定格", "前约2秒"} {
+	for _, cue := range []string{"【本项目固定的技能：广告大片】", "宠物照只约束动物", "颗粒纹理", "无遮挡的近景", "产品定格", "前约2秒", "本条只附带 @图片12"} {
 		if !strings.Contains(system, cue) {
 			t.Errorf("missing %s", cue)
 		}

@@ -71,6 +71,9 @@ func (a *Server) pagedJobs(w http.ResponseWriter, r *http.Request, works bool) {
 			return
 		}
 	}
+	if q.Session != "" && q.User != "" && identity(r).Role != "admin" {
+		a.repairProjectCards(r.Context(), q.User, q.Session, out.Items)
+	}
 	for i := range out.Items {
 		a.presentJob(r.Context(), &out.Items[i])
 	}

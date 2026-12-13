@@ -14,7 +14,7 @@ func wantsNewConcept(q string) bool {
 }
 
 func changesSubject(q string) bool {
-	return containsAny(q, "换产品", "换个产品", "换成另", "改拍", "换主题", "换个主题", "重新开始", "全新", "换个题材")
+	return containsAny(q, "换产品", "换个产品", "换成另一个主题", "换成另一个题材", "改拍", "换主题", "换个主题", "重新开始", "全新", "换个题材")
 }
 
 func revisionBrief(question string, history []Job) string {
@@ -33,12 +33,28 @@ func revisionBrief(question string, history []Job) string {
 // A method supplies craft, never a second selected skill. For example,
 // optimizing a product prompt does not require an upload or start a job.
 func AgentDirection(pinned []string, question string, history ...Job) string {
+	return AgentMemory{}.DirectionFor(pinned, question, history)
+}
+
+// Short revisions can outlive the history window. Use prior subject cues
+// to select static notes, without copying user content to the system prompt.
+func (m AgentMemory) DirectionFor(pinned []string, question string, history []Job) string {
 	id := "general"
 	if len(pinned) > 0 {
 		id = pinned[0]
 	}
 	q := strings.ToLower(question)
-	return creativeDirection(id, q, revisionBrief(q, history), "")
+	prev := revisionBrief(q, history)
+	format := outputFormat(q)
+	if m.follows(q) && !m.empty() {
+		if m.Brief != "" {
+			prev = strings.ToLower(m.Brief)
+		}
+		if format == "" && briefSubject(q) == "" {
+			format = m.Active().Kind
+		}
+	}
+	return creativeDirection(id, q, prev, format)
 }
 
 // A dedicated editor knows the output format. A phrase such as "用这张
@@ -160,7 +176,7 @@ func briefSubject(q string) string {
 		return "talk"
 	case containsAny(q, "科普", "知识解说", "原理", "教学", "知识讲解", "教程", "讲清楚"):
 		return "knowledge"
-	case containsAny(q, "带货", "卖货", "促单", "种草", "下单", "商品视频"):
+	case containsAny(q, "带货", "卖货", "促单", "种草", "下单", "商品视频", "产品视频"):
 		return "product"
 	case containsAny(q, "品牌片", "广告", "tvc", "宣传片", "品牌短片") && !declinesAd(q):
 		return "adfilm"

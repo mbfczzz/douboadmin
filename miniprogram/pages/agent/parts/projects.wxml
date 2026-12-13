@@ -14,6 +14,7 @@
       <view wx:for="{{projects}}" wx:key="id" class="project-row {{session&&session.id===item.id?'on':''}}" data-id="{{item.id}}" bindtap="switchProject" hover-class="starter-pressed" aria-role="button">
         <image wx:if="{{art[item.data.skill]}}" class="row-thumb" src="{{art[item.data.skill]}}" mode="aspectFill" /><view wx:else class="row-thumb" />
         <view class="project-copy"><text class="project-name">{{item.data.title}}</text><text class="project-sub">{{item.skillName}}{{item.when?' · '+item.when:''}}</text></view>
+        <view class="project-rename" data-id="{{item.id}}" catchtap="renameProject" aria-role="button" aria-label="{{'重命名'+item.data.title}}"><t-icon name="edit" size="17" /></view>
         <view class="project-delete" data-id="{{item.id}}" catchtap="removeProject" aria-role="button" aria-label="{{'删除'+item.data.title}}"><t-icon name="delete" size="16" /></view>
       </view>
     </scroll-view>

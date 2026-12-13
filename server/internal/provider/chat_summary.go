@@ -62,6 +62,11 @@ func foldTurns(ctx context.Context, s store.Store, session *sessionRow, turns []
 	if _, err = s.Put(ctx, "agent_sessions", row, row.Version); errors.Is(err, core.ErrConflict) {
 		var fresh core.AgentSession
 		if row, err = s.Get(ctx, "agent_sessions", row.ID); err == nil && json.Unmarshal(row.Data, &fresh) == nil {
+			// A concurrent rename or upload is compatible. Another worker
+			// summarizing this far or further has already won the race.
+			if row.Owner != session.row.Owner || fresh.Deleted || fresh.SummaryUntil >= session.SummaryUntil {
+				return rest
+			}
 			fresh.Summary, fresh.SummaryUntil = session.Summary, session.SummaryUntil
 			row.Data = core.Data(fresh)
 			_, err = s.Put(ctx, "agent_sessions", row, row.Version)

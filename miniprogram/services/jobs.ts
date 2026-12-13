@@ -4,7 +4,7 @@ import type { Job, Input } from "./types";
 import { confirmBudget } from "./business";
 import type { BudgetDetails } from "./business";
 import { track } from "./analytics";
-import { RequestError } from "./errors";
+import { AuthCancelledError, RequestError } from "./errors";
 // quietPerToken: a 按量 chat turn whose price the page already shows sends
 // without the confirm dialog; details join that dialog (confirmBudget).
 export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
@@ -19,8 +19,10 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   // interrupted script submission skip the current inline confirmation.
   if (!pending.input || details?.confirmScript) {
     pending.input = await confirmBudget(input, quietPerToken, details);
+    if (details?.active && !details.active()) throw new AuthCancelledError();
     wx.setStorageSync(storage, pending);
   }
+  if (details?.active && !details.active()) throw new AuthCancelledError();
   let j: Job;
   try {
     j = await request<Job>("/jobs", "POST", pending.input, pending.key);

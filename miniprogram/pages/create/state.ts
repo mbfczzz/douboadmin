@@ -14,6 +14,8 @@ export const creationData = {
   recordLength: 0,
   recordReplace: "",
   kind: "video",
+  sessionId: "",
+  original: {} as Record<string,string>,
   runningTasks: 0,
   prompt: "",
   hasPrompt: false,

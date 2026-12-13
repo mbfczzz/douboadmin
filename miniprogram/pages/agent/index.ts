@@ -1,7 +1,7 @@
+import { reviewHandlers } from "../../utils/plan-review";
 import { showArt } from "../../utils/ui-art";
-import { error, tab, submitInput, openPage } from "../../utils/api";
-import type { Job } from "../../services/types";
-import type { ChatMessage } from "../../utils/chat";
+import { error, tab, submitInput } from "../../utils/api";
+import type { Job, ChatMessage } from "../../services/types";
 import { chatMessages } from "../../utils/chat";
 import { loadConfig } from "../../utils/config-cache";
 import { navBottom } from "../../utils/nav-metrics";
@@ -11,13 +11,15 @@ import type { ProjectView } from "./session";
 import { agentModels } from "./models";
 import type { ChatModel } from "./models";
 import { historyHandlers } from "./history";
-import { sentMaterials, planPrompt } from "./plan";
+import { planHandlers } from "./review";
+import { saveDraft, finishEdit } from "./drafts";
+import type { DraftState } from "./drafts";
 import { editHandlers } from "./edit";
 import { chatModel } from "../../services/chat-model";
 import { streamHandlers } from "./stream";
 import { sessionHandlers, projectView } from "./session";
 import { remember } from "./remember";
-import { materialHandlers, materialLabels } from "./materials";
+import { materialHandlers, draftFor } from "./materials";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
 import { mentionHandlers, currentMentions } from "./mention";
@@ -32,6 +34,7 @@ import { importDraftLink, openRemake, wantsRemake } from "./remake";
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
 // card that generates (generate.ts) from the project's materials.
 Page({
+  ...reviewHandlers,
   ...agentModels,
   ...historyHandlers,
   ...editHandlers,
@@ -39,6 +42,7 @@ Page({
   ...sessionHandlers,
   ...materialHandlers,
   ...generateHandlers,
+  ...planHandlers,
   ...mentionHandlers,
   ...voiceHandlers,
   ...skillHandlers,
@@ -73,7 +77,7 @@ Page({
     skillFrames,
     skillIcons,
     ...skillState([]),
-    materials: [] as ReturnType<typeof materialLabels>,
+    materials: [] as Labelled[],
     thumbs: {} as Record<string, string>, // "图片1" -> its picture, for plan cards
     uploading: false,
     voiceReady: false, // 按住说话 can be offered (the server's recognition is set up)
@@ -95,6 +99,8 @@ Page({
     bottom: "",
     hasOlder: false,
     loadingOlder: false,
+    historyError: "",
+    undoQuick: false,
     typing: false, // the composer has the keyboard (its outline)
     mentionOpen: false, // "@" typed: this message's attachments
     ready: false, // first history load finished (or a cached copy shown)
@@ -109,6 +115,11 @@ Page({
     art: {} as Record<string, string>,
   },
   timer: 0,
+  priceKey: "",
+  priceRun: 0,
+  priceTimer: 0,
+  chatCeiling: undefined as number | undefined,
+  original: undefined as DraftState | undefined,
   pendingSkills: undefined as Promise<void> | undefined,
   fetching: false,
   failed: false,
@@ -118,6 +129,7 @@ Page({
   historyPage: 1,
   history: [] as Job[],
   historyKey: "",
+  visit: 0,
   partials: {} as Record<string, string>,
   streamId: "",
   streamTimer: 0,
@@ -125,6 +137,7 @@ Page({
   follow: true,
   onShow() {
     this.visible = true;
+    this.priceKey = "";
     this.onResize();
     showArt(this, (art) => ({ art: { product: art.skillProduct, store: art.skillStore, image: art.skillImage, general: art.skillGeneral } }));
     tab(this, 3);
@@ -145,7 +158,10 @@ Page({
     this.setData({ navBottom: navBottom(), compactComposer: !!height && height < 650 });
   },
   onHide() {
+    saveDraft(this);
+    clearTimeout(this.priceTimer);
     this.visible = false;
+    this.visit++;
     this.loadVersion++;
     this.fetching = false;
     this.setData({ loadingOlder: false });
@@ -153,17 +169,12 @@ Page({
     this.stopStream();
   },
   onUnload() {
+    saveDraft(this);
+    clearTimeout(this.priceTimer);
     this.destroyed = true;
     this.loadVersion++;
     clearInterval(this.timer);
     this.stopStream();
-  },
-  // A suggestion fills the composer; a Douyin link pasted there stays (a
-  // skill's example after the link: 「反推这条视频的提示词」).
-  quick(e: WechatMiniprogram.TouchEvent) {
-    const value = String(e.currentTarget.dataset.value || ""), link = douyinLink(this.data.prompt);
-    const prompt = link && !value.includes(link) ? link + " " + value : value;
-    this.setData({ prompt, mentionOpen: false });
   },
   // A failed reply puts its question back in the composer, with what it
   // carried, to edit and resend in its place.
@@ -171,7 +182,7 @@ Page({
     const id = String(e.currentTarget.dataset.id || "").replace(/a$/, "");
     if (this.history.some((j: Job) => j.id === id)) return this.editMessage({ currentTarget: { dataset: { id: id + "u" } } } as unknown as WechatMiniprogram.TouchEvent);
     const prompt = e.currentTarget.dataset.prompt || "";
-    this.setData({ prompt, mentionOpen: false });
+    this.quick({ currentTarget: { dataset: { value: prompt } } } as unknown as WechatMiniprogram.TouchEvent);
   },
   // The composer (components/prompt-editor) shows @图片N as its thumbnail;
   // it cannot be focused from here, so a filled-in text waits for a tap.
@@ -190,10 +201,7 @@ Page({
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).
     const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;
-    if (this.history.some(writing)) {
-      error(new Error("上一条还在回复，稍等一下再发"));
-      return;
-    }
+    if (this.history.some(writing)) return error(new Error("上一条还在回复，稍等一下再发"));
     if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
     const sound = soundCommand(this.data.prompt, this.data.soundSkills);
     const remove = this.data.removalAvailable && asksToRemoveSubtitles(this.data.prompt);
@@ -203,10 +211,19 @@ Page({
       return this.openSubtitles(undefined, last?.gen?.asset, remove);
     }
     const pending = syncLegacySkills(this);
-    if (pending) {
-      const original = this.data.prompt, pins = this.data.session?.data.skills?.join();
-      await pending;
-      if (this.destroyed || this.pendingSkills || project !== this.data.session?.id || original !== this.data.prompt || pins !== this.data.session?.data.skills?.join()) return;
+    if (pending || this.saving) {
+      const { prompt, attached, session, editing } = this.data;
+      const pins = session?.data.skills?.join();
+      try {
+        await Promise.all([pending, this.saving]);
+      } catch {
+        return; // The failed material write reports the error.
+      }
+      if (this.destroyed || this.pendingSkills || this.saving || project !== this.data.session?.id || editing !== this.data.editing) return;
+      const expected = draftFor(attached, this.data.attached, attached, prompt);
+      if (expected.attached.length !== attached.length || this.data.attached.length !== attached.length)
+        return error(new Error("素材已变更，请核对后发送"));
+      if ((expected.prompt ?? prompt) !== this.data.prompt || pins !== this.data.session?.data.skills?.join()) return;
       if (this.data.busy || this.data.uploading || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
     }
     if (wantsRemake(this)) return this.openRemake();
@@ -221,36 +238,35 @@ Page({
     const seen = attached.filter((m) => !m.isAudio);
     if (!this.data.prompt.trim() && attached.length && !seen.length) return error(new Error("说说这段音频怎么用，例如做背景音乐或口播"));
     const submitted = draft.trim() ? draft : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
-    if (Array.from(submitted).length > this.data.limit) {
-      return error(new Error("超出字数限制，请精简描述"));
-    }
-    if (!submitted) {
-      error(new Error("请输入要发送的内容"));
-      return;
-    }
+    if (!submitted) return error(new Error("请输入要发送的内容"));
+    if (Array.from(submitted).length > this.data.limit) return error(new Error("超出字数限制，请精简描述"));
+    const inProject = () => !this.destroyed && this.data.session?.id === project;
+    const active = () => inProject() && attached.length === this.data.attached.length &&
+      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label);
     this.setData({ busy: true });
     try {
       const model = await chatModel(this.data.model);
-      if (this.destroyed || this.data.session?.id !== project) return;
+      if (!active()) return;
       if (model.id !== this.data.model) void this.loadModels(); // signed in again: show the picker
       if (!this.data.session) {
         const row = await createSession("general"); // a first message starts a free project
         if (this.destroyed || this.data.session) return;
         project = row.id;
-        remember(row.id); // and is the one shown next visit
+        remember(row.id, true);
         this.setData({ session: { ...row, assets: [] }, projects: [projectView(row, this.data.skills), ...this.data.projects] });
         await this.load(true); // adopt the new project before its first turn shows
       }
-      if (this.destroyed || this.data.session?.id !== project) return;
+      if (!active()) return;
       const sees = (model.referenceTypes || []).includes("image");
       const assets = attached.map((m) => m.id);
       if (!sees && attached.some((m) => m.isImage)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
       const job = await submitInput(
         { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: project, ...(this.data.editing ? { revises: this.data.editing } : {}) },
         "agent",
-        true, // the composer already shows the price; no dialog per message
+        true,
+        { rows: [], notes: [], chatCeiling: this.chatCeiling, active },
       );
-      if (this.destroyed || this.data.session?.id !== project) return;
+      if (!inProject()) return;
       const added = chatMessages([job]);
       this.follow = true; // a new question follows its reply down
       this.setData({
@@ -258,8 +274,13 @@ Page({
         bottom: "m" + job.id + "a",
         replying: true,
       });
-      if (this.data.prompt === draft || !this.data.prompt.trim()) this.setData({ prompt: "", mentionOpen: false });
-      this.setData({ attached: [], editing: "", mentionOpen: false }); // the next message starts without them
+      if (this.data.editing) finishEdit(this);
+      else {
+        const prompt = this.data.prompt === draft ? "" : this.data.prompt;
+        this.setData({ prompt, attached: [], undoQuick: false, mentionOpen: false });
+        saveDraft(this);
+        void this.refreshChatPrice(250);
+      }
       await this.load(true);
       this.poll();
     } catch (e) {
@@ -269,27 +290,5 @@ Page({
     } finally {
       if (!this.destroyed) this.setData({ busy: false });
     }
-  },
-  // 去编辑页精调: a plan opens in the editor. A plain reply is never taken
-  // as a prompt (an answer like "好的，我会确保…" would be generated as is);
-  // the user writes their own.
-  use(e: WechatMiniprogram.TouchEvent) {
-    const plan = (this.data.messages[Number(e.currentTarget.dataset.index)] as ChatMessage | undefined)?.plan;
-    if (!plan) return;
-    // The plan's materials, renumbered as the editor will number them (the
-    // project's 图片3 alone is the editor's @图片1).
-    const sent = sentMaterials(planPrompt(plan), this.data.materials);
-    if (sent.missing.length) return error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
-    wx.setStorageSync("edit-draft", {
-      kind: plan.kind,
-      model: this.data.planModel, // the card's pick: its lengths and ratios
-      // Whole: a revised long prompt keeps its end; the editor shows its own limit.
-      prompt: sent.prompt,
-      ratio: plan.ratio,
-      resolution: plan.resolution || "",
-      duration: plan.kind === "image" ? 0 : plan.duration,
-      assets: sent.assets.map((a) => a.id),
-    });
-    openPage(this, { url: "/pages/create/index?kind=" + plan.kind });
   },
 });

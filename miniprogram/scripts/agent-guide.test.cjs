@@ -36,5 +36,7 @@ test("a suggestion tapped after a pasted link keeps the link", () => {
   assert.equal(page.data.prompt, "https://v.douyin.com/iAbC/ 反推这条视频的提示词");
   page.setData({ prompt: "随便写的" });
   page.quick({ currentTarget: { dataset: { value: "换成我的产品" } } });
-  assert.equal(page.data.prompt, "换成我的产品");
+  assert.equal(page.data.prompt, "随便写的 换成我的产品");
+  page.undoSuggestion();
+  assert.equal(page.data.prompt, "随便写的");
 });

@@ -55,7 +55,11 @@ func commercialNotes(q, prev string, continuous bool, detail string) string {
 	if prev != "" && !adDuration.MatchString(q) && !containsAny(q, "加长", "缩短", "时长") {
 		timing = prev
 	}
-	b.WriteString("\n" + commercialLight + "\n" + commercialTiming(timing, continuous))
+	pacing := commercialTiming(timing, continuous)
+	if flexibleLength.MatchString(q) && !adDuration.MatchString(q) && !continuous {
+		pacing = "按这次要求重新选择模型支持的时长。缩短时优先删过场，保留核心展示和可辨认的结果。加长时给动作和反应留出时间，不重复镜头。"
+	}
+	b.WriteString("\n" + commercialLight + "\n" + pacing)
 	if detail == "" || detail == petPerformance {
 		b.WriteString("\n" + commercialVisualChoice)
 	}

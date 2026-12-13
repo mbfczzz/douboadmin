@@ -17,6 +17,7 @@ export function pricingInput(data: typeof creationData): EstimateInput {
 export function creationInput(data: typeof creationData, model: Model): Input {
   return {
     ...pricingInput(data),
+    ...(data.sessionId ? { sessionId: data.sessionId } : {}),
     prompt: data.prompt,
     mode: creationMode(model, data.assets),
     assets: data.assets.map((asset) => asset.id),

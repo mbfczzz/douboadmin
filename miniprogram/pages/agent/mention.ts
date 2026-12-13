@@ -1,3 +1,4 @@
+import { normalizeRefs } from "../../utils/agent-plan";
 import { error } from "../../utils/api";
 import { caretAfter } from "../../utils/prompt-delta";
 import type { Input } from "../../services/types";
@@ -9,10 +10,11 @@ type Page = {
   mentionAt?: { text: string; cursor: number }; // where the "@" was typed
   setData(data: Record<string, unknown>): void;
   selectComponent?(id: string): { close?(): void; render?(): void } | null;
+  refreshChatPrice?(delay: number): Promise<void>;
   openSkills(): boolean;
 };
 
-const labels = (text: string) => (text.match(/[@＠]\s*(?:图片?|视频|音频)\s*(?:[\d０-９]+|[一二三四五六七八九十]+)/g) || [])
+const labels = (text: string) => (normalizeRefs(text).match(/[@＠]\s*(?:图片?|视频|音频)\s*(?:[\d０-９]+|[一二三四五六七八九十]+)/g) || [])
   .map((ref) => ref.slice(1).replace(/\s/g, ""));
 
 // Older turns could name a project file without sending it to the chat
@@ -59,7 +61,8 @@ export const mentionHandlers = {
       closeKeyboard(this, true);
       return;
     }
-    this.setData({ prompt: text });
+    this.setData({ prompt: text, undoQuick: false });
+    void this.refreshChatPrice?.(400);
     if (!cursor || slash) return;
     if (!this.data.attached.length) {
       wx.showToast({ title: "请先添加素材", icon: "none" });
@@ -83,7 +86,8 @@ export const mentionHandlers = {
       wx.showToast({ title: "引用后超出字数限制", icon: "none" });
       return;
     }
-    this.setData({ prompt });
+    this.setData({ prompt, undoQuick: false });
+    void this.refreshChatPrice?.(200);
   },
   // × on the list, or typing on: the "@" stays as typed.
   closeMention(this: Page) {

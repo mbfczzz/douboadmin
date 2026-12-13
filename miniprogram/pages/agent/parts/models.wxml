@@ -3,7 +3,7 @@
     <view class="sheet-grip" />
     <view class="projects-head"><text>对话模型</text><view class="projects-close" bindtap="closeModels" aria-role="button" aria-label="关闭"><t-icon name="close" size="20" /></view></view>
     <scroll-view scroll-y class="model-scroll"><view class="model-list">
-      <view wx:for="{{models}}" wx:key="id" class="model-card {{item.id===model?'on':''}}" data-id="{{item.id}}" bindtap="pickModel" hover-class="starter-pressed" aria-role="button" aria-label="{{'使用 '+item.name}}">
+      <view wx:for="{{models}}" wx:key="id" class="model-card {{item.id===model?'on':''}}" data-id="{{item.id}}" bindtap="pickModel" hover-class="starter-pressed" aria-role="radio" aria-checked="{{item.id===model}}" aria-label="{{item.name+(item.sees?'，能看图':'，仅文字')+(modelPrices[item.id]?'，'+modelPrices[item.id]:'')+(item.id===model?'，已选中':'')}}">
         <view class="model-logo"><image wx:if="{{item.icon}}" class="model-logo-img" src="{{item.icon}}" mode="aspectFit" /><t-icon wx:else name="chat" size="20" /></view>
         <view class="model-copy">
           <view class="model-title">

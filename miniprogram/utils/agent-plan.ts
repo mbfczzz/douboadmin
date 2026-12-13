@@ -25,9 +25,14 @@ export function planText(p: Plan) {
   return `【${p.title}】${planMeta(p)}\n${planPrompt(p)}`;
 }
 
+export function normalizeRefs(text: string) {
+  return text.replace(/[@＠]+\s*(图片?|视频|音频)\s*([\d０-９]+)/g, (_, kind, n: string) =>
+    "@" + (kind === "图" ? "图片" : kind) + n.replace(/[０-９]/g, d => String(d.charCodeAt(0) - 65296)));
+}
+
 // "@图片 1"、"图片1、图片2" → "图片1" (the first one named).
 const assetName = (v: unknown) => {
-  const m = /(图片|视频|音频)\s*(\d+)/.exec(str(v, 40));
+  const m = /(图片|视频|音频)\s*(\d+)/.exec(normalizeRefs(str(v, 40)));
   return m ? m[1] + m[2] : "";
 };
 // "1080P" / "1080" → 1080p, "2k" → 2K; anything else is the model's default.
@@ -99,7 +104,7 @@ function parsePlan(body: string): PlanView | undefined {
       return undefined;
     }
   }
-  const prompt = str(v?.prompt, 20000); // core.MaxPlanPromptChars
+  const prompt = normalizeRefs(str(v?.prompt, 20000)); // core.MaxPlanPromptChars
   if (!prompt) return undefined;
   const shots: Shot[] = (Array.isArray(v.shots) ? v.shots : []).slice(0, 12).map((s: Record<string, unknown>) => ({
     time: str(s?.time, 12), scene: str(s?.scene, 400), asset: assetName(s?.asset), line: str(s?.line, 300),
@@ -110,7 +115,7 @@ function parsePlan(body: string): PlanView | undefined {
   // the config is read (server core.MaxVideoSeconds).
   const duration = Math.min(longestVideo() || 120, Math.max(1, said));
   const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), resolution: resolutionOf(v.resolution), prompt, shots };
-  return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || "", asks: planAsks(plan) };
+  return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), asks: planAsks(plan) };
 }
 
 export function splitReply(text: string): { text: string; plan?: PlanView; broken?: boolean } {

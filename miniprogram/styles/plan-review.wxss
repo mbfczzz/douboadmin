@@ -1,0 +1,37 @@
+.ref-check {
+  background: var(--ui-surface);
+  color: var(--ui-text);
+  border-radius: 22px 22px 0 0;
+  padding: 6px 18px calc(12px + env(safe-area-inset-bottom));
+}
+.ref-check-head, .ref-check-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ref-check-head { min-height: 48px; font-weight: 600; font-size: 16px; }
+.ref-check-close, .ref-check-copy, .ref-check-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  color: var(--ui-link);
+}
+.ref-check-link { gap: 4px; }
+.ref-check-close { width: 44px; justify-content: center; margin-right: -10px; color: var(--ui-text); }
+.ref-check-body { max-height: 66vh; }
+.ref-check-file { padding: 12px 0; border-bottom: 1px solid var(--ui-border); }
+.ref-check-caption { flex: 1; min-width: 0; }
+.ref-check-thumb {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  background: var(--ui-field);
+}
+.ref-check-name { display: block; font-size: 14px; font-weight: 600; line-height: 21px; }
+.ref-check-purpose { display: block; color: var(--ui-muted); font-size: 13px; line-height: 20px; margin-top: 3px; overflow-wrap: anywhere; }
+.ref-check-text { display: block; font-size: 15px; line-height: 1.7; white-space: pre-wrap; word-break: break-all; padding-bottom: 16px; }

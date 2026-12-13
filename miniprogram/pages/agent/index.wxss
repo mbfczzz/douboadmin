@@ -1,3 +1,4 @@
+@import "../../styles/plan-review.wxss";
 @import "../../styles/business.wxss";
 @import "./reply.wxss";
 @import "./models.wxss";
@@ -147,8 +148,8 @@
   margin-top: 8px;
 }
 .reply-icon {
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -184,8 +185,8 @@
   color: var(--ui-muted);
 }
 .send {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -205,4 +206,55 @@
   height: 12px;
   border-radius: 3px;
   background: var(--ui-on-brand);
+}
+.history-retry, .undo-suggestion, .project-rename {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  flex-shrink: 0;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ui-link);
+}
+.project-rename { color: var(--ui-muted); }
+.review-row { display: flex; align-items: center; justify-content: space-between; }
+.review-row .ref-check-link { min-width: 44px; }
+.chat-cost { min-width: 0; display: flex; flex-direction: column; text-align: right; }
+.chat-cost .bar-note { max-width: none; line-height: 17px; }
+.plan-card .plan-model { margin-top: 0; }
+.plan-card .plan-actions { gap: 6px; flex-wrap: wrap; }
+.plan-actions .plan-edit { min-height: 44px; flex: none; }
+.plan-actions button.plan-go {
+  min-height: 44px;
+  height: auto;
+  line-height: 20px;
+  padding: 10px 14px;
+  max-width: 100%;
+  white-space: normal;
+  margin-left: auto;
+  border-radius: 22px;
+}
+.agent-bar .model-pill, .composer-tools .attach-btn, .composer-tools .skill-pill {
+  position: relative;
+  min-width: 44px;
+  box-sizing: border-box;
+  justify-content: center;
+}
+.composer .composer-tools { padding-top: 8px; padding-bottom: 8px; row-gap: 16px; }
+.model-pill::before, .composer-tools .attach-btn::before, .composer-tools .skill-pill::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 44px;
+  transform: translateY(-50%);
+}
+@media (max-width: 350px) {
+  .plan-actions button.plan-go { padding: 10px; font-size: 13px; }
+  .composer-tools.with-audio { column-gap: 3px; }
+  .composer-tools .skill-pill { max-width: 49%; }
+  .skill-pill text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }

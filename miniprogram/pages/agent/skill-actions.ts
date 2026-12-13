@@ -52,6 +52,7 @@ type Page = {
     busy: boolean; uploading: boolean; starting: boolean; choosing: boolean; voiceBusy: boolean;
   };
   destroyed: boolean;
+  refreshChatPrice?(delay: number): Promise<void>;
   setData(data: Record<string, unknown>): void;
   newProject(e: WechatMiniprogram.TouchEvent): Promise<void>;
   openRemake(): Promise<void>;
@@ -142,7 +143,8 @@ export async function useSkillAction(this: Page, e: WechatMiniprogram.TouchEvent
     if (this.destroyed || !this.data.pinnedOn[id] || (session && this.data.session?.id !== session.id)) return;
     if (this.data.prompt !== prompt || this.data.attached.map((a) => a.id).join() !== ids) return;
     const draft = link ? [link, ownWords(prompt, ""), value].filter(Boolean).join("\n") : value;
-    this.setData({ prompt: draft, mentionOpen: false });
+    this.setData({ prompt: draft, undoQuick: false, mentionOpen: false });
+    void this.refreshChatPrice?.(250);
   } finally {
     if (!this.destroyed) this.setData({ choosing: false });
   }

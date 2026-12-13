@@ -99,7 +99,7 @@ export const featureHandlers = {
     return openCase(this, id);
   },
   clearPrompt(this: Page) {
-    if (!this.data.busy && !this.data.scriptBusy) this.setData({ prompt: "", hasPrompt: false });
+    if (!this.data.busy && !this.data.scriptBusy) this.setData({ prompt: "", hasPrompt: false, sessionId: "" });
   },
   chooseOption(this: Page, e: WechatMiniprogram.TouchEvent) {
     const { key, index } = e.currentTarget.dataset as { key: string; index: number };

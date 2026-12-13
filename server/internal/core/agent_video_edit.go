@@ -9,7 +9,9 @@ import (
 )
 
 func storyboardOnly(question string) bool {
-	return containsAny(question, "只看分镜", "只按分镜", "只用分镜", "只用文字分镜", "只按文字分镜", "不要引用原", "不引用原", "不带原片", "不带原视频", "不使用原视频", "不上传原片", "原视频只用于理解", "视频仅供分析")
+	var m MaterialUse
+	m.materialRules(question)
+	return m.WithoutVideo
 }
 
 // A quoted draft may itself contain commands to remake a video. The
@@ -23,7 +25,7 @@ var (
 // Commands inside a pasted draft are material to review, not a request
 // to generate. Only use the lead-in when deciding what to return.
 func requestLead(question string) string {
-	q := strings.TrimSpace(question)
+	q := strings.TrimSpace(instructions(question))
 	if i := strings.IndexAny(q, "：\n"); i >= 0 {
 		q = q[:i]
 	}
@@ -36,7 +38,13 @@ func requestLead(question string) string {
 
 func AgentTextOnly(question string) bool {
 	lead := requestLead(question)
-	if textRequest.MatchString(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") {
+	if stopsCreation(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") {
+		return true
+	}
+	if nextAction.MatchString(lead) && wantsCard(lead) {
+		return false
+	}
+	if textRequest.MatchString(lead) || ((askWords.MatchString(lead) || promptObject.MatchString(lead)) && !wantsCard(lead)) {
 		return true
 	}
 	// “生成一段视频提示词” asks for copy. “优化提示词，再出方案” also
@@ -66,8 +74,11 @@ func AgentRemakeEdit(question string, hasVideo bool) bool {
 // Resolve short edit follow-ups without forcing unrelated creations to
 // reuse a video just because the project still has an edit skill pinned.
 func AgentSkillQuestion(pinned []string, question string) string {
+	if adviceOnly(question) && !AgentTextOnly(question) {
+		return "只分析：" + question
+	}
 	if len(pinned) == 1 && (pinned[0] == "optimize" || pinned[0] == "review") &&
-		!AgentTextOnly(question) && !planRequest.MatchString(requestLead(question)) {
+		!AgentTextOnly(question) && !wantsCard(requestLead(question)) {
 		if pinned[0] == "review" {
 			return "只诊断提示词：" + question
 		}
@@ -140,7 +151,7 @@ func videoEditPrompt(source, prompt, binding string) string {
 func editVideoSource(plan facePlan, question string, have map[string]bool, attached []string) (string, string) {
 	const clarify = "请指定要编辑的是项目里的哪一段视频，我会按原片动作和镜头重写方案。"
 	prompt := videoMentions(plan.Prompt)
-	wanted := videoMentions(question)
+	wanted := requestedVideos(question)
 	declared := strings.TrimPrefix(strings.TrimSpace(plan.EditVideo), "@")
 	if len(wanted) > 1 || len(prompt) > 1 {
 		return "", clarify

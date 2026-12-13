@@ -98,14 +98,17 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
           ...(snippets.length ? { snippets } : {}),
           ...(said.used.length ? { used: said.used } : {}),
           ...(after.next.length && !reply.plan ? { next: after.next } : {}),
-          ...(reply.plan ? { plan: reply.plan } : {}),
+          ...(reply.plan ? { plan: reply.plan, version: job.projectNo } : {}),
           ...("broken" in reply && reply.broken ? { broken: true } : {}),
         },
       ];
     });
-  // Plans are numbered 第 1 版, 第 2 版…; only the newest can generate.
+  // Paged projects carry an absolute number. Legacy arrays use local order.
   let version = 0;
-  for (let i = 0; i < messages.length; i++) if (messages[i].plan) messages[i] = { ...messages[i], version: ++version };
+  for (const message of messages) if (message.plan) {
+    version++;
+    message.version = message.version || version;
+  }
   for (let i = messages.length - 1; i >= 0; i--)
     if (messages[i].plan) {
       messages[i] = { ...messages[i], latest: true };

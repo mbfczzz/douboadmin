@@ -27,9 +27,8 @@ export async function restoreEditorAssets(
   try {
     const rows = await Promise.all(ids.map(read));
     if (page.assetRevision !== revision) return;
-    page.setData({
-      assets: rows.map(editorAsset),
-    });
+    if (rows.some((r, i) => r.id !== ids[i])) throw new Error("素材不匹配");
+    page.setData({ assets: rows.map(editorAsset) });
   } catch {
     if (page.assetRevision === revision)
       page.setData({

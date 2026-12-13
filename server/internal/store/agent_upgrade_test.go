@@ -63,6 +63,15 @@ func TestAgentUpgradeFromSingleSkill(t *testing.T) {
 		}
 		read(7, nil)
 	}
+	// No eager backfill and no synthetic skills on existing sessions.
+	if _, err := m.Get(ctx, "agent_memories", "before"); err != core.ErrNotFound {
+		t.Fatal("unexpected backfill", err)
+	}
+	memory := core.AgentMemory{Files: map[string]string{"视频1": "clip"}, Confirmed: core.MemoryWork{Prompt: "编辑@视频1", Duration: 15}}
+	rec := core.Record{ID: "before", Owner: "owner", Data: core.Data(map[string]any{"state": memory})}
+	if _, err := m.Put(ctx, "agent_memories", rec, 0); err != nil {
+		t.Fatal(err)
+	}
 	for i, pins := range [][]string{{"remake"}, {}} {
 		row, err := m.Get(ctx, "agent_sessions", "before")
 		var s core.AgentSession
@@ -78,5 +87,11 @@ func TestAgentUpgradeFromSingleSkill(t *testing.T) {
 			t.Fatal(err)
 		}
 		read(int64(i+8), pins)
+	}
+	saved, err := m.Get(ctx, "agent_memories", "before")
+	var got struct{ State core.AgentMemory }
+	if err != nil || json.Unmarshal(saved.Data, &got) != nil || saved.Owner != "owner" || saved.Version != 1 ||
+		got.State.Files["视频1"] != "clip" || got.State.Confirmed.Prompt != "编辑@视频1" {
+		t.Fatal("memory lost on migration", err)
 	}
 }

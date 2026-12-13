@@ -1,3 +1,4 @@
+import { reviewHandlers } from "../../utils/plan-review";
 import { showArt } from "../../utils/ui-art";
 import { queue, startTaskCount, stopTaskCount } from "../../services/task-count";
 import { loadConfig, peekConfig } from "../../utils/config-cache";
@@ -15,12 +16,10 @@ import { cancelPreview } from "./reference-preview";
 import { referenceHandlers } from "./reference-ui";
 import { removeOrReplace } from "./replace";
 import { applyFeature, featureHandlers, featureModel, startFeatureScript } from "./feature";
-import { optimizeHandlers } from "./optimize";
-import {
-  restoreEditorAssets,
-  clearEditorAssets,
-} from "../../utils/editor-assets";
+import { optimizeHandlers, restorePlanSource } from "./optimize";
+import { restoreEditorAssets, clearEditorAssets } from "../../utils/editor-assets";
 Page({
+  ...reviewHandlers,
   data: creationData,
   ...referenceHandlers,
   ...featureHandlers,
@@ -40,9 +39,7 @@ Page({
     cancelEstimate(this);
     this.closeModels();
   },
-  onResize() {
-    this.closeModels();
-  },
+  onResize() { this.closeModels(); },
   // 视频创作 / 图片创作 on the 创作 page open this editor with their kind.
   onLoad(query: Record<string, string>) {
     if (query.kind === "image") this.setData({ kind: "image", maxPromptChars: defaultPromptChars("image"), ratio: "1:1" });
@@ -59,12 +56,13 @@ Page({
     if (owner !== this.quoteOwner) cancelEstimate(this, true);
     this.quoteOwner = owner;
     enterPage(this);
-    const draft = wx.getStorageSync("edit-draft") as Input;
+    const draft = wx.getStorageSync("edit-draft") as Input & { original?: Record<string, string> };
     if (draft) {
       wx.removeStorageSync("edit-draft");
       this.setData({
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),
+        ...restorePlanSource(draft),
         prompt: draft.prompt,
         hasPrompt: !!draft.prompt?.trim(),
         model: draft.model || "",
@@ -128,9 +126,10 @@ Page({
     const cold = !listed.length && !this.data.resolutionChosen && !this.data.qualityChosen;
     const switched = listed.length > 0 && !listed.some((m) => m.kind === this.data.kind);
     const known = (cold || switched) && peekConfig(10 * 60 * 1000);
+    const pick = (list: ModelChoice[]) => list.find((m) => m.id === this.data.model) || featureModel(list, this.data.feature) || list[0];
     if (known) {
       const first = modelChoices(known.models, this.data.kind);
-      const m = first.find((item) => item.id === this.data.model) || featureModel(first, this.data.feature) || first[0];
+      const m = pick(first);
       if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
       if (known.models.some((m) => m.kind === "chat")) this.setData({ promptOptimize: true });
     }
@@ -147,8 +146,7 @@ Page({
       if (chat !== this.data.promptOptimize) this.setData({ promptOptimize: chat });
       const available = modelChoices(c.models, this.data.kind);
       if (available.length) {
-        const m =
-          available.find((item) => item.id === this.data.model) || featureModel(available, this.data.feature) || available[0];
+        const m = pick(available);
         // Unchanged catalog: skip re-sending the model list to the view.
         const same = JSON.stringify(available) === JSON.stringify(this.data.availableModels);
         this.setData({
@@ -173,6 +171,7 @@ Page({
     if (kind === this.data.kind) return;
     this.setData({
       kind,
+      sessionId: "",
       maxPromptChars: defaultPromptChars(kind),
       showModels: false,
       resolution: "",
@@ -184,6 +183,7 @@ Page({
     this.setData({
       prompt: e.detail.value,
       hasPrompt: !!e.detail.value.trim(),
+      ...(!e.detail.value.trim() ? { sessionId: "" } : {}),
     });
     chooseMention(this, e.detail.cursor ?? e.detail.value.length);
   },

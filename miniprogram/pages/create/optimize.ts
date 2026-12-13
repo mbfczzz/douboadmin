@@ -1,6 +1,8 @@
 import { error } from "../../utils/api";
 import { assetKey, writeScript } from "../../services/ai-script";
 import type { ScriptAsset } from "../../services/ai-script";
+import { reviewOf } from "../../utils/plan-review";
+import type { creationData } from "./state";
 import { ask } from "../../services/dialog";
 
 // 优化提示词: a chat task (priced, confirmed and charged like 一键复刻's
@@ -48,7 +50,15 @@ export function unwrap(text: string) {
 // What the server adds to a reply cut at its length cap (direct_chat.go).
 const CUT = /回复达到长度上限/;
 
+export function restorePlanSource(draft: { sessionId?: string; original?: Record<string, string> }) {
+  return { sessionId: draft.sessionId || "", original: draft.original || {}, review: null };
+}
+
 export const optimizeHandlers = {
+  inspectDraft(this: {data: typeof creationData; setData(data: Record<string, unknown>): void}) {
+    const { prompt, assets, original } = this.data;
+    this.setData({ review: reviewOf(prompt, assets, original) });
+  },
   async optimizePrompt(this: Page) {
     const d = this.data;
     if (d.optimizing || d.busy || d.scriptBusy) return;

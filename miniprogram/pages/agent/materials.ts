@@ -1,3 +1,4 @@
+import { normalizeRefs } from "../../utils/agent-plan";
 import { chooseReferenceFiles, chooseReferenceFile, upload, cancelled, error } from "../../utils/api";
 import { pickAudio, listen } from "./audio";
 import type { AudioLimit } from "./audio";
@@ -26,6 +27,7 @@ type Page = {
   saving?: Promise<void>;
   setData(data: Record<string, unknown>): void;
   syncedSkill?(session: SessionDetail): object;
+  refreshChatPrice?(delay?: number): Promise<void>;
   priceLatest?(): Promise<void>;
   load?(force?: boolean): Promise<void>;
 };
@@ -52,23 +54,24 @@ export function materialData(list: Material[]) {
 
 // Project numbers may shift on refresh or conflict. Resolve each old name
 // exactly once by file ID, including swaps where both labels change.
-export function draftFor(before: Labelled[], after: Labelled[], files: Labelled[], text = "", swap?: [string, string]) {
+type Ref = Pick<Labelled, "id" | "label" | "fresh">;
+export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = "", swap?: [string, string]) {
   const byID = new Map(after.map((m) => [m.id, m]));
   const attached = collect(files, (a) => {
     const file = byID.get(a.id);
     return file ? [{ ...file, fresh: a.fresh }] : [];
   });
-  const prompt = text.replace(/[@＠]\s*((?:图片|视频|音频)\s*\d+)/g, (token, label: string) => {
-    const old = before.find((m) => m.label === label.replace(/\s/g, ""));
+  const prompt = normalizeRefs(text).replace(/@((?:图片|视频|音频)\d+)/g, (token, label: string) => {
+    const old = before.find((m) => m.label === label);
     if (!old) return token;
     const file = byID.get(swap && old.id === swap[0] ? swap[1] : old.id);
-    return !file ? "" : file.label === old.label ? token : "@" + file.label;
+    return file ? "@" + file.label : "";
   });
-  return prompt === text ? { attached } : { attached, prompt, mentionOpen: false };
+  return prompt === text ? { attached } : { attached, prompt, mentionOpen: false, undoQuick: false };
 }
 
 // Serialize draft changes. While saving, the composer may switch to an edit.
-function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[], edit: (a: Labelled[]) => Labelled[] = (a) => a, swap?: [string, string]) {
+async function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[], edit: (a: Labelled[]) => Labelled[] = (a) => a, swap?: [string, string]) {
   const run = async () => {
     if (page.data.session?.id !== s.id) return; // switched before its turn: another project's list
     const base = page.data.materials, materials = change(base);
@@ -87,13 +90,19 @@ function save(page: Page, s: SessionDetail, change: (m: Material[]) => Material[
     const draft = draftFor(page.data.materials, data.materials, edit(page.data.attached), page.data.prompt, swap);
     const session = { ...row, assets: list };
     page.setData({ session, ...page.syncedSkill?.(session), ...data, ...draft });
+    void page.refreshChatPrice?.(150);
     void page.priceLatest?.(); // a material can change which model the plan uses
   };
-  page.saving = (page.saving || Promise.resolve()).then(run, run);
-  return page.saving;
+  const pending = page.saving = (page.saving || Promise.resolve()).then(run, run);
+  try {
+    await pending;
+  } finally {
+    if (page.saving === pending) page.saving = undefined;
+  }
 }
 
 export const materialHandlers = {
+  saving: undefined as Promise<void> | undefined,
   async addMaterial(this: Page, e: WechatMiniprogram.TouchEvent) {
     if (this.data.uploading || this.data.starting || this.data.choosing || this.data.busy) return;
     const room = Math.min(MAX_ATTACHED - this.data.attached.length, MAX_MATERIALS - this.data.materials.length);
@@ -124,14 +133,16 @@ export const materialHandlers = {
   // also leaves the project; one an edited question brought back stays
   // (plans may name it, and removing it would renumber the rest).
   async detach(this: Page, e: WechatMiniprogram.TouchEvent) {
+    if (this.data.busy) return;
     const id = e.currentTarget.dataset.id as string;
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
-    const draft = this.data.prompt || "";
-    const prompt = gone && !gone.fresh ? draft.replace(new RegExp(`[@＠]${gone.label}(?!\\d)`, "g"), "") : draft;
-    this.setData({ attached, mentionOpen: false, ...(prompt === draft ? {} : { prompt }) });
+    if (!gone) return;
+    const draft = draftFor([gone], attached, attached, this.data.prompt);
+    this.setData({ ...draft, mentionOpen: false, undoQuick: false });
     const session = this.data.session;
-    if (!gone?.fresh || !session) return;
+    void this.refreshChatPrice?.(150);
+    if (!gone.fresh || !session) return;
     try {
       await save(this, session, (m) => m.filter((x) => x.id !== id));
     } catch (err) {
@@ -197,7 +208,8 @@ function videoAction(page: Page, m: Labelled, replaceable: boolean) {
 export async function join(page: Page, works: Material[], files: { path: string }[]) {
   if (!page.data.session) {
     const row = await createSession("general"); // a first upload starts a free project
-    remember(row.id); // and is the one shown next visit
+    if (page.destroyed || page.data.session) return;
+    remember(row.id, true);
     page.setData({ session: { ...row, assets: [] } });
     void page.load?.(true);
   }
@@ -217,11 +229,16 @@ export async function join(page: Page, works: Material[], files: { path: string 
     // Reuse the original ID and label. Removing a reused work must never
     // remove the project material or renumber earlier plans.
     const known = new Map(page.data.materials.map((m) => [m.id, m]));
-    const incoming = added.filter((m) => !page.data.attached.some((a) => a.id === m.id));
+    const unique = new Map(added.map((m) => [m.id, m]));
+    for (const m of page.data.attached) unique.delete(m.id);
+    const incoming = Array.from(unique.values());
     const fresh = incoming.filter((m) => !known.has(m.id));
     const attach = (a: Labelled[]) => [...a, ...incoming.map((m) => known.get(m.id) || { ...m, label: "", fresh: true })];
     if (fresh.length) await save(page, session, (m) => [...m, ...fresh], attach);
-    else page.setData({ attached: attach(page.data.attached) });
+    else {
+      page.setData({ attached: attach(page.data.attached) });
+      void page.refreshChatPrice?.(150);
+    }
   }
   if (failed) error(new Error(`${failed} 个素材上传失败，请重新添加`));
 }
@@ -243,7 +260,7 @@ export async function dropDraft(page: Page) {
 // by earlier plans and messages, so the new file joins as the next number.
 async function replaceAttachment(page: Page, id: string) {
   const old = page.data.attached.find((m) => m.id === id);
-  if (!old || page.data.uploading || !page.data.session) return;
+  if (!old || page.data.busy || page.data.uploading || !page.data.session) return;
   if (!old.fresh && page.data.materials.length >= MAX_MATERIALS) return error(new Error(`每个项目最多 ${MAX_MATERIALS} 个素材`));
   page.setData({ uploading: true });
   try {

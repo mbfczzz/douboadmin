@@ -125,6 +125,7 @@ export interface Input {
   parentId?: string;
 }
 export interface Job {
+  projectNo?: number; // stable position in this project, including earlier pages
   thumbnailUrl?: string;
   templateTitle?: string;
   costUnits?: number;

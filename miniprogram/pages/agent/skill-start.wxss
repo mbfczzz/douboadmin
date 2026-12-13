@@ -71,8 +71,8 @@
   .with-audio .attach-btn { padding: 0 6px; }
 }
 @media (max-width: 374px) {
-  .with-audio .attach-btn text { display: none; }
-  .with-audio .attach-btn { padding: 0 10px; }
+  .with-audio .attach-btn .gl, .with-audio .attach-btn t-icon { display: none; }
+  .with-audio .attach-btn { padding: 0 7px; }
   .skill-start, .skill-actions { gap: 6px; }
   .start-item, .skill-action { font-size: 12px; }
 }

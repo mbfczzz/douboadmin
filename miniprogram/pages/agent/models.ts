@@ -2,7 +2,7 @@ import { loadConfig } from "../../utils/config-cache";
 import { audioLimit } from "./audio";
 import { request } from "../../services/request";
 import { points } from "../../services/business";
-import { hasSession } from "../../utils/api";
+import { hasSession, sessionToken } from "../../utils/api";
 import type { Config } from "../../services/types";
 import { CHAT_CHOICE, DEFAULT_CHAT, preferredChat } from "../../services/chat-model";
 
@@ -20,26 +20,58 @@ export const chatModels = (config: Config): ChatModel[] =>
     .map((m) => ({ id: m.id, name: m.name, key: m.key, icon: m.icon || "", desc: m.settings?.description || "", rec: m.key === DEFAULT_CHAT, limit: m.settings?.maxPromptChars || 500, sees: (m.referenceTypes || []).includes("image"), watches: (m.referenceTypes || []).includes("video") }));
 
 type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
-// 按量 models: the most one turn can hold; settled on the tokens used.
-async function priceHint(model: string): Promise<string> {
-  if (!hasSession()) return "";
-  try {
-    const q = await request<Quote>("/jobs/quote", "POST", { kind: "chat", model, prompt: "预估本轮积分", resolution: "", ratio: "", duration: 0, assets: [], purpose: "agent" });
-    if (!q.billingEnabled || !q.units) return "";
-    return q.perToken ? `每轮最多约 ${points(q.units)} 积分` : `每轮 ${points(q.units)} 积分`;
-  } catch {
-    return ""; // preview accounts cannot quote; the hint is optional
-  }
-}
-
 type Page = {
-  data: { models: ChatModel[]; model: string; modelPrices: Record<string, string> };
+  data: { models: ChatModel[]; model: string; modelPrices: Record<string, string>; session?: { id: string } | null;
+    attached: { id: string }[]; prompt: string; priceHint: string };
   destroyed: boolean;
+  chatCeiling?: number;
+  quoteRun?: number;
+  priceTimer?: number;
   setData(data: Record<string, unknown>): void;
 };
 
+// Quote the real attachment IDs and character count without transmitting
+// draft text. Only the explicit send action submits the user's words.
+async function estimate(page: Page, model: string) {
+  const { session, prompt, attached } = page.data;
+  const typed = Array.from(prompt).length;
+  const length = typed || (attached.length ? 6 : 1);
+  const input = { kind: "chat", model, prompt: "字".repeat(length), resolution: "", ratio: "", duration: 0,
+    assets: attached.map((a) => a.id), purpose: "agent", sessionId: session?.id };
+  const q = await request<Quote>("/jobs/quote", "POST", input);
+  const units = q.billingEnabled ? q.units : 0;
+  const text = !units ? "" : q.perToken ? `每轮最多约 ${points(units)} 积分` : `每轮 ${points(units)} 积分`;
+  return { units, text };
+}
+
+export async function refreshChatPrice(this: Page, delay = 0) {
+  if (this.priceTimer) clearTimeout(this.priceTimer);
+  const run = this.quoteRun = (this.quoteRun || 0) + 1;
+  const { model } = this.data;
+  if (!hasSession() || !model || this.destroyed) return;
+  if (delay) {
+    if (this.data.priceHint !== "核价中…") this.setData({ priceHint: "核价中…" });
+    this.priceTimer = setTimeout(() => void refreshChatPrice.call(this), delay);
+    return;
+  }
+  const owner = sessionToken(), project = this.data.session?.id;
+  const active = () => !this.destroyed && run === this.quoteRun && this.data.model === model && owner === sessionToken() && this.data.session?.id === project;
+  try {
+    const quote = await estimate(this, model);
+    if (!active()) return;
+    this.chatCeiling = quote.units;
+    this.setData({ priceHint: quote.text });
+  } catch {
+    if (!active()) return;
+    this.chatCeiling = 0;
+    this.setData({ priceHint: "发送前核价" });
+  }
+}
+
 export const agentModels = {
+  refreshChatPrice,
   async loadModels(this: Page) {
+    this.chatCeiling = 0;
     const config = await loadConfig();
     const models = chatModels(config);
     if (this.destroyed) return;
@@ -50,18 +82,18 @@ export const agentModels = {
     const current = preferredChat(models, saved);
     const model = current?.id || "";
     this.setData({ models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 20000, priceHint: "" });
-    if (model) {
-      const hint = await priceHint(model);
-      if (!this.destroyed && this.data.model === model) this.setData({ priceHint: hint });
-    }
+    if (model) await refreshChatPrice.call(this);
   },
   // The picker sheet: each model with what one turn can cost on it.
   openModels(this: Page) {
     if (this.data.models.length < 2) return;
-    this.setData({ modelsOpen: true });
-    for (const m of this.data.models)
-      if (!this.data.modelPrices[m.id])
-        void priceHint(m.id).then((text) => !this.destroyed && text && this.setData({ modelPrices: { ...this.data.modelPrices, [m.id]: text } }));
+    this.setData({ modelsOpen: true, modelPrices: {} });
+    const owner = sessionToken(), run = this.quoteRun;
+    for (const m of this.data.models) {
+      if (owner) void estimate(this,m.id).then(({text}) => {
+        if (!this.destroyed && run === this.quoteRun && owner === sessionToken() && text) this.setData({ modelPrices: { ...this.data.modelPrices, [m.id]: text } });
+      }).catch(() => undefined);
+    }
   },
   closeModels(this: Page) {
     this.setData({ modelsOpen: false });
@@ -72,8 +104,8 @@ export const agentModels = {
     if (model === this.data.model) return;
     wx.setStorageSync(STORE, model);
     const current = this.data.models.find((m) => m.id === model);
-    this.setData({ model, current, priceHint: this.data.modelPrices[model] || "", sees: !!current?.sees, limit: current?.limit || 500 });
-    const hint = await priceHint(model);
-    if (!this.destroyed && this.data.model === model) this.setData({ priceHint: hint });
+    this.setData({ model, current, priceHint: "", sees: !!current?.sees, limit: current?.limit || 500 });
+    this.chatCeiling = 0;
+    await refreshChatPrice.call(this);
   },
 };

@@ -39,17 +39,41 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	}
 	system, keep := assistantSystem, 2000
 	var session *sessionRow
+	var memory core.AgentMemory
 	names := map[string]string{} // material id -> 图片3 / 视频1
 	if j.Input.SessionID != "" {
 		if session, err = loadSession(ctx, s, j); err != nil {
 			return err
 		}
-		system, names = sessionSystem(ctx, s, j, session.AgentSession, turns...)
+		files := projectMaterials(ctx, s, j, session.AgentSession)
+		names = files.names
+		if !files.complete(session.AgentSession, j.Input) {
+			return core.ErrNotFound
+		}
+		memory = projectMemory(ctx, s, j, names)
+		if core.NewMemoryBrief(j.Input, names) {
+			turns = nil
+			session.Summary = ""
+		} else if !memory.Since.IsZero() {
+			for len(turns) > 0 && turns[0].CreatedAt.Before(memory.Since) {
+				turns = turns[1:]
+			}
+			if session.SummaryUntil < memory.Since.UnixNano() {
+				session.Summary = ""
+			}
+		}
+		system = projectInstructions(j, session.AgentSession, files, memory, turns)
 		models := videoModels(ctx, s)
 		system += videoLengths(models) + referenceLengths(models)
 		keep = 4000 // the last plan must reach the model whole
 	}
 	if session != nil {
+		// Queued turns can run out of order. Do not include decisions
+		// made later, or replace a newer summary with a partial replay.
+		if session.SummaryUntil > 0 && session.SummaryUntil >= j.CreatedAt.UnixNano() {
+			session.Summary, session.SummaryUntil = "", 0
+			summarize = nil
+		}
 		turns = foldTurns(ctx, s, session, turns, summarize, names)
 		if session.Summary != "" {
 			system += "\n此前对话摘要（更早的轮次已不再提供原文）：\n" + session.Summary
@@ -57,13 +81,20 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	}
 	turns = latestTurns(turns)
 	messages := []any{map[string]string{"role": "system", "content": system}}
-	for _, old := range trimTurns(turns, keep) {
-		messages = append(messages, map[string]string{"role": "user", "content": old.Input.Prompt + attachedNote(old, names)}, map[string]string{"role": "assistant", "content": old.Result})
+	kept := trimTurns(turns, keep)
+	for _, old := range kept {
+		result := core.RepairSharedPicture(old.Result, core.SingleTurnPicture(old.Input, names), true)
+		messages = append(messages, map[string]string{"role": "user", "content": old.Input.Prompt + attachedNote(old, names)}, map[string]string{"role": "assistant", "content": result})
 	}
 	if current, ok := body["messages"].([]any); ok {
-		// An Agent project's turn only: AI 写脚本 and other chat stay as they were.
-		if n := len(current); n > 0 && AgentNote != nil && session != nil && j.Input.Purpose == "agent" {
-			if note := AgentNote(ctx, j); note != "" {
+		if n := len(current); n > 0 && session != nil && j.Input.Purpose == "agent" {
+			note := memory.Note(j.Input, kept)
+			if AgentNote != nil {
+				if extra := AgentNote(ctx, j); extra != "" {
+					note = strings.TrimSpace(note + "\n" + extra)
+				}
+			}
+			if note != "" {
 				current = append(current[:n-1:n-1], withNote(current[n-1], note))
 			}
 		}
@@ -84,7 +115,10 @@ func loadSession(ctx context.Context, s store.Store, j core.Job) (*sessionRow, e
 		return nil, err
 	}
 	out := &sessionRow{row: row}
-	return out, json.Unmarshal(row.Data, &out.AgentSession)
+	if row.Owner != j.UserID || json.Unmarshal(row.Data, &out.AgentSession) != nil || out.Deleted {
+		return nil, core.ErrNotFound
+	}
+	return out, nil
 }
 
 // attachedNote names what an earlier question carried (the files are not
@@ -104,11 +138,30 @@ func attachedNote(j core.Job, names map[string]string) string {
 
 // sessionSystem is the project's system prompt, and its materials' names.
 func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
-	session = session.ForTurn(j.Input)
-	skill, ok := core.AgentSkillByID(session.Skill)
-	if !ok {
-		skill, _ = core.AgentSkillByID("general")
+	files := projectMaterials(ctx, s, j, session)
+	return projectInstructions(j, session, files, core.AgentMemory{}, history), files.names
+}
+
+type projectFiles struct {
+	counts         map[string]int
+	names          map[string]string
+	seconds, audio []float64
+}
+
+// Missing files must never make a later ID take over an earlier number.
+func (f projectFiles) complete(session core.AgentSession, in core.JobInput) bool {
+	if len(f.names) != len(session.Assets) {
+		return false
 	}
+	for _, id := range in.Assets {
+		if f.names[id] == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func projectMaterials(ctx context.Context, s store.Store, j core.Job, session core.AgentSession) projectFiles {
 	counts, names, seconds, audio := map[string]int{}, map[string]string{}, []float64{}, []float64{}
 	for _, id := range session.Assets {
 		if a, err := s.Get(ctx, "assets", id); err == nil && a.Owner == j.UserID {
@@ -130,23 +183,39 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 			}
 		}
 	}
+	return projectFiles{counts, names, seconds, audio}
+}
+
+func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job) string {
+	session = session.ForTurn(j.Input)
+	counts, names := files.counts, files.names
+	skill, ok := core.AgentSkillByID(session.Skill)
+	if !ok {
+		skill, _ = core.AgentSkillByID("general")
+	}
 	// Pinned skills: the general contract and theirs; a project from before
 	// pinning keeps its one skill's instruction.
-	pinned := core.AgentPinned(session)
-	if session.Skills != nil {
+	pinned, adapt := core.TurnSkill(core.AgentPinned(session), j.Input.Prompt)
+	if session.Skills != nil || adapt != "" {
 		skill = core.AgentSkill{}
 		if len(pinned) == 0 {
 			skill, _ = core.AgentSkillByID("general")
 		}
 	}
-	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, seconds, audio)
-	if session.Skills != nil {
+	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, files.seconds, files.audio)
+	if adapt != "" {
+		system += adapt
+	} else if session.Skills != nil {
 		system += core.AgentSkillsText(pinned)
 	}
-	system += core.AgentDirection(pinned, j.Input.Prompt, history...)
+	system += memory.DirectionFor(pinned, j.Input.Prompt, history)
+	system += core.AgentResponseGuide(pinned, j.Input.Prompt)
+	if picture := core.SingleTurnPicture(j.Input, names); picture != "" {
+		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
+	}
 	question := core.AgentSkillQuestion(pinned, j.Input.Prompt)
 	if core.AgentTextOnly(question) {
-		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。", names
+		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
 	if session.Skills != nil {
 		system += core.AgentNextText
@@ -157,7 +226,7 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"
 	}
-	return system, names
+	return system
 }
 
 // materialWords: how a project names its materials of each type (图片3, 音频1).

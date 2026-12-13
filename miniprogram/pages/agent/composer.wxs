@@ -12,4 +12,7 @@ function chars(text) {
   }
   return length;
 }
-module.exports = { merge: merge, chars: chars };
+function spec(text) {
+  return (text || '').split(' · 参考 ')[0];
+}
+module.exports = { merge: merge, chars: chars, spec: spec };

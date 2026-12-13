@@ -4,10 +4,10 @@ import { ask } from "../../services/dialog";
 import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
 import { planChoice, planDetails, planInput } from "./plan";
+import { sessionToken } from "../../services/session";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
-import type { ChatMessage } from "../../services/types";
-import type { SessionDetail } from "../../services/agent";
-import type { Row, Asset, Model, Input } from "../../services/types";
+import type { PlanPage } from "./review";
+import type { ChatMessage, Model, Input } from "../../services/types";
 
 // 确认生成 on the newest plan: the model picked on its card, else the one
 // fitting the plan best (planFit: its length, resolution, ratio), the one
@@ -18,12 +18,14 @@ function choose(page: Page, message: ChatMessage, models: Model[]) {
   const remembered = savedModel("agent-" + plan.kind, models.filter((m) => m.kind === plan.kind))?.id;
   return planChoice(plan, models, page.data.materials, page.picked?.plan === message.id ? page.picked.model : "", remembered);
 }
-type Page = {
-  data: { messages: ChatMessage[]; session: SessionDetail | null; materials: Row<Asset>[]; generating: boolean; planPrice: { id: string; text: string; note?: string; spec?: string }; expanded: Record<string, boolean>; planModel: string };
+type Page = PlanPage & {
+  data: { generating: boolean; expanded: Record<string, boolean> };
   destroyed: boolean;
+  visible?: boolean;
+  visit: number;
+  priceRun?: number;
   priceKey?: string;
   picked?: { plan: string; model: string }; // the model picked on a plan's card, for that plan only
-  setData(data: Record<string, unknown>): void;
   load(force?: boolean): Promise<void>;
   poll(): void;
 };
@@ -32,32 +34,40 @@ type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 
 export const generateHandlers = {
   // The newest plan's points, shown on its 确认生成 before the tap; quoted
-  // again when the plan or the materials change. Failures just hide it.
+  // again when the plan or the materials change. Never show another model’s quote.
   async priceLatest(this: Page) {
-    const messages = this.data.messages;
-    let i = messages.length - 1;
-    while (i >= 0 && !messages[i].latest) i--;
-    const message = messages[i], session = this.data.session;
-    if (!message?.plan || !session) return;
-    const key = message.id + ":" + this.data.materials.map((m) => m.id).join(",") + ":" + this.data.planModel;
+    const { messages, session } = this.data;
+    const message = messages.find((m) => m.latest);
+    if (!message?.plan || !session) {
+      this.priceKey = undefined;
+      this.setData({ planPrice: { id: "", text: "" }, planModels: [], planModel: "" });
+      return;
+    }
+    const materials = this.data.materials;
+    const prefix = JSON.stringify([session.id, message.id, message.plan, materials.map((m) => m.id)]);
+    const key = prefix + this.data.planModel;
     if (this.priceKey === key) return;
+    const run = this.priceRun = (this.priceRun || 0) + 1;
     this.priceKey = key;
-    let text = "", note = "", spec = "", failed = false, final = "";
+    const active = () => !this.destroyed && run === this.priceRun && this.data.session?.id === session.id;
+    this.setData({ planPrice: { id: message.id, text: "", pending: true } });
+    let text = "", note = "", spec = "", failed = false, count = 0;
     try {
       const config = await loadConfig();
       const { fits, model: chosen } = choose(this, message, config.models);
       const model = chosen?.id || "";
-      if (this.destroyed || this.priceKey !== key) return;
+      if (!active() || this.priceKey !== key) return;
       this.setData({ planModels: pickerItems(fits), planModel: model });
-      final = this.priceKey = key.slice(0, key.lastIndexOf(":") + 1) + model;
+      this.priceKey = prefix + model;
       let input: Input | undefined;
       try {
-        input = planInput(message.plan, config.models, this.data.materials, session.id, model);
+        input = planInput(message.plan, config.models, materials, session.id, model);
       } catch (e) {
         note = (e as Error).message; // no model can make it, or a material is gone: why, on the card
       }
       if (input) {
-        const details = planDetails(message.plan, input, config.models, this.data.materials);
+        count = input.assets.length;
+        const details = planDetails(message.plan, input, config.models, materials);
         spec = details.spec;
         note = details.changes;
         const q = await request<Quote>("/jobs/quote", "POST", input);
@@ -65,38 +75,50 @@ export const generateHandlers = {
         text = !q.billingEnabled || !q.units ? "不扣积分" : (q.perToken ? "最多 " : "") + points(q.units) + " 积分";
       }
     } catch {
-      text = ""; // a preview account or an outage: the dialog still says it
+      // Keep any known changes to the requested specifications.
       failed = true;
     }
     // Only the newest look shows: an older quote answering late (another
     // model, other materials) never overwrites it.
-    if (!this.destroyed && this.priceKey === final) {
-      this.setData({ planPrice: { id: message.id, text, note, spec } });
-      if (failed) this.priceKey = ""; // a network failure is tried again next time
+    if (active() && this.priceKey) {
+      this.setData({ planPrice: { id: message.id, text, note, spec, count, ...(failed ? { failed } : {}) } });
     }
   },
+  retryQuote(this: Page & { priceLatest(): Promise<void> }) {
+    this.priceKey = "";
+    return this.priceLatest();
+  },
   async generatePlan(this: Page, e: WechatMiniprogram.TouchEvent) {
-    const message = this.data.messages[Number(e.currentTarget.dataset.index)];
+    const { index, id } = e.currentTarget.dataset;
+    const message = id ? this.data.messages.find((m) => m.id === id) : this.data.messages[Number(index)];
     const session = this.data.session;
     // The newest plan, or an earlier one the user opened to use instead.
     if (!message?.plan || !(message.latest || this.data.expanded[message.id]) || !session || this.data.generating) return;
+    const visit = this.visit, owner = sessionToken(), model = this.data.planModel;
+    const materials = this.data.materials.slice();
+    const plan = message.plan;
+    const sameProject = () => !this.destroyed && this.visible !== false && sessionToken() === owner && this.data.session?.id === session.id;
+    const active = () => visit === this.visit && sameProject() && model === this.data.planModel &&
+      materials.length === this.data.materials.length && materials.every((a, i) => a.id === this.data.materials[i].id) &&
+      this.data.messages.some((m) => m.id === message.id && JSON.stringify(m.plan) === JSON.stringify(plan));
     this.setData({ generating: true });
     try {
       const config = await loadConfig();
+      if (!active()) return;
       let input: Input;
       try {
-        input = planInput(message.plan, config.models, this.data.materials, session.id, choose(this, message, config.models).model?.id);
+        input = planInput(plan, config.models, materials, session.id, choose(this, message, config.models).model?.id);
       } catch (why) {
         // It cannot be made as it is (the card says so too): said whole, not in a toast.
-        if (!this.destroyed) await ask({ title: "暂时不能生成", content: (why as Error).message, confirmText: "知道了", showCancel: false });
+        if (active()) await ask({ title: "暂时不能生成", content: (why as Error).message, confirmText: "知道了", showCancel: false });
         return;
       }
       // What will be made (model, length, references, limits, changes from
       // the plan) is confirmed with the points, in one dialog.
-      if (this.destroyed) return;
-      const job = await submitInput(input, "agent-gen", false, planDetails(message.plan, input, config.models, this.data.materials));
+      if (!active()) return;
+      const job = await submitInput(input, "agent-gen", false, { ...planDetails(plan, input, config.models, materials), active });
+      if (!sameProject()) return;
       rememberRows([job]);
-      if (this.destroyed) return;
       await this.load(true);
       this.poll();
     } catch (err) {
@@ -107,6 +129,7 @@ export const generateHandlers = {
   },
   // 确认生成's model (the plan card's picker): remembered per kind, priced again.
   choosePlanModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    if (this.data.generating) return;
     const latest = this.data.messages.find((m) => m.latest);
     if (latest?.plan) saveModel("agent-" + latest.plan.kind, e.detail.id);
     if (latest) this.picked = { plan: latest.id, model: e.detail.id };

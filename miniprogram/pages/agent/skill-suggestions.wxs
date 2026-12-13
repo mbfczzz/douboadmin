@@ -67,10 +67,11 @@ var shortHint = {
   variants: '说主题，给你 3 个方向',
   thrifty: '想省积分做什么内容？'
 };
-function placeholder(pinned, files, fallback) {
+function placeholder(pinned, files, fallback, hasHistory) {
   var skill = pinned[pinned.length - 1];
   if (!skill) return '';
   var id = skill.id;
+  if (hasHistory && !files.length && (needPhoto[id] || id === 'remix' || id === 'teardown' || id === 'remake')) return '继续修改，或添加新素材…';
   var photo = false, video = false;
   for (var i = 0; i < files.length; i++) {
     if (files[i].isImage) photo = true;

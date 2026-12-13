@@ -48,6 +48,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     perToken?: boolean; // 按量: units is the most it can cost (chat, 火山方舟 Seedance / Seedream)
     referenceUnits?: number;
   }>("/jobs/quote", "POST", input);
+  if (details?.active && !details.active()) throw new AuthCancelledError();
   const each = q.units;
   q.units *= count;
   q.sufficient = q.sufficient && q.units <= q.availableUnits;
@@ -73,7 +74,7 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     );
   }
   // An Agent message: the composer shows the price, so no dialog per message.
-  if (quietPerToken) return { ...input, expectedCostUnits: each };
+  if (quietPerToken && (details?.chatCeiling === undefined || each <= details.chatCeiling)) return { ...input, expectedCostUnits: each };
   const available = { label: "当前可用", value: `${points(q.availableUnits)} 积分` };
   if (q.perToken) {
     const mode = { label: "计费方式", value: input.kind === "image" ? "按量 · 按实际生成张数扣除" : "按量 · 按实际用量扣除" };

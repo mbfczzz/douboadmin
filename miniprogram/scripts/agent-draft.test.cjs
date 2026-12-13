@@ -24,7 +24,7 @@ function slowProject(h, page, opts = {}) {
   return { puts, release: () => waiting.splice(0).forEach((f) => f()), labelled };
 }
 
-test("编辑 keeps the old question's attachments when the draft's own are dropped meanwhile", async () => {
+test("编辑 shows original attachments without deleting the user's draft", async () => {
   const h = harness();
   await h.api.signIn();
   const page = h.page("agent");
@@ -32,17 +32,17 @@ test("编辑 keeps the old question's attachments when the draft's own are dropp
   page.setData({ attached: [{ ...labelled[1], fresh: true }] }); // uploaded for the draft, not sent
   page.editMessage({ currentTarget: { dataset: { id: "q1u" } } });
   await new Promise(setImmediate);
-  release(); // the draft's file leaves the project after the edit showed
+  release();
   await new Promise(setImmediate);
-  assert.deepEqual(puts[0].assets, ["old"]);
+  assert.equal(puts.length, 0, "draft references stay in the project");
   assert.deepEqual(plain(page.data.attached.map((a) => a.id)), ["old"], "the edit's attachment was overwritten");
   assert.equal(page.data.editing, "q1");
-  // 取消: the composer stays empty when the save returns.
+  // 取消 restores the original draft.
   page.cancelEdit();
   await new Promise(setImmediate);
   release();
   await new Promise(setImmediate);
-  assert.deepEqual(plain(page.data.attached), []);
+  assert.deepEqual(plain(page.data.attached.map((m) => m.id)), ["new"]);
   page.onUnload();
 });
 
@@ -182,14 +182,15 @@ test("an Agent message is never asked about its points; the composer shows them"
   assert.equal(asked, 0);
 });
 
-test("新建 or another project first takes the draft's unsent attachments off this one", async () => {
+test("新建 leaves the draft references with their original project", async () => {
   const h = harness();
   await h.api.signIn();
   const page = h.page("agent");
   const { puts, labelled } = slowProject(h, page);
   page.setData({ attached: [{ ...labelled[1], fresh: true }] });
   await page.startOver();
-  assert.deepEqual(puts[0].assets, ["old"]);
+  assert.equal(puts.length, 0);
+  assert.deepEqual(plain(page.data.attached), []);
   assert.equal(page.data.session, null);
   page.onUnload();
 });

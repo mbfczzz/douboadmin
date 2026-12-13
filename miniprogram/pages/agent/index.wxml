@@ -13,17 +13,18 @@
     </view>
     <view wx:if="{{session}}" class="project-new" bindtap="startOver" hover-class="starter-pressed" aria-role="button" aria-label="新建创作"><image class="gl gl-14" src="/assets/glyphs/add.png" /><text>新建</text></view>
   </view>
+  <view wx:if="{{historyError}}" class="history-retry" bindtap="retryHistory" aria-role="button"><t-icon name="refresh" size="16" />{{historyError}}</view>
   <view wx:if="{{!ready}}" class="chat-scroll agent-skeleton" aria-label="正在加载对话">
     <view class="skeleton skel-bubble mine" /><view class="skeleton skel-bubble" /><view class="skeleton skel-bubble short" />
   </view>
   <scroll-view wx:elif="{{!messages.length}}" scroll-y class="chat-scroll"><view class="agent-empty {{session&&pinnedSkills.length?'guided':''}}">
-    <view wx:if="{{session&&!pinnedSkills.length}}" class="agent-hello">
+    <view wx:if="{{session&&!pinnedSkills.length&&!historyError}}" class="agent-hello">
       <image wx:if="{{session&&art[session.data.skill]}}" class="skill-hero" src="{{art[session.data.skill]}}" mode="aspectFill" />
       <view wx:else class="agent-mark"><image class="gl gl-30" src="/assets/glyphs/ai-pen-dark.png" /></view>
       <text class="headline">说说这次想做什么</text>
       <text class="intro-sub">直接说想法，或输入 / 选择技能</text>
     </view>
-    <view wx:if="{{session&&pinnedSkills.length}}" class="skill-tips">
+    <view wx:if="{{session&&pinnedSkills.length&&!historyError}}" class="skill-tips">
       <view wx:for="{{suggest.guides(pinnedSkills,attached,prompt,linkPattern,skillUpload)}}" wx:key="id" class="skill-tip">
         <view class="tip-tile"><include src="./parts/skill-icon.wxml" /></view>
         <view class="skill-copy">
@@ -34,7 +35,7 @@
         </view>
       </view>
     </view>
-    <view wx:if="{{session&&examples.length&&!attached.length}}" class="example-list">
+    <view wx:if="{{session&&!historyError&&examples.length&&!attached.length}}" class="example-list">
       <view wx:for="{{examples}}" wx:key="*this" class="example-chip" data-value="{{item}}" bindtap="quick" hover-class="starter-pressed" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/rewrite.png" /><text>{{item}}</text></view>
     </view>
     <page-loading wx:if="{{!session&&!projectsReady&&!projectsError}}" show mode="inline" text="正在准备创作项目…" />
@@ -116,17 +117,17 @@
               <t-icon name="error-circle" size="14" /><text>方案没有完整输出</text>
               <text class="broken-retry" data-value="方案没有完整输出，请精简后把完整方案重新输出一遍" bindtap="quick" aria-role="button">重新整理 ›</text>
             </view>
-            <view wx:if="{{item.plan&&!item.latest&&!expanded[item.id]}}" class="plan-old-row" data-id="{{item.id}}" bindtap="togglePlan" hover-class="starter-pressed" aria-role="button" aria-label="{{'展开第'+item.version+'版方案'}}">
-              <image wx:if="{{art[session.data.skill]}}" class="old-thumb" src="{{art[session.data.skill]}}" mode="aspectFill" />
-              <view class="old-copy"><text class="old-title">第 {{item.version}} 版 · {{item.plan.title}}</text><text class="old-note">已有更新的方案 · 点开查看</text></view>
+            <view wx:if="{{item.plan&&!item.latest&&!expanded[item.id]}}" class="plan-old-row" data-id="{{item.id}}" bindtap="togglePlan" hover-class="starter-pressed" aria-role="button" aria-label="{{'展开方案'+item.version}}">
+              <image wx:if="{{thumbs[item.plan.lead]||art[session.data.skill]}}" class="old-thumb" src="{{thumbs[item.plan.lead]||art[session.data.skill]}}" mode="aspectFill" />
+              <view class="old-copy"><text class="old-title">方案 #{{item.version}} · {{item.plan.title}}</text><text class="old-note">已有更新的方案 · 点开查看</text></view>
               <image class="gl gl-14" src="/assets/glyphs/open-muted.png" />
             </view>
             <view wx:elif="{{item.plan}}" class="plan-card {{item.latest?'':'is-earlier'}}">
               <view class="plan-cover">
-                <image wx:if="{{art[session.data.skill]}}" class="plan-cover-photo" src="{{art[session.data.skill]}}" mode="aspectFill" />
+                <image wx:if="{{thumbs[item.plan.lead]||art[session.data.skill]}}" class="plan-cover-photo" src="{{thumbs[item.plan.lead]||art[session.data.skill]}}" mode="aspectFill" />
                 <view class="plan-cover-shade" />
                 <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{item.plan.meta}}</text></view>
-                <text wx:if="{{item.version>1||!item.latest}}" class="plan-version {{item.latest?'':'earlier'}}">第 {{item.version}} 版{{item.latest?'':' · 旧方案'}}</text>
+                <text class="plan-version {{item.latest?'':'earlier'}}">方案 #{{item.version}}{{item.latest?'':' · 旧方案'}}</text>
                 <text class="plan-title">{{item.plan.title}}</text>
               </view>
               <view wx:for="{{item.plan.shots}}" wx:for-item="shot" wx:for-index="n" wx:key="n" class="plan-shot">
@@ -135,17 +136,21 @@
                 <view wx:if="{{shot.asset}}" class="shot-asset"><image wx:if="{{thumbs[shot.asset]}}" class="shot-thumb" src="{{thumbs[shot.asset]}}" mode="aspectFill" /><text>{{shot.asset}}</text></view>
               </view>
               <view wx:if="{{!item.plan.shots.length}}" class="plan-prompt"><text wx:if="{{!refs.marks}}" selectable>{{item.plan.prompt}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(item.plan.prompt,thumbs)}}" /></view>
+              <view class="review-row">
+                <view class="ref-check-link" data-id="{{item.id}}" bindtap="inspectPlan" aria-role="button">提示词与素材{{item.latest&&planPrice.id===item.id&&planPrice.count?' · '+planPrice.count:''}}<t-icon name="chevron-right" size="15" /></view>
+                <view wx:if="{{!item.latest}}" class="ref-check-link" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button">收起</view>
+              </view>
               <view wx:if="{{item.latest&&planModels.length}}" class="plan-model"><model-picker models="{{planModels}}" value="{{planModel}}" title="确认生成用的模型" disabled="{{generating}}" bind:change="choosePlanModel" /></view>
-              <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.spec}}" class="plan-spec">{{planPrice.spec}}</text>
+              <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.spec}}" class="plan-spec">{{asks.spec(planPrice.spec)}}</text>
+              <view wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.failed}}" class="history-retry" bindtap="retryQuote" aria-role="button">报价暂不可用，点此重试</view>
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.note}}" class="plan-note">{{planPrice.note}}</text>
               <view class="plan-actions">
-                <view wx:if="{{item.latest}}" class="plan-edit" data-index="{{index}}" bindtap="use" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/edit.png" /><text>去编辑页精调</text></view>
-                <view wx:else class="plan-edit" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button"><text>收起</text></view>
-                <button class="plan-go" disabled="{{generating}}" data-index="{{index}}" bindtap="generatePlan">{{generating?'提交中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
+                <view class="plan-edit" data-id="{{item.id}}" bindtap="use" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/edit.png" /><text>去编辑页精调</text></view>
+                <button class="plan-go" disabled="{{generating||item.latest&&planPrice.pending}}" data-id="{{item.id}}" bindtap="generatePlan">{{generating?'提交中…':item.latest&&planPrice.pending?'核价中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
               </view>
             </view>
             <view wx:if="{{!item.streaming}}" class="reply-actions">
-              <view wx:if="{{item.copy&&(item.latest||!item.plan||item.text)}}" class="reply-icon" data-text="{{item.copy}}" bindtap="copy" hover-class="icon-pressed" aria-role="button" aria-label="复制"><image class="gl gl-18" src="/assets/glyphs/copy-muted.png" /></view>
+              <view wx:if="{{item.copy}}" class="reply-icon" data-text="{{item.copy}}" bindtap="copy" hover-class="icon-pressed" aria-role="button" aria-label="复制"><image class="gl gl-18" src="/assets/glyphs/copy-muted.png" /></view>
             </view>
             <scroll-view wx:if="{{index===messages.length-1&&!busy&&!item.streaming&&(item.plan||item.next.length)}}" scroll-x class="follow-ups">
               <view class="follow-row">
@@ -173,10 +178,13 @@
       <t-icon wx:if="{{models.length>1}}" name="chevron-down" size="14" />
     </view>
     <view class="bar-gap" />
-    <text wx:if="{{prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="bar-note {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
-    <text wx:elif="{{priceHint}}" class="bar-note">{{priceHint}}</text>
+    <view class="chat-cost">
+      <text wx:if="{{priceHint}}" class="bar-note">对话 · {{session?priceHint:'发送前核价'}}</text>
+      <text wx:if="{{prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="bar-note {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
+    </view>
   </view>
   <view class="composer {{typing?'is-focus':''}} {{models.length>1||priceHint||session?'has-bar':''}}">
+    <view wx:if="{{undoQuick}}" class="undo-suggestion" bindtap="undoSuggestion" aria-role="button">撤销追加</view>
     <view wx:if="{{editing}}" class="edit-bar">
       <t-icon name="edit" size="14" /><text class="edit-note">编辑后重新发送，原来这一问不再算进对话</text>
       <text class="edit-cancel" bindtap="cancelEdit" aria-role="button">取消</text>
@@ -218,12 +226,12 @@
     <view class="composer-row">
       <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{attached}}" max="{{limit}}" grow="{{compactComposer?3:5}}"
-          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
+          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,messages.length)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
           bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
       </voice-input>
       <text wx:if="{{!voiceMode&&!voiceBusy&&!(current||priceHint)&&prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="composer-count {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
       <view wx:if="{{!voiceMode&&!voiceBusy&&replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
-      <view wx:elif="{{!voiceMode&&!voiceBusy}}" class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送" aria-disabled="{{busy||uploading}}">
+      <view wx:elif="{{!voiceMode&&!voiceBusy}}" class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送" aria-disabled="{{busy||uploading||(!prompt&&!attached.length)}}">
         <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading?'dark':'muted'}}.png" />
       </view>
     </view>
@@ -232,6 +240,7 @@
 <include src="./parts/projects.wxml" />
 <include src="./parts/models.wxml" />
 <include src="./parts/skills.wxml" />
+<include src="../../utils/plan-review.wxml" />
 <ui-dialog id="ui-dialog" />
 <choice-sheet id="choice-sheet" />
 <audio-recorder show="{{recordOpen}}" max="{{recordMax}}" min="{{recordMin}}" src="{{recordSrc}}" length="{{recordLength}}" bind:close="closeRecord" bind:done="useRecording" />

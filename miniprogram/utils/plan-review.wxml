@@ -1,0 +1,24 @@
+<t-popup visible="{{!!review}}" placement="bottom" bind:visible-change="closeReview">
+  <view class="ref-check">
+    <view class="ref-check-head">
+      <text>{{review.rows.length?'参考素材 · '+review.rows.length:'完整提示词'}}</text>
+      <view class="ref-check-close" bindtap="closeReview" aria-role="button" aria-label="关闭详情"><t-icon name="close" size="20" /></view>
+    </view>
+    <scroll-view scroll-y class="ref-check-body">
+      <view wx:for="{{review.rows}}" wx:key="id" class="ref-check-file" data-id="{{item.id}}" bindtap="reviewFile" aria-role="button" aria-label="{{item.title+'，'+item.usage+'，点按预览'}}">
+        <image wx:if="{{item.thumb}}" class="ref-check-thumb" src="{{item.thumb}}" mode="aspectFill" />
+        <view wx:else class="ref-check-thumb"><t-icon name="{{item.kind==='audio'?'sound':'video-camera'}}" size="22" /></view>
+        <view class="ref-check-caption">
+          <text class="ref-check-name">{{item.title}}</text>
+          <text class="ref-check-purpose">{{item.usage}}</text>
+        </view>
+        <t-icon name="chevron-right" size="16" />
+      </view>
+      <view class="ref-check-head">
+        <text>{{review.rows.length?'完整提示词':' '}}</text>
+        <view class="ref-check-copy" bindtap="copyReview" aria-role="button">复制提示词</view>
+      </view>
+      <text class="ref-check-text" selectable>{{review.prompt}}</text>
+    </scroll-view>
+  </view>
+</t-popup>

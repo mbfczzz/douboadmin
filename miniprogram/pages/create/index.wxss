@@ -1,3 +1,4 @@
+@import "../../styles/plan-review.wxss";
 @import "./workspace.wxss";
 @import "./settings.wxss";
 @import "./menus.wxss";

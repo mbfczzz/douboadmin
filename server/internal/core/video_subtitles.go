@@ -33,7 +33,7 @@ var (
 
 // -1 disables subtitles, +1 requests them, 0 leaves the choice alone.
 func subtitlePreference(text string) int {
-	text = spokenText.ReplaceAllString(text, "")
+	text = spokenText.ReplaceAllString(instructions(text), "")
 	if englishNoSubs.MatchString(text) {
 		return -1
 	}
