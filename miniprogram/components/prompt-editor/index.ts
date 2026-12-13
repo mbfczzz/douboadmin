@@ -1,7 +1,7 @@
 import { toDelta, fromDelta, caretAfter } from "../../utils/prompt-delta";
 
 type Ctx = { setContents(o: object): void; blur(o?: object): void };
-type Self = { ctx?: Ctx; shown: string; refs: unknown; keyboard?: (r: { height: number }) => void };
+type Self = { ctx?: Ctx; shown: string; refs: unknown; closed?: string; keyboard?: (r: { height: number }) => void };
 const LINE = 22; // px, as index.wxss
 
 // The create prompt box: @图片N / @视频N show as inline thumbnails, while
@@ -12,6 +12,7 @@ Component({
     value: { type: String, value: "" },
     assets: { type: Array, value: [] },
     placeholder: { type: String, value: "" },
+    hint: { type: String, value: "" },
     max: { type: Number, value: 2000 },
     grow: { type: Number, value: 0 }, // lines it grows to with its text, then scrolls (0: the page sizes it)
   },
@@ -68,6 +69,8 @@ Component({
       const s = this.self(), before = s.shown || "";
       const value = fromDelta(e.detail.delta?.ops || [], this.data.assets as never[]);
       if (value === before) return;
+      // A blur can echo the text from before the thumbnail was inserted.
+      if (value === s.closed) return this.render();
       // After switching to a smaller model limit, let a long draft shrink.
       const chars = Array.from(value).length;
       if (chars > this.data.max && chars >= Array.from(before).length) {
@@ -80,6 +83,7 @@ Component({
       this.triggerEvent("input", { value, cursor: caretAfter(before, value) });
     },
     focus() {
+      this.self().closed = undefined;
       this.listen(true);
       this.triggerEvent("focus");
     },
@@ -88,7 +92,9 @@ Component({
     },
     // Closes the keyboard (the @ picker then opens with room to tap).
     close() {
-      this.self().ctx?.blur();
+      const s = this.self();
+      s.closed = s.shown;
+      s.ctx?.blur();
     },
     listen(on: boolean) {
       const s = this.self();

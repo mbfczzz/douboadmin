@@ -35,6 +35,7 @@ type Store interface {
 	FailedSince(context.Context, time.Time, int) ([]core.Job, error)
 	Resume(context.Context, string) error
 	Dashboard(context.Context, int) (core.Dashboard, error)
+	ModelTotals(context.Context) ([]core.ModelCost, error)
 	QueueHealth(context.Context) (core.QueueHealth, error)
 	Ping(context.Context) error
 	Close() error

@@ -1,9 +1,5 @@
-type Page = {
-  data: { prompt: string; limit: number };
-  refreshChatPrice?(delay: number): Promise<void>;
-  setData(data: Record<string, unknown>): void;
-  selectComponent?(id: string): { close?(): void; fit?(): void } | null;
-};
+import { closeKeyboard } from "./mention";
+import type { Composer as Page } from "./mention";
 
 export const voiceHandlers = {
   voiceMode(this: Page, e: WechatMiniprogram.CustomEvent<{ active: boolean }>) {
@@ -28,9 +24,3 @@ export const voiceHandlers = {
     if (whole.length > this.data.limit) wx.showToast({ title: `已超出 ${this.data.limit} 字，多出的没有加入`, icon: "none" });
   },
 };
-
-function closeKeyboard(page: Page) {
-  page.selectComponent?.("#composer")?.close?.();
-  wx.hideKeyboard?.({ fail() {} });
-  page.setData({ mentionOpen: false, typing: false });
-}

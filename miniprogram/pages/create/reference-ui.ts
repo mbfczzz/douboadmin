@@ -1,7 +1,7 @@
 import type { VisibleEditor, ReferenceEditor } from "./editor-types";
 import { pickMention, appendMention, cancelMention } from "./mentions";
 import { openReferencePreview, closeViewer } from "./reference-preview";
-import { positionMention } from "./mention-position";
+import { positionMention, promptKeyboard } from "../../utils/mention-position";
 import { replaceReference, removeOrReplace } from "./replace";
 import { playVideo } from "../../utils/play-video";
 import { addWorkReferences } from "../../services/creation/work-references";
@@ -28,10 +28,7 @@ export const referenceHandlers = {
   focusPrompt(this: Editor) { cancelMention(this); this.setData({ promptFocus: true }); },
   blurPrompt(this: Editor) { this.setData({ promptFocus: false }); },
   // The @ picker opens with the keyboard closed, so a closing keyboard keeps it.
-  promptKeyboard(this: Editor, e: WechatMiniprogram.CustomEvent<{ height: number }>) {
-    this.setData({ keyboardHeight: Math.max(0, e.detail.height) });
-    if (this.data.mentionOpen) positionMention(this);
-  },
+  promptKeyboard,
   // Images open the in-page viewer (引用 / 替换 / 删除); videos play on the
   // plugin's page; audio plays in the 录音 sheet (试听, 重录).
   previewReference(this: Editor, e: Tap) {
@@ -41,7 +38,8 @@ export const referenceHandlers = {
     else void openReferencePreview(this, e.currentTarget.dataset.id);
   },
   pickMention(this: Editor, e: Tap) {
-    pickMention(this, Number(e.currentTarget.dataset.index));
+    const { index, id } = e.currentTarget.dataset;
+    pickMention(this, Number(index), id);
   },
   closeMention(this: Editor) {
     cancelMention(this);

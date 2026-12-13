@@ -1,4 +1,5 @@
 @import "../../styles/plan-review.wxss";
+@import "../../styles/mention-picker.wxss";
 @import "../../styles/business.wxss";
 @import "./reply.wxss";
 @import "./models.wxss";
@@ -171,7 +172,7 @@
   box-shadow: inset 0 0 0 1px #ffffff2e;
 }
 /* The thumbnail editor grows to three lines on short screens, five otherwise. */
-.composer-input {
+.composer.has-text .composer-input {
   padding: 9px 0;
 }
 .composer-count.full {

@@ -95,7 +95,7 @@ test("a growing editor takes its text's height, from one line to its limit", () 
   c.input({ detail: { delta: { ops: [{ insert: "\n" }] } } });
   assert.equal(c.data.height, 22, "empty: one line for the placeholder");
   const wxml = require("node:fs").readFileSync("components/prompt-editor/index.wxml", "utf8");
-  assert.match(wxml, /<editor id="editor" class="editor" style="\{\{grow\?'height:'\+height\+'px':''\}\}"/);
+  assert.match(wxml, /<editor id="editor" class="editor" style="\{\{grow\?'height:'\+\(!value&&hint\?40:height\)\+'px':''\}\}"/);
   // The create box keeps the height its page gives it: nothing is measured.
   const fixed = editor(harness()).c;
   fixed.createSelectorQuery = () => ({ select: (name) => (name === ".mirror" ? assert.fail("measured") : select(name)) });

@@ -34,51 +34,96 @@
   background: #fff;
 }
 .mp-sheet {
-  padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 16px 16px 0 0;
-  background: var(--ui-surface);
+  /* TDesign already adds the bottom safe area. */
+  padding: 4px 12px 12px;
   color: var(--ui-text);
 }
 .mp-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 16px;
-  font-weight: 500;
+  min-height: 58px;
+  padding: 0 2px 0 10px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.mp-close, .mp-close-icon, .mp-check, .mp-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
 }
 .mp-close {
   width: 44px;
   height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+}
+.mp-close-icon {
+  width: 28px;
+  height: 28px;
+  background: #ffffff12;
+  color: var(--ui-link);
 }
 .mp-list {
-  max-height: 60vh;
+  max-height: 62vh;
+  overscroll-behavior: contain;
 }
 .mp-option {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 52px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 12px 10px 10px;
+  box-sizing: border-box;
+  border-radius: 14px;
+}
+.mp-highlight {
+  background: #ffffff0d;
 }
 .mp-option.on {
-  background: var(--ui-selected);
-  color: var(--ui-link);
+  background: #00c8dc17;
+  box-shadow: inset 0 0 0 1px #00c8dc42;
+}
+.mp-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: #fff;
+  box-sizing: border-box;
+  padding: 4px;
+}
+.mp-fallback {
+  background: #ffffff12;
+  color: var(--ui-muted);
 }
 .mp-copy {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
+  overflow-wrap: anywhere;
 }
 .mp-option-name {
   font-size: 15px;
+  line-height: 21px;
+}
+.on .mp-option-name {
+  font-weight: 600;
 }
 .mp-desc {
   font-size: 12px;
-  color: var(--ui-muted);
+  line-height: 17px;
+  color: var(--ui-points-muted);
+}
+.mp-check {
+  width: 19px;
+  height: 19px;
+  box-shadow: inset 0 0 0 1.5px #ffffff47;
+}
+.on .mp-check {
+  background: var(--ui-brand);
+  color: var(--ui-on-brand);
+  box-shadow: none;
 }

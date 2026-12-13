@@ -8,6 +8,7 @@ func (a *Server) businessRoutes() {
 	m.HandleFunc("GET /api/admin/alerts", a.auth("admin", a.operationalRecords("alerts")))
 	m.HandleFunc("PUT /api/admin/alerts/{id}/ack", a.auth("admin", a.acknowledgeAlert))
 	m.HandleFunc("GET /api/admin/dashboard", a.auth("admin", a.dashboard))
+	m.HandleFunc("GET /api/admin/dashboard/models", a.auth("admin", a.modelTotals))
 	m.HandleFunc("POST /api/events", a.auth("user", a.track))
 	m.HandleFunc("POST /api/visits", a.visit)
 	m.HandleFunc("PUT /api/admin/users/{id}/status", a.superAdmin(a.userStatus))

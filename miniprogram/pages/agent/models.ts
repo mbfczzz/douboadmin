@@ -1,5 +1,6 @@
 import { loadConfig } from "../../utils/config-cache";
 import { audioLimit } from "./audio";
+import { patch } from "./patch";
 import { request } from "../../services/request";
 import { points } from "../../services/business";
 import { hasSession, sessionToken } from "../../utils/api";
@@ -12,7 +13,6 @@ import { CHAT_CHOICE, DEFAULT_CHAT, preferredChat } from "../../services/chat-mo
 // watches: no chat model takes videos itself any more; the server has 视频理解 watch each video once.
 // limit: the most characters one message may have (模型管理 → 提示词字数上限).
 export type ChatModel = { id: string; name: string; sees: boolean; watches: boolean; key?: string; icon: string; desc: string; rec: boolean; limit: number };
-const STORE = CHAT_CHOICE;
 
 export const chatModels = (config: Config): ChatModel[] =>
   config.models
@@ -60,7 +60,7 @@ export async function refreshChatPrice(this: Page, delay = 0) {
     const quote = await estimate(this, model);
     if (!active()) return;
     this.chatCeiling = quote.units;
-    this.setData({ priceHint: quote.text });
+    patch(this, { priceHint: quote.text });
   } catch {
     if (!active()) return;
     this.chatCeiling = 0;
@@ -70,18 +70,21 @@ export async function refreshChatPrice(this: Page, delay = 0) {
 
 export const agentModels = {
   refreshChatPrice,
-  async loadModels(this: Page) {
+  async loadModels(this: Page, loaded?: () => void) {
     this.chatCeiling = 0;
     const config = await loadConfig();
     const models = chatModels(config);
     if (this.destroyed) return;
     // 音频: only while a video model takes it; 按住说话: while recognition is set up.
     const voiceReady = !!config.voiceInput;
-    this.setData({ audio: audioLimit(config.models), voiceReady });
-    const saved = wx.getStorageSync(STORE) as string;
-    const current = preferredChat(models, saved);
+    const current = preferredChat(models);
     const model = current?.id || "";
-    this.setData({ models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 20000, priceHint: "" });
+    patch(this, {
+      models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 20000,
+      audio: audioLimit(config.models), voiceReady,
+      ...(model && model === this.data.model && hasSession() ? {} : { priceHint: "" }),
+    });
+    loaded?.();
     if (model) await refreshChatPrice.call(this);
   },
   // The picker sheet: each model with what one turn can cost on it.
@@ -102,7 +105,7 @@ export const agentModels = {
     const model = e.currentTarget.dataset.id as string;
     this.setData({ modelsOpen: false });
     if (model === this.data.model) return;
-    wx.setStorageSync(STORE, model);
+    wx.setStorageSync(CHAT_CHOICE, model);
     const current = this.data.models.find((m) => m.id === model);
     this.setData({ model, current, priceHint: "", sees: !!current?.sees, limit: current?.limit || 500 });
     this.chatCeiling = 0;

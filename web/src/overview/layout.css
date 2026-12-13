@@ -47,6 +47,7 @@
 }
 .overview-tabs {
   display: flex;
+  scroll-margin-top: 76px;
   gap: 4px;
   margin: 4px 0 16px;
   border-bottom: 1px solid var(--line);
@@ -71,6 +72,19 @@
 }
 .overview-tabs button:hover {
   color: var(--ink);
+}
+@media (max-width: 720px) {
+  .overview-tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .overview-tabs button {
+    padding: 11px 3px;
+    font-size: 13px;
+  }
+  .overview-tabs svg {
+    display: none;
+  }
 }
 .overview-tab > * + * {
   margin-top: 20px;

@@ -59,7 +59,7 @@ export const creationData = {
   mentionStyle: "left:24px;top:180px;width:248px;max-height:164px",
   promptFocus: false,
   keyboardHeight: 0,
-  mentionItems: [] as { id: string; url: string; label: string; video: boolean }[],
+  mentionItems: [] as { id: string; url: string; label: string }[],
   viewerOpen: false,
   viewerIndex: 0,
   viewerItems: [] as { id: string; url: string; label: string }[],

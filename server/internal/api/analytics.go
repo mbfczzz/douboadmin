@@ -23,6 +23,15 @@ func (a *Server) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, 200, data)
 }
+func (a *Server) modelTotals(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.Store.ModelTotals(r.Context())
+	if err != nil {
+		dbError(w, err)
+		return
+	}
+	reply(w, 200, rows)
+}
+
 func (a *Server) track(w http.ResponseWriter, r *http.Request) {
 	var v struct {
 		Name     string `json:"name"`

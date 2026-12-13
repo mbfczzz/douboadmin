@@ -7,6 +7,7 @@ import type { ChatMessage } from "../../services/types";
 import { editorAsset } from "../../utils/editor-assets";
 import { draftFor, materialData } from "./materials";
 import { remember, remembered } from "./remember";
+import { patch } from "./patch";
 import { date } from "../../utils/ui";
 import { skillState, pinnedOf, quickStarts } from "./skills";
 
@@ -84,12 +85,11 @@ export const sessionHandlers = {
     }
     const [list, all] = await Promise.all([sessions(), skills()]);
     if (stale()) return;
-    this.setData({ projectsReady: true, projectsError: "" });
     const saved = remembered();
     // "new": the user went back to the skill picker and stays there.
     const mine = saved.user === sessionUserId();
     const id = mine && saved.id === "new" ? "" : mine && list.some((s) => s.id === saved.id) ? saved.id! : list[0]?.id;
-    this.setData({ projects: list.map((row) => projectView(row, all)), skills: all, ...(this.data.session ? {} : skillHints(all)) });
+    patch(this, { projectsReady: true, projectsError: "", projects: list.map((row) => projectView(row, all)), skills: all, ...(this.data.session ? {} : skillHints(all)) });
     await this.showSession(id || "");
   },
   async showSession(this: Page, id: string, switching = false, clearing = false) {
@@ -117,8 +117,8 @@ export const sessionHandlers = {
     if (!same) this.chatCeiling = 0;
     const draft = same ? draftFor(this.data.materials, data.materials, this.data.attached, this.data.prompt)
       : resumeDraft(this, detail.id, data.materials);
-    this.setData({ session: detail, ...skillHints(this.data.skills, detail), ...data, ...draft });
-    void this.refreshChatPrice?.(150);
+    const delta = patch(this, { session: detail, ...skillHints(this.data.skills, detail), ...data, ...draft });
+    if (!same || delta.attached || "prompt" in delta) void this.refreshChatPrice?.(150);
   },
   // 新建: back to the skill picker; the current project stays in the list.
   async startOver(this: Page) {

@@ -1,17 +1,16 @@
 import { error, hasSession } from "../../utils/api";
-import { readView, writeView } from "../../utils/view-cache";
+import { keepImages, readView, writeView } from "../../utils/view-cache";
 import { chatMessages } from "../../utils/chat";
 import { replying } from "./stream";
-import type { ChatMessage } from "../../utils/chat";
+import { patch } from "./patch";
 import { jobPage } from "../../services/job-pages";
 import { sessionToken } from "../../services/session";
-import type { Job } from "../../services/types";
-import type { SessionDetail } from "../../services/agent";
+import type { ChatMessage, Job } from "../../services/types";
 
 // The open project's conversation: its chat turns and generations, newest
 // page first, polled while anything is still running.
 type Page = {
-  data: { messages: ChatMessage[]; session: SessionDetail | null; ready: boolean; hasOlder: boolean; loadingOlder: boolean; replying?: boolean };
+  data: { messages: ChatMessage[]; session: { id: string } | null; hasOlder: boolean; loadingOlder: boolean };
   timer: number;
   pollMs?: number;
   fetching: boolean;
@@ -26,7 +25,9 @@ type Page = {
   setData(data: Record<string, unknown>): void;
   priceKey?: string;
   priceRun?: number;
-  priceLatest?(): Promise<void>;
+  priceLatest?(refresh?: boolean): Promise<void>;
+  load(force?: boolean, refresh?: boolean): Promise<void>;
+  poll(): void;
   stream(): void;
   stopStream(): void;
   autoTitle?(): Promise<void>;
@@ -46,18 +47,18 @@ export const historyHandlers = {
   // Poll only while a reply or generation may still arrive.
   // A queued reply is checked every 1.5 s until it starts; once it is being
   // written stream() reads it, so generations set the pace (3 s).
-  poll(this: Page & { load(): Promise<void> }) {
+  poll(this: Page) {
     clearInterval(this.timer);
     const replying = this.history.some((j) => j.input.kind === "chat" && j.status === "queued");
     this.pollMs = replying ? 1500 : 3000;
     this.timer = setInterval(() => void this.load(), this.pollMs);
   },
-  async retryHistory(this: Page & { load(force?: boolean): Promise<void>; poll(): void }) {
+  async retryHistory(this: Page) {
     if (this.fetching) return;
-    await this.load(true);
+    await this.load(true, true);
     if (!this.destroyed && running(this.history)) this.poll();
   },
-  async load(this: Page, force = false) {
+  async load(this: Page, force = false, refresh = false) {
     const session = this.data.session;
     const key = sessionToken() + ":" + (session?.id || "");
     if (key !== this.historyKey) {
@@ -91,28 +92,27 @@ export const historyHandlers = {
     try {
       const result = await jobPage(1, filter(this), SIZE);
       if (version !== this.loadVersion) return;
-      const fresh = numbered(result.items, result.total, 1);
+      const media = keepImages(this.history, result.items.filter(j => j.input.kind !== "chat"));
+      const fresh = numbered(result.items.map(j => media.find(m => m.id === j.id) || j), result.total, 1);
       const jobs = [...fresh, ...this.history.filter((j) => !fresh.some((n) => n.id === j.id))];
       this.failed = false;
       this.history = jobs;
-      this.setData({ hasOlder: jobs.length < result.total, historyError: "" });
       if (!running(jobs)) clearInterval(this.timer);
       else if (this.pollMs === 1500 && !jobs.some((j) => j.input.kind === "chat" && j.status === "queued"))
-        (this as unknown as { poll(): void }).poll(); // the reply started: back to the slower pace
+        this.poll(); // the reply started: back to the slower pace
       const messages = chatMessages(jobs, this.partials);
-      const changed = JSON.stringify(messages) !== JSON.stringify(this.data.messages);
       // Scroll down only when a message arrives, not when a waiting reply's
       // seconds tick (that would pull a reader back while scrolling up).
-      const tail = (list: ChatMessage[]) => (list.length ? list[list.length - 1].id + (list[list.length - 1].pending ? "…" : "") : "");
-      const last = messages.length ? "m" + messages[messages.length - 1].id : "";
-      const arrived = tail(messages) !== tail(this.data.messages); // a new message, or the reply finished
-      if (changed) this.setData(arrived ? { messages, bottom: last, replying: replying(messages) } : { messages, replying: replying(messages) });
+      const last = messages[messages.length - 1], old = this.data.messages[this.data.messages.length - 1];
+      const arrived = last?.id !== old?.id || !!last?.pending !== !!old?.pending;
       // Checked on every look, not only when the messages changed: a stale
       // 停止 never outlives the reply it was for.
-      else if (this.data.replying !== replying(messages)) this.setData({ replying: replying(messages) });
-      if (changed || (!this.priceKey && messages.some((m) => m.latest))) void this.priceLatest?.();
+      const { messages: changed } = patch(this, {
+        messages, replying: replying(messages), hasOlder: jobs.length < result.total, historyError: "", ready: true,
+        ...(arrived ? { bottom: last ? "m" + last.id : "" } : {}),
+      });
+      if (changed || ((refresh || !this.priceKey) && messages.some((m) => m.latest))) void this.priceLatest?.(refresh);
       if (changed) void this.autoTitle?.();
-      if (!this.data.ready) this.setData({ ready: true });
       this.stream();
       // Replies still being written are not cached.
       if (changed) writeView("agent:" + session.id, messages.filter((m) => !m.pending).slice(-30));

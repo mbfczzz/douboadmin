@@ -1,4 +1,4 @@
-import { BarChart3, Globe, Sparkles, Trophy } from "lucide-react";
+import { Activity, BarChart3, Globe, Sparkles, Trophy } from "lucide-react";
 import type { Dashboard } from "../business/types";
 import type { PageId } from "../navigation";
 import { useRememberedState } from "../hooks/useRememberedState";
@@ -6,7 +6,7 @@ import Empty from "../components/Empty";
 import Trend from "./Trend";
 import Business from "./Business";
 import Traffic from "./Traffic";
-import ModelCost from "./ModelCost";
+import ModelCost, { ModelInsights } from "./ModelCost";
 import DetailList from "./DetailList";
 import Rankings from "./Rankings";
 import { HoursPanel, KindPanel } from "./Generation";
@@ -14,6 +14,7 @@ import { HoursPanel, KindPanel } from "./Generation";
 const tabs = [
   ["business", "经营", BarChart3],
   ["users", "用户排行", Trophy],
+  ["models", "模型调用", Activity],
   ["creation", "创作", Sparkles],
   ["traffic", "流量", Globe],
 ] as const;
@@ -94,15 +95,35 @@ export default function OverviewTabs({
         );
       return <Rankings k={k} days={days} />;
     }
+    if (tab === "models")
+      return (
+        <ModelInsights
+          key={days}
+          days={days}
+          models={data.models}
+          navigate={navigate}
+        />
+      );
     if (tab === "creation") {
-      if (!b || (!sum((d) => d.jobs) && !data.models.length))
+      const active = data.models.filter((model) => model.calls > 0);
+      if (!b || (!sum((d) => d.jobs) && !active.length))
         return (
           <Empty
             text="所选时段还没有生成任务"
             help="用户在小程序发起图片或视频生成后，这里会显示生成趋势、类型分布和模型成本。"
           />
         );
-      const cost = <ModelCost models={data.models} navigate={navigate} />;
+      const cost = (
+        <ModelCost
+          models={active}
+          onDetails={() => {
+            setTab("models");
+            document
+              .querySelector(".overview-tabs")
+              ?.scrollIntoView({ block: "start" });
+          }}
+        />
+      );
       return (
         <>
           <Trend series={data.days} hours={hours} only={["jobs", "spent"]} />

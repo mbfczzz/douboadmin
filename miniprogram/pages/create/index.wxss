@@ -2,7 +2,7 @@
 @import "./workspace.wxss";
 @import "./settings.wxss";
 @import "./menus.wxss";
-@import "./sheets.wxss";
+@import "../../styles/mention-picker.wxss";
 @import "./feature.wxss";
 .create-page {
   padding: 10px 20px calc(24px + env(safe-area-inset-bottom));

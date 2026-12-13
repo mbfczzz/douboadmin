@@ -3,7 +3,6 @@ import { showArt } from "../../utils/ui-art";
 import { error, tab, submitInput } from "../../utils/api";
 import type { Job, ChatMessage } from "../../services/types";
 import { chatMessages } from "../../utils/chat";
-import { loadConfig } from "../../utils/config-cache";
 import { navBottom } from "../../utils/nav-metrics";
 import { createSession } from "../../services/agent";
 import type { Skill, SessionDetail } from "../../services/agent";
@@ -11,6 +10,8 @@ import type { ProjectView } from "./session";
 import { agentModels } from "./models";
 import type { ChatModel } from "./models";
 import { historyHandlers } from "./history";
+import { patch } from "./patch";
+import { positionMention } from "../../utils/mention-position";
 import { planHandlers } from "./review";
 import { saveDraft, finishEdit } from "./drafts";
 import type { DraftState } from "./drafts";
@@ -137,34 +138,35 @@ Page({
   follow: true,
   onShow() {
     this.visible = true;
-    this.priceKey = "";
     this.onResize();
     showArt(this, (art) => ({ art: { product: art.skillProduct, store: art.skillStore, image: art.skillImage, general: art.skillGeneral } }));
     tab(this, 3);
-    void this.loadModels().catch(() => undefined);
     // The models (模型管理) cap each plan's length: plans shown before they
     // arrived are shown again as soon as they do (not after the price hint).
-    void loadConfig().then(
-      () => !this.destroyed && this.history.length && this.setData({ messages: chatMessages(this.history, this.partials) }),
-      () => undefined,
-    );
+    const history = this.history;
+    void this.loadModels(() => {
+      if (this.visible && history !== this.history && this.history.length)
+        patch(this, { messages: chatMessages(this.history, this.partials) });
+    }).catch(() => undefined);
     void this.loadSession()
       .catch((e: Error) => !this.destroyed && this.setData({ projectsError: e.message || "加载失败" }))
-      .then(() => this.load())
-      .then(() => this.poll());
+      .then(() => { if (this.visible && !this.destroyed) return this.load(false, true); })
+      .then(() => { if (this.visible && !this.destroyed) this.poll(); });
   },
   onResize() {
     const height = wx.getWindowInfo().windowHeight;
-    this.setData({ navBottom: navBottom(), compactComposer: !!height && height < 650 });
+    patch(this, { navBottom: navBottom(), compactComposer: !!height && height < 650 });
+    if (this.data.mentionOpen) positionMention(this);
   },
   onHide() {
     saveDraft(this);
     clearTimeout(this.priceTimer);
     this.visible = false;
     this.visit++;
+    this.priceRun++;
     this.loadVersion++;
     this.fetching = false;
-    this.setData({ loadingOlder: false });
+    this.setData({ loadingOlder: false, mentionOpen: false, keyboardHeight: 0 });
     clearInterval(this.timer);
     this.stopStream();
   },
@@ -187,7 +189,7 @@ Page({
   // The composer (components/prompt-editor) shows @图片N as its thumbnail;
   // it cannot be focused from here, so a filled-in text waits for a tap.
   focusComposer() {
-    this.setData({ typing: true });
+    this.setData({ typing: true, mentionOpen: false });
   },
   blur() {
     this.setData({ typing: false });
@@ -197,6 +199,7 @@ Page({
   },
   async send() {
     if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.starting || this.data.choosing) return;
+    if (this.data.mentionOpen) return error(new Error("请先点选要引用的素材"));
     let project = this.data.session?.id;
     // The next turn is read with this reply as context, so wait for it
     // (unless it has been stuck for ten minutes: a long plan takes a while).

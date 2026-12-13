@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var sqlCharsetName = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
@@ -19,7 +20,7 @@ func jobIDExpression(charset, collation string) (string, error) {
 // record tables. Convert only the outer job id to the referenced column's
 // collation, leaving that column bare so MySQL can use its primary-key lookup.
 func (m *MySQL) jobReferenceID(ctx context.Context, table string) (string, error) {
-	if table != "work_meta" && table != "job_billing" {
+	if table != "work_meta" && table != "job_billing" && table != "jobs" {
 		return "", fmt.Errorf("unsupported job reference table")
 	}
 	if value, ok := m.jobIDComparisons.Load(table); ok {
@@ -33,6 +34,10 @@ func (m *MySQL) jobReferenceID(ctx context.Context, table string) (string, error
 	expression, err := jobIDExpression(charset, collation)
 	if err != nil {
 		return "", err
+	}
+	if table == "jobs" {
+		// Model reports start at the execution date index and look up jobs by PK.
+		expression = strings.Replace(expression, "j.id", "e.id", 1)
 	}
 	m.jobIDComparisons.Store(table, expression)
 	return expression, nil

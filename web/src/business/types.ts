@@ -184,6 +184,7 @@ export interface Dashboard {
   models: {
     model: string;
     name: string;
+    kind?: string;
     calls: number;
     succeeded: number;
     failed: number;

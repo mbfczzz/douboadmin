@@ -117,13 +117,15 @@ test("removing or replacing a material keeps the draft's @ right and closes a st
 
 test("the picker, count and inline thumbnails all use the same current attachment list", () => {
   const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
-  const strip = wxml.slice(wxml.indexOf('class="mention-strip"'), wxml.indexOf('class="composer-row"'));
-  assert.match(strip, /\{\{attached.length\}\}/);
-  assert.match(strip, /wx:for="\{\{attached\}\}"[^>]+data-id="\{\{item.id\}\}"[^>]+bindtap="pickMention"/);
+  assert.ok(wxml.includes('src="../../utils/mention-picker.wxml"'));
+  const picker = require("node:fs").readFileSync("utils/mention-picker.wxml", "utf8");
+  assert.match(picker, /\{\{mentionItems.length\}\}/);
+  assert.match(picker, /wx:for="\{\{mentionItems\}\}"[^>]+data-id="\{\{item.id\}\}"[^>]+bindtap="pickMention"/);
   const { h, page, materials, type, pick } = setup(Array.from({ length: 60 }, (_, i) => pic("p" + (i + 1))));
   const attached = [materials[59]];
   page.setData({ attached });
   type("@");
+  assert.deepEqual(plain(page.data.mentionItems), [{id:"p60",label:"图片60",url:"/m/p60.png"}]);
   pick(59);
   assert.equal(page.data.prompt, "@图片60 ");
   const delta = h.service("../utils/prompt-delta");

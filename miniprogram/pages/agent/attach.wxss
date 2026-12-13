@@ -9,6 +9,7 @@
   padding: 2px 6px 4px;
 }
 .composer-row {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 8px;
@@ -211,26 +212,8 @@
   bottom: -8px;
   left: -8px;
 }
-/* "@" typed: the project's materials to reference. */
-.mention-strip {
-  padding: 2px 6px 8px;
-}
-.mention-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: var(--ui-muted);
-}
-.mention-close {
-  width: 28px;
-  height: 28px;
-  text-align: center;
-  font-size: 16px;
-  line-height: 28px;
-}
-.mention-row {
-  display: flex;
-  gap: 8px;
-  padding-top: 4px;
+.composer-row .mention-measure {
+  top: 9px;
+  left: 6px;
+  width: calc(100% - 104px);
 }

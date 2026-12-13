@@ -67,7 +67,8 @@ export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = 
     const file = byID.get(swap && old.id === swap[0] ? swap[1] : old.id);
     return file ? "@" + file.label : "";
   });
-  return prompt === text ? { attached } : { attached, prompt, mentionOpen: false, undoQuick: false };
+  const same = files.every((f, i) => f.id === attached[i]?.id && f.label === attached[i].label);
+  return same && prompt === text ? { attached } : { attached, prompt, mentionOpen: false, undoQuick: false };
 }
 
 // Serialize draft changes. While saving, the composer may switch to an edit.

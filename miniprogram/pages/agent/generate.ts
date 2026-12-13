@@ -7,6 +7,7 @@ import { planChoice, planDetails, planInput } from "./plan";
 import { sessionToken } from "../../services/session";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import type { PlanPage } from "./review";
+import { patch } from "./patch";
 import type { ChatMessage, Model, Input } from "../../services/types";
 
 // 确认生成 on the newest plan: the model picked on its card, else the one
@@ -35,7 +36,7 @@ type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 export const generateHandlers = {
   // The newest plan's points, shown on its 确认生成 before the tap; quoted
   // again when the plan or the materials change. Never show another model’s quote.
-  async priceLatest(this: Page) {
+  async priceLatest(this: Page, refresh = false) {
     const { messages, session } = this.data;
     const message = messages.find((m) => m.latest);
     if (!message?.plan || !session) {
@@ -46,18 +47,20 @@ export const generateHandlers = {
     const materials = this.data.materials;
     const prefix = JSON.stringify([session.id, message.id, message.plan, materials.map((m) => m.id)]);
     const key = prefix + this.data.planModel;
-    if (this.priceKey === key) return;
+    const same = this.priceKey === key;
+    if (same && !refresh) return;
     const run = this.priceRun = (this.priceRun || 0) + 1;
     this.priceKey = key;
     const active = () => !this.destroyed && run === this.priceRun && this.data.session?.id === session.id;
-    this.setData({ planPrice: { id: message.id, text: "", pending: true } });
+    const pending = { planPrice: { id: message.id, text: "", pending: true } };
+    if (!same) this.setData(pending);
     let text = "", note = "", spec = "", failed = false, count = 0;
     try {
       const config = await loadConfig();
       const { fits, model: chosen } = choose(this, message, config.models);
       const model = chosen?.id || "";
       if (!active() || this.priceKey !== key) return;
-      this.setData({ planModels: pickerItems(fits), planModel: model });
+      patch(this, { planModels: pickerItems(fits), planModel: model, ...(model !== this.data.planModel ? pending : {}) });
       this.priceKey = prefix + model;
       let input: Input | undefined;
       try {
@@ -81,7 +84,7 @@ export const generateHandlers = {
     // Only the newest look shows: an older quote answering late (another
     // model, other materials) never overwrites it.
     if (active() && this.priceKey) {
-      this.setData({ planPrice: { id: message.id, text, note, spec, count, ...(failed ? { failed } : {}) } });
+      patch(this, { planPrice: { id: message.id, text, note, spec, count, ...(failed ? { failed } : {}) } });
     }
   },
   retryQuote(this: Page & { priceLatest(): Promise<void> }) {
@@ -126,6 +129,10 @@ export const generateHandlers = {
     } finally {
       if (!this.destroyed) this.setData({ generating: false });
     }
+  },
+  openPlanPicker(this: { selectComponent(id: string): { show(): void } | null }) {
+    wx.hideKeyboard?.({ fail() {} });
+    this.selectComponent("#plan-picker")?.show();
   },
   // 确认生成's model (the plan card's picker): remembered per kind, priced again.
   choosePlanModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {

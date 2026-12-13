@@ -1,185 +1,166 @@
-import { ArrowUpRight } from "lucide-react";
-import Table from "../business/Table";
+import { useState } from "react";
+import { ArrowUpRight, RefreshCw } from "lucide-react";
 import type { Dashboard } from "../business/types";
 import type { PageId } from "../navigation";
+import { useResource } from "../hooks/useResource";
+import RequestState from "../components/RequestState";
+import ModelTable, { cost, type Usage } from "./ModelTable";
 import { count, pct, seconds } from "./format";
 import "./model-performance.css";
 
-type ModelRow = Dashboard["models"][number] & { rank: number };
-const cost = (micros: number) => "$" + (micros / 1e6).toFixed(4);
-
-// Period model operations: compact totals, then the top ten by actual calls.
-// The upstream key remains the row identity but is never shown to operators.
-export default function ModelCost({
-  models,
-  navigate,
-}: {
+type Props = {
+  days: number;
   models: Dashboard["models"];
   navigate: (page: PageId) => void;
+};
+
+// Keep the running dashboard lightweight. Load all-time data only on demand.
+function History() {
+  const { data, loading, error, reload } = useResource<Usage[]>(
+    "/admin/dashboard/models",
+  );
+  return (
+    <>
+      <RequestState loading={loading && !data} error={error} retry={reload} />
+      {data && (
+        <ModelCost
+          models={data}
+          action={
+            <button className="secondary" disabled={loading} onClick={reload}>
+              <RefreshCw size={14} aria-hidden="true" />
+              刷新累计
+            </button>
+          }
+        />
+      )}
+    </>
+  );
+}
+
+export function ModelInsights({ days, models, navigate }: Props) {
+  const [all, setAll] = useState(false);
+  return (
+    <section className="panel model-performance" aria-label="模型调用统计">
+      <div className="section-head">
+        <h2>模型调用明细</h2>
+        <div className="model-period" role="group" aria-label="模型统计范围">
+          <button aria-pressed={!all} onClick={() => setAll(false)}>
+            {days === 1 ? "今天" : "近 " + days + " 天"}
+          </button>
+          <button aria-pressed={all} onClick={() => setAll(true)}>
+            历史累计
+          </button>
+        </div>
+      </div>
+      {all ? (
+        <History />
+      ) : (
+        <ModelCost
+          models={models}
+          action={
+            <button className="secondary" onClick={() => navigate("models")}>
+              管理模型 <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          }
+        />
+      )}
+    </section>
+  );
+}
+
+function Summary({ models }: { models: Usage[] }) {
+  const sum = (key: keyof Omit<Usage, "name" | "kind" | "model">) =>
+    models.reduce((n, m) => n + (m[key] || 0), 0);
+  const calls = sum("calls"),
+    success = sum("succeeded"),
+    fail = sum("failed"),
+    pending = sum("pending");
+  const metrics = [
+    [
+      "模型调用",
+      count(calls),
+      models.filter((m) => m.calls > 0).length +
+        " 个模型 · " +
+        count(pending) +
+        " 次进行中",
+      "",
+    ],
+    [
+      "成功次数",
+      count(success),
+      models.filter((m) => m.succeeded > 0 && !m.failed).length +
+        " 个模型成功率 100%",
+      "ok",
+    ],
+    ["失败次数", count(fail), "含已取消的调用", fail ? "bad" : ""],
+    [
+      "平均耗时",
+      seconds(sum("durationMs"), sum("timed")),
+      "按 " + count(sum("timed")) + " 次成功调用计算",
+      "",
+    ],
+    [
+      "调用成功率",
+      pct(success, success + fail),
+      "已结束 " + count(success + fail) + " 次",
+      "",
+    ],
+  ];
+  return (
+    <div className="model-summary" role="list" aria-label="模型调用指标">
+      {metrics.map(([label, value, note, tone]) => (
+        <div role="listitem" key={label}>
+          <span>{label}</span>
+          <strong className={tone}>{value}</strong>
+          <small>{note}</small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ModelCost({
+  models,
+  onDetails,
+  action,
+}: {
+  models: Usage[];
+  onDetails?: () => void;
+  action?: React.ReactNode;
 }) {
-  const total = models.reduce(
-      (sum, model) => ({
-        calls: sum.calls + model.calls,
-        succeeded: sum.succeeded + (model.succeeded || 0),
-        failed: sum.failed + (model.failed || 0),
-        pending: sum.pending + (model.pending || 0),
-        durationMs: sum.durationMs + (model.durationMs || 0),
-        timed: sum.timed + (model.timed || 0),
-        known: sum.known + model.known,
-        estimatedMicros: sum.estimatedMicros + model.estimatedMicros,
-      }),
-      {
-        calls: 0,
-        succeeded: 0,
-        failed: 0,
-        pending: 0,
-        durationMs: 0,
-        timed: 0,
-        known: 0,
-        estimatedMicros: 0,
-      },
-    ),
-    settled = total.succeeded + total.failed,
-    rows: ModelRow[] = models
-      .slice(0, 10)
-      .map((model, index) => ({ ...model, rank: index + 1 })),
-    metrics = [
-      {
-        label: "模型调用",
-        value: count(total.calls),
-        note: `${models.length} 个模型产生调用`,
-      },
-      {
-        label: "调用成功率",
-        value: pct(total.succeeded, settled),
-        note: `成功 ${count(total.succeeded)} · 已结束 ${count(settled)}`,
-      },
-      {
-        label: "失败调用",
-        value: count(total.failed),
-        note: total.failed ? "建议前往生成任务查看原因" : "所选时段无失败调用",
-        tone: total.failed ? "tone-danger" : "tone-success",
-      },
-      {
-        label: "进行中",
-        value: count(total.pending),
-        note: "提交中、生成中或结果保存中",
-      },
-      {
-        label: "平均耗时",
-        value: seconds(total.durationMs, total.timed),
-        note: `${count(total.timed)} 次成功调用有完整耗时`,
-      },
-    ];
+  const known = models.reduce((n, m) => n + m.known, 0);
+  const calls = models.reduce((n, m) => n + m.calls, 0);
+  const content = (
+    <>
+      {models.length > 0 && <Summary models={models} />}
+      {!calls && <p className="quiet model-empty">所选时段没有模型调用</p>}
+      {models.length > 0 && (
+        <ModelTable models={models} preview={!!onDetails} action={action} />
+      )}
+      {calls > 0 && (
+        <p className="quiet model-cost-note">
+          成功率按已结束的调用计算，平均耗时只统计有完整计时的成功调用。
+          {known > 0 && (
+            <>
+              估算成本 {cost(models.reduce((n, m) => n + m.estimatedMicros, 0))}
+              ，已覆盖 {count(known)} / {count(calls)}{" "}
+              次调用，最终以上游账单为准。
+            </>
+          )}
+        </p>
+      )}
+    </>
+  );
+  if (!onDetails) return content;
   return (
     <section className="panel overview-section model-performance">
       <div className="section-head">
-        <div>
-          <h2>模型调用排行</h2>
-          <p className="quiet">按调用次数排序 · 成功率不含进行中的任务</p>
-        </div>
-        <button className="secondary" onClick={() => navigate("models")}>
-          管理模型 <ArrowUpRight size={14} aria-hidden="true" />
+        <h2>模型调用排行</h2>
+        <button className="secondary" onClick={onDetails}>
+          查看全部 <ArrowUpRight size={14} aria-hidden="true" />
         </button>
       </div>
-      {!models.length ? (
-        <p className="chart-empty quiet">所选时段没有模型调用</p>
-      ) : (
-        <>
-          <div className="model-summary" role="list" aria-label="模型调用指标">
-            {metrics.map((metric) => (
-              <div
-                className={metric.tone || ""}
-                role="listitem"
-                key={metric.label}
-              >
-                <span>{metric.label}</span>
-                <strong>{metric.value}</strong>
-                <small className="quiet">{metric.note}</small>
-              </div>
-            ))}
-          </div>
-          <Table
-            framed={false}
-            paged={false}
-            rows={rows}
-            id={(model) => model.model}
-            columns={[
-              {
-                title: "排名",
-                render: (model) => (
-                  <span
-                    className={"model-rank" + (model.rank <= 3 ? " top" : "")}
-                  >
-                    {model.rank}
-                  </span>
-                ),
-              },
-              {
-                title: "模型",
-                render: (model) => (
-                  <span className="model-display">
-                    <b>{model.name || "历史模型"}</b>
-                    <small className="quiet">
-                      {model.known === model.calls
-                        ? "成本已配置"
-                        : `${count(Math.max(0, model.calls - model.known))} 次成本未知`}
-                    </small>
-                  </span>
-                ),
-              },
-              {
-                title: "调用次数",
-                align: "right",
-                render: (model) => count(model.calls),
-              },
-              {
-                title: "成功率",
-                align: "right",
-                render: (model) => (
-                  <span className="model-outcome">
-                    <b>
-                      {pct(
-                        model.succeeded || 0,
-                        (model.succeeded || 0) + (model.failed || 0),
-                      )}
-                    </b>
-                    <small className="quiet">
-                      成功 {count(model.succeeded || 0)} · 失败{" "}
-                      {count(model.failed || 0)}
-                    </small>
-                  </span>
-                ),
-              },
-              {
-                title: "进行中",
-                align: "right",
-                render: (model) => count(model.pending || 0),
-              },
-              {
-                title: "平均耗时",
-                align: "right",
-                render: (model) =>
-                  seconds(model.durationMs || 0, model.timed || 0),
-              },
-              {
-                title: "估算成本",
-                align: "right",
-                render: (model) =>
-                  model.known === model.calls
-                    ? cost(model.estimatedMicros)
-                    : model.known
-                      ? `${cost(model.estimatedMicros)}（已知部分）`
-                      : "待配置",
-              },
-            ]}
-          />
-          <p className="chart-axis quiet model-cost-note">
-            估算成本 {cost(total.estimatedMicros)} · 已覆盖 {count(total.known)}{" "}
-            / {count(total.calls)} 次调用，最终以上游账单为准。
-          </p>
-        </>
-      )}
+      {content}
     </section>
   );
 }

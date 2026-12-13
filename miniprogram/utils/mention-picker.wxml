@@ -5,7 +5,7 @@
     <cover-view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</cover-view>
   </cover-view>
   <cover-view class="mention-options">
-    <cover-view wx:for="{{mentionItems}}" wx:key="id" class="mention-option" data-index="{{index}}" bindtap="pickMention" aria-role="button" aria-label="{{'引用'+item.label}}">
+    <cover-view wx:for="{{mentionItems}}" wx:key="id" class="mention-option" data-id="{{item.id}}" data-index="{{index}}" bindtap="pickMention" aria-role="button" aria-label="{{'引用'+item.label}}">
       <cover-image class="mention-thumb" src="{{item.url||'/assets/glyphs/video-muted.png'}}" />
       <cover-view class="mention-copy">
         <cover-view class="mention-label">{{item.label}}</cover-view>

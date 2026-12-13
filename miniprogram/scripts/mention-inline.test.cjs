@@ -7,7 +7,7 @@ const input = (page, value, cursor = value.length) => page.input({ detail: { val
 const styles = (text) => Object.fromEntries(text.split(";").map((entry) => { const [key, value] = entry.split(":"); return [key, parseFloat(value)]; }));
 
 test("inline picker replaces the bottom popup and supports native text input layering", () => {
-  const template = fs.readFileSync("pages/create/parts/mention.wxml", "utf8");
+  const template = fs.readFileSync("utils/mention-picker.wxml", "utf8");
   const sheets = fs.readFileSync("pages/create/parts/sheets.wxml", "utf8");
   const editor = fs.readFileSync("pages/create/index.wxml", "utf8");
   assert.match(template, /<cover-view[^>]+class="mention-popover"/);
@@ -18,7 +18,7 @@ test("inline picker replaces the bottom popup and supports native text input lay
 });
 
 test("the picker stays beside @ and within narrow screens above the keyboard", () => {
-  const h = harness(), { mentionPosition } = h.service("../pages/create/mention-position");
+  const h = harness(), { mentionPosition } = h.service("../utils/mention-position");
   for (const width of [320, 390, 430]) for (const bottom of [330, 500, 700]) {
     for (const x of [36, width - 50]) for (const y of [160, bottom - 40]) {
       const result = styles(mentionPosition({ left: x, right: x + 14, top: y, bottom: y + 22 }, { left: 24, right: width - 24, top: 100, bottom: bottom - 10 }, width, bottom, 12));

@@ -10,25 +10,17 @@ import (
 var reportZone = time.FixedZone("Asia/Shanghai", 8*60*60)
 
 type reportBuilder struct {
-	days       map[string]*core.DailyMetric
-	models     map[string]*core.ModelCost
-	modelNames map[string]string         // upstream key → operator's display name
-	executions map[string]modelExecution // job id → calls made in this period
-	events     map[string]int64
-	extra      *breakdownBuilder
-	traffic    *trafficSet
-	hours      *hourSeries // only for the "today" view
-	prev       *compareBuilder
-	points     *pointReport
-	ranks      *rankBuilder
-	period     int
-	since      time.Time
-}
-
-type modelExecution struct {
-	model     string
-	cost      *int64
-	startedAt time.Time
+	days    map[string]*core.DailyMetric
+	models  modelReport
+	events  map[string]int64
+	extra   *breakdownBuilder
+	traffic *trafficSet
+	hours   *hourSeries // only for the "today" view
+	prev    *compareBuilder
+	points  *pointReport
+	ranks   *rankBuilder
+	period  int
+	since   time.Time
 }
 
 func newReport(days int) *reportBuilder {
@@ -37,7 +29,7 @@ func newReport(days int) *reportBuilder {
 	}
 	now := time.Now().In(reportZone)
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, reportZone).AddDate(0, 0, 1-days)
-	r := &reportBuilder{days: map[string]*core.DailyMetric{}, models: map[string]*core.ModelCost{}, modelNames: map[string]string{}, executions: map[string]modelExecution{}, events: map[string]int64{}, extra: newBreakdown(start.UTC()), period: days, since: start.UTC()}
+	r := &reportBuilder{days: map[string]*core.DailyMetric{}, models: newModelReport(), events: map[string]int64{}, extra: newBreakdown(start.UTC()), period: days, since: start.UTC()}
 	for i := 0; i < days; i++ {
 		key := start.AddDate(0, 0, i).Format("2006-01-02")
 		r.days[key] = &core.DailyMetric{Date: key}
@@ -93,22 +85,10 @@ func (r *reportBuilder) record(ns string, row core.Record) {
 			}
 		}
 	case "models":
-		var model core.Model
-		if json.Unmarshal(row.Data, &model) == nil && model.Key != "" {
-			if model.Name != "" {
-				r.modelNames[model.Key] = model.Name
-			}
-		}
+		r.models.catalog(row)
 	case "executions":
 		if day != nil {
-			var e struct {
-				Model     string    `json:"modelKey"`
-				Cost      *int64    `json:"estimatedCostMicros"`
-				StartedAt time.Time `json:"startedAt"`
-			}
-			if json.Unmarshal(row.Data, &e) == nil && e.Model != "" && e.Model != "local-mix" {
-				r.executions[row.ID] = modelExecution{model: e.Model, cost: e.Cost, startedAt: e.StartedAt}
-			}
+			r.models.execution(row)
 		}
 	}
 }
@@ -122,31 +102,7 @@ func (r *reportBuilder) job(j core.Job) {
 	r.extra.job(j)
 	r.hours.job(j)
 	r.prev.job(j)
-	execution, called := r.executions[j.ID]
-	if called && j.Input.Kind != "import" && j.Input.Kind != "mix" {
-		key := execution.model
-		if r.models[key] == nil {
-			r.models[key] = &core.ModelCost{Model: key}
-		}
-		model := r.models[key]
-		model.Calls++
-		if execution.cost != nil {
-			model.Known++
-			model.EstimatedMicros += *execution.cost
-		}
-		switch j.Status {
-		case "succeeded":
-			model.Succeeded++
-			if took := j.UpdatedAt.Sub(execution.startedAt); !execution.startedAt.IsZero() && took > 0 && took < 24*time.Hour {
-				model.DurationMs += took.Milliseconds()
-				model.Timed++
-			}
-		case "failed", "canceled":
-			model.Failed++
-		case "queued", "running":
-			model.Pending++
-		}
-	}
+	r.models.job(j)
 	if d != nil && j.Input.Kind != "import" {
 		d.Jobs++
 		if j.Status == "succeeded" {
@@ -158,7 +114,7 @@ func (r *reportBuilder) job(j core.Job) {
 	}
 }
 func (r *reportBuilder) result() core.Dashboard {
-	out := core.Dashboard{Points: r.points.out, Days: []core.DailyMetric{}, Models: []core.ModelCost{}, Events: r.events, Period: r.period, Breakdown: r.extra.result()}
+	out := core.Dashboard{Points: r.points.out, Days: []core.DailyMetric{}, Models: r.models.result(), Events: r.events, Period: r.period, Breakdown: r.extra.result()}
 	out.Breakdown.Traffic, out.Breakdown.TrafficByClient = r.traffic.result()
 	out.Hours = r.hours.result()
 	out.Previous = r.prev.result()
@@ -168,18 +124,5 @@ func (r *reportBuilder) result() core.Dashboard {
 		out.Days = append(out.Days, *d)
 	}
 	sort.Slice(out.Days, func(i, j int) bool { return out.Days[i].Date < out.Days[j].Date })
-	for _, m := range r.models {
-		m.Name = r.modelNames[m.Model]
-		if m.Name == "" {
-			m.Name = "历史模型"
-		}
-		out.Models = append(out.Models, *m)
-	}
-	sort.Slice(out.Models, func(i, j int) bool {
-		if out.Models[i].Calls != out.Models[j].Calls {
-			return out.Models[i].Calls > out.Models[j].Calls
-		}
-		return out.Models[i].Name < out.Models[j].Name
-	})
 	return out
 }

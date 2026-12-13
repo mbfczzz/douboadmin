@@ -32,6 +32,10 @@ func (m *Memory) Dashboard(_ context.Context, days int) (core.Dashboard, error) 
 	return out, nil
 }
 func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error) {
+	ref, err := m.jobReferenceID(ctx, "jobs")
+	if err != nil {
+		return core.Dashboard{}, err
+	}
 	r := newReport(days)
 	// Billing, immutable ledger entries and job status must describe the same
 	// committed state while workers are settling jobs concurrently.
@@ -46,7 +50,7 @@ func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error)
 	scans := []struct{ ns, where string }{
 		{"models", "1=1"},
 		{"users", "created_at>=?"}, {"daily_activity", "created_at>=?"}, {"analytics", "created_at>=?"},
-		{"executions", "created_at>=?"}, {"job_billing", "created_at>=? OR state='reserved'"}, {"visits", "created_at>=?"},
+		{"job_billing", "created_at>=? OR state='reserved'"}, {"visits", "created_at>=?"},
 		{"wallet_ledger", "created_at>=? AND kind IN ('job_charge','job_usage','job_release')"},
 		{"visitors", "created_at>=?"}, {"partners", "1=1"},
 		{"orders", "created_at>=? OR paid_at>=?"}, {"refunds", "completed_at>=?"},
@@ -89,6 +93,9 @@ func (m *MySQL) Dashboard(ctx context.Context, days int) (core.Dashboard, error)
 	}
 	jobs.Close()
 	if err = dashboardPointJobs(ctx, tx, r); err != nil {
+		return core.Dashboard{}, err
+	}
+	if err = r.models.aggregate(ctx, tx, ref, r.since); err != nil {
 		return core.Dashboard{}, err
 	}
 	out := r.result()

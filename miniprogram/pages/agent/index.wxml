@@ -3,7 +3,7 @@
 <wxs module="asks" src="./composer.wxs" />
 <import src="../../utils/prompt-text.wxml" />
 <nav-bar title="Agent" />
-<view class="agent-page" style="--nav-bottom:{{navBottom}}px">
+<view class="agent-page" bindtap="closeMention" style="--nav-bottom:{{navBottom}}px">
   <view class="project-bar">
     <view class="project-pick" bindtap="openProjects" hover-class="starter-pressed" aria-role="button" aria-label="切换创作项目">
       <image wx:if="{{session&&art[session.data.skill]}}" class="project-thumb" src="{{art[session.data.skill]}}" mode="aspectFill" />
@@ -22,7 +22,7 @@
       <image wx:if="{{session&&art[session.data.skill]}}" class="skill-hero" src="{{art[session.data.skill]}}" mode="aspectFill" />
       <view wx:else class="agent-mark"><image class="gl gl-30" src="/assets/glyphs/ai-pen-dark.png" /></view>
       <text class="headline">说说这次想做什么</text>
-      <text class="intro-sub">直接说想法，或输入 / 选择技能</text>
+      <text class="intro-sub">添加素材后，可用 @ 引用</text>
     </view>
     <view wx:if="{{session&&pinnedSkills.length&&!historyError}}" class="skill-tips">
       <view wx:for="{{suggest.guides(pinnedSkills,attached,prompt,linkPattern,skillUpload)}}" wx:key="id" class="skill-tip">
@@ -140,7 +140,9 @@
                 <view class="ref-check-link" data-id="{{item.id}}" bindtap="inspectPlan" aria-role="button">提示词与素材{{item.latest&&planPrice.id===item.id&&planPrice.count?' · '+planPrice.count:''}}<t-icon name="chevron-right" size="15" /></view>
                 <view wx:if="{{!item.latest}}" class="ref-check-link" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button">收起</view>
               </view>
-              <view wx:if="{{item.latest&&planModels.length}}" class="plan-model"><model-picker models="{{planModels}}" value="{{planModel}}" title="确认生成用的模型" disabled="{{generating}}" bind:change="choosePlanModel" /></view>
+              <view wx:if="{{item.latest&&planModels.length}}" class="plan-model">
+                <model-picker variant="trigger" models="{{planModels}}" value="{{planModel}}" disabled="{{generating}}" bind:open="openPlanPicker" />
+              </view>
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.spec}}" class="plan-spec">{{asks.spec(planPrice.spec)}}</text>
               <view wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.failed}}" class="history-retry" bindtap="retryQuote" aria-role="button">报价暂不可用，点此重试</view>
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.note}}" class="plan-note">{{planPrice.note}}</text>
@@ -183,7 +185,7 @@
       <text wx:if="{{prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="bar-note {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
     </view>
   </view>
-  <view class="composer {{typing?'is-focus':''}} {{models.length>1||priceHint||session?'has-bar':''}}">
+  <view class="composer {{prompt?'has-text':''}} {{typing?'is-focus':''}} {{models.length>1||priceHint||session?'has-bar':''}}">
     <view wx:if="{{undoQuick}}" class="undo-suggestion" bindtap="undoSuggestion" aria-role="button">撤销追加</view>
     <view wx:if="{{editing}}" class="edit-bar">
       <t-icon name="edit" size="14" /><text class="edit-note">编辑后重新发送，原来这一问不再算进对话</text>
@@ -200,7 +202,7 @@
       <view class="attach-btn" data-kind="video" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加视频"><image class="gl gl-16" src="/assets/glyphs/video-muted.png" /><text>视频</text></view>
       <view wx:if="{{audio}}" class="attach-btn" data-kind="audio" bindtap="addMaterial" hover-class="icon-pressed" aria-role="button" aria-label="添加音频"><t-icon name="sound" size="16" /><text>音频</text></view>
     </view>
-    <scroll-view wx:if="{{!mentionOpen&&(attached.length||uploading)}}" scroll-x enhanced show-scrollbar="{{false}}" class="draft-files">
+    <scroll-view wx:if="{{attached.length||uploading}}" scroll-x enhanced show-scrollbar="{{false}}" class="draft-files">
       <view class="attach-row">
         <view wx:for="{{attached}}" wx:key="id" class="attach" data-id="{{item.id}}" bindtap="attachAction" aria-role="button" aria-label="{{(item.isAudio?'试听或替换':'查看或替换')+item.label}}">
           <view wx:if="{{item.isAudio}}" class="attach-photo attach-audio"><t-icon name="sound" size="20" /></view>
@@ -212,31 +214,24 @@
         <view wx:if="{{uploading}}" class="attach attach-busy"><t-loading size="16px" /></view>
       </view>
     </scroll-view>
-    <view wx:if="{{mentionOpen}}" class="mention-strip">
-      <view class="mention-head"><text>引用素材 · 共 {{attached.length}} 个</text><view class="mention-close" bindtap="closeMention" aria-role="button" aria-label="关闭引用素材">×</view></view>
-      <scroll-view scroll-x enhanced show-scrollbar="{{false}}"><view class="mention-row">
-        <view wx:for="{{attached}}" wx:key="id" class="attach" data-id="{{item.id}}" bindtap="pickMention" hover-class="icon-pressed" aria-role="button" aria-label="{{'引用'+item.label}}">
-          <view wx:if="{{item.isAudio}}" class="attach-photo attach-audio"><t-icon name="sound" size="20" /></view>
-          <image wx:else class="attach-photo" src="{{item.isImage?(item.data.thumbnailUrl||item.data.url):item.data.thumbnailUrl}}" mode="aspectFill" lazy-load />
-          <view wx:if="{{!item.isImage&&!item.isAudio}}" class="attach-play"><image class="gl gl-12" src="/assets/glyphs/play-muted.png" /></view>
-          <text class="attach-label">{{item.label}}</text>
-        </view>
-      </view></scroll-view>
-    </view>
-    <view class="composer-row">
+    <view class="composer-row prompt-input">
+      <include src="../../utils/mention-picker.wxml" />
       <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{attached}}" max="{{limit}}" grow="{{compactComposer?3:5}}"
-          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,messages.length)||(attached.length?'说说想怎么用这些素材':!session?(actions.link.length?'输入 / 选技能，或粘贴抖音链接':'输入 / 选技能，或直接说想法'):messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
-          bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
+          hint="@ 引用素材　/ 选择技能"
+          placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,messages.length)||(attached.length?'说说想怎么用这些素材':!session&&actions.link.length?'说说想法，或粘贴抖音链接':messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
+          bind:input="input" bind:keyboard="promptKeyboard" bind:focus="focusComposer" bind:blur="blur" />
       </voice-input>
       <text wx:if="{{!voiceMode&&!voiceBusy&&!(current||priceHint)&&prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="composer-count {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
       <view wx:if="{{!voiceMode&&!voiceBusy&&replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>
-      <view wx:elif="{{!voiceMode&&!voiceBusy}}" class="send {{(prompt||attached.length)&&!busy&&!uploading?'ready':''}}" bindtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送" aria-disabled="{{busy||uploading||(!prompt&&!attached.length)}}">
-        <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading?'dark':'muted'}}.png" />
+      <view wx:elif="{{!voiceMode&&!voiceBusy}}" class="send {{(prompt||attached.length)&&!busy&&!uploading&&!mentionOpen?'ready':''}}" catchtap="send" hover-class="icon-pressed" aria-role="button" aria-label="发送" aria-disabled="{{busy||uploading||mentionOpen||(!prompt&&!attached.length)}}">
+        <t-loading wx:if="{{busy}}" size="18px" /><image wx:else class="gl gl-20" src="/assets/glyphs/send-{{(prompt||attached.length)&&!busy&&!uploading&&!mentionOpen?'dark':'muted'}}.png" />
       </view>
     </view>
   </view>
 </view>
+<!-- Keep the mask and bottom sheet outside the conversation scroll-view. -->
+<model-picker wx:if="{{planModels.length>1}}" id="plan-picker" variant="sheet" scope="{{planPrice.id}}" models="{{planModels}}" value="{{planModel}}" title="确认生成用的模型" disabled="{{generating}}" bind:change="choosePlanModel" />
 <include src="./parts/projects.wxml" />
 <include src="./parts/models.wxml" />
 <include src="./parts/skills.wxml" />
