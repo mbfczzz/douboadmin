@@ -1,6 +1,7 @@
 package hotvideo
 
 import (
+	"doubo/server/internal/core"
 	"doubo/server/internal/vision"
 	"strings"
 	"testing"
@@ -59,5 +60,42 @@ func TestRemakeWithoutReplacingTellsTheShotsUnmarked(t *testing.T) {
 	got := RemakePrompt(b, Original{Duration: 9}, 9, 20000, 0, nil)
 	if !strings.Contains(got, "6–9秒：餐厅，女生拿起口红，女生们在笑") || strings.ContainsAny(got, "【】") {
 		t.Fatal(got)
+	}
+}
+
+func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
+	b := &vision.Breakdown{
+		Subjects: []vision.Subject{
+			{Name: "主角", Kind: "person"},
+			{Name: "连衣裙", Kind: "product"},
+			{Name: "水杯", Kind: "product"},
+		},
+		Shots: []vision.Shot{{Scene: "背景是卧室", Speech: "原片台词"}},
+	}
+	swaps := []Swap{{Name: "主角", Picture: 2}, {Name: "连衣裙", Picture: 3}, {Name: "水杯", Picture: 1}}
+	text, err := EditPrompt(b, 3, 1000, swaps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"编辑视频1", "将主角替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "原声", core.RemakeCleanFrame} {
+		if !strings.Contains(text, want) {
+			t.Fatal(want, text)
+		}
+	}
+	for _, word := range []string{"衣着以@图片1", "分镜", "背景是卧室", "原片台词", "生成一条"} {
+		if strings.Contains(text, word) {
+			t.Fatal(word, text)
+		}
+	}
+	short, err := EditPrompt(b, 3, 125, swaps)
+	if err != nil || runes(short) > 125 || !strings.Contains(short, "将水杯替换为@图片1") {
+		t.Fatal(short, err)
+	}
+	if _, err := EditPrompt(b, 3, 50, swaps); err == nil {
+		t.Fatal("silently truncated a binding")
+	}
+	product, err := EditPrompt(b, 1, 500, swaps[2:])
+	if err != nil || strings.Contains(product, "人物身份") {
+		t.Fatal(product, err)
 	}
 }

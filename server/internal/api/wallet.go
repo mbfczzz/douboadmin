@@ -166,7 +166,7 @@ func (a *Server) priceInput(r *http.Request, in core.JobInput) (p jobPrice, err 
 		if err != nil {
 			return p, err
 		}
-	case m.Settings.ReferenceVideoBilling:
+	case m.Settings.ReferenceVideoBilling && in.Mode != core.VideoEdit:
 		seconds, err := a.referenceSeconds(r.Context(), in)
 		if err == nil {
 			p.ReferenceUnits, err = core.ReferenceVideoUnits(m, in, seconds)

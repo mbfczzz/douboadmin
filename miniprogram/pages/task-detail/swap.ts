@@ -25,7 +25,7 @@ export type SwapPage = DraftPage & {
     swapLoaded: boolean;
     assets: AssetView[];
   };
-  refreshRemake(force?: boolean): Promise<void>;
+  refreshRemake(force?: boolean, returning?: boolean): Promise<void>;
 };
 
 export function firstGuess(subjects: BreakdownSubject[], pictures: string[]): SwapRow[] {
@@ -92,7 +92,7 @@ async function pickPicture(page: SwapPage, index = -1) {
   const d = page.data;
   if (remakeBusy(d) || (index < 0 ? d.assets.filter(a => a.isImage).length >= MAX_PICTURES : !d.swaps[index])) return;
   const active = currentRemake(page);
-  if (page.dirtyDraft && !(await allowDraftChange())) return;
+  if (page.dirtyDraft && !(await allowDraftChange(page))) return;
   if (!active() || remakeBusy(d)) return;
   page.setData({ swapUploading: Math.max(index, 0) });
   try {
@@ -131,7 +131,7 @@ export const swapHandlers = {
   },
   async reloadSwaps(this: SwapPage) {
     if (remakeBusy(this.data)) return;
-    if (this.dirtyDraft && !(await allowDraftChange())) return;
+    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     this.setData({ swapLoaded: false, breakdownUnread: false });
     void swapHandlers.loadSwaps.call(this);
   },
@@ -139,7 +139,7 @@ export const swapHandlers = {
   async retryBreakdown(this: SwapPage) {
     const job = this.data.job;
     if (!job?.resultAssetId || remakeBusy(this.data)) return;
-    if (this.dirtyDraft && !(await allowDraftChange())) return;
+    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     this.setData({ rebreaking: true });
     try {
       const breakdown = await rerunBreakdown(job.input.sourceId || "", job.resultAssetId, () => !this.destroyed);
@@ -159,7 +159,7 @@ export const swapHandlers = {
   },
   async removeGenericPicture(this: SwapPage, e: WechatMiniprogram.TouchEvent) {
     if (remakeBusy(this.data)) return;
-    if (this.dirtyDraft && !(await allowDraftChange())) return;
+    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     const id = String(e.currentTarget.dataset.id || "");
     this.setData({ assets: this.data.assets.filter((a) => a.id !== id) });
     void this.refreshRemake();
@@ -172,7 +172,7 @@ export const swapHandlers = {
   async clearSwap(this: SwapPage, e: WechatMiniprogram.TouchEvent) {
     const index = Number(e.currentTarget.dataset.index);
     if (remakeBusy(this.data)) return;
-    if (this.dirtyDraft && !(await allowDraftChange())) return;
+    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     const rows = this.data.swaps.map((r, i) => (i === index ? { ...r, pick: "" } : r));
     const assets = this.data.assets.filter((a) => rows.some((r) => r.pick === a.id));
     this.setData({ assets, swaps: rows, mainKept: mainKept(rows) });

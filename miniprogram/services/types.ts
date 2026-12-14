@@ -189,6 +189,7 @@ export interface Model {
   demo: boolean;
 }
 export interface Config {
+  remakeVideoEdit?: boolean;
   wechatPhoneLogin?: boolean;
   brandIcon?: string;
   uiArt?: Record<string, string>; // signed HTTPS addresses of media/ui-art pictures

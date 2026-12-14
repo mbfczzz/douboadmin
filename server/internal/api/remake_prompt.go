@@ -14,6 +14,7 @@ import (
 // the wording can change without a mini-program release.
 func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 	var v struct {
+		Edit    bool            `json:"edit"`
 		Job     string          `json:"job"`
 		Seconds int             `json:"seconds"`
 		Limit   int             `json:"limit"`
@@ -53,6 +54,15 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	if hotvideo.Unknown(breakdown, v.Swaps) {
 		fail(w, 409, "原视频的拆解已更新，请重新选择要替换的人物或商品")
+		return
+	}
+	if v.Edit {
+		prompt, err := hotvideo.EditPrompt(breakdown, v.Images, v.Limit, v.Swaps)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		reply(w, 200, map[string]any{"prompt": prompt, "edit": true})
 		return
 	}
 	a.swapLooks(r.Context(), identity(r).ID, breakdown, v.Pictures, v.Swaps)

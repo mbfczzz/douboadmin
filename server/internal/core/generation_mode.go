@@ -1,9 +1,26 @@
 package core
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 )
+
+// VideoEdit is explicitly requested by a remake. Never infer it from attachments.
+const VideoEdit = "video_edit"
+
+// Remake edits may have no numbered mentions. Explicit ones must resolve to
+// a file of that kind, even for a pasted instruction or a retried job.
+func RemakeEditReferences(prompt string, images int) (string, error) {
+	for _, ref := range explicitFile.FindAllStringSubmatch(prompt, -1) {
+		n := materialNumber(ref[2], "")
+		if n < 1 || ref[1] == "音频" || ref[1] == "视频" && n != 1 ||
+			strings.HasPrefix(ref[1], "图") && n > images {
+			return "", fmt.Errorf("视频编辑的素材编号 %s 与所选素材不符", ref[0])
+		}
+	}
+	return canonicalFiles(prompt), nil
+}
 
 // NormalizeGenerationMode keeps provider aliases out of the shared editor.
 func NormalizeGenerationMode(mode string) string {

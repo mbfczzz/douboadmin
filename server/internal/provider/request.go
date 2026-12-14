@@ -67,13 +67,20 @@ func Request(in core.JobInput, key string, assets []core.Reference) (string, map
 		}
 		body["mode"] = managedMode
 		put("resolution", in.Resolution)
-		put("ratio", in.Ratio)
-		if in.Duration > 0 {
-			body["duration"] = in.Duration
+		if mode == core.VideoEdit {
+			if in.Feature != "remake" || in.SourceID == "" || len(videos) != 1 || len(audios) != 0 {
+				return "", nil, fmt.Errorf("视频编辑需要一键复刻原片")
+			}
+			// Managed measures the original. Duration is only for local pricing.
+		} else {
+			put("ratio", in.Ratio)
+			if in.Duration > 0 {
+				body["duration"] = in.Duration
+			}
 		}
 		if mode == "i2v" && len(images) > 0 {
 			body["image_url"] = images[0]
-		} else if len(assets) > 0 {
+		} else if len(images) > 0 || (mode != core.VideoEdit && len(assets) > 0) {
 			body["image_urls"] = images
 		}
 		if len(videos) > 0 {
@@ -98,6 +105,8 @@ func managedVideoMode(mode string) (string, bool) {
 		return "first_last_frame", true
 	case "omni_ref":
 		return "multi_ref", true
+	case core.VideoEdit:
+		return core.VideoEdit, true
 	default:
 		return "", false
 	}

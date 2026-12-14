@@ -28,14 +28,16 @@ export function referenceBrief(text: string) {
 }
 
 export function setDraft(page: DraftPage, value: string) {
-  if (!page.dirtyDraft) value = referenceBrief(value);
+  if (!page.dirtyDraft && !page.draftPlan?.edit) value = referenceBrief(value);
   const remakeCount = Array.from(value).length;
   page.setData({ remakePrompt: value, remakeCount, draftFolded: remakeCount > 90 && !page.dirtyDraft });
 }
 
-// Only a change of reference or duration can invalidate a handwritten draft.
-export function allowDraftChange() {
-  return ask({ title: "更新复刻提示词？", content: "更换素材或生成时长会重新编写提示词，当前手动修改将被替换。", confirmText: "继续", cancelText: "保留修改" });
+export async function allowDraftChange(page: DraftPage) {
+  const current = currentRemake(page);
+  const plan = page.draftPlan, prompt = page.data.remakePrompt;
+  const ok = await ask({ title: "更新复刻提示词？", content: "切换复刻方式、模型、素材或时长会重新编写提示词，当前手动修改将被替换。", confirmText: "继续", cancelText: "保留修改" });
+  return ok && current() && page.visible && !remakeBusy(page.data) && page.draftPlan?.key === plan?.key && page.data.remakePrompt === prompt;
 }
 
 export function validateDraft(text: string, plan: RemakePlan, source: "base" | "manual") {

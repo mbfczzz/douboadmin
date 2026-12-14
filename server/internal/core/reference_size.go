@@ -17,7 +17,7 @@ func ReferenceSizeLimitMB(m Model, mode, kind string) float64 {
 		return limit
 	}
 	prefix := NormalizeGenerationMode(mode)
-	if prefix == "omni_ref" {
+	if prefix == "omni_ref" || prefix == VideoEdit {
 		prefix = "omniRef"
 	}
 	if configured := m.Settings.RefLimits[prefix+"."+strings.ToLower(kind)+"SizeMB"]; configured > 0 {

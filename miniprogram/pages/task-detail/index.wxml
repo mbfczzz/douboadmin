@@ -98,7 +98,7 @@
       <view wx:if="{{swapLoaded}}" class="detail-card remake-draft">
         <view class="prompt-head">
           <text class="swap-title">复刻提示词</text>
-          <view wx:if="{{remakePrompt&&!draftError}}" class="prompt-copy" bindtap="copyRemakePrompt" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" />复制</view>
+          <view wx:if="{{remakePrompt}}" class="prompt-copy" bindtap="copyRemakePrompt" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" />复制</view>
         </view>
         <view wx:if="{{unboundNote}}" class="draft-error">{{draftError}}<view class="remake-edit" bindtap="dropRemakeNote" aria-role="button">忽略补充要求</view></view>
         <view wx:elif="{{draftError}}" class="draft-error" bindtap="retryRemakeDraft">{{draftError}} · 点击重试</view>

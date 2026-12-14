@@ -66,6 +66,14 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	}
 	// Quote and submit must validate the same final text seen by both
 	// video providers. Never truncate the description or its references.
+	mode := core.NormalizeGenerationMode(in.Mode)
+	edit := mode == core.VideoEdit
+	if edit && in.Kind == "video" {
+		in.Prompt, err = core.RemakeEditReferences(in.Prompt, len(in.Assets)-1)
+		if err != nil {
+			return err
+		}
+	}
 	original := in.Prompt
 	core.PrepareVideoPrompt(in)
 	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {
@@ -75,7 +83,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("此模型的提示词最多 %d 字", limit)
 	}
 	if in.Kind != "chat" {
-		if (len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, in.Resolution)) || (len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) {
+		if (len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, in.Resolution)) || (!edit && len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) {
 			return fmt.Errorf("该模型不支持所选分辨率或画幅")
 		}
 		if len(m.Qualities) > 0 && !slices.Contains(m.Qualities, in.Quality) {
@@ -141,7 +149,13 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 			return fmt.Errorf("此模型不支持该类型参考素材")
 		}
 	}
-	mode := core.NormalizeGenerationMode(in.Mode)
+	if edit {
+		if err := a.validateRemakeEdit(ctx, user, m, *in, counts, sizes); err != nil {
+			return err
+		}
+		// Editing inherits all local restrictions on video and image references.
+		mode = "omni_ref"
+	}
 	if mode == "" {
 		mode = core.GenerationMode(in.Kind, m.Modes, counts, len(in.Assets))
 	}
@@ -238,6 +252,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		}
 	}
 	in.Mode = mode
+	if edit {
+		in.Mode = core.VideoEdit
+	}
 	return nil
 }
 

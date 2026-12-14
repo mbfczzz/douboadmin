@@ -9,10 +9,14 @@ import { AuthCancelledError, RequestError } from "./errors";
 // quietPerToken: a 按量 chat turn whose price the page already shows sends
 // without the confirm dialog; details join that dialog (confirmBudget).
 export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
-  const storage = "pending-" + channel;
+  const edit = channel === "remake" && input.mode === "video_edit" && input.sourceId;
+  const storage = edit ? "pending-remake-edit:" + edit : "pending-" + channel;
   const fingerprint = JSON.stringify(input);
   let pending = wx.getStorageSync(storage) as
     { fingerprint: string; key: string; input?: Input } | undefined;
+  // An older build stored the last interrupted edit under the shared key.
+  const legacy = edit && wx.getStorageSync("pending-remake");
+  if (!pending && legacy?.fingerprint === fingerprint) pending = legacy;
   if (!pending || pending.fingerprint !== fingerprint) {
     pending = { fingerprint, key: uid() };
   }
@@ -22,6 +26,7 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
     pending.input = await confirmBudget(input, quietPerToken, details);
     if (details?.active && !details.active()) throw new AuthCancelledError();
     wx.setStorageSync(storage, pending);
+    if (legacy?.key === pending.key) wx.removeStorageSync("pending-remake");
   }
   if (details?.active && !details.active()) throw new AuthCancelledError();
   let j: Job;

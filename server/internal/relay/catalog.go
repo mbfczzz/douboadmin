@@ -20,6 +20,7 @@ type catalogEntry struct {
 	ResolutionOptions []string        `json:"resolution_options"`
 	Schema            json.RawMessage `json:"params_schema"`
 	Prices            json.RawMessage `json:"price_modifiers"`
+	Constraints       json.RawMessage `json:"managed_constraints"`
 }
 
 type Schema struct {
@@ -66,7 +67,7 @@ func (s *Schema) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
+func (c *Client) catalogRows(ctx context.Context) ([]catalogEntry, error) {
 	raw, err := c.Do(ctx, "GET", "/v1/models", nil)
 	if err != nil {
 		return nil, err
@@ -83,6 +84,14 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 	}
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("上游目录为空，保留现有配置")
+	}
+	return rows, nil
+}
+
+func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
+	rows, err := c.catalogRows(ctx)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]core.Model, 0, len(rows))
 	seen := map[string]bool{}
@@ -104,21 +113,7 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 		if len(schema.Resolution) == 0 {
 			schema.Resolution = r.ResolutionOptions
 		}
-		durations := []int{}
-		for _, d := range schema.Duration {
-			if n, e := strconv.Atoi(strings.TrimSuffix(d, "s")); e == nil && n > 0 && n <= 600 {
-				durations = append(durations, n)
-			}
-		}
-		// Relay's non-strict [min,max] definition is an inclusive range.
-		if !schema.DurationStrict && len(durations) == 2 && durations[1] > durations[0] {
-			min, max := durations[0], durations[1]
-			durations = nil
-			for n := min; n <= max; n++ {
-				durations = append(durations, n)
-			}
-		}
-		slices.Sort(durations)
+		durations := schema.durations()
 		refs := []string{}
 		if slices.Contains(schema.Modes, "i2i") || slices.Contains(schema.Modes, "i2v") || slices.Contains(schema.Modes, "keyframe") {
 			refs = append(refs, "image")
@@ -139,6 +134,25 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 			Operations: nonNil(r.Operations), ParamsSchema: r.Schema, PriceModifiers: r.Prices, SyncedAt: time.Now().UTC().Format(time.RFC3339)})
 	}
 	return out, nil
+}
+
+func (schema Schema) durations() []int {
+	durations := []int{}
+	for _, d := range schema.Duration {
+		if n, e := strconv.Atoi(strings.TrimSuffix(d, "s")); e == nil && n > 0 && n <= 600 {
+			durations = append(durations, n)
+		}
+	}
+	// Relay's non-strict [min,max] definition is an inclusive range.
+	if !schema.DurationStrict && len(durations) == 2 && durations[1] > durations[0] {
+		min, max := durations[0], durations[1]
+		durations = nil
+		for n := min; n <= max; n++ {
+			durations = append(durations, n)
+		}
+	}
+	slices.Sort(durations)
+	return durations
 }
 func nonNil(s []string) []string {
 	if s == nil {

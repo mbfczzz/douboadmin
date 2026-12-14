@@ -38,14 +38,23 @@ export function remakeOriginal(job: Job): RemakeOriginal {
   return { title: first.replace(/^一键复刻：/, ""), text: rest.join("\n"), duration: job.input.duration || 0 };
 }
 
-// 生成同款's description, written by the server from the remake task and its
-// breakdown (the wording changes there, without a mini-program release),
-// with the original's size (0 when it could not be read).
-export type RemakeBrief = { prompt: string; width: number; height: number };
+// Eligible model IDs map to their maximum number of replacement pictures.
+export type EditOptions = {
+  seconds: number;
+  models: Record<string, number>;
+  resolutions?: Record<string, string[]>;
+  promptLimits?: Record<string, number>;
+};
+
+export function editOptions(job: string) {
+  return request<EditOptions>("/remake/" + encodeURIComponent(job) + "/edit-options");
+}
+
+export type RemakeBrief = { prompt: string; width?: number; height?: number; edit?: boolean };
 // pictures: their asset ids in @图片 order, so the server describes who
 // each swapped person is.
-export function remakeBrief(job: string, seconds: number, limit: number, images: number, swaps: Swap[], pictures: string[] = []) {
+export function remakeBrief(job: string, seconds: number, limit: number, images: number, swaps: Swap[], pictures: string[] = [], edit = false) {
   const picture = (s: Swap) => Number(s.ref.replace("@图片", ""));
   const body = { job, seconds, limit, images, pictures, swaps: swaps.map((s) => ({ name: s.name, picture: picture(s) })) };
-  return request<RemakeBrief>("/remake/prompt", "POST", body);
+  return request<RemakeBrief>("/remake/prompt", "POST", edit ? { ...body, edit } : body);
 }
