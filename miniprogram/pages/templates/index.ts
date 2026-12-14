@@ -168,7 +168,7 @@ Page({
       const c = await loadConfig();
       if (this.destroyed || !this.visible) return;
       this.setData({ categories: c.categories });
-      if (!c.categories.includes(this.data.category)) {
+      if (this.data.category !== "推荐" && !c.categories.includes(this.data.category)) {
         this.setData({ category: "推荐" });
         void this.load();
       }

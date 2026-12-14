@@ -12,7 +12,6 @@ export type BudgetDetails = {
   notes: string[];
   active?: () => boolean;
   chatCeiling?: number;
-  confirmScript?: (units: number, perToken: boolean) => Promise<boolean>;
 };
 type Billing = { caption: string; amount?: string; rows: { label: string; value: string }[]; footer: string };
 

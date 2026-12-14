@@ -6,7 +6,7 @@ const tap = (id) => ({ currentTarget: { dataset: { id } } });
 const row = (id, skills = []) => ({
   id, version: 1, data: { title: "测试", skill: "general", skills, assets: [] }, assets: [],
 });
-const catalog = ["remake", "product", "copy"].map((id) => ({ id, name: id, output: "视频", examples: [id] }));
+const catalog = ["remake", "product", "copy", "poster"].map((id) => ({ id, name: id, output: "视频", examples: [id] }));
 
 test("a 20,000-character plan keeps emoji, literal punctuation and the final reference", () => {
   const { splitReply } = harness({ legacyBuiltins: true }).service("../utils/agent-plan");
@@ -23,8 +23,8 @@ test("older JS engines open the picker, parse a plan and renumber references wit
   const h = harness({ legacyBuiltins: true }), p = h.page("agent");
   const { quickStarts, skillState } = h.service("../pages/agent/skills");
   assert.equal(p.data.skillGroups.length, 0);
-  assert.equal(skillState(catalog, ["copy"]).examples[0], "copy");
-  assert.equal(quickStarts(catalog, [row("p", ["copy"])])[0].id, "copy");
+  assert.equal(skillState(catalog, ["poster"]).examples[0], "poster");
+  assert.equal(quickStarts(catalog, [row("p", ["copy"]), row("q", ["poster"])])[0].id, "poster");
   const result = '已使用：生活 Vlog、开头钩子\n好。\n```plan\n{"kind":"video","prompt":"镜头1：@图片2","shots":[{"time":"0-5秒","scene":"窗边"}]}\n```';
   const [, answer] = h.service("../utils/chat").chatMessages([{ id: "j", input: { kind: "chat", prompt: "拍 Vlog" }, status: "succeeded", result }]);
   assert.deepEqual(Array.from(answer.used), ["生活 Vlog", "开头钩子"]);
@@ -47,7 +47,7 @@ test("an unavailable skill does not take up an invisible slot, and an old server
   const errors = [];
   h.api.error = (e) => errors.push(e.message);
   api.updateSession = async () => ({ id: "p", data: { skill: "product" } });
-  await p.toggleSkill(tap("copy"));
+  await p.toggleSkill(tap("poster"));
   assert.deepEqual(Array.from(p.data.pinnedSkills, (s) => s.id), ["remake"]);
   assert.match(errors[0], /未保存/);
 });
@@ -70,7 +70,7 @@ test("late project reads, failed creation, and sign-out do not leak drafts acros
   let saves = 0;
   api.updateSession = async () => { saves++; return row("second"); };
   h.api.error = () => {};
-  await p.newProject(tap("copy"));
+  await p.newProject(tap("poster"));
   assert.equal(saves, 0);
   assert.equal(p.data.attached.length, 1);
   assert.equal(p.data.prompt, "保留我");

@@ -74,8 +74,8 @@ func TestAgentNoSubtitlesBeforeEditAndFaceBindings(t *testing.T) {
 	}
 	extra := `,"faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片2"}]}`
 	got := plan(noSubtitlePrefix+"\n编辑@视频1。"+spoken, "复刻视频，把女主换成图片2，不要字幕", extra)
-	if !strings.HasPrefix(got, noSubtitlePrefix+"\n编辑@视频1。") || strings.Count(got, noSubtitlePrefix) != 1 ||
-		strings.Count(got, "编辑@视频1") != 1 || !strings.Contains(got, "以@图片2为准") || !strings.Contains(got, spoken) {
+	if !strings.HasPrefix(got, noSubtitlePrefix+"\n参考@视频1。") || strings.Count(got, noSubtitlePrefix) != 1 ||
+		strings.Count(got, "参考@视频1") != 1 || !strings.Contains(got, "以@图片2为准") || !strings.Contains(got, spoken) {
 		t.Fatal(got)
 	}
 	if got := plan(noSubtitlePrefix+"\n"+spoken, "改为添加字幕", ""); got != spoken {

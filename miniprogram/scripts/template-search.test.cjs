@@ -2,6 +2,22 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { harness } = require("./harness.cjs");
 
+test("empty guest categories keep the current recommendation page without loading it a second time", async () => {
+  const h = harness(), page = h.page("templates");
+  h.service("../utils/config-cache").loadConfig = async () => ({ categories: [] });
+  let loads = 0;
+  page.load = async () => { loads++; };
+  page.setData({ page: 2, hasMore: true });
+  await page.loadCategories();
+  assert.equal(loads, 0);
+  assert.equal(page.data.page, 2);
+  assert.equal(page.data.hasMore, true);
+  page.setData({ category: "旧分类" });
+  await page.loadCategories();
+  assert.equal(page.data.category, "推荐");
+  assert.equal(loads, 1);
+});
+
 // Typing searches after a pause, across every category; picking a tab
 // leaves search and returns to that category.
 test("template search runs while typing, spans categories and clears on a tab", async () => {

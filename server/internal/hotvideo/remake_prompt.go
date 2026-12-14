@@ -34,9 +34,8 @@ type Original struct {
 
 func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) string {
 	lock, tail := lockRules(b, images, swaps)
-	// The binding opens the text and closes it; over the limit the shots (or
-	// an edit's lines) give way first.
-	head := remakeHead(b, o, seconds, images, swaps) + lock + core.RemakeCleanFrame
+	// Prioritize the subject bindings and reserve space for the full timeline.
+	head := remakeHead(b, seconds, images, swaps) + lock + core.RemakeCleanFrame
 	if b == nil || len(b.Shots) == 0 { // no breakdown: the video itself, and what its caption says
 		head += "画面内容、人物动作和场景以@视频1为准，按它的镜头顺序复刻。"
 		if title := strings.TrimSpace(o.Title); title != "" && title != UploadTitle {
@@ -50,21 +49,23 @@ func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, s
 		}
 		return cut(head, limit)
 	}
-	// Replacing someone or something edits the original (remake_edit.go):
-	// no storyboard retold, only where they appear and the lines said.
-	if len(swaps) > 0 || images > 0 {
-		lines := editLines(b, seconds, swaps)
-		if len(swaps) == 0 {
-			return editPrompt(head+voiceLine(lines), "原片台词（时间按原片）：", lines, tail, limit)
-		}
-		return editPrompt(swapHead(b, o, seconds, swaps, voiceLine(lines)), "替换对象出现的时间与原台词（时间按原片）：", lines, tail, limit)
-	}
 	// The breakdown's hook is analysis (why it works); the first shots carry
 	// what the opening shows.
-	if b.Style != "" {
+	if len(swaps) > 0 {
+		head = swapHead(b, seconds, swaps) + "\n分镜："
+	} else if b.Style != "" {
 		head += "画面风格：" + sentence(b.Style)
 	}
 	list := beats(b.Shots, o.Duration, seconds, swapper(b, swaps))
+	if limit > 0 && len(swaps) > 0 {
+		minimum := runes(renderBeats("", list, 4, 4))
+		if runes(head)+minimum+1+runes(tail) > limit {
+			head = compactSwapHead(b, seconds, swaps)
+			if runes(head)+minimum+1+runes(tail) > limit {
+				tail = ""
+			}
+		}
+	}
 	if tail == "" {
 		return fitBeats(head, list, limit)
 	}
@@ -82,27 +83,26 @@ func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, s
 // back and uses the pictures for an opening shot (their studio background
 // first, then @视频1's own people). So each swap names the original person
 // with the look that tells them apart, and the pictures are only looks.
-func remakeHead(b *vision.Breakdown, o Original, seconds, images int, swaps []Swap) string {
+func remakeHead(b *vision.Breakdown, seconds, images int, swaps []Swap) string {
 	if len(swaps) == 0 && images == 0 {
 		return fmt.Sprintf("参考@视频1的画面结构、镜头运动和节奏，复刻一条 %d 秒的同款视频。", seconds)
 	}
-	// Replacing edits the original (remake_edit.go): what changes, the rest kept.
-	source := editSource(b, o, seconds)
+	reference := fmt.Sprintf("以@视频1为动作、运镜、节奏和场景参考，生成一条 %d 秒的视频。", seconds)
 	pictures := make([]string, images)
 	for i := range pictures {
 		pictures[i] = fmt.Sprintf("@图片%d", i+1)
 	}
-	only := "只提供长相和外观，不作为开场画面，画面里不要出现图片中的背景、姿势和构图。"
-	if len(swaps) == 0 { // pictures with no subject named
-		list := strings.Join(pictures, "、")
-		return source + "：把片中的商品或人物换成" + list + "中的商品或人物，外观以图片为准，不要沿用原片中原来的样子；" + editKeep + list + only
+	only := "只提供长相和外观，不作为开场画面，画面里不要出现图片中的背景、姿势和构图；从第一秒起就是@视频1的场景。"
+	if len(swaps) == 0 {
+		return reference + "把@视频1中的商品或人物换成" + strings.Join(pictures, "、") + "中的商品或人物，外观以图片为准，不要沿用@视频1中原来的样子。" + strings.Join(pictures, "、") + only
 	}
-	// No breakdown to write swapHead from: the swap leads, saying who the new
-	// person is (the picture's look); the original is named only.
+	// The swap leads, and says who the new person is (the picture's look);
+	// the original is named only, never described (its hair and clothes
+	// in the text draw it again).
 	cast := make([]string, len(swaps))
 	used := []string{}
 	for i, s := range swaps {
-		cast[i] = "将@视频1中的" + s.Name + "整个换成" + pictureOf(b, s)
+		cast[i] = "把@视频1中的" + s.Name + "整个换成" + pictureOf(b, s)
 		if look := strings.TrimSpace(s.Look); look != "" {
 			cast[i] += "（" + strings.TrimRight(look, "。.") + "）"
 		}
@@ -110,8 +110,8 @@ func remakeHead(b *vision.Breakdown, o Original, seconds, images int, swaps []Sw
 			used = append(used, ref)
 		}
 	}
-	return source + "：仅" + strings.Join(cast, "；") + "；" + editKeep + strings.Join(used, "、") + only +
-		"被替换的人物和商品一律以图片为准，不要沿用原片中原来的长相、发型和样子。"
+	return "替换：" + strings.Join(cast, "；") + "。" + reference + strings.Join(used, "、") + only +
+		"被替换的人物和商品一律以图片为准，不要沿用@视频1中原来的长相、发型和样子；没有替换的保持@视频1的样子。"
 }
 
 // Unknown reports a swap naming no subject of the breakdown (one read
@@ -189,7 +189,7 @@ func oneItem(put func(string) string) func(string) string {
 // usesMarks: the breakdown writes its subjects as 【name】 (v3).
 func usesMarks(shots []vision.Shot) bool {
 	for _, s := range shots {
-		if strings.Contains(s.Scene+s.Action, "【") {
+		if strings.Contains(s.Scene+s.Action+s.Camera, "【") {
 			return true
 		}
 	}

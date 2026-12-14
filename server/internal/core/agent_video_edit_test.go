@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestAgentRemakeUsesAnEditPrompt(t *testing.T) {
+func TestAgentRemakeUsesAReferencePrompt(t *testing.T) {
 	have := map[string]bool{"视频1": true, "视频2": true, "图片1": true}
 	plan := "```plan\n" + `{"kind":"video","prompt":"用@图片1替换餐桌上的杯子，保留原片的人物和台词。"}` + "\n```"
 	for _, tc := range []struct {
@@ -17,7 +17,7 @@ func TestAgentRemakeUsesAnEditPrompt(t *testing.T) {
 		{"照这个拍一条同款，把杯子换掉", []string{"视频1"}, "视频1"},
 	} {
 		got := PrepareAgentVideoPlan(plan, tc.question, have, tc.attached...)
-		if !strings.Contains(got, `"prompt":"编辑@`+tc.want+`。`) || !strings.Contains(got, `"editVideo":"@`+tc.want+`"`) ||
+		if !strings.Contains(got, `"prompt":"参考@`+tc.want+`，`) || strings.Contains(got, `"editVideo"`) ||
 			!strings.Contains(got, "用@图片1替换餐桌上的杯子，保留原片的人物和台词") {
 			t.Fatal(got)
 		}
@@ -28,12 +28,20 @@ func TestAgentRemakeUsesAnEditPrompt(t *testing.T) {
 		{"复刻@视频2，把杯子换掉", strings.Replace(plan, "餐桌上的杯子", "@视频1里的杯子", 1)},
 	} {
 		got := PrepareAgentVideoPlan(tc.prompt, tc.question, have)
-		if strings.Contains(got, "```plan") || !strings.Contains(got, "请指定要编辑") {
+		if strings.Contains(got, "```plan") || !strings.Contains(got, "请指定要参考") {
 			t.Fatal(got)
 		}
 	}
 	if got := PrepareAgentVideoPlan(plan, "复刻原片，只用文字分镜", have); got != plan {
 		t.Fatal(got)
+	}
+}
+
+func TestRemakeDecliningEditKeepsReferenceMode(t *testing.T) {
+	for _, q := range []string{"参考@视频1复刻，不要编辑原片", "不用编辑原视频，照这个拍同款", "只做同款，不要二创"} {
+		if !AgentReferenceRemake(q) {
+			t.Errorf("expected reference for %q", q)
+		}
 	}
 }
 
@@ -43,6 +51,10 @@ func TestAgentEditSourceSurvivesRevision(t *testing.T) {
 	got := PrepareAgentVideoPlan(reply, "把杯子改成白色的", have)
 	if strings.Count(got, "编辑@视频2") != 1 || !strings.Contains(got, "杯子改成白色的") {
 		t.Fatal(got)
+	}
+	remade := PrepareAgentVideoPlan(reply, "复刻@视频2", have)
+	if strings.Contains(remade, "编辑@") || strings.Contains(remade, "editVideo") || !strings.Contains(remade, "参考@视频2。杯子改成白色的") {
+		t.Fatal(remade)
 	}
 	if got := PrepareAgentVideoPlan(reply, "只用分镜，不带原片", have); strings.Contains(got, "```plan") || !strings.Contains(got, "只用文字分镜") {
 		t.Fatal(got)
@@ -98,9 +110,16 @@ func TestAgentFaceMissKeepsTheStoryboard(t *testing.T) {
 	}
 }
 
-// In a 一键复刻 / 视频二创 project every request is about its video, unless
-// only a storyboard is asked for or after 「脸没换」.
-func TestAgentSkillQuestionReadsAsAnEdit(t *testing.T) {
+func TestAgentSkillQuestionSeparatesRemakeAndEdit(t *testing.T) {
+	for _, question := range []string{"台词改成我的产品", "把杯子换成@图片1", "保留原片动作，把女主换成我"} {
+		if !AgentReferenceRemake(AgentSkillQuestion([]string{"remake"}, question)) ||
+			AgentReferenceRemake(AgentSkillQuestion([]string{"remix"}, question)) {
+			t.Fatal(question)
+		}
+	}
+	if AgentReferenceRemake(AgentSkillQuestion([]string{"remake"}, "编辑@视频1，把商品换成我的")) {
+		t.Fatal("explicit edit")
+	}
 	if !AgentRemakeEdit(AgentSkillQuestion([]string{"remake"}, "台词改成我的产品"), true) || AgentRemakeEdit(AgentSkillQuestion([]string{"optimize"}, "台词改成我的产品"), true) {
 		t.Fatal("remake skill")
 	}

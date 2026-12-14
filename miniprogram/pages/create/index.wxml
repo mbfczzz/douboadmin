@@ -82,6 +82,7 @@
         <text wx:if="{{promptBefore&&prompt===promptAfter&&!optimizing}}" class="optimize-undo" bindtap="undoOptimize" aria-role="button">撤销</text>
       </view>
       <text class="count">{{prompt.length}} / {{maxPromptChars}}</text>
+      <view wx:if="{{mentionOpen}}" class="mention-measure" aria-hidden="true"><text>{{mentionPrefix}}</text><text class="mention-caret">@</text></view>
       <include src="../../utils/mention-picker.wxml" />
       <view class="editor-meta">
         <view class="editor-balance"><points-balance compact /></view>

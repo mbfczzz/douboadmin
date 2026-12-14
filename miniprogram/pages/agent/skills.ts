@@ -1,5 +1,5 @@
 import { error } from "../../utils/api";
-import { metadataVersion, updateSession } from "../../services/agent";
+import { metadataVersion, retiredSkills, updateSession, visibleSkill } from "../../services/agent";
 import type { Skill, SessionDetail, SessionRow } from "../../services/agent";
 import { skillActions } from "./skill-actions";
 import { collect } from "../../utils/compat";
@@ -36,25 +36,29 @@ type Page = {
 function single(ids: string[], all?: Skill[]) {
   for (let i = ids.length - 1; i >= 0; i--) {
     const id = ids[i];
-    if (!isVideoTool(id) && (!all || all.some((s) => s.id === id))) return [id];
+    if (!retiredSkills.has(id) && !isVideoTool(id) && (!all || all.some((s) => s.id === id && visibleSkill(s)))) return [id];
   }
   return [];
 }
 
-export function pinnedOf(s?: SessionRow | null, all?: Skill[]): string[] {
+function savedPins(s?: SessionRow | null): string[] {
   if (!s) return [];
   const { skill, skills } = s.data;
-  return single(skills || (skill && skill !== "general" ? [skill] : []), all);
+  return skills || (skill && skill !== "general" ? [skill] : []);
+}
+
+export function pinnedOf(s?: SessionRow | null, all?: Skill[]): string[] {
+  return single(savedPins(s), all);
 }
 
 // Reuse the last projects' choices without saving a separate usage history.
 const labels: Record<string, string> = {
   remake: "做同款", teardown: "拆解视频", product: "带货视频", portrait: "拍写真",
-  optimize: "改提示词", review: "查提示词", poster: "做主图", store: "拍探店",
+  poster: "做主图", store: "拍探店",
 };
 const isVideoTool = (id: string) => id === "subtitles" || id === "remove-subtitles" || id.startsWith("sound-");
 export function quickStarts(all: Skill[], projects: SessionRow[]) {
-  const options = all.filter((s) => s.output !== "辅助" && s.id !== "general" && !isVideoTool(s.id));
+  const options = all.filter((s) => visibleSkill(s) && s.output !== "辅助" && s.id !== "general" && !isVideoTool(s.id));
   const recent = Array.from(new Set(collect(projects, (p) => pinnedOf(p, all)))).filter((id) => options.some((s) => s.id === id));
   const ids = new Set([...recent.slice(0, 2), "remake", "teardown", "product", "portrait", ...options.map((s) => s.id)]);
   return collect(Array.from(ids), (id) => {
@@ -71,7 +75,6 @@ const sections = [
   { name: "图片设计", icon: "image", categories: ["图片设计"] },
   { name: "复刻与拆解", icon: "scan", categories: ["复刻同款", "拆解分析"] },
   { name: "视频后期", icon: "cut", categories: ["视频后期"] },
-  { name: "文案与辅助", icon: "edit", categories: ["文案提示词", "辅助加工"] },
 ];
 
 function groupSkills(all: Skill[]) {
@@ -95,7 +98,8 @@ function groupSkills(all: Skill[]) {
 }
 
 // What the page shows for a project's skills (and an empty page's picker).
-export function skillState(all: Skill[], pinned: string[] = []) {
+export function skillState(catalog: Skill[], pinned: string[] = []) {
+  const all = catalog.filter(visibleSkill);
   const ids = single(pinned, all);
   const chosen = all.find((s) => s.id === ids[0]);
   const general = all.find((s) => s.id === "general");
@@ -122,7 +126,7 @@ async function apply(page: Page, skills: string[]) {
   const s = page.data.session;
   if (!s) return;
   const previous = page.pendingSkills;
-  const batch = page.savingPins?.project === s.id ? page.savingPins : { project: s.id, confirmed: s.data.skills || pinnedOf(s) };
+  const batch = page.savingPins?.project === s.id ? page.savingPins : { project: s.id, confirmed: savedPins(s) };
   page.savingPins = batch;
   const mine = (page.skillChange = (page.skillChange || 0) + 1);
   page.setData({ session: { ...s, data: { ...s.data, skills } }, ...skillState(page.data.skills, skills) });
@@ -153,7 +157,8 @@ async function apply(page: Page, skills: string[]) {
 // its saved list match the one skill displayed by this client.
 export function syncLegacySkills(page: Page) {
   const s = page.data.session;
-  if (!page.pendingSkills && s?.data.skills && s.data.skills.length > 1) {
+  const ids = savedPins(s);
+  if (!page.pendingSkills && (ids.length > 1 || retiredSkills.has(ids[0]))) {
     page.pendingSkills = apply(page, pinnedOf(s, page.data.skills));
   }
   return page.pendingSkills;
@@ -203,7 +208,7 @@ export const skillHandlers = {
     const s = this.data.session;
     if (!s || this.data.busy || this.data.uploading) return;
     const id = String(e.currentTarget.dataset.id);
-    if (isVideoTool(id) || !this.data.skills.some((skill) => skill.id === id)) return;
+    if (isVideoTool(id) || !this.data.skills.some((skill) => skill.id === id && visibleSkill(skill))) return;
     const next = pinnedOf(s, this.data.skills)[0] === id ? [] : [id];
     this.pendingSkills = apply(this, next);
     return this.pendingSkills;

@@ -44,8 +44,12 @@ export function openMention(page: MentionHost, cursor: number) {
   choosing.set(page, { text, cursor, items });
   page.selectComponent?.(attached ? "#composer" : "#prompt")?.close?.();
   if (attached) wx.hideKeyboard?.({ fail() {} });
-  page.setData({ mentionOpen: true, mentionReady: false, mentionItems: items, mentionPrefix: text.slice(0, cursor - 1) });
-  positionMention(page);
+  // Agent anchors to its input row. Only the creation editor needs caret coordinates.
+  page.setData({
+    mentionOpen: true, mentionReady: !!attached, mentionItems: items,
+    mentionPrefix: attached ? "" : text.slice(0, cursor - 1),
+  });
+  if (!attached) positionMention(page);
 }
 
 export function picked(page: MentionHost, limit: number, id?: string, index?: number) {
@@ -86,8 +90,7 @@ export function positionMention(page: MentionHost) {
       if (!active()) return;
       const [anchor, box] = values as Rect[];
       const input = box || { left: 12, right: info.windowWidth, top: bottom - 44, bottom };
-      const edge = page.data.attached && input.top >= 114 ? Math.min(bottom, input.top) : bottom;
-      page.setData({ mentionStyle: mentionPosition(anchor || input, input, info.windowWidth, edge, page.data.mentionItems?.length), mentionReady: true });
+      page.setData({ mentionStyle: mentionPosition(anchor || input, input, info.windowWidth, bottom, page.data.mentionItems?.length), mentionReady: true });
     };
     if (!wx.createSelectorQuery) return draw();
     wx.createSelectorQuery().select(".mention-caret").boundingClientRect()

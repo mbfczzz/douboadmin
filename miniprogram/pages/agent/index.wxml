@@ -166,7 +166,7 @@
     </view>
   </scroll-view>
   <view wx:if="{{!busy&&!replying&&!editing&&!uploading&&!voiceBusy&&!voiceMode&&!mentionOpen&&!starting&&!choosing&&(attached.length||prompt)}}" class="skill-actions">
-    <view wx:for="{{suggest.choose(actions,attached,prompt,pinnedSkills,linkPattern,pinnedOn.douyin&&accountPattern)}}" wx:key="label" class="skill-action"
+    <view wx:for="{{suggest.choose(actions,attached,prompt,pinnedSkills,linkPattern)}}" wx:key="label" class="skill-action"
       data-id="{{item.id}}" data-value="{{item.value}}" bindtap="useSkillAction" hover-class="starter-pressed"
       aria-role="button" aria-label="{{(pinnedOn[item.id]||item.id==='remake'||item.id==='subtitles'||item.id==='subtitle-menu'?'':'固定技能，')+item.label}}">
       <text>{{item.label}}</text><t-icon wx:if="{{actions.video.length<4||!attached.length}}" name="arrow-right-up" size="12" />
@@ -214,13 +214,13 @@
         <view wx:if="{{uploading}}" class="attach attach-busy"><t-loading size="16px" /></view>
       </view>
     </scroll-view>
-    <view class="composer-row prompt-input">
+    <view class="composer-row">
       <include src="../../utils/mention-picker.wxml" />
       <voice-input class="composer-voice" available="{{voiceReady}}" disabled="{{busy}}" bind:mode="voiceMode" bind:text="voiceText" bind:busy="voiceBusy">
         <prompt-editor id="composer" class="composer-input" value="{{prompt}}" assets="{{attached}}" max="{{limit}}" grow="{{compactComposer?3:5}}"
           hint="@ 引用素材　/ 选择技能"
           placeholder="{{suggest.placeholder(pinnedSkills,attached,skillPlaceholder,messages.length)||(attached.length?'说说想怎么用这些素材':!session&&actions.link.length?'说说想法，或粘贴抖音链接':messages.length?'继续说说要怎么改…':'说说你的创作想法…')}}"
-          bind:input="input" bind:keyboard="promptKeyboard" bind:focus="focusComposer" bind:blur="blur" />
+          bind:input="input" bind:focus="focusComposer" bind:blur="blur" />
       </voice-input>
       <text wx:if="{{!voiceMode&&!voiceBusy&&!(current||priceHint)&&prompt.length>limit*0.8&&asks.chars(prompt)>limit*0.8}}" class="composer-count {{asks.chars(prompt)>=limit?'full':''}}">{{asks.chars(prompt)}}/{{limit}}</text>
       <view wx:if="{{!voiceMode&&!voiceBusy&&replying&&!busy}}" class="send ready" bindtap="stopReply" hover-class="icon-pressed" aria-role="button" aria-label="停止回复"><view class="stop-mark" /></view>

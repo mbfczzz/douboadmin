@@ -55,17 +55,49 @@ func AgentTextOnly(question string) bool {
 	return false
 }
 
-// AgentRemakeEdit recognizes requests to reuse an actual project video:
-// a remake, or replacing someone or something in it with the user's own
-// material. With a video in the project both are edits of it (the text
-// says what changes, the video keeps the rest) unless only a storyboard
-// was asked for.
+var declinedEdit = regexp.MustCompile(`(?:不(?:需要|用|要|想|做)?|别|无需)\s*(?:直接)?(?:编辑\s*(?:原片|原视频|[@＠]\s*视频)|二创|在原(?:视频|片)上)`)
+
+func explicitVideoEdit(question string) bool {
+	question = declinedEdit.ReplaceAllString(question, "")
+	return containsAny(question, "编辑原片", "编辑原视频", "编辑@视频", "编辑 @视频", "二创", "在原片上", "在原视频上")
+}
+
+// Both paths validate the source, but only an edit needs editVideo.
+func AgentReferenceRemake(question string) bool {
+	return !explicitVideoEdit(question) && !declinesRemake(question) &&
+		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍")
+}
+
+func declinesRemake(question string) bool {
+	return containsAny(question, "不用复刻", "不做同款", "不要做同款", "不要复刻", "不沿用原片")
+}
+
+// An ordinary revision of a reference remake must not turn it into an edit.
+// Keep this decision identical in the provider instructions and plan validation.
+func (m AgentMemory) VideoQuestion(pinned []string, text string) string {
+	q := AgentSkillQuestion(pinned, text)
+	w := m.Active()
+	if q != text || w.Kind != "video" || w.Edit != "" || m.WithoutVideo || len(m.ofKind("视频")) != 1 {
+		return q
+	}
+	if !AgentReferenceRemake(m.Brief) || !m.follows(text) || slices.Contains(pinned, "remix") ||
+		containsAny(text, "延长", "续写", "再延", "生成图片", "做一张", "海报", "主图", "写真") {
+		return q
+	}
+	if AgentTextOnly(q) || storyboardOnly(q) || explicitVideoEdit(q) || AgentReferenceRemake(q) || declinesRemake(q) || reportedFaceMiss(q) {
+		return q
+	}
+	return "复刻原片：" + q
+}
+
+// AgentRemakeEdit recognizes requests to reuse an actual project video.
 func AgentRemakeEdit(question string, hasVideo bool) bool {
 	if !hasVideo || storyboardOnly(question) || AgentTextOnly(question) {
 		return false
 	}
-	remake := !containsAny(question, "不用复刻", "不做同款", "不要复刻") &&
-		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍", "编辑原片", "编辑原视频", "编辑@视频", "编辑 @视频", "在原片上", "在原视频上", "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜")
+	remake := !declinesRemake(question) &&
+		(AgentReferenceRemake(question) || explicitVideoEdit(question) ||
+			containsAny(question, "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜"))
 	// After "脸没换" a replacement alone is not asked to use the original
 	// again: the rules write it as a storyboard unless a remake is said.
 	return remake || !reportedFaceMiss(question) && (AgentFaceIntent(question, true) || replacesWithMaterial(question))
@@ -85,13 +117,16 @@ func AgentSkillQuestion(pinned []string, question string) string {
 		return "只优化提示词：" + question
 	}
 	edits := slices.Contains(pinned, "remake") || slices.Contains(pinned, "remix")
-	if !edits || AgentTextOnly(question) || storyboardOnly(question) || reportedFaceMiss(question) || AgentRemakeEdit(question, true) {
+	if !edits || AgentTextOnly(question) || storyboardOnly(question) || reportedFaceMiss(question) || explicitVideoEdit(question) || AgentReferenceRemake(question) {
 		return question
 	}
-	if containsAny(question, "不用复刻", "不做同款", "不要复刻", "不沿用原片", "反推", "拆解", "为什么火", "分析", "只检查", "诊断", "优化提示词", "写发布文案", "只要文案", "做一张", "生成图片", "写真", "海报", "主图") {
+	if declinesRemake(question) || containsAny(question, "反推", "拆解", "为什么火", "分析", "只检查", "诊断", "优化提示词", "写发布文案", "只要文案", "做一张", "生成图片", "写真", "海报", "主图") {
 		return question
 	}
-	if containsAny(question, "原片", "原视频", "这段视频", "这个视频", "这条视频", "@视频", "改成", "改为", "换成", "换掉", "改一下", "延长", "续写", "再延", "运镜再", "只改") {
+	if AgentRemakeEdit(question, true) || containsAny(question, "原片", "原视频", "这段视频", "这个视频", "这条视频", "@视频", "改成", "改为", "换成", "换掉", "改一下", "延长", "续写", "再延", "运镜再", "只改") {
+		if slices.Contains(pinned, "remake") && !containsAny(question, "延长", "续写", "再延") {
+			return "复刻原片：" + question
+		}
 		return "编辑原片：" + question
 	}
 	return question
@@ -126,10 +161,18 @@ func replacesWithMaterial(question string) bool {
 	return false
 }
 
-func videoEditPrompt(source, prompt, binding string) string {
-	edit := "编辑@" + source
+func videoSourcePrompt(source, prompt, binding string, reference bool) string {
+	prefix := "编辑@" + source
+	guide := "。保留原片中未指定修改的动作、机位、构图和节奏，按下文指定范围修改。"
 	prompt = strings.TrimSpace(prompt)
-	if strings.HasPrefix(strings.ReplaceAll(prompt, " ", ""), edit) {
+	if reference {
+		prefix = "参考@" + source
+		guide = "，保持原片的动作顺序、机位、构图、运镜和节奏。"
+		if strings.HasPrefix(strings.ReplaceAll(prompt, " ", ""), "编辑@"+source) {
+			prompt = "参考" + strings.TrimPrefix(prompt, "编辑")
+		}
+	}
+	if strings.HasPrefix(strings.ReplaceAll(prompt, " ", ""), prefix) {
 		if binding == "" {
 			return prompt
 		}
@@ -143,13 +186,16 @@ func videoEditPrompt(source, prompt, binding string) string {
 	if binding != "" {
 		prompt = binding + "\n" + prompt
 	}
-	return edit + "。保留原片中未指定修改的动作、机位、构图和节奏，按下文指定范围修改。\n" + prompt
+	return prefix + guide + "\n" + prompt
 }
 
 // editVideoSource keeps the source the user named. An unambiguous attachment
 // or prompt can identify the source when there is no number in the request.
 func editVideoSource(plan facePlan, question string, have map[string]bool, attached []string) (string, string) {
-	const clarify = "请指定要编辑的是项目里的哪一段视频，我会按原片动作和镜头重写方案。"
+	clarify := "请指定要编辑的是项目里的哪一段视频，我会按原片动作和镜头重写方案。"
+	if AgentReferenceRemake(question) {
+		clarify = "请指定要参考的是项目里的哪一段视频，我会按原片动作和镜头重写分镜。"
+	}
 	prompt := videoMentions(plan.Prompt)
 	wanted := requestedVideos(question)
 	declared := strings.TrimPrefix(strings.TrimSpace(plan.EditVideo), "@")

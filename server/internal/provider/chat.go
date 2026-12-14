@@ -213,7 +213,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if picture := core.SingleTurnPicture(j.Input, names); picture != "" {
 		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
 	}
-	question := core.AgentSkillQuestion(pinned, j.Input.Prompt)
+	question := memory.VideoQuestion(pinned, j.Input.Prompt)
 	if core.AgentTextOnly(question) {
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
@@ -221,7 +221,11 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentNextText
 	}
 	if core.AgentRemakeEdit(question, counts["video"] > 0) {
-		system += "\n【本轮原片编辑】本轮要用项目中的视频复刻，或替换其中的人物、商品等元素。请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改，不要改成参考原片重新生成。若同时换人脸，使用 motion 并绑定目标人脸图。"
+		if core.AgentReferenceRemake(question) {
+			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，按目标时长写完整分镜。逐镜写清场景、动作、运镜和原台词。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
+		} else {
+			system += "\n【本轮原片编辑】请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
+		}
 	}
 	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"

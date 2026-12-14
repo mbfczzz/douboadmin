@@ -29,19 +29,12 @@ test("only chosen pictures go, numbered by the swaps that use them", () => {
   assert.deepEqual(out.swaps.map((s) => [s.name, s.ref]), [["主角", "@图片1"], ["保温杯", "@图片2"]]);
 });
 
-test("the server writes 生成同款 from the swaps; the editor's brief puts the pictures into the shots", async () => {
+test("the server writes 生成同款 from the selected subject and picture mapping", async () => {
   const h = harness();
-  const { remakeInstruction } = h.service("remake-brief");
-  const breakdown = { subjects, summary: "", hook: "回眸", structure: "", sellingPoints: [], style: "", music: "", shots: [{ start: 0, end: 3, scene: "窗边", action: "回头", camera: "", speech: "" }] };
   const swaps = [
     { name: "主角", kind: "person", look: "长发女生", ref: "@图片1" },
     { name: "保温杯", kind: "product", look: "白色", ref: "@图片2" },
   ];
-  const brief = remakeInstruction({ title: "t", text: "", duration: 10, breakdown, images: 2, swaps }, 10, 800);
-  assert.match(brief, /用户指定了替换：把【主角（长发女生）】换成@图片1中的人物/);
-  assert.match(brief, /编辑@视频1：仅将@视频1中的某人替换为@图片N中的人物；其余[^]*保持原片不变[^]*【人脸参考】@图片N中的人物在每次出镜时[^]*不逐个镜头重写原片，只按原片时间列出被替换对象出现的时间段和原台词/);
-  assert.match(brief, /脸部必须和@图片N完全一样，这是最重要的要求[^]*其他商品图不决定衣着[^]*不写“第几套”[^]*结尾再强调全片与图片一致/);
-  assert.doesNotMatch(brief, /保持原视频的样子/);
   await h.api.signIn();
   const posts = [];
   h.wx.request = (o) => { posts.push(o); o.success({ statusCode: 200, data: { prompt: "描述" } }); };
@@ -78,14 +71,6 @@ test("each subject has its own slot: upload replaces it, × keeps the original; 
   page.clearSwap({ currentTarget: { dataset: { index: 2 } } });
   assert.equal(page.data.swaps[2].pick, "");
   page.onUnload && page.onUnload();
-});
-
-test("只换商品的 AI 优化不夹带换人指令", () => {
-  const { remakeInstruction } = harness().service("remake-brief");
-  const swaps = [{ name: "杯子", kind: "product", ref: "@图片1" }];
-  const brief = remakeInstruction({ title: "t", images: 1, swaps }, 10, 800);
-  assert.match(brief, /把【杯子】换成@图片1中的商品[^]*握持点/);
-  assert.doesNotMatch(brief, /人脸参考|脸部必须|某人替换/);
 });
 
 test("pictures given with an older remake are the first guess, shown in their slots", async () => {
@@ -150,15 +135,6 @@ test("a breakdown not read for the network is said so and read again, not taken 
   await other.loadSwaps();
   assert.equal(other.data.breakdownMissing, true);
   assert.equal(other.data.breakdownUnread, false);
-});
-
-test("the editor's brief shows on-screen words apart from lines, never as lines", () => {
-  const { remakeInstruction } = harness().service("remake-brief");
-  const breakdown = { subjects, summary: "", hook: "", structure: "", sellingPoints: [], style: "", music: "",
-    shots: [{ start: 0, end: 3, scene: "窗边", action: "回头", camera: "", speech: "早上好", caption: "第一天打卡" }] };
-  const brief = remakeInstruction({ title: "t", text: "", duration: 3, breakdown }, 3, 800);
-  assert.match(brief, /台词\/口播：早上好｜画面文字：第一天打卡/);
-  assert.match(brief, /「画面文字」只作内容参考，不写成台词/);
 });
 
 test("an old breakdown, or one that found nobody, offers 重新拆解 and waits for that run", async () => {

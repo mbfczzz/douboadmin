@@ -86,7 +86,7 @@
       </block>
       <view wx:else class="asset-grid swap-upload-row">
         <block wx:for="{{assets}}" wx:for-item="pic" wx:key="id"><view wx:if="{{pic.isImage}}" class="asset-row" data-url="{{pic.data.url}}" bindtap="previewAsset"><image class="asset-thumb" src="{{pic.data.url}}" mode="aspectFill" /><view class="swap-remove" data-id="{{pic.id}}" catchtap="removeGenericPicture" aria-role="button" aria-label="删除替换图片">×</view></view></block>
-        <view wx:if="{{assets.length<3}}" class="swap-add {{genericUploading||busy?'is-busy':''}}" bindtap="addGenericPicture" aria-role="button" aria-label="上传替换图片"><t-loading wx:if="{{genericUploading}}" size="20px" /><art-icon wx:else name="tryonUpload" size="20" icon="add" /><text>{{genericUploading?'上传中':'上传图片'}}</text></view>
+        <view wx:if="{{assets.length<3}}" class="swap-add {{swapUploading>=0||busy?'is-busy':''}}" bindtap="addGenericPicture" aria-role="button" aria-label="上传替换图片"><t-loading wx:if="{{swapUploading>=0}}" size="20px" /><art-icon wx:else name="tryonUpload" size="20" icon="add" /><text>{{swapUploading>=0?'上传中':'上传图片'}}</text></view>
       </view>
     </view>
     <block wx:if="{{job.status==='succeeded'&&!job.deleted&&job.input.purpose==='remake'}}">
@@ -98,37 +98,32 @@
       <view wx:if="{{swapLoaded}}" class="detail-card remake-draft">
         <view class="prompt-head">
           <text class="swap-title">复刻提示词</text>
-          <text wx:if="{{optimized}}" class="optimized">已优化</text>
           <view wx:if="{{remakePrompt&&!draftError}}" class="prompt-copy" bindtap="copyRemakePrompt" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" />复制</view>
         </view>
         <view wx:if="{{unboundNote}}" class="draft-error">{{draftError}}<view class="remake-edit" bindtap="dropRemakeNote" aria-role="button">忽略补充要求</view></view>
         <view wx:elif="{{draftError}}" class="draft-error" bindtap="retryRemakeDraft">{{draftError}} · 点击重试</view>
         <view wx:elif="{{draftLoading||assetError||(!remakeModel&&!remakeSpecs.length)}}" class="detail-empty">正在准备提示词…</view>
         <block wx:else>
-          <textarea class="draft-text {{draftExpanded?'draft-expanded':''}}" value="{{remakePrompt}}" bindinput="editRemakePrompt" maxlength="{{-1}}" cursor-spacing="72"
-            disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" placeholder="输入复刻提示词，使用 @视频1 指代原片" aria-label="编辑复刻提示词" />
+          <view wx:if="{{draftFolded}}" class="draft-preview" bindtap="expandRemake" aria-role="button">{{remakePrompt}}</view>
+          <textarea wx:else class="draft-text" auto-height always-embed disable-default-padding
+            value="{{remakePrompt}}" bindinput="editRemakePrompt" maxlength="{{-1}}" cursor-spacing="72"
+            disabled="{{busy||rebreaking||swapUploading>=0}}" placeholder="输入复刻提示词，使用 @视频1 指代原片" aria-label="编辑复刻提示词" />
           <view class="draft-meta">
-            <text wx:if="{{optimizing}}">正在优化提示词…</text>
-            <text wx:elif="{{draftExpanded||remakeCount>90}}" class="remake-edit" bindtap="expandRemake" aria-role="button">{{draftExpanded?'收起':'展开编辑'}}</text>
+            <text wx:if="{{remakeCount>90}}" class="remake-edit" bindtap="expandRemake" aria-role="button">{{draftFolded?'展开编辑':'收起'}}</text>
             <text wx:else>可直接修改</text>
             <text class="{{remakeCount>remakeLimit?'draft-error':''}}">{{remakeCount}} / {{remakeLimit}}</text>
           </view>
-          <view wx:if="{{scriptModel}}" class="draft-tools">
-            <view class="remake-copy"><model-picker compact models="{{scriptModels}}" value="{{scriptModel}}" title="优化提示词用的模型" disabled="{{busy||optimizing}}" bind:change="chooseScriptModel" /></view>
-            <button class="draft-ai" bindtap="optimizeRemake" disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" loading="{{optimizing}}">{{optimizing?'优化中':optimized?'重新优化':'AI 优化'}}{{optimizePrice?' · '+optimizePrice:''}}</button>
-          </view>
-          <text wx:if="{{optimizeError}}" class="draft-error">{{optimizeError}}</text>
         </block>
       </view>
       <view wx:if="{{remakeSpecs.length}}" class="remake-specs">
         <picker wx:for="{{remakeSpecs}}" wx:key="key" range="{{item.labels}}" value="{{item.index}}" data-index="{{index}}" bindchange="changeRemakeSpec"
-          disabled="{{item.values.length<2||busy||optimizing||draftLoading||rebreaking||genericUploading||swapUploading>=0}}" aria-label="{{item.label+item.text}}">
+          disabled="{{item.values.length<2||busy||draftLoading||rebreaking||swapUploading>=0}}" aria-label="{{item.label+item.text}}">
           <view class="remake-spec">{{item.text}}<t-icon wx:if="{{item.values.length>1}}" name="chevron-down" size="13" /></view>
         </picker>
       </view>
       <view class="remake-ready">
-        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" title="生成同款用的模型" disabled="{{busy||optimizing||rebreaking||genericUploading||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
-        <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||genericUploading||swapUploading>=0||loadingAssets||assetError||draftLoading||draftError||optimizing||!remakePrompt||remakeCount>remakeLimit}}" bindtap="generateRemake">生成同款</button>
+        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" title="生成同款用的模型" disabled="{{busy||rebreaking||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
+        <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||swapUploading>=0||loadingAssets||assetError||draftLoading||draftError||!remakePrompt||remakeCount>remakeLimit}}" bindtap="generateRemake">生成同款</button>
       </view>
     </block>
     <view wx:elif="{{job.status==='succeeded'&&!job.deleted}}" class="result-actions">

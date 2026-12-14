@@ -14,6 +14,8 @@ func TestWritingDirection(t *testing.T) {
 		{"script-shop", "剧情带货\n用户的想法：民宿探店", "门框和窗景", "剧情转折"},
 		{"script-ad", "用户的想法：一个人演", "剧情转折", "产品定格"},
 		{"script-remake", "猫粮广告", "原片时序", "产品定格"},
+		{"script-remake", "把女主换成@图片1", "参考@视频1", "编辑原视频"},
+		{"script-remake", "把商品换成@图片1", "完整分镜", "编辑@视频1"},
 		{"extract-image", "广告图", "忠实转写", "优化"},
 		{"extract-video", "广告片", "忠实转写", "产品定格"},
 	} {

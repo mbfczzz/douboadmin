@@ -12,10 +12,15 @@ export interface Session { title: string; skill: string; skills?: string[] | nul
 export type SessionRow = { id: string; version: number; data: Session };
 export type SessionDetail = SessionRow & { assets: Row<Asset>[] };
 
+// Older servers still publish these skills, sometimes without categories.
+export const retiredSkills = new Set(["douyin", "optimize", "review", "copy", "thrifty", "hook", "variants"]);
+export const visibleSkill = (s: Skill) => !retiredSkills.has(s.id) &&
+  !["文案提示词", "辅助加工", "文案与辅助"].includes(s.category || "");
+
 let skillCache: Skill[] | undefined;
 export async function skills(): Promise<Skill[]> {
   // Public: listing what can be made must not ask a signed-out user to log in.
-  if (!skillCache) skillCache = await request<Skill[]>("/agent/skills", "GET", undefined, undefined, false);
+  if (!skillCache) skillCache = (await request<Skill[]>("/agent/skills", "GET", undefined, undefined, false)).filter(visibleSkill);
   return skillCache;
 }
 export const sessions = () => request<SessionRow[]>("/agent/sessions");

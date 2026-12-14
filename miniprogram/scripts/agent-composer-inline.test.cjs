@@ -66,30 +66,28 @@ test("Agent offers the same inline reference actions, pictures first, and uses p
   p.onUnload();
 });
 
-test("picker tracks the input above the keyboard and late layout cannot reopen it",()=>{
+test("Agent anchors the picker to the input row even if the keyboard moves after its last callback",()=>{
   const h=harness(),p=h.page("agent");
   const file16={...file("p16"),label:"图片16"};
-  p.setData({attached:[file16],prompt:"帮我换成"});
-  let layout;
-  h.wx.createSelectorQuery=()=>({
-    select(){return this},boundingClientRect(){return this},exec(fn){layout=fn}
-  });
-  const rect=(top)=>[{left:85,right:98,top:top+9,bottom:top+31},{left:22,right:365,top,bottom:top+40}];
-  p.input({detail:{value:"帮我换成@",cursor:5}});
-  const late=layout;
-  p.promptKeyboard({detail:{height:386}});
-  layout(rect(365));
-  const position=p.data.mentionStyle;
-  assert.ok(parseFloat(position.split("top:")[1])+98<=365);
-  late(rect(690));
-  assert.equal(p.data.mentionStyle,position);
-  p.promptKeyboard({detail:{height:0}});
-  layout(rect(690));
-  assert.ok(p.data.mentionOpen);
+  p.setData({attached:[file16],prompt:"这个让",keyboardHeight:398});
+  h.wx.createSelectorQuery=()=>assert.fail("Agent must not snapshot keyboard transition coordinates");
+  p.input({detail:{value:"这个让@",cursor:4}});
+  for (const height of [454,852,568]) {
+    h.wx.getWindowInfo=()=>({windowWidth:393,windowHeight:height,statusBarHeight:44});
+    p.onResize();
+    const tree=view(agent,p.data);
+    const row=tree.find(n=>n.attr?.class==="composer-row");
+    const menu=flat(row).find(n=>n.attr?.class==="mention-popover");
+    assert.ok(menu);
+    assert.doesNotMatch(menu.attr.style||"",/top:|fixed/);
+    assert.equal(tree.some(n=>n.attr?.class==="mention-measure"),false);
+  }
+  const styles=fs.readFileSync("pages/agent/attach.wxss","utf8");
+  assert.match(styles,/\.composer-row\s*\{[^}]*position: relative/);
+  assert.match(styles,/\.composer-row \.mention-popover\s*\{[^}]*position: absolute;[^}]*bottom: calc\(100% \+ 6px\)/);
   p.onHide();
-  layout(rect(690));
   p.pickMention(tap({id:"p16"}));
-  assert.equal(p.data.prompt,"帮我换成@");
+  assert.equal(p.data.prompt,"这个让@");
   assert.equal(p.data.mentionOpen,false);
   p.onUnload();
 });

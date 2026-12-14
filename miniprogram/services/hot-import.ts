@@ -1,23 +1,11 @@
 import { request } from "./request";
 import { uid } from "./ids";
 import type { Job } from "./types";
-import type { Breakdown } from "./hot-breakdown";
 
 // 一键复刻 runs as a task in the queue: the server saves the original without
 // watermark into the user's materials and breaks it down (hook, shots,
 // selling points). Its task page prepares and edits the description in place.
 
-// What 一键复刻 hands the editor about the original.
-export type RemakeSource = {
-  title: string;
-  text: string;
-  duration: number;
-  breakdown?: Breakdown | null; // the video model's reading, when available
-  images?: number; // the user's own product / person pictures, @图片1…
-  // Which subject each picture replaces (@图片N in order); when set, only
-  // these swaps are written, the other subjects stay as they are.
-  swaps?: Swap[];
-};
 export type Swap = { name: string; kind: string; look: string; ref: string };
 export const REMAKE_SOURCE_KEY = "remake-source";
 

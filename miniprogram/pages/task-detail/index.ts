@@ -16,7 +16,7 @@ import type { Job, Row, Asset } from "../../services/types";
 import { confirmBudget } from "../../services/business";
 import { assetViews } from "./assets";
 import { remakeHandlers } from "./remake";
-import { draftHandlers, draftState, stopOptimization } from "./remake-draft";
+import { draftHandlers, draftState } from "./remake-draft";
 import { swapHandlers } from "./swap";
 import { takeRemake } from "../../services/remake-entry";
 import type { RemakeEntry } from "../../services/remake-entry";
@@ -29,7 +29,6 @@ Page({
     ...draftState,
     remakeLabels: {} as Record<string, string>,
     candidateCount: 0,
-    scriptModels: [] as { id: string; label: string }[],
     remakeSpecs: [] as ReturnType<typeof import("./remake-plan").remakeSpecs>,
     audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
     audioLength: 0,
@@ -40,7 +39,7 @@ Page({
     assets: [] as ReturnType<typeof assetViews>,
     swaps: [] as SwapRow[], // 一键复刻: which picture replaces which subject
     swapUrls: {} as Record<string, string>, // picture of each swap pick
-    swapUploading: -1, // the subject whose picture is uploading
+    swapUploading: -1, // active slot, including slot 0 when no subjects were found
     swapLoaded: false,
     mainKept: "", // the main person, kept while others are swapped
     breakdownMissing: false, // 生成同款 would have only the title to go on
@@ -49,7 +48,6 @@ Page({
     rebreaking: false,
     remakeModels: [] as { id: string; label: string }[], // 生成同款 can use (model-picker)
     remakeModel: "",
-    genericUploading: false,
     needsLogin: false,
     signingIn: false,
     assetError: "",
@@ -111,7 +109,6 @@ Page({
   onUnload() {
     this.visible = false;
     this.destroyed = true;
-    stopOptimization(this);
     clearInterval(this.timer);
   },
   requireLogin() {

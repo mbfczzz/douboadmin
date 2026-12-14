@@ -150,18 +150,6 @@ button.retry-pill::after {
 .task-balance {
   margin-top: 16px;
 }
-.task-detail-page .section-title {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--ui-muted);
-  margin: 24px 0 10px;
-}
-.task-detail-page .section-title .small {
-  font-size: 12px;
-}
-.task-detail-page .note {
-  font-size: 13px;
-}
 
 /* Queued / running: a tall cyan-washed stage with a sheen and a progress bar,
    holding the place the finished work will take. */

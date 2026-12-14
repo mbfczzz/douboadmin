@@ -11,11 +11,10 @@ function source(files, prompt, pattern) {
   if (videos) return 'video';
   return images ? 'image' : '';
 }
-function choose(actions, files, prompt, pinned, pattern, account) {
+function choose(actions, files, prompt, pinned, pattern) {
   var kind = source(files, prompt, pattern);
   var items = actions[kind] || [];
   if (kind === 'link') {
-    if (account && getRegExp(account).test(prompt)) return [];
     for (var i = 0; i < items.length; i++) {
       if (items[i].value && prompt.indexOf(items[i].value) !== -1) return [];
     }
@@ -60,12 +59,7 @@ var shortHint = {
   store: '说店名、特色菜和优惠',
   vlog: '想记录哪个生活片段？',
   drama: '给个故事或人物设定',
-  douyin: '粘贴抖音账号主页链接',
-  knowledge: '讲哪个知识点，给谁听？',
-  copy: '说说主题和发布平台',
-  hook: '说主题，给你 3 个开头',
-  variants: '说主题，给你 3 个方向',
-  thrifty: '想省积分做什么内容？'
+  knowledge: '讲哪个知识点，给谁听？'
 };
 function placeholder(pinned, files, fallback, hasHistory) {
   var skill = pinned[pinned.length - 1];

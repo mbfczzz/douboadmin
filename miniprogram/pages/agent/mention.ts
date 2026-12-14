@@ -3,7 +3,7 @@ import { error } from "../../utils/api";
 import { caretAfter } from "../../utils/prompt-delta";
 import type { Input } from "../../services/types";
 import type { Labelled } from "./materials";
-import { openMention, picked, promptKeyboard } from "../../utils/mention-position";
+import { openMention, picked } from "../../utils/mention-position";
 import type { MentionHost } from "../../utils/mention-position";
 
 export type Composer = MentionHost & {
@@ -54,7 +54,6 @@ export function closeKeyboard(page: Composer, slash = false) {
 }
 
 export const mentionHandlers = {
-  promptKeyboard,
   holdMentionTap() {},
   input(this: Page, e: WechatMiniprogram.Input) {
     const before = this.data.prompt, text = e.detail.value;

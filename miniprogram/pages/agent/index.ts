@@ -11,7 +11,6 @@ import { agentModels } from "./models";
 import type { ChatModel } from "./models";
 import { historyHandlers } from "./history";
 import { patch } from "./patch";
-import { positionMention } from "../../utils/mention-position";
 import { planHandlers } from "./review";
 import { saveDraft, finishEdit } from "./drafts";
 import type { DraftState } from "./drafts";
@@ -29,7 +28,7 @@ import { voiceHandlers } from "./voice";
 import { skillHandlers, skillState, syncLegacySkills } from "./skills";
 import { skillFrames, skillIcons } from "./skill-art";
 import { asksForSubtitles, asksToRemoveSubtitles, openSound, openSubtitles, skillUpload, soundCommand, useSkillAction } from "./skill-actions";
-import { accountPattern, accountRequest, douyinLink, linkPattern } from "./link";
+import { douyinLink, linkPattern } from "./link";
 import { importDraftLink, openRemake, wantsRemake } from "./remake";
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
@@ -73,7 +72,6 @@ Page({
     starting: false,
     choosing: false,
     linkPattern,
-    accountPattern: accountPattern.source,
     skillUpload,
     skillFrames,
     skillIcons,
@@ -156,7 +154,6 @@ Page({
   onResize() {
     const height = wx.getWindowInfo().windowHeight;
     patch(this, { navBottom: navBottom(), compactComposer: !!height && height < 650 });
-    if (this.data.mentionOpen) positionMention(this);
   },
   onHide() {
     saveDraft(this);
@@ -166,7 +163,7 @@ Page({
     this.priceRun++;
     this.loadVersion++;
     this.fetching = false;
-    this.setData({ loadingOlder: false, mentionOpen: false, keyboardHeight: 0 });
+    this.setData({ loadingOlder: false, mentionOpen: false });
     clearInterval(this.timer);
     this.stopStream();
   },
@@ -230,8 +227,7 @@ Page({
       if (this.data.busy || this.data.uploading || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
     }
     if (wantsRemake(this)) return this.openRemake();
-    const account = accountRequest(this.data.pinnedOn, this.data.prompt);
-    if (!account && this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
+    if (this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
     const draft = this.data.prompt;
     const previous = this.data.editing ? this.history.find((j: Job) => j.id === this.data.editing && j.input.sessionId === project) : undefined;
     if (!currentMentions(this.data, previous?.input)) return;

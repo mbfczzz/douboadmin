@@ -123,11 +123,11 @@ func TestQueuedSkillsAlsoControlValidation(t *testing.T) {
 	})
 	system, _ := sessionSystem(ctx, s, j, session)
 	if !strings.Contains(system, "【本项目固定的技能：一键复刻、真人口播、开头钩子】") ||
-		!strings.Contains(system, "【本轮原片编辑】") || strings.Contains(system, "技能：主图套图。") {
+		!strings.Contains(system, "【本轮参考复刻】") || strings.Contains(system, "技能：主图套图。") {
 		t.Fatal("the queued turn picked up the new skills")
 	}
 	reply := "```plan\n" + `{"kind":"video","prompt":"换一句台词。"}` + "\n```"
-	if !strings.Contains(markedPlan(ctx, s, j, reply), `"editVideo":"@视频1"`) {
+	if !strings.Contains(markedPlan(ctx, s, j, reply), `"prompt":"参考@视频1`) {
 		t.Fatal("plan validation lost the skill snapshot")
 	}
 	j.Input.AgentTurn.Skills = []string{}

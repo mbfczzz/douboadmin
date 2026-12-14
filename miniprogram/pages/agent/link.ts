@@ -18,10 +18,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const douyinLink = (text: string) => LINK.exec(text)?.[0] || "";
 export const linkPattern = LINK.source;
-// Keep account links in the message for the server's aboutAccount rule.
-export const accountPattern = /\/user\/|账号|主页|博主|作者|粉丝/;
-export const accountRequest = (pins: Record<string, boolean>, text: string) =>
-  !!pins.douyin && accountPattern.test(text) && !!douyinLink(text);
 
 // The user's own words around a link: a share text's boilerplate (all
 // before the link, its closing line) dropped; none left: what the pinned

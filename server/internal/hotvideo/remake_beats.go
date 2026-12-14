@@ -36,7 +36,7 @@ func beats(shots []vision.Shot, length float64, seconds int, put func(string) st
 	for _, s := range shots {
 		from := min(seconds-1, int(math.Round(s.Start*scale)))
 		to := max(from+1, min(seconds, int(math.Round(s.End*scale))))
-		p := part{scene: put(s.Scene), action: put(s.Action), camera: s.Camera, said: s.Speech}
+		p := part{scene: put(s.Scene), action: put(s.Action), camera: put(s.Camera), said: s.Speech}
 		if n := len(out); n > 0 && from < out[n-1].to {
 			out[n-1].to = max(out[n-1].to, to)
 			out[n-1].parts = append(out[n-1].parts, p)
@@ -100,7 +100,13 @@ func (p part) seen(keep int) string {
 	}
 	scene := clause(p.scene, keep-runes(action), false)
 	camera := clause(p.camera, keep-runes(action)-runes(scene), false)
-	return joinFilled("，", scene, action, camera)
+	seen := joinFilled("，", scene, action, camera)
+	for _, ref := range mention.FindAllString(p.scene+"，"+p.camera, -1) {
+		if !strings.Contains(seen, ref) {
+			seen = joinFilled("，", seen, ref)
+		}
+	}
+	return seen
 }
 
 // joinFilled joins the non-empty parts, each without its own closing

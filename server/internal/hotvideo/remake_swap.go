@@ -6,6 +6,19 @@ import (
 	"strings"
 )
 
+// For short model limits, keep the mapping and the actions instead of truncating mid-introduction.
+func compactSwapHead(b *vision.Breakdown, seconds int, swaps []Swap) string {
+	cast := make([]string, 0, len(swaps))
+	for _, s := range swaps {
+		target := pictureOf(b, s)
+		if kindOf(b, s.Name) == "person" {
+			target += "（脸和发型以该图为准）"
+		}
+		cast = append(cast, s.Name+"换成"+target)
+	}
+	return fmt.Sprintf("参考@视频1，生成一条 %d 秒的视频。%s。保留原动作、机位、场景与台词，图片只作外观参考。不要字幕、水印。\n分镜：", seconds, strings.Join(cast, "，"))
+}
+
 // swapHead is 生成同款's description before the shots when subjects are
 // swapped, written the way a person swap holds: @视频1 fixed first (length,
 // ratio, camera, framing, order and speed of the actions, setting, light),
@@ -14,26 +27,23 @@ import (
 // they take over every action, the props in their hands, their footing and
 // framing, the light on them. Each says what must not come back from
 // @视频1 or leak in from the picture.
-func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice string) string {
+func swapHead(b *vision.Breakdown, seconds int, swaps []Swap) string {
 	cast := make([]string, len(swaps))
+	hasPerson := false
 	for i, s := range swaps {
 		cast[i] = "将@视频1中的" + s.Name + "替换为" + pictureOf(b, s)
 		if kindOf(b, s.Name) == "person" {
+			hasPerson = true
 			cast[i] += fmt.Sprintf("（脸部必须和@图片%d完全一样）", s.Picture)
 		}
 	}
-	// An edit of the original: what changes first, everything else kept.
-	paras := []string{editSource(b, o, seconds) + "：仅" + strings.Join(cast, "，") + "；" + editKeep +
-		fmt.Sprintf("场景与环境%s、背景布局、透视关系与光线方向跟随原片。", placesOf(b))}
-	face := faceBinding(b, swaps)
-	if face != "" {
-		paras = append(paras, face)
-	}
+	paras := []string{fmt.Sprintf("参考@视频1，生成一条 %d 秒的视频：保持原视频的画面比例、机位与运镜、构图、动作顺序与速度。保留原视频的场景与环境%s，背景布局、透视关系与光线方向跟随@视频1，不增加舞台或其他特效，不新增快切、环绕或推拉镜头。仅%s；其他人物、商品和场景保持@视频1的样子。",
+		seconds, placesOf(b), strings.Join(cast, "，"))}
 	clothing := wardrobeRefs(b, swaps)
 	for _, s := range swaps {
 		paras = append(paras, swapLines(b, s, clothing)...)
 	}
-	if face == "" {
+	if !hasPerson {
 		paras = append(paras, "仅替换指定主体。保留原片当时的支撑面、遮挡顺序和接触关系。按实际位置延续投影与反射，转动或遮挡后仍为同一主体，不引入参考图背景。")
 	} else {
 		paras = append(paras,
@@ -41,7 +51,7 @@ func swapHead(b *vision.Breakdown, o Original, seconds int, swaps []Swap, voice 
 			"人物位置与姿势跟随@视频1，不改变原有坐姿、倚靠或构图。仅在站立或行走入镜时，双脚准确接触地面，步伐带动真实重心变化，不滑步、不漂浮。保持原有景别与头身比例，不补画画外身体。",
 			"人物面部、服装和手部受光适配@视频1的光线，脚下接触阴影与环境一致，深色衣物保留层次，不糊成黑块；人物边缘与背景自然融合，无白边、光晕或生硬抠图感。")
 	}
-	paras = append(paras, finish(b, voice))
+	paras = append(paras, finish(b))
 	return strings.Join(paras, "\n")
 }
 
@@ -80,10 +90,17 @@ func swapLines(b *vision.Breakdown, s Swap, clothing []string) []string {
 
 // finish: the picture's feel and the voice (the lines listed, as said,
 // nothing added), no text in the frame.
-func finish(b *vision.Breakdown, voice string) string {
+func finish(b *vision.Breakdown) string {
 	out := "画面质感与@视频1一致"
 	if b != nil && strings.TrimSpace(b.Style) != "" {
 		out += "（" + strings.TrimRight(strings.TrimSpace(b.Style), "。.") + "）"
+	}
+	voice := "不新增口播、对白或字幕。"
+	for _, shot := range b.Shots {
+		if strings.TrimSpace(shot.Speech) != "" {
+			voice = "人物台词按下面分镜里的原话，不新增其他口播、对白或字幕。"
+			break
+		}
 	}
 	return out + "，动作连续自然，画面清晰；" + voice + "不额外生成 Logo、水印或文字。"
 }

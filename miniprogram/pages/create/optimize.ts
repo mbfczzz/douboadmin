@@ -5,14 +5,10 @@ import { reviewOf } from "../../utils/plan-review";
 import type { creationData } from "./state";
 import { ask } from "../../services/dialog";
 
-// 优化提示词: a chat task (priced, confirmed and charged like 一键复刻's
-// AI 优化 and AI写剧本) rewrites the prompt by the same rules the Agent writes
-// plans by; every @图片N it names must come back, or nothing changes. What was
-// written stays for 撤销 while the optimized text is unchanged. Not in 一键复刻
-// (its brief keeps the original's time ranges); 生成 and AI写剧本 wait for it.
+// Ordinary creation only. Preserve the user's references and the undo draft.
 // A paid answer is never dropped unseen: a prompt changed meanwhile asks first.
 type Page = {
-  data: { prompt: string; kind: string; duration: number; maxPromptChars: number; optimizing: boolean; busy: boolean; scriptBusy?: boolean; promptBefore: string; promptAfter: string; scriptModel?: string; assets: ScriptAsset[] };
+  data: { feature?: string; prompt: string; kind: string; duration: number; maxPromptChars: number; optimizing: boolean; busy: boolean; scriptBusy?: boolean; promptBefore: string; promptAfter: string; scriptModel?: string; assets: ScriptAsset[] };
   destroyed: boolean;
   visible?: boolean;
   setData(data: Record<string, unknown>): void;
@@ -61,7 +57,7 @@ export const optimizeHandlers = {
   },
   async optimizePrompt(this: Page) {
     const d = this.data;
-    if (d.optimizing || d.busy || d.scriptBusy) return;
+    if (d.feature === "remake" || d.optimizing || d.busy || d.scriptBusy) return;
     if (!d.prompt.trim()) return error(new Error("先写下想要的画面，再来优化"));
     const before = d.prompt, kind = d.kind, duration = d.duration;
     const what = kind === "video" ? (d.duration ? `视频，时长 ${d.duration} 秒` : "视频，时长由模型决定") : "图片";
@@ -69,7 +65,7 @@ export const optimizeHandlers = {
     this.setData({ optimizing: true });
     try {
       const files = d.assets.slice(), refs = refsOf(before);
-      const out = unwrap(await writeScript(instruction, () => !this.destroyed, d.scriptModel, undefined,
+      const out = unwrap(await writeScript(instruction, () => !this.destroyed, d.scriptModel,
         { purpose: "prompt-optimize", channel: "optimize", files, refs }));
       if (!out || this.destroyed) return;
       if (CUT.test(out)) throw new Error("优化结果太长被截断，请精简原文后再试");

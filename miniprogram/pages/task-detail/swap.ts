@@ -1,11 +1,10 @@
 import { fetchBreakdown, rerunBreakdown, usableBreakdown } from "../../services/hot-breakdown";
-import { chooseReferenceFile, upload, media, cancelled, error } from "../../utils/api";
 import type { Breakdown, BreakdownSubject } from "../../services/hot-breakdown";
+import { chooseReferenceFile, upload, media, cancelled, error } from "../../utils/api";
 import type { Swap } from "../../services/hot-import";
-import type { Job } from "../../services/types";
 import { assetViews } from "./assets";
 import { choose } from "../../services/choice";
-import { allowDraftChange } from "./remake-draft";
+import { allowDraftChange, currentRemake, remakeBusy } from "./remake-draft";
 import type { DraftPage } from "./remake-draft";
 
 const MAX_PICTURES = 3;
@@ -19,22 +18,14 @@ type AssetView = ReturnType<typeof assetViews>[number];
 // products first, in order).
 export type SwapRow = BreakdownSubject & { pick: string }; // pick: picture asset id, "" = keep
 
-type Page = DraftPage & {
+export type SwapPage = DraftPage & {
   data: {
-    job: Job | null;
     swaps: SwapRow[];
     swapUrls: Record<string, string>;
-    swapUploading: number;
     swapLoaded: boolean;
-    rebreaking: boolean;
-    genericUploading: boolean;
-    busy: boolean;
     assets: AssetView[];
   };
-  destroyed: boolean;
-  breakdown?: Breakdown | null;
   refreshRemake(force?: boolean): Promise<void>;
-  setData(data: Record<string, unknown>): void;
 };
 
 export function firstGuess(subjects: BreakdownSubject[], pictures: string[]): SwapRow[] {
@@ -67,7 +58,7 @@ export function chosenSwaps(rows: SwapRow[]): { swaps: Swap[]; pictures: string[
 
 // The breakdown's subjects, matched to the pictures (those given with the
 // remake, or all shown when it is broken down again).
-function showSwaps(page: Page, breakdown: Breakdown | null) {
+function showSwaps(page: SwapPage, breakdown: Breakdown | null) {
   page.breakdown = breakdown;
   const urls: Record<string, string> = {};
   for (const a of page.data.assets) if (a.isImage) urls[a.id] = a.data.url;
@@ -82,26 +73,46 @@ function showSwaps(page: Page, breakdown: Breakdown | null) {
   void page.refreshRemake(true);
 }
 
-async function replacement(page: Page, name: string) {
+async function replacement(page: SwapPage, name: string, active: () => boolean) {
   const pictures = page.entry?.pictures || [];
-  const job = page.data.job;
   if (pictures.length) {
     const id = await choose(name, [
       ...pictures.map((p) => ({ key: p.id, title: "项目" + p.label, icon: "image", thumb: p.data.thumbnailUrl || p.data.url })),
       { key: "album", title: "从手机上传", icon: "add" },
     ]);
-    if (!id || page.destroyed || page.data.job?.id !== job?.id) return;
+    if (!id || !active()) return;
     if (id !== "album") return pictures.find((p) => p.id === id);
   }
   const file = await chooseReferenceFile("image");
-  if (page.destroyed || page.data.job?.id !== job?.id) return;
-  const row = await upload(file.path);
-  if (!page.destroyed && page.data.job?.id === job?.id) return row;
+  if (!active()) return;
+  return upload(file.path);
+}
+
+async function pickPicture(page: SwapPage, index = -1) {
+  const d = page.data;
+  if (remakeBusy(d) || (index < 0 ? d.assets.filter(a => a.isImage).length >= MAX_PICTURES : !d.swaps[index])) return;
+  const active = currentRemake(page);
+  if (page.dirtyDraft && !(await allowDraftChange())) return;
+  if (!active() || remakeBusy(d)) return;
+  page.setData({ swapUploading: Math.max(index, 0) });
+  try {
+    const row = await replacement(page, index < 0 ? "选择替换图片" : "替换「" + d.swaps[index].name + "」", active);
+    if (!row || !active()) return;
+    const swaps = d.swaps.map((r, i) => i === index ? { ...r, pick: row.id } : r);
+    const keep = d.assets.filter(a => a.id !== row.id && (index < 0 || swaps.some(r => r.pick === a.id)));
+    const assets = assetViews([...keep, row]);
+    page.setData({ assets, swaps, mainKept: mainKept(swaps), swapUrls: { ...d.swapUrls, [row.id]: media(row.data.url) } });
+  } catch (e) {
+    if (!cancelled(e) && active()) error(e);
+  } finally {
+    if (!page.destroyed) page.setData({ swapUploading: -1 });
+    if (active()) void page.refreshRemake();
+  }
 }
 
 export const swapHandlers = {
   // Once the remake is ready: its subjects, matched to the user's pictures.
-  async loadSwaps(this: Page) {
+  async loadSwaps(this: SwapPage) {
     const job = this.data.job;
     if (!job || job.deleted || job.input.purpose !== "remake" || job.status !== "succeeded" || this.data.swapLoaded || this.breakdown !== undefined) return;
     this.breakdown = null; // loading (once)
@@ -118,17 +129,17 @@ export const swapHandlers = {
       }
     }
   },
-  async reloadSwaps(this: Page) {
-    if (this.data.busy || this.data.rebreaking || this.data.optimizing) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
+  async reloadSwaps(this: SwapPage) {
+    if (remakeBusy(this.data)) return;
+    if (this.dirtyDraft && !(await allowDraftChange())) return;
     this.setData({ swapLoaded: false, breakdownUnread: false });
     void swapHandlers.loadSwaps.call(this);
   },
   // Without a breakdown 生成同款 has only the title to go on: run it again.
-  async retryBreakdown(this: Page) {
+  async retryBreakdown(this: SwapPage) {
     const job = this.data.job;
-    if (!job?.resultAssetId || this.data.rebreaking || this.data.busy || this.data.optimizing) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
+    if (!job?.resultAssetId || remakeBusy(this.data)) return;
+    if (this.dirtyDraft && !(await allowDraftChange())) return;
     this.setData({ rebreaking: true });
     try {
       const breakdown = await rerunBreakdown(job.input.sourceId || "", job.resultAssetId, () => !this.destroyed);
@@ -143,59 +154,25 @@ export const swapHandlers = {
       if (!this.destroyed) this.setData({ rebreaking: false });
     }
   },
-  async addGenericPicture(this: Page) {
-    const pictures = this.data.assets.filter((a) => a.isImage);
-    if (this.data.genericUploading || this.data.busy || this.data.rebreaking || this.data.optimizing || pictures.length >= MAX_PICTURES) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
-    this.setData({ genericUploading: true });
-    try {
-      const row = await replacement(this, "选择替换图片");
-      if (!row || this.destroyed) return;
-      const assets = assetViews([...this.data.assets.filter((a) => a.id !== row.id), row]);
-      this.setData({ assets, swapUrls: { ...this.data.swapUrls, [row.id]: media(row.data.url) } });
-    } catch (e) {
-      if (!cancelled(e) && !this.destroyed) error(e);
-    } finally {
-      if (!this.destroyed) {
-        this.setData({ genericUploading: false });
-        void this.refreshRemake();
-      }
-    }
+  addGenericPicture(this: SwapPage) {
+    return pickPicture(this);
   },
-  async removeGenericPicture(this: Page, e: WechatMiniprogram.TouchEvent) {
-    if (this.data.busy || this.data.genericUploading || this.data.rebreaking || this.data.optimizing) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
+  async removeGenericPicture(this: SwapPage, e: WechatMiniprogram.TouchEvent) {
+    if (remakeBusy(this.data)) return;
+    if (this.dirtyDraft && !(await allowDraftChange())) return;
     const id = String(e.currentTarget.dataset.id || "");
     this.setData({ assets: this.data.assets.filter((a) => a.id !== id) });
     void this.refreshRemake();
   },
   // The subject's slot: pick a picture from the phone; it replaces this subject.
-  async uploadSwap(this: Page, e: WechatMiniprogram.TouchEvent) {
-    const index = Number(e.currentTarget.dataset.index);
-    if (this.data.busy || this.data.rebreaking || this.data.optimizing || this.data.swapUploading >= 0 || !this.data.swaps[index]) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
-    this.setData({ swapUploading: index });
-    try {
-      const row = await replacement(this, "替换「" + this.data.swaps[index].name + "」");
-      if (!row || this.destroyed) return;
-      const rows = this.data.swaps.map((r, i) => (i === index ? { ...r, pick: row.id } : r));
-      const keep = this.data.assets.filter((a) => a.id !== row.id && rows.some((r) => r.pick === a.id));
-      const assets = [...keep, ...assetViews([row])];
-      this.setData({ assets, swaps: rows, mainKept: mainKept(rows), swapUrls: { ...this.data.swapUrls, [row.id]: media(row.data.url) } });
-    } catch (err) {
-      if (!this.destroyed && !cancelled(err)) error(err);
-    } finally {
-      if (!this.destroyed) {
-        this.setData({ swapUploading: -1 });
-        void this.refreshRemake();
-      }
-    }
+  uploadSwap(this: SwapPage, e: WechatMiniprogram.TouchEvent) {
+    return pickPicture(this, Number(e.currentTarget.dataset.index));
   },
   // × on the slot: the subject stays as in the original.
-  async clearSwap(this: Page, e: WechatMiniprogram.TouchEvent) {
+  async clearSwap(this: SwapPage, e: WechatMiniprogram.TouchEvent) {
     const index = Number(e.currentTarget.dataset.index);
-    if (this.data.busy || this.data.rebreaking || this.data.optimizing || this.data.swapUploading >= 0) return;
-    if (this.dirtyDraft && !(await allowDraftChange(this))) return;
+    if (remakeBusy(this.data)) return;
+    if (this.dirtyDraft && !(await allowDraftChange())) return;
     const rows = this.data.swaps.map((r, i) => (i === index ? { ...r, pick: "" } : r));
     const assets = this.data.assets.filter((a) => rows.some((r) => r.pick === a.id));
     this.setData({ assets, swaps: rows, mainKept: mainKept(rows) });

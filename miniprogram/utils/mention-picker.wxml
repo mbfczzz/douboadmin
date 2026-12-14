@@ -1,4 +1,3 @@
-<view wx:if="{{mentionOpen}}" class="mention-measure" aria-hidden="true"><text>{{mentionPrefix}}</text><text class="mention-caret">@</text></view>
 <cover-view wx:if="{{mentionOpen&&mentionReady}}" class="mention-popover" style="{{mentionStyle}}" catchtap="holdMentionTap">
   <cover-view class="mention-heading">
     <cover-view class="mention-title"><cover-view>引用素材</cover-view><cover-view class="mention-count">· 共 {{mentionItems.length}} 个</cover-view></cover-view>

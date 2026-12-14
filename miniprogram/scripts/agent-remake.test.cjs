@@ -43,11 +43,11 @@ function setup(files = [], pins = []) {
   h.service("hot-breakdown").fetchBreakdown = async () => breakdown;
   h.service("hot-import").remakeBrief = async (...args) => {
     drafts.push(plain(args));
-    return { prompt: args[3] ? "编辑@视频1，女生替换为@图片1" : "参考@视频1 复刻", width: 1200, height: 800 };
+    return { prompt: args[3] ? "参考@视频1。0–10秒：@图片1 的女生转身" : "参考@视频1 复刻", width: 1200, height: 800 };
   };
-  h.service("ai-script").writeScript = async (instruction, alive, model) => {
-    scripts.push([instruction, model]);
-    return instruction.includes("女生替换为@图片1") ? "编辑@视频1，@图片1 的女生转身" : "参考@视频1 复刻";
+  h.service("ai-script").writeScript = async (...args) => {
+    scripts.push(args);
+    throw Error("unexpected remake rewrite");
   };
   h.api.submitInput = async (input, channel) => {
     assert.equal(channel, "remake");
@@ -76,7 +76,7 @@ function setup(files = [], pins = []) {
   return { h, agent, imports, routes, drafts, scripts, clips, submitted, originalPage, details };
 }
 
-test("Agent and standalone use identical preparation, replacement mapping, AI script and video payload", async () => {
+test("Agent and standalone use identical preparation, replacement mapping, server draft and video payload", async () => {
   async function run(viaAgent) {
     const f = setup([video, photo("face")]);
     if (viaAgent) {
@@ -105,13 +105,15 @@ test("Agent and standalone use identical preparation, replacement mapping, AI sc
     await task.uploadSwap(tap({ index: 0 }));
     await tick();
     assert.equal(task.data.remakeLabels.face, "图片1");
-    assert.equal(task.data.optimized, true);
+    assert.equal(f.scripts.length, 0);
+    assert.match(task.data.remakePrompt, /^参考@视频1。0–10秒：@图片1/);
     assert.equal(f.submitted.length + f.clips.length, 0);
     await task.generateRemake();
     assert.equal(f.submitted.length, 1);
     const { sessionId, ...input } = f.submitted[0];
     assert.equal(sessionId, viaAgent ? "proj" : undefined);
     assert.equal(input.feature, "remake");
+    assert.equal(input.prompt, task.data.remakePrompt);
     assert.deepEqual(input.assets, ["muted", "face"]);
     return plain({ imports: f.imports, drafts: f.drafts, scripts: f.scripts, clips: f.clips, input });
   }
@@ -132,7 +134,8 @@ test("an Agent link goes straight to one remake import and keeps the draft and o
   assert.equal(f.agent.data.prompt, prompt);
   assert.doesNotMatch(f.h.nav[0].url, /douyin|保留对白/);
   const task = await f.details();
-  assert.match(f.scripts[0][0], /用户补充要求（优先）：保留对白/);
+  assert.equal(f.scripts.length, 0);
+  assert.match(task.data.remakePrompt, /用户补充要求（优先）：保留对白/);
   assert.equal(task.data.candidateCount, 0);
   assert.equal(f.submitted.length, 0);
 });
@@ -153,7 +156,8 @@ test("project references are re-numbered after selecting subjects, not guessed f
   await task.uploadSwap(tap({ index: 0 }));
   await tick();
   assert.deepEqual(f.drafts.at(-1)[5], ["face", "coat"]);
-  assert.match(f.scripts.at(-1)[0], /编辑@视频1，女生用@图片1，大衣用@图片2/);
+  assert.equal(f.scripts.length, 0);
+  assert.match(task.data.remakePrompt, /编辑@视频1，女生用@图片1，大衣用@图片2/);
   assert.equal(task.data.unboundNote, false);
   await task.clearSwap(tap({ index: 1 }));
   assert.equal(task.data.unboundNote, true);

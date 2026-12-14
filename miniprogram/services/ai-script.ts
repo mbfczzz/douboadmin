@@ -76,14 +76,13 @@ function scriptMedia(model: Model, extra: WritingOptions) {
 }
 
 export async function writeScript(instruction: string, alive: () => boolean = () => true, chosen?: string,
-  confirmScript?: (units: number, perToken: boolean) => Promise<boolean>, extra: WritingOptions = {}) {
+  extra: WritingOptions = {}) {
   const model = await chatModel(chosen);
   if (!alive()) return "";
   const { ids, note } = scriptMedia(model, extra);
   const prompt = note + instruction;
   if (Array.from(prompt).length > (model.settings?.maxPromptChars || 20000)) throw new Error("提示词太长，无法优化，请先精简");
   const input = { kind: "chat", model: model.id, prompt, resolution: "", ratio: "", duration: 0, assets: ids, ...(extra.purpose ? { purpose: extra.purpose } : {}) };
-  const job = await submitInput(input, extra.channel || (confirmScript ? "remake-script" : "script"), false,
-    confirmScript ? { rows: [], notes: [], confirmScript } : undefined);
+  const job = await submitInput(input, extra.channel || "script");
   return waitFor(job, alive, "剧本还在生成，可稍后在 Agent 里查看");
 }

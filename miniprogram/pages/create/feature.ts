@@ -2,13 +2,11 @@ import { error } from "../../utils/api";
 import { assetKey, writeScript, chatChoices } from "../../services/ai-script";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import { loadConfig } from "../../utils/config-cache";
-import { remakeInstruction } from "../../services/remake-brief";
 import { refsOf } from "./optimize";
 import { loadCases, openCase } from "./feature-cases";
 import { ID_OPTIONS, idPrompt, loadIdCases, applyIdCase } from "./id-photo";
 import type { Option } from "./id-photo";
 import { REMAKE_SOURCE_KEY } from "../../services/hot-import";
-import type { RemakeSource } from "../../services/hot-import";
 import { defaultPromptChars } from "../../services/creation/models";
 import { referenceSettings } from "../../services/creation/references";
 import type { Model } from "../../services/types";
@@ -30,11 +28,11 @@ export const FEATURES: Record<string, Feature> = {
   idphoto: { title: "AI证件照", kind: "image", ratio: "3:4", uses: "image", upload: "上传照片", needs: "请先上传一张本人照片", options: ID_OPTIONS, tip: "上传一张正脸清晰的照片", placeholder: "选好背景和服装后自动生成描述，也可以修改。" },
   // From AI试衣 (pages/tryon): @图片1 the person, @图片2 the outfit, prompt written there.
   tryon: { title: "AI试衣", kind: "image", ratio: "3:4", uses: "image", least: 2, needs: "请放入人物照片和服装图各一张", tip: "@图片1 是人物，@图片2 是服装", placeholder: "描述试穿效果，例如保留原背景、换成全身照。" },
-  remake: { title: "一键复刻", kind: "video", uses: "video", needs: "请先带入要复刻的视频", script: "同款复刻短视频", tip: "已带入无水印原视频作为参考", placeholder: "描述想怎么复刻，例如换成自己的产品或人物。" },
+  remake: { title: "一键复刻", kind: "video", uses: "video", needs: "请先带入要复刻的视频", tip: "已带入无水印原视频作为参考", placeholder: "描述想怎么复刻，例如换成自己的产品或人物。" },
 };
 
 
-type Page = VisibleEditor & { data: VisibleEditor["data"] & { feature: string; featureChoice: Record<string, number>; scriptBusy: boolean; remakeSource: RemakeSource | null; scriptModel: string } };
+type Page = VisibleEditor & { data: VisibleEditor["data"] & { feature: string; featureChoice: Record<string, number>; scriptBusy: boolean; scriptModel: string } };
 
 // AI写剧本's chat model (model-picker under the bar), remembered.
 async function loadScriptModels(page: Page) {
@@ -42,22 +40,17 @@ async function loadScriptModels(page: Page) {
   if (!page.destroyed) page.setData({ scriptModels: pickerItems(list), scriptModel: savedModel("script", list)?.id || "" });
 }
 
-// Opening the 一键复刻 preset writes the detailed description once (quietly
-// skipped when no chat model is offered; AI写剧本 then says so on tap).
-export async function startFeatureScript(page: Page) {
-  if (page.data.feature !== "remake") return;
-  const source = wx.getStorageSync(REMAKE_SOURCE_KEY) as RemakeSource | "";
-  if (!source) return;
-  wx.removeStorageSync(REMAKE_SOURCE_KEY);
-  page.setData({ remakeSource: source });
-  const config = await loadConfig().catch(() => null);
-  if (config?.models.some((m) => m.kind === "chat") && !page.destroyed) await featureHandlers.aiScript.call(page);
-}
-
-
 export function applyFeature(page: Page, key: string) {
   const f = FEATURES[key];
   if (!f) return;
+  // Older drafts carry the original duration for the reference-length check.
+  if (key === "remake") {
+    const source = wx.getStorageSync(REMAKE_SOURCE_KEY);
+    if (source) {
+      wx.removeStorageSync(REMAKE_SOURCE_KEY);
+      page.setData({ remakeSource: source });
+    }
+  }
   const choice = { bg: 0, dress: 0, size: 0 };
   const prompt = f.options ? idPrompt(choice) : "";
   page.setData({
@@ -118,11 +111,10 @@ export const featureHandlers = {
     const refs = labels.length ? `逐个引用 ${labels.join("、")} 并写清用途，保留原有音频引用。` : "";
     const idea = this.data.prompt.trim() || "（未填写，请根据参考图自由发挥）";
     const limit = Math.min(this.data.maxPromptChars, 20000);
-    const source = this.data.feature === "remake" ? this.data.remakeSource : null;
-    const instruction = source ? remakeInstruction(source, this.data.duration || 5, limit) : `你是短视频编剧。为一条 ${this.data.duration || 5} 秒的${f.script}写一段可直接用于 AI 视频生成的画面描述：按时间顺序写清场景、人物动作、镜头运动和要展示的重点，按事件分配篇幅，最长 ${limit} 字。${refs}只输出画面描述本身，不要标题和解释。\n用户的想法：${idea}`;
+    const instruction = `你是短视频编剧。为一条 ${this.data.duration || 5} 秒的${f.script}写一段可直接用于 AI 视频生成的画面描述：按时间顺序写清场景、人物动作、镜头运动和要展示的重点，按事件分配篇幅，最长 ${limit} 字。${refs}只输出画面描述本身，不要标题和解释。\n用户的想法：${idea}`;
     this.setData({ scriptBusy: true });
     try {
-      const script = await writeScript(instruction, () => this.visible && !this.destroyed, this.data.scriptModel, undefined,
+      const script = await writeScript(instruction, () => this.visible && !this.destroyed, this.data.scriptModel,
         { purpose: "script-" + feature, files });
       if (script && !this.destroyed) {
         if (script.includes("回复达到长度上限") || Array.from(script).length > this.data.maxPromptChars) throw new Error("剧本过长，请精简后重试");
@@ -131,7 +123,7 @@ export const featureHandlers = {
           throw new Error("内容已修改，剧本可在任务中查看");
         }
         const expected = refsOf(labels.join(" ") + " " + before);
-        if (!source && refsOf(script).join() !== expected.join()) throw new Error("剧本素材引用有误，已保留原文");
+        if (refsOf(script).join() !== expected.join()) throw new Error("剧本素材引用有误，已保留原文");
         this.setData({ prompt: script, hasPrompt: true });
       }
     } catch (e) {

@@ -1,4 +1,5 @@
 import { request } from "./request";
+import { sessionToken } from "./session";
 import { uid } from "./ids";
 import type { Job, Input } from "./types";
 import { confirmBudget } from "./business";
@@ -15,9 +16,9 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   if (!pending || pending.fingerprint !== fingerprint) {
     pending = { fingerprint, key: uid() };
   }
-  // A task page may start a new quote just by opening. Never let an
-  // interrupted script submission skip the current inline confirmation.
-  if (!pending.input || details?.confirmScript) {
+  // Retry a remake with the same key but always confirm the current price.
+  const remake = channel === "remake";
+  if (!pending.input || remake) {
     pending.input = await confirmBudget(input, quietPerToken, details);
     if (details?.active && !details.active()) throw new AuthCancelledError();
     wx.setStorageSync(storage, pending);
@@ -25,7 +26,7 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   if (details?.active && !details.active()) throw new AuthCancelledError();
   let j: Job;
   try {
-    j = await request<Job>("/jobs", "POST", pending.input, pending.key);
+    j = await request<Job>("/jobs", "POST", pending.input, pending.key, true, remake ? sessionToken() : undefined);
   } catch (e) {
     if (
       e instanceof RequestError &&

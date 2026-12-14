@@ -11,6 +11,10 @@ const all = [
   { id: "optimize", category: "文案提示词", output: "文字", name: "提示词优化", icon: "edit", usage: "粘贴提示词", followUps: ["更细一点"] },
   { id: "review", category: "文案提示词", output: "文字", name: "提示词诊断", icon: "check-circle" },
   { id: "copy", category: "文案提示词", output: "文字", name: "发布文案", icon: "chat-message" },
+  { id: "thrifty", category: "辅助加工", name: "省积分" },
+  { id: "hook", category: "辅助加工", name: "开头钩子" },
+  { id: "variants", category: "辅助加工", name: "多版裂变" },
+  { id: "remix", category: "复刻同款", name: "二创改编" },
 ];
 const session = (data) => ({ id: "s1", version: 1, data: { title: "项目", skill: "general", assets: [], ...data }, assets: [] });
 
@@ -47,11 +51,32 @@ test("pinned skills and what the page shows for them", () => {
   assert.deepEqual(json([pinnedOf(session({ skill: "store" })), pinnedOf(session({})), pinnedOf(session({ skill: "store", skills: [] })), pinnedOf(null)]), [["store"], [], [], []]);
   const s = skillState(all, ["remake", "optimize", "nope"]);
   assert.deepEqual(json(s.skillGroups.map((g) => [g.name, g.items.map((s) => s.id)])), [
-    ["视频创作", ["general"]], ["复刻与拆解", ["remake", "teardown", "douyin"]],
-    ["文案与辅助", ["optimize", "review", "copy"]],
+    ["视频创作", ["general"]], ["复刻与拆解", ["remake", "teardown", "remix"]],
   ]);
-  assert.deepEqual(json([s.pinnedSkills.map((k) => k.id), s.pinnedOn, s.linkSkill, s.followUps, s.examples, s.skillPlaceholder]), [["optimize"], { optimize: true }, false, ["更细一点"], [], ""]);
+  assert.deepEqual(json([s.pinnedSkills.map((k) => k.id), s.pinnedOn, s.linkSkill, s.followUps, s.examples, s.skillPlaceholder]), [["remake"], { remake: true }, true, ["只换脸"], ["复刻这个"], "粘贴抖音链接…"]);
   assert.deepEqual(json(skillState(all, []).examples), ["想法"], "none pinned: 自由创作's");
+});
+
+test("new projects, quick starts and slash picker exclude retired IDs and entire copywriting categories", async () => {
+  const h = harness(), page = h.page("agent");
+  const catalog = [...all, { id: "extra", category: "辅助加工" }, { id: "another", category: "文案提示词" }];
+  h.service("request").request = async () => catalog;
+  await page.loadSession();
+  const keep = ["general", "remake", "teardown", "remix"];
+  assert.deepEqual(json(page.data.skills.map(s => s.id)), keep);
+  const { skillState, quickStarts } = h.service("../pages/agent/skills");
+  const old = all.filter(s => !keep.includes(s.id)).map(s => ({ id: s.id, name: s.name }));
+  const recent = old.map(s => session({ skills: [s.id] }));
+  assert.deepEqual(json(quickStarts([...old, ...catalog], recent).map(s => s.id)), keep.slice(1));
+  for (const { id } of old) {
+    const state = skillState([...old, ...catalog], [id]);
+    assert.equal(state.pinnedSkills.length, 0);
+    assert.equal(state.skillPlaceholder, "");
+    assert.deepEqual(json(state.examples), ["想法"]);
+  }
+  page.input({ detail: { value: "/", cursor: 1 } });
+  assert.equal(page.data.skillsOpen, true);
+  assert.deepEqual(json(page.data.skillGroups.flatMap(g => g.items.map(s => s.id))), keep);
 });
 
 test("one tap selects a skill in the sheet or starts a project outside it", () => {
@@ -61,12 +86,12 @@ test("one tap selects a skill in the sheet or starts a project outside it", () =
   const actions = [];
   page.newProject = (e) => actions.push("new " + e.currentTarget.dataset.id);
   page.toggleSkill = async (e) => actions.push("pin " + e.currentTarget.dataset.id);
-  const choose = (pin) => page.selectSkill({ currentTarget: { dataset: { id: "review", pin } } });
+  const choose = (pin) => page.selectSkill({ currentTarget: { dataset: { id: "teardown", pin } } });
   choose(true);
   assert.equal(page.data.skillsOpen, false);
   choose(true); // late tap as the popup closes
   choose(false);
-  assert.deepEqual(actions, ["pin review", "new review"]);
+  assert.deepEqual(actions, ["pin teardown", "new teardown"]);
 });
 
 test("all available skills appear once in open groups, across selections and tool types", () => {
@@ -93,7 +118,7 @@ test("all available skills appear once in open groups, across selections and too
   const tree = nodes(render(page.data));
   const headers = tree.filter((n) => n.attr?.class === "category-title");
   assert.deepEqual(headers.map((n) => n.children[0]), [
-    "视频创作", "带货与广告", "图片设计", "复刻与拆解", "视频后期", "文案与辅助",
+    "视频创作", "带货与广告", "图片设计", "复刻与拆解", "视频后期",
   ]);
   const options = tree.filter((n) => n.attr?.bindtap === "selectSkill").map((n) => n.attr);
   assert.equal(tree.filter((n) => n.attr?.class === "option-check").length, 1);
@@ -104,10 +129,10 @@ test("all available skills appear once in open groups, across selections and too
     assert.equal(node.attr.style, "--skill-light:" + art.light);
   }
   const ids = (items) => items.map((a) => a["data-id"]).sort();
-  assert.deepEqual(ids(options), catalog.map((s) => s.id).sort());
+  assert.deepEqual(ids(options), ["general", "remake", "teardown", "remix", "store", "image", "subtitles", "remove-subtitles", "sound-music"].sort());
   assert.ok(options.every((a) => a["data-pin"] === true));
-  assert.deepEqual(ids(options.filter((a) => a.class.endsWith(" on"))), ["copy"]);
-  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "radio" && a.ariaChecked)), ["copy"]);
+  assert.deepEqual(ids(options.filter((a) => a.class.endsWith(" on"))), ["image"]);
+  assert.deepEqual(ids(options.filter((a) => a.ariaRole === "radio" && a.ariaChecked)), ["image"]);
   assert.deepEqual(ids(options.filter((a) => a.ariaRole === "button")), ["remake", "remove-subtitles", "sound-music", "subtitles"]);
   assert.deepEqual(tree.filter((n) => n.attr?.bindtap && n.attr.bindtap !== "selectSkill").map((n) => n.attr.bindtap), ["closeSkills"]);
   assert.deepEqual(json(page.data.session.data.skills), skills);
@@ -144,18 +169,18 @@ test("rapid selections replace one another, tapping again clears and failed chan
   page.setData({ skills: all, session: session({}), ...skillState(all, []) });
   const tap = (id) => page.toggleSkill({ currentTarget: { dataset: { id } } });
   tap("remake");
-  tap("optimize");
-  const saving = tap("copy");
-  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["copy"], "shown at once");
+  tap("teardown");
+  const saving = tap("remix");
+  assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["remix"], "shown at once");
   await saving;
-  assert.deepEqual(json(puts), [["remake"], ["optimize"], ["copy"]]);
-  await tap("copy");
+  assert.deepEqual(json(puts), [["remake"], ["teardown"], ["remix"]]);
+  await tap("remix");
   assert.deepEqual(json(page.data.session.data.skills), []);
   await tap("remake");
   fail = true;
   const errors = [];
   h.api.error = (e) => errors.push(e.message);
-  await tap("douyin");
+  await tap("teardown");
   assert.deepEqual(json(page.data.pinnedSkills.map((k) => k.id)), ["remake"], "put back");
   assert.equal(errors.length, 1);
 });

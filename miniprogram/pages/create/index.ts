@@ -15,7 +15,7 @@ import { chooseMention, promptWithout, clearMentions, cancelMention } from "./me
 import { cancelPreview } from "./reference-preview";
 import { referenceHandlers } from "./reference-ui";
 import { removeOrReplace } from "./replace";
-import { applyFeature, featureHandlers, featureModel, startFeatureScript } from "./feature";
+import { applyFeature, featureHandlers, featureModel } from "./feature";
 import { optimizeHandlers, restorePlanSource } from "./optimize";
 import { restoreEditorAssets, clearEditorAssets } from "../../utils/editor-assets";
 Page({
@@ -79,8 +79,7 @@ Page({
       });
       void this.restoreAssets(draft.assets || []);
     }
-    // The remake description waits for the models so it uses the real length.
-    void this.loadModels().then(() => startFeatureScript(this));
+    void this.loadModels();
     // After loadModels so it shares that /config request.
     showArt(this, (art) => ({ sourceArt: { image: art.srcImage, video: art.srcVideo, audio: art.srcAudio } }));
   },

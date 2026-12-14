@@ -5,6 +5,34 @@ import (
 	"testing"
 )
 
+func TestRemakeKeepsReferenceOnFollowup(t *testing.T) {
+	s := story(t)
+	original := s.turn("复刻@视频2，动作跟随原片", "source")
+	first := markedPlan(t.Context(), s, original, memoryPlan("参考@视频2，舞者抬手。"))
+	s.save(original, first)
+	system := func(q string) string {
+		body := map[string]any{"messages": []any{map[string]string{"role": "user", "content": q}}}
+		if err := chatHistory(t.Context(), s, s.turn(q), body, nil); err != nil {
+			t.Fatal(err)
+		}
+		return body["messages"].([]any)[0].(map[string]string)["content"]
+	}
+	if !strings.Contains(system("继续，只改一下结尾"), "【本轮参考复刻】") {
+		t.Fatal("reference mode lost in instructions")
+	}
+	for _, prompt := range []string{"编辑@视频2。舞者抬手。", "舞者抬手。"} {
+		got := markedPlan(t.Context(), s, s.turn("继续，只改一下结尾"), memoryPlan(prompt))
+		if !strings.Contains(got, "参考@视频2") || strings.Contains(got, "编辑@视频") || strings.Contains(got, `"editVideo"`) {
+			t.Errorf("lost reference on followup: %s", got)
+		}
+	}
+	for _, q := range []string{"继续，编辑原片", "继续，二创改编", "继续，做一张海报", "只用文字分镜，不带原片"} {
+		if strings.Contains(system(q), "【本轮参考复刻】") {
+			t.Errorf("wrongly inherited the previous mode for %q", q)
+		}
+	}
+}
+
 func TestAgentRoleBindingOnRevision(t *testing.T) {
 	for _, confirmed := range []bool{false, true} {
 		s := story(t)

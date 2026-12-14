@@ -95,7 +95,7 @@ test("the 一键复刻 preset needs its video and starts on a model that takes v
   assert.equal(featureModel([image, video], "ad").id, "i");
 });
 
-test("一键复刻 writes a shot-by-shot description from the original once", async () => {
+test("legacy 一键复刻 preserves the server prompt without starting a script", async () => {
   const h = harness(), sent = [];
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [{ id: "chat-1", kind: "chat" }] });
   h.service("jobs").submitInput = async (input) => { sent.push(input); return { id: "j1", status: "succeeded", result: "镜头1：……" }; };
@@ -108,13 +108,16 @@ test("一键复刻 writes a shot-by-shot description from the original once", as
   page.onLoad({ feature: "remake" });
   page.onShow();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(sent.length, 1);
-  assert.match(sent[0].prompt, /复刻编剧[^]*三分钟学会一道家常菜[^]*番茄炒蛋的秘诀[^]*约 23 秒[^]*生成时长为 10 秒[^]*@视频1/);
-  assert.equal(page.data.prompt, "镜头1：……");
+  assert.equal(page.data.featureScript, false);
+  assert.equal(page.data.remakeSource.duration, 23.4);
+  await page.aiScript();
+  await page.optimizePrompt();
+  assert.equal(page.data.prompt, "参考@视频1……");
+  assert.deepEqual(sent, []);
   assert.equal(h.storage.has("remake-source"), false);
   page.onShow();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(sent.length, 1, "only once");
+  assert.deepEqual(sent, []);
 });
 
 test("without a chat model the remake description is skipped quietly", async () => {
@@ -126,8 +129,7 @@ test("without a chat model the remake description is skipped quietly", async () 
   const page = h.page("create");
   page.visible = true;
   page.onLoad({ feature: "remake" });
-  const { startFeatureScript } = h.service("../pages/create/feature");
-  await startFeatureScript(page);
+  await page.aiScript();
   assert.deepEqual(sent, []);
   assert.deepEqual(toasts, []);
   assert.equal(h.storage.has("remake-source"), false);
@@ -142,18 +144,6 @@ test("an unsupported length takes the closest the model offers", () => {
   assert.equal(pick(7), 5);
   assert.equal(pick(9), 10);
   assert.equal(pick(10), 10);
-});
-
-test("the remake brief follows the video breakdown and swaps in the user's pictures", () => {
-  const h = harness();
-  const { remakeInstruction } = h.service("remake-brief");
-  const source = { title: "开箱口红", text: "", duration: 18, images: 2, breakdown: { summary: "深夜开箱", hook: "撕快递盒", structure: "开箱→试色→下单", sellingPoints: ["显白"], style: "手持暖光", music: "轻快", shots: [{ start: 0, end: 2.5, scene: "卧室书桌", action: "撕开快递", camera: "手持中景", speech: "" }, { start: 2.5, end: 6, scene: "镜前", action: "试色", camera: "特写", speech: "黄皮也能涂" }] } };
-  const text = remakeInstruction(source, 10, 500);
-  assert.match(text, /视频理解模型对原视频的拆解[^]*开头钩子：撕快递盒[^]*0–2.5秒｜场景：卧室书桌｜动作：撕开快递｜镜头：手持中景\n2.5–6秒[^]*台词\/口播：黄皮也能涂/);
-  // Pictures: an edit of the original (its first 10 s), no storyboard retold.
-  assert.match(text, /在原片上编辑[^]*生成时长为 10 秒（原视频更长时，编辑的是原片前 10 秒）[^]*编辑@视频1：把片中的商品或人物换成 @图片1、@图片2[^]*只按原片时间列出原台词/);
-  const plain = remakeInstruction({ title: "t", text: "文案", duration: 8 }, 5, 300);
-  assert.match(plain, /未能拆解画面[^]*文案：文案[^]*不要照搬原作者/);
 });
 
 test("剧情带货 shows template cases; 做同款 fills this editor (description, sample picture, settings) instead of leaving it", async () => {

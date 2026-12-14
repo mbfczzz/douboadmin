@@ -28,7 +28,7 @@ type facePlan struct {
 	} `json:"shots"`
 }
 
-// PrepareAgentVideoPlan binds a remake to its edit source and validates face
+// PrepareAgentVideoPlan binds a remake to its source and validates face
 // replacements before the reply is saved and shown as a generation card.
 func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
 	if AgentTextOnly(question) {
@@ -97,6 +97,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		if issue := checkSelectedSubjects(selected, question, plan, ref, have); issue != "" {
 			return issue
 		}
+		reference := remake && AgentReferenceRemake(question)
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
 		if edit && storyboardOnly(question) {
 			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
@@ -122,7 +123,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 				return issue
 			}
 			plan.EditVideo = "@" + source
-			prompt = videoEditPrompt(source, prompt, binding)
+			prompt = videoSourcePrompt(source, prompt, binding, reference)
 		} else if face {
 			prompt = binding + "\n" + prompt
 		}
@@ -135,7 +136,9 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
 		fields["prompt"], _ = json.Marshal(prompt)
-		if edit {
+		if reference {
+			delete(fields, "editVideo")
+		} else if edit {
 			fields["editVideo"], _ = json.Marshal(plan.EditVideo)
 		}
 		updated, _ := json.Marshal(fields)

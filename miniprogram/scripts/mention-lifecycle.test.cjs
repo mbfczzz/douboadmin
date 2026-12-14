@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const {harness}=require("./harness.cjs");
 const {fixture,project,file,tap}=require("./agent-ux-fixture.cjs");
 
-test("a missing measurement while the keyboard moves still gives both pickers a visible fallback",()=>{
+test("when layout is unavailable Agent opens locally and the creation page uses its fallback",()=>{
   for(const page of ["agent","create"]){
     const h=harness(),p=h.page(page);
     const photo={...file("actor"),label:"图片16"};
@@ -13,11 +13,14 @@ test("a missing measurement while the keyboard moves still gives both pickers a 
       select(){return this},boundingClientRect(){return this},exec(done){done([null,null])},
     });
     p.input({detail:{value:"角色@",cursor:3}});
-    p.promptKeyboard({detail:{height:310}});
+    if (page==="create") p.promptKeyboard({detail:{height:310}});
     assert.equal(p.data.mentionOpen,true,page);
     assert.equal(p.data.mentionReady,true,page);
-    const style=Object.fromEntries(p.data.mentionStyle.split(";").map(pair=>pair.split(":").map((v,i)=>i?parseFloat(v):v)));
-    assert.ok(style.top>=8 && style.top+style["max-height"]<=258,page);
+    if (page==="agent") assert.ok(!p.data.mentionStyle);
+    else {
+      const style=Object.fromEntries(p.data.mentionStyle.split(";").map(pair=>pair.split(":").map((v,i)=>i?parseFloat(v):v)));
+      assert.ok(style.top>=8 && style.top+style["max-height"]<=258,page);
+    }
     p.pickMention(tap({id:"actor",index:0}));
     assert.equal(p.data.prompt,page==="agent"?"角色@图片16 ":"角色@图片1 ");
     p.onUnload();

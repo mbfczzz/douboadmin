@@ -20,19 +20,40 @@ function setup(pins) {
   return { h, p, sent };
 }
 
-test("account links reach the selected account skill unchanged", async () => {
+test("old account-analysis pins clear before a chat without importing the account as a video", async () => {
   for (const prompt of ["分析这个账号 https://v.douyin.com/abc/", "https://www.douyin.com/user/abc"]) {
     const { h, p, sent } = setup(["douyin"]);
-    const reads = [];
+    const reads = [], saves = [];
+    h.service("agent").updateSession = async (id, version, data) => {
+      saves.push(Array.from(data.skills));
+      return { id, version: version + 1, data };
+    };
     h.api.request = async (path) => { reads.push(path); throw Error("unexpected import"); };
     p.setData({ prompt });
     await p.send();
+    assert.deepEqual(saves, [[]]);
+    assert.equal(p.data.pinnedSkills.length, 0);
     assert.deepEqual(reads, []);
     assert.equal(sent[0].prompt, prompt);
   }
-  const { accountRequest } = harness().service("../pages/agent/link");
-  assert.equal(accountRequest({ douyin: true }, "反推提示词 https://v.douyin.com/abc/"), false);
-  assert.equal(accountRequest({ remake: true }, "分析作者 https://v.douyin.com/abc/"), false);
+});
+
+test("a retired legacy skill cannot be silently sent when clearing it fails", async () => {
+  const { h, p, sent } = setup([]);
+  p.setData({ "session.data.skill": "copy", "session.data.skills": null, prompt: "原来的草稿" });
+  h.api.error = () => {};
+  let attempts = 0;
+  h.service("agent").updateSession = async (id, version, data) => {
+    assert.deepEqual(Array.from(data.skills), []);
+    if (++attempts === 1) throw Error("网络故障");
+    return { id, version: version + 1, data };
+  };
+  await p.send();
+  assert.equal(sent.length, 0);
+  assert.equal(p.data.prompt, "原来的草稿");
+  await p.send();
+  assert.equal(sent.length, 1);
+  assert.equal(attempts, 2);
 });
 
 test("older servers must acknowledge a single selection before sending a legacy project", async () => {
@@ -49,7 +70,7 @@ test("older servers must acknowledge a single selection before sending a legacy 
   assert.equal(sent.length, 0);
   assert.equal(p.data.prompt, "写发布文案");
   await p.send();
-  assert.deepEqual(saves, [["copy"], ["copy"]]);
+  assert.deepEqual(saves, [["remake"], ["remake"]]);
   assert.equal(sent.length, 1);
 });
 
@@ -61,13 +82,13 @@ test("rapid pin changes are persisted in order and sending waits for the last ac
   });
   p.setData({ prompt: "做电商主图" });
   p.toggleSkill(tap("poster"));
-  p.toggleSkill(tap("copy"));
+  p.toggleSkill(tap("remix"));
   const request = p.send();
   assert.equal(pending.length, 1);
   pending[0].finish();
   await next();
   assert.equal(sent.length, 0);
-  assert.deepEqual(pending[1].pins, ["copy"]);
+  assert.deepEqual(pending[1].pins, ["remix"]);
   assert.equal(pending[1].version, 2);
   pending[1].finish();
   await request;
@@ -76,20 +97,20 @@ test("rapid pin changes are persisted in order and sending waits for the last ac
 });
 
 test("a failed batch rolls back to acknowledged pins and keeps the draft unsent", async () => {
-  const { h, p, sent } = setup(["copy"]);
+  const { h, p, sent } = setup(["remix"]);
   h.service("agent").updateSession = async () => { throw Error("网络故障"); };
   h.api.error = () => {};
   p.setData({ prompt: "这句话不要丢失" });
   p.toggleSkill(tap("teardown"));
   p.toggleSkill(tap("poster"));
   await p.send();
-  assert.deepEqual(Array.from(p.data.session.data.skills), ["copy"]);
+  assert.deepEqual(Array.from(p.data.session.data.skills), ["remix"]);
   assert.equal(sent.length, 0);
   assert.equal(p.data.prompt, "这句话不要丢失");
 });
 
 test("a project switch during model lookup never delivers the old draft to the new project", async () => {
-  const { h, p, sent } = setup(["copy"]);
+  const { h, p, sent } = setup(["remix"]);
   let resolve;
   h.service("chat-model").chatModel = () => new Promise((done) => { resolve = done; });
   p.setData({ prompt: "给上个作品写文案" });
@@ -102,7 +123,7 @@ test("a project switch during model lookup never delivers the old draft to the n
 });
 
 test("a late chat response cannot append to another project or clear its attachments", async () => {
-  const { h, p } = setup(["copy"]);
+  const { h, p } = setup(["remix"]);
   let finish;
   h.api.submitInput = (input) => new Promise((done) => {
     finish = () => done({ id: "job", input, status: "queued" });

@@ -126,7 +126,5 @@ test("生成同款 offers the official Seedance models first: they mark pictures
   await page.loadRemakeModels();
   assert.equal(ids(page.data.remakeModels), "ark,relay,video-only");
   assert.equal(page.data.remakeModel, "ark");
-  const { remakeInstruction } = h.service("remake-brief");
-  const brief = remakeInstruction({ title: "t", text: "", duration: 10, images: 1, swaps: [{ name: "主角", kind: "person", look: "长发", ref: "@图片1" }] }, 10, 2000);
-  assert.match(brief, /编辑@视频1：仅将@视频1中的某人替换为@图片N中的人物[^]*脸部必须和@图片N完全一样，这是最重要的要求[^]*图片不作为开场画面/);
+  assert.equal(page.data.scriptModel, undefined);
 });

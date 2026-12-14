@@ -54,6 +54,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		return core.PrepareAgentVideoPlan(reply, question, have, attached...)
 	}
 	memory := projectMemory(ctx, s, j, names)
+	question = memory.VideoQuestion(pinned, j.Input.Prompt)
 	reply = memory.RestorePlan(reply, j.Input, question)
 	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
 	return memory.CheckPlanSources(reply, j.Input, have, current)

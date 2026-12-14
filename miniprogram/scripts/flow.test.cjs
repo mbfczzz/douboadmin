@@ -62,8 +62,9 @@ test("creation consumes backend models and capabilities without local demo fallb
 test("the template feed and category navigation come from the API", async () => {
   const h = connected(),
     page = h.page("templates");
-  const config = await (await fetch(origin + "/api/config")).json();
-  const response = await fetch(origin + "/api/templates");
+  const headers = h.service("client-capabilities").clientCapabilityHeaders;
+  const config = await (await fetch(origin + "/api/config", { headers })).json();
+  const response = await fetch(origin + "/api/templates", { headers });
   assert.equal(
     response.status,
     200,
@@ -72,10 +73,19 @@ test("the template feed and category navigation come from the API", async () => 
   const rows = await response.json();
   await page.load();
   await page.loadCategories();
-  assert.deepEqual(
-    Array.from(page.data.items, (r) => r.id),
-    rows.map((r) => r.id),
-  );
+  assert.equal(page.data.total, rows.length);
+  const expected = rows.map(r => r.id);
+  const ids = () => Array.from(page.data.items, r => r.id);
+  assert.deepEqual(ids(), expected.slice(0, 10));
+  while (page.data.hasMore) {
+    const before = page.data.items.length;
+    await page.load(true, true);
+    assert.equal(page.data.loadError, "");
+    assert.ok(page.data.items.length > before, "each page must add templates");
+    assert.deepEqual(ids(), expected.slice(0, page.data.items.length));
+  }
+  assert.deepEqual(ids(), expected);
+  assert.equal(new Set(ids()).size, rows.length);
   assert.ok(rows.every((r) => r.data.published && !r.data.deleted));
   assert.deepEqual(Array.from(page.data.categories), config.categories);
   assert.equal(page.data.loadError, "");

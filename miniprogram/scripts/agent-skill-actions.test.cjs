@@ -103,7 +103,8 @@ test("input guidance adapts to the material type, link capability and confirmed 
   };
   assert.equal(hint(["product"], [video]), "先加商品图，再说卖点");
   assert.equal(hint(["product"], [image]), "说说商品和卖点…");
-  assert.equal(hint(["product", "review"], [image]), "粘贴要检查的提示词…");
+  assert.equal(hint(["product", "review"], [image]), "说说商品和卖点…");
+  assert.equal(hint(["review"], [image]), "说说想怎么用这些素材");
   assert.equal(hint(["remake"], []), "请先添加视频");
   assert.match(hint(["remake"], [image, video]), /一键复刻/);
   assert.equal(hint([], [image]), "说说想怎么用这些素材");
