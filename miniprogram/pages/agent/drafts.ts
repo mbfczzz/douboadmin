@@ -6,8 +6,9 @@ type FileRef = Pick<Labelled,"id"|"label"|"fresh">;
 type Draft = { prompt: string; files: FileRef[]; editing: string };
 type Saved = { current: Draft; original?: Draft };
 type Page = {
-  data: { projectsReady?: boolean; session: {id:string} | null; attached: Labelled[]; prompt: string; editing: string; materials: Labelled[] };
+  data: { session: {id:string} | null; attached: Labelled[]; prompt: string; editing: string; materials: Labelled[] };
   account?: string;
+  homeDraftKey?: string;
   original?: Draft;
   refreshChatPrice?(delay?: number): Promise<void>;
   setData(data: Record<string, unknown>): void;
@@ -20,15 +21,16 @@ export function snapshot(page: Page): Draft {
 }
 
 export function saveDraft(page: Page) {
-  const { session, prompt, projectsReady } = page.data;
-  if (!session && !prompt && !projectsReady) return;
+  const { session, prompt } = page.data;
   const k = draftKey(session?.id || "new", page.account);
-  if (!k) return;
+  // The project list may be ready before a remembered project has opened.
+  if (!k || (!session && !prompt && page.homeDraftKey !== k)) return;
   const current = snapshot(page);
   try {
     if (current.prompt || current.files.length || current.editing) {
       wx.setStorageSync(k, { current, original: page.original });
     } else wx.removeStorageSync(k);
+    if (!session) page.homeDraftKey = k;
   } catch {
     wx.showToast({ title: "草稿未保存，设备空间不足", icon: "none" });
   }
@@ -50,6 +52,9 @@ function restore(saved: Draft | undefined, materials: Labelled[]) {
 
 export function resumeDraft(page: Page, id: string, materials: Labelled[]) {
   const k = draftKey(id);
+  // A refresh of the same home must respect edits, including a cleared input.
+  if (id === "new" && !page.data.session && k && page.homeDraftKey === k) return {};
+  page.homeDraftKey = id === "new" ? k : undefined;
   const saved = k ? wx.getStorageSync(k) as Saved | undefined : undefined;
   page.original = saved?.original;
   return { ...restore(saved?.current, materials), mentionOpen: false, undoQuick: false };

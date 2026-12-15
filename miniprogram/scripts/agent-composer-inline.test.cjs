@@ -20,11 +20,14 @@ const flat = n=>[n,...Array.from(n.children||[]).flatMap(flat)];
 const view = (name,data)=>flat(render(name)(vm.runInContext("("+JSON.stringify(data)+")",ctx)));
 const editor = p=>view(agent,p.data).find(n=>n.attr?.id==="composer").attr;
 
-test("two shortcuts appear below the real skill prompt only while empty",()=>{
+test("the home prompt stays single-line and empty project prompts show both shortcuts",()=>{
   const h=harness(),p=h.page("agent");
+  const home=editor(p);
+  assert.equal(home.hint,"");
+  assert.equal(view(input,{...home,height:22}).find(n=>n.tag==="wx-editor").attr.style,"height:22px");
   for(const state of [
-    {},
-    {session:project("a",[]),messages:[{id:"1",role:"user",text:"你好"}]},
+    {session:project("a",[])},
+    {messages:[{id:"1",role:"user",text:"你好"}]},
     {pinnedSkills:[{id:"knowledge",name:"知识解说"}]},
     {attached:[file("p1")],compactComposer:true}
   ]){

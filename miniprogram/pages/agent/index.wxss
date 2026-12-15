@@ -67,9 +67,6 @@
   font-size: 14px;
   color: var(--ui-muted);
 }
-.starters {
-  padding-bottom: 16px;
-}
 .starter-pressed {
   opacity: 0.72;
 }

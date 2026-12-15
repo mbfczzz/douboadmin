@@ -210,7 +210,7 @@ export async function join(page: Page, works: Material[], files: { path: string 
   if (!page.data.session) {
     const row = await createSession("general"); // a first upload starts a free project
     if (page.destroyed || page.data.session) return;
-    remember(row.id, true);
+    remember(row.id, page);
     page.setData({ session: { ...row, assets: [] } });
     void page.load?.(true);
   }

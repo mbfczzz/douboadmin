@@ -66,8 +66,7 @@ test("new projects, quick starts and slash picker exclude retired IDs and entire
   assert.deepEqual(json(page.data.skills.map(s => s.id)), keep);
   const { skillState, quickStarts } = h.service("../pages/agent/skills");
   const old = all.filter(s => !keep.includes(s.id)).map(s => ({ id: s.id, name: s.name }));
-  const recent = old.map(s => session({ skills: [s.id] }));
-  assert.deepEqual(json(quickStarts([...old, ...catalog], recent).map(s => s.id)), keep.slice(1));
+  assert.deepEqual(json(quickStarts([...old, ...catalog]).map(s => s.id)), ["general"]);
   for (const { id } of old) {
     const state = skillState([...old, ...catalog], [id]);
     assert.equal(state.pinnedSkills.length, 0);

@@ -24,7 +24,7 @@ test("older JS engines open the picker, parse a plan and renumber references wit
   const { quickStarts, skillState } = h.service("../pages/agent/skills");
   assert.equal(p.data.skillGroups.length, 0);
   assert.equal(skillState(catalog, ["poster"]).examples[0], "poster");
-  assert.equal(quickStarts(catalog, [row("p", ["copy"]), row("q", ["poster"])])[0].id, "poster");
+  assert.deepEqual(Array.from(quickStarts(catalog), (s) => s.id), ["product"]);
   const result = '已使用：生活 Vlog、开头钩子\n好。\n```plan\n{"kind":"video","prompt":"镜头1：@图片2","shots":[{"time":"0-5秒","scene":"窗边"}]}\n```';
   const [, answer] = h.service("../utils/chat").chatMessages([{ id: "j", input: { kind: "chat", prompt: "拍 Vlog" }, status: "succeeded", result }]);
   assert.deepEqual(Array.from(answer.used), ["生活 Vlog", "开头钩子"]);

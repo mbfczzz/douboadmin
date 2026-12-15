@@ -251,7 +251,7 @@ Page({
         const row = await createSession("general"); // a first message starts a free project
         if (this.destroyed || this.data.session) return;
         project = row.id;
-        remember(row.id, true);
+        remember(row.id, this);
         this.setData({ session: { ...row, assets: [] }, projects: [projectView(row, this.data.skills), ...this.data.projects] });
         await this.load(true); // adopt the new project before its first turn shows
       }

@@ -77,7 +77,7 @@ export const historyHandlers = {
       this.historyPage = 1;
       // Until history arrives, show this project's last conversation.
       const seen = session ? readView<ChatMessage[]>("agent:" + session.id, 24 * 60 * 60 * 1000) : undefined;
-      this.setData({ messages: seen || [], replying: false, hasOlder: false, ready: !!seen, bottom: seen?.length ? "m" + seen[seen.length - 1].id : "" });
+      this.setData({ messages: seen || [], replying: false, hasOlder: false, ready: !session || !!seen, bottom: seen?.length ? "m" + seen[seen.length - 1].id : "" });
     }
     if (!hasSession() || !session) {
       clearInterval(this.timer); // nothing to wait for without a project

@@ -42,6 +42,7 @@ type Page = Parameters<typeof saveDraft>[0] & {
   showSession(id: string, switching?: boolean, clearing?: boolean): Promise<void>;
   loadSession(): Promise<void>;
   projectRead?: number;
+  sheetRead?: number;
   chatCeiling?: number;
   pendingSkills?: Promise<void>;
   openRemake(): Promise<void>;
@@ -50,6 +51,7 @@ type Page = Parameters<typeof saveDraft>[0] & {
 
 const switchingBlocked = (d: Page["data"]) => d.busy || d.voiceBusy || d.starting || d.choosing;
 const emptyDraft = () => ({ ...materialData([]), attached: [], editing: "", undoQuick: false, mentionOpen: false });
+const usingHome = (d: Page["data"]) => !d.session && (d.prompt || d.starting || d.busy || d.voiceBusy);
 
 export const sessionHandlers = {
   // An attachment write can also return another device's skill change.
@@ -68,7 +70,11 @@ export const sessionHandlers = {
     if ((this.account && account !== this.account) || (!account && this.data.session)) {
       // Clear the previous user's private draft even if the next read fails.
       this.original = undefined;
-      this.setData({ projectsReady: false, projects: [], messages: [], prompt: "", projectsOpen: false, skillsOpen: false });
+      this.homeDraftKey = undefined;
+      this.setData({
+        projectsReady: false, projects: [], messages: [], prompt: "", projectsOpen: false, skillsOpen: false,
+        projectsError: "", priceHint: "", modelPrices: {}, modelsOpen: false,
+      });
       await this.showSession("", false, true);
       await this.load(true);
     }
@@ -76,37 +82,45 @@ export const sessionHandlers = {
     // Returning from the album fires onShow. A list from before the first
     // upload must not replace the project that upload just created.
     const previous = this.data.session;
-    const read = this.projectRead;
+    const read = this.projectRead = (this.projectRead || 0) + 1;
     const stale = () => this.destroyed || this.data.session !== previous || this.projectRead !== read || this.account !== account;
-    if (!account) {
-      const all = await skills(); // signed out: the picker still shows what can be made
-      if (!stale()) this.setData({ session: null, projects: [], starts: quickStarts(all, []), skills: all, ...skillHints(all), projectsReady: true, projectsError: "" });
-      return;
-    }
-    const [list, all] = await Promise.all([sessions(), skills()]);
-    if (stale()) return;
+    const projects = account ? sessions() : Promise.resolve<SessionRow[]>([]);
+    const result = await Promise.all([projects, skills()]).catch(err => {
+      if (!stale()) throw err;
+    });
+    if (!result || stale()) return;
+    const [list, all] = result;
+    patch(this, {
+      projectsReady: true, projectsError: "", projects: list.map(row => projectView(row, all)), skills: all,
+      ...(!previous ? { starts: quickStarts(all), ...skillHints(all) } : {}),
+    });
+    // Returning from login can race a card tap or the first message.
+    if (!account || usingHome(this.data)) return;
     const saved = remembered();
     // "new": the user went back to the skill picker and stays there.
     const mine = saved.user === sessionUserId();
     const id = mine && saved.id === "new" ? "" : mine && list.some((s) => s.id === saved.id) ? saved.id! : list[0]?.id;
-    patch(this, { projectsReady: true, projectsError: "", projects: list.map((row) => projectView(row, all)), skills: all, ...(this.data.session ? {} : skillHints(all)) });
     await this.showSession(id || "");
   },
   async showSession(this: Page, id: string, switching = false, clearing = false) {
     const mine = this.projectRead = (this.projectRead || 0) + 1;
     if (!id) {
       this.chatCeiling = 0;
-      this.setData({
-        session: null, ...emptyDraft(),
-        starts: quickStarts(this.data.skills, this.data.projects), ...skillHints(this.data.skills),
+      patch(this, {
+        session: null, projectsError: "", ...emptyDraft(),
+        starts: quickStarts(this.data.skills), ...skillHints(this.data.skills),
         ...(!clearing && (this.data.session || !this.data.prompt) ? resumeDraft(this, "new", []) : {}),
       });
       if (!clearing) void this.refreshChatPrice?.(150);
       return;
     }
     const previous = this.data.session;
-    const detail = await sessionDetail(id);
-    if (this.destroyed || mine !== this.projectRead || this.data.session !== previous || this.pendingSkills) return;
+    const stale = () => this.destroyed || mine !== this.projectRead || this.data.session !== previous ||
+      this.pendingSkills || (!switching && usingHome(this.data));
+    const detail = await sessionDetail(id).catch(err => {
+      if (!stale()) throw err;
+    });
+    if (!detail || stale()) return;
     if (previous?.id !== id && switching) saveDraft(this);
     remember(id);
     // Re-signed links for the same files would reload every picture on each visit.
@@ -146,9 +160,11 @@ export const sessionHandlers = {
   openProjects(this: Page) {
     if (this.data.starting || this.data.choosing) return;
     this.setData({ projectsOpen: true, newSkillsOpen: !this.data.projects.length });
-    void sessions()
-      .then((list) => !this.destroyed && this.setData({ projects: list.map((row) => projectView(row, this.data.skills)) }))
-      .catch(() => undefined);
+    const read = this.sheetRead = (this.sheetRead || 0) + 1;
+    void sessions().then(list => {
+      if (this.destroyed || !this.data.projectsOpen || this.sheetRead !== read) return;
+      this.setData({ projects: list.map(row => projectView(row, this.data.skills)) });
+    }).catch(() => undefined);
   },
   closeProjects(this: Page) {
     this.setData({ projectsOpen: false });
@@ -156,8 +172,8 @@ export const sessionHandlers = {
   async switchProject(this: Page, e: WechatMiniprogram.TouchEvent) {
     if (switchingBlocked(this.data)) return;
     this.setData({ projectsOpen: false });
-    await this.pendingSkills;
-    if (this.destroyed) return;
+    if (this.pendingSkills) await this.pendingSkills;
+    if (this.destroyed || switchingBlocked(this.data)) return;
     try {
       await this.showSession(e.currentTarget.dataset.id, true);
       await this.load(true);
@@ -173,20 +189,23 @@ export const sessionHandlers = {
     if (!skill) return;
     if (skill.id === "remake") return this.openRemake();
     const fresh = !this.data.session;
+    // A card tap supersedes any project detail still loading behind it.
+    this.projectRead = (this.projectRead || 0) + 1;
     this.setData({ projectsOpen: false, starting: true });
     try {
       const row = await createSession(skill.id);
       if (this.destroyed) return;
       if (!fresh) saveDraft(this);
       this.original = undefined;
-      remember(row.id, fresh);
+      remember(row.id, fresh ? this : undefined);
       this.chatCeiling = 0;
       // A new project starts with an empty draft (no attachments or edit from the last one).
       const prompt = fresh && this.data.prompt.trim() ? this.data.prompt : skill.starter || "";
       const session = { ...row, assets: [] };
       this.setData({ session, ...emptyDraft(), ...skillHints(this.data.skills, session), prompt });
       void this.refreshChatPrice?.(150);
-      this.setData({ projects: [projectView(row, this.data.skills), ...this.data.projects] });
+      const others = this.data.projects.filter(p => p.id !== row.id);
+      this.setData({ projects: [projectView(row, this.data.skills), ...others] });
       await this.load(true);
       this.poll();
     } catch (err) {
@@ -249,7 +268,7 @@ export const sessionHandlers = {
       await updateSession(row.id, row.version, { deleted: true });
       forgetDraft(row.id);
       const projects = this.data.projects.filter((p) => p.id !== row.id);
-      this.setData({ projects, starts: quickStarts(this.data.skills, projects) });
+      this.setData({ projects });
       if (this.data.session?.id === row.id) {
         await this.showSession(projects[0]?.id || "");
         await this.load(true);

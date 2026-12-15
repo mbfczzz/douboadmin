@@ -123,16 +123,77 @@ test("small screens cap visible lines and the compiled counter agrees with the U
   }
 });
 
-test("home opens four available skills with recent projects first, without auxiliary or duplicate entries", async () => {
+test("the original four home cards keep their order after a project, with all skills in the picker", async () => {
   const h = harness(), p = h.page("agent");
-  const { quickStarts, skillState } = h.service("../pages/agent/skills");
-  const ids = (rows) => Array.from(quickStarts(skills, rows), (s) => s.id);
-  assert.deepEqual(ids([]), ["remake", "teardown", "product", "portrait"]);
+  const { skillState } = h.service("../pages/agent/skills");
+  const catalog = [...skills, { id: "image", name: "图片创作" }, skills[0]];
   const projects = [row(["hook", "missing", "poster"]), row(["poster", "store"])];
-  p.setData({ skills, ...skillState(skills), projects, ready: true, projectsReady: true });
-  await p.showSession("");
-  assert.deepEqual(buttons(p.data, "newProject").map((o) => o.id), ["poster", "store", "remake", "teardown"]);
+  p.setData({ skills: catalog, ...skillState(catalog), projects, session: projects[0], ready: true, projectsReady: true });
+  assert.deepEqual(buttons(p.data, "newProject"), []);
   assert.deepEqual(buttons(p.data, "addMaterial").map((o) => o.kind), ["image", "video"]);
+  p.load = async () => {};
+  await p.startOver();
+  assert.deepEqual(buttons(p.data, "newProject").map((o) => o.id), ["product", "store", "image", "general"]);
+  assert.deepEqual(buttons(p.data, "addMaterial"), []);
+  assert.deepEqual(buttons(p.data, "selectSkill"), []);
+  p.input({ detail: { value: "/", cursor: 1 } });
+  assert.ok(buttons(p.data, "selectSkill").some((o) => o.id === "remake"));
+});
+
+test("first visit renders the original welcome, card captions, photos and single-line prompt", async () => {
+  const h = harness(), p = h.page("agent");
+  const catalog = [...skills, { id: "image", name: "图片创作" }];
+  h.service("request").request = async (path) => path === "/agent/skills" ? catalog : [];
+  const art = { product: "p.jpg", store: "s.jpg", image: "i.jpg", general: "g.jpg" };
+  p.setData({ ready: true, art, priceHint: "每轮最多约 0.35 积分" });
+  await p.loadSession();
+  const tree = nodes(render(vm.runInContext("(" + JSON.stringify(p.data) + ")", ctx)));
+  const byClass = (name) => tree.filter((n) => n.attr?.class === name);
+  assert.equal(byClass("headline")[0].children.join(""), "选一个开始创作");
+  assert.deepEqual(byClass("starter-hint").map((n) => n.children.join("")), [
+    "上传商品图，生成带剧情的种草视频", "门头、环境、菜品照片编排成探店短片",
+    "海报、主图、场景图，可带参考图", "说说想法，一起策划视频或图片",
+  ]);
+  assert.deepEqual(byClass("starter-photo").map((n) => n.attr.src), Object.values(art));
+  assert.equal(byClass("bar-note")[0].children.join(""), p.data.priceHint);
+  const composer = tree.find((n) => n.attr?.id === "composer").attr;
+  assert.equal(composer.placeholder, "说说你的创作想法…");
+  assert.equal(composer.hint, "");
+  p.openProjects();
+  assert.ok(buttons(p.data, "selectSkill").some((o) => o.id === "portrait"));
+  p.closeProjects();
+  p.load = async () => {};
+  p.poll = () => {};
+  h.service("agent").createSession = async (skill) => ({
+    id: "new-" + skill, version: 1, data: { skill, title: skill, assets: [] },
+  });
+  for (const { id } of buttons(p.data, "newProject")) {
+    await p.newProject(event({ id }));
+    assert.equal(p.data.session.data.skill, id);
+    assert.deepEqual(buttons(p.data, "newProject"), []);
+    assert.deepEqual(Array.from(p.data.pinnedSkills, (s) => s.id), id === "general" ? [] : [id]);
+    await p.startOver();
+    assert.equal(buttons(p.data, "newProject").length, 4);
+  }
+  p.onUnload();
+});
+
+test("reopening Agent respects the selected project, falls back to the latest, and remembers New", async () => {
+  const h = harness(), p = h.page("agent"), api = h.service("agent");
+  await h.api.signIn();
+  const { remember } = h.service("../pages/agent/remember");
+  const list = ["latest", "selected"].map((id) => ({ ...row(["store"]), id }));
+  api.skills = async () => [...skills, { id: "image", name: "图片创作" }];
+  api.sessions = async () => list;
+  api.sessionDetail = async (id) => list.find((s) => s.id === id);
+  p.setData({ ready: true });
+  for (const [saved, wanted] of [["selected", "selected"], ["deleted", "latest"], ["new", null]]) {
+    remember(saved);
+    await p.loadSession();
+    assert.equal(p.data.session?.id || null, wanted);
+    assert.equal(buttons(p.data, "newProject").length, wanted ? 0 : 4);
+  }
+  p.onUnload();
 });
 
 test("the composer suggests relevant actions only, respecting the catalog, pin limit, voice and draft", () => {

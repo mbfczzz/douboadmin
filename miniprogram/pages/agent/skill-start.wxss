@@ -2,34 +2,44 @@
   justify-content: center;
   padding-bottom: 16px;
 }
-.skill-start {
+.starters {
   display: flex;
-  gap: 12px;
-  margin: 16px 0 6px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--ui-border);
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 6px;
 }
-.start-item {
-  flex: 1;
-  min-width: 0;
-  max-width: 96px;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 20px;
-  text-align: center;
-  color: var(--ui-text);
+.starter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--ui-surface);
+  color: var(--ui-muted);
 }
 .start-cover {
-  position: relative;
-  width: 100%;
-  padding-top: 100%;
-  margin-bottom: 8px;
+  width: 52px;
+  height: 52px;
+  flex: none;
 }
 .start-cover .skill-photo {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: 14px;
+  border-radius: 12px;
+}
+.starter-copy {
+  flex: 1;
+  min-width: 0;
+}
+.starter-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+.starter-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ui-muted);
 }
 .tip-upload,
 .skill-action {
@@ -73,8 +83,8 @@
 @media (max-width: 374px) {
   .with-audio .attach-btn .gl, .with-audio .attach-btn t-icon { display: none; }
   .with-audio .attach-btn { padding: 0 7px; }
-  .skill-start, .skill-actions { gap: 6px; }
-  .start-item, .skill-action { font-size: 12px; }
+  .skill-actions { gap: 6px; }
+  .skill-action { font-size: 12px; }
 }
 @media (max-height: 640px) {
   .composer.has-bar { margin: 5px 12px 8px; }

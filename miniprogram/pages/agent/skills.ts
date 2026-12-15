@@ -51,20 +51,20 @@ export function pinnedOf(s?: SessionRow | null, all?: Skill[]): string[] {
   return single(savedPins(s), all);
 }
 
-// Reuse the last projects' choices without saving a separate usage history.
-const labels: Record<string, string> = {
-  remake: "做同款", teardown: "拆解视频", product: "带货视频", portrait: "拍写真",
-  poster: "做主图", store: "拍探店",
-};
 const isVideoTool = (id: string) => id === "subtitles" || id === "remove-subtitles" || id.startsWith("sound-");
-export function quickStarts(all: Skill[], projects: SessionRow[]) {
-  const options = all.filter((s) => visibleSkill(s) && s.output !== "辅助" && s.id !== "general" && !isVideoTool(s.id));
-  const recent = Array.from(new Set(collect(projects, (p) => pinnedOf(p, all)))).filter((id) => options.some((s) => s.id === id));
-  const ids = new Set([...recent.slice(0, 2), "remake", "teardown", "product", "portrait", ...options.map((s) => s.id)]);
-  return collect(Array.from(ids), (id) => {
-    const s = options.find((skill) => skill.id === id);
-    return s ? [{ id, name: s.name, label: labels[id] || s.name, icon: s.icon }] : [];
-  }).slice(0, 4);
+
+// The home cards keep their original order and longer descriptions.
+const homeCards = [
+  ["product", "上传商品图，生成带剧情的种草视频"],
+  ["store", "门头、环境、菜品照片编排成探店短片"],
+  ["image", "海报、主图、场景图，可带参考图"],
+  ["general", "说说想法，一起策划视频或图片"],
+];
+export function quickStarts(all: Skill[]) {
+  return collect(homeCards, ([id, hint]) => {
+    const skill = all.find((s) => s.id === id && visibleSkill(s));
+    return skill ? [{ id, name: skill.name, icon: skill.icon, hint }] : [];
+  });
 }
 
 // Group related skills for display only. Keep the server's order within
