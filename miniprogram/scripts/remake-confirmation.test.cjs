@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prepare, tick } = require("./remake-fixture.cjs");
+const { prepare, tick, chooseSpec } = require("./remake-fixture.cjs");
 
 for (const agent of [false, true]) {
   test((agent ? "Agent" : "standalone") + " remake uses only the server prompt even with a paid chat model", async () => {
@@ -23,7 +23,7 @@ for (const agent of [false, true]) {
 
 test("changing duration and adding or removing a picture only requests new briefs", async () => {
   const { h, task, requests, videos } = await prepare();
-  await task.changeRemakeSpec({ currentTarget: { dataset: { index: 0 } }, detail: { value: 0 } });
+  await chooseSpec(task, "duration", 0);
   await tick();
   assert.match(task.data.remakePrompt, /0–5秒/);
   h.api.chooseReferenceFile = async () => ({ path: "photo" });
@@ -89,4 +89,16 @@ test("hidden pages cannot submit video from a late confirmation", async () => {
   dialogs[0].resolve(true);
   await pending;
   assert.equal(posts.length, 0);
+});
+
+test("returning to the same task does not revive a pending payment confirmation", async () => {
+  const { task, dialogs, posts } = await videoFlow();
+  const pending = task.generateRemake();
+  await tick();
+  task.onHide();
+  task.visible = true;
+  dialogs[0].resolve(true);
+  await pending;
+  assert.equal(posts.length, 0);
+  assert.equal(task.data.busy, false);
 });

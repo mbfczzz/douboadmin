@@ -19,6 +19,7 @@ export interface ModelSettings {
   ideas?: string[];
   maxPromptChars?: number;
   videoBillingMode?: "duration" | "per_request";
+  remakeVideoEditEnabled?: boolean;
   referenceVideoBillingEnabled?: boolean;
   referenceVideoPricePercent?: number;
   // 参考视频总时长限制: the server refuses reference videos longer together.

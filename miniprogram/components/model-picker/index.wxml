@@ -1,4 +1,4 @@
-<view wx:if="{{current&&variant!=='sheet'}}" class="mp-row" bindtap="show" hover-class="{{models.length>1&&!disabled?'mp-pressed':''}}" aria-role="button" aria-disabled="{{disabled||models.length<2}}" aria-label="{{'模型：'+current.label+(models.length>1?'，点按更换':'')}}">
+<view wx:if="{{current&&variant!=='sheet'&&variant!=='options'}}" class="mp-row" bindtap="show" hover-class="{{models.length>1&&!disabled?'mp-pressed':''}}" aria-role="button" aria-disabled="{{disabled||models.length<2}}" aria-label="{{'模型：'+current.label+(models.length>1?'，点按更换':'')}}">
   <image wx:if="{{current.iconURL}}" class="mp-logo" src="{{current.iconURL}}" mode="aspectFit" />
   <t-icon wx:else name="app" size="18" />
   <text class="mp-name">{{current.label}}</text>
@@ -6,7 +6,7 @@
   <t-icon wx:if="{{models.length>1}}" name="chevron-down" size="14" />
 </view>
 <t-popup wx:if="{{variant!=='trigger'}}" visible="{{open}}" placement="bottom" bind:visible-change="hide">
-  <view class="mp-sheet">
+  <view class="mp-sheet {{variant==='options'?'mp-choices':''}}">
     <view class="mp-head">
       <text>{{title}}</text>
       <view class="mp-close" bindtap="hide" hover-class="mp-pressed" aria-role="button" aria-label="关闭">
@@ -18,7 +18,7 @@
         data-id="{{item.id}}" bindtap="pick" hover-class="mp-highlight" hover-stay-time="80"
         aria-role="radio" aria-checked="{{item.id===current.id}}" aria-label="{{item.label+(item.description?'，'+item.description:'')+(item.id===current.id?'，已选中':'')}}">
         <image wx:if="{{item.iconURL}}" class="mp-icon" src="{{item.iconURL}}" mode="aspectFit" />
-        <view wx:else class="mp-icon mp-fallback"><t-icon name="app" size="21" /></view>
+        <view wx:elif="{{item.iconName||variant!=='options'}}" class="mp-icon mp-fallback"><t-icon name="{{item.iconName||'app'}}" size="21" /></view>
         <view class="mp-copy">
           <text class="mp-option-name">{{item.label}}</text>
           <text wx:if="{{item.description}}" class="mp-desc">{{item.description}}</text>

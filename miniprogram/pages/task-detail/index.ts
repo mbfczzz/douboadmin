@@ -16,6 +16,7 @@ import type { Job, Row, Asset } from "../../services/types";
 import { confirmBudget } from "../../services/business";
 import { assetViews } from "./assets";
 import { remakeHandlers } from "./remake";
+import { specHandlers, specState } from "./remake-options";
 import { draftHandlers, draftState } from "./remake-draft";
 import { swapHandlers } from "./swap";
 import { takeRemake } from "../../services/remake-entry";
@@ -23,13 +24,14 @@ import type { RemakeEntry } from "../../services/remake-entry";
 import type { SwapRow } from "./swap";
 Page({
   ...remakeHandlers,
+  ...specHandlers,
   ...draftHandlers,
   ...swapHandlers,
   data: {
     ...draftState,
+    ...specState,
     remakeLabels: {} as Record<string, string>,
     candidateCount: 0,
-    remakeSpecs: [] as ReturnType<typeof import("./remake-plan").remakeSpecs>,
     audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
     audioLength: 0,
     job: null as ReturnType<typeof jobView> | null,
@@ -62,6 +64,7 @@ Page({
   retryApproval: undefined as number | undefined,
   destroyed: false,
   visible: true,
+  remakeVisit: 0,
   onLoad(o: Record<string, string>) {
     this.id = o.id;
     this.entry = takeRemake(o.id);
@@ -104,6 +107,7 @@ Page({
   },
   onHide() {
     this.visible = false;
+    this.remakeVisit++;
     clearInterval(this.timer);
   },
   onUnload() {

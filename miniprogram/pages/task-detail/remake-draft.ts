@@ -18,8 +18,9 @@ export type DraftPage = {
   draftPlan?: RemakePlan;
   dirtyDraft?: boolean;
   visible: boolean;
+  remakeVisit: number;
   destroyed: boolean;
-  setData(data: Record<string, unknown>): void;
+  setData(data: Record<string, unknown>, done?: () => void): void;
 };
 
 // Only generated text passes through here. Leave user edits and quoted dialogue intact.
@@ -34,10 +35,10 @@ export function setDraft(page: DraftPage, value: string) {
 }
 
 export async function allowDraftChange(page: DraftPage) {
-  const current = currentRemake(page);
+  const current = currentRemake(page, true);
   const plan = page.draftPlan, prompt = page.data.remakePrompt;
   const ok = await ask({ title: "更新复刻提示词？", content: "切换复刻方式、模型、素材或时长会重新编写提示词，当前手动修改将被替换。", confirmText: "继续", cancelText: "保留修改" });
-  return ok && current() && page.visible && !remakeBusy(page.data) && page.draftPlan?.key === plan?.key && page.data.remakePrompt === prompt;
+  return ok && current() && !remakeBusy(page.data) && page.draftPlan?.key === plan?.key && page.data.remakePrompt === prompt;
 }
 
 export function validateDraft(text: string, plan: RemakePlan, source: "base" | "manual") {
@@ -55,11 +56,14 @@ export function remakeBusy(d: DraftPage["data"]) {
   return d.busy || d.rebreaking || d.swapUploading >= 0;
 }
 
-export function currentRemake(page: DraftPage) {
+// An album pick survives onHide. A sheet or confirmation belongs to one visit.
+export function currentRemake(page: DraftPage, sameVisit = false) {
   const job = page.data.job, owner = job?.userId || sessionUserId();
+  const visit = page.remakeVisit;
   return () => {
     const now = page.data.job;
-    return !page.destroyed && now?.status === "succeeded" && !now.deleted &&
+    return (!sameVisit || page.visible && visit === page.remakeVisit) &&
+      !page.destroyed && now?.status === "succeeded" && !now.deleted &&
       now.id === job?.id && now.resultAssetId === job.resultAssetId && owner === sessionUserId();
   };
 }

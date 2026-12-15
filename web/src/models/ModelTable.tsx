@@ -49,6 +49,9 @@ export default function ModelTable({
                   <div>
                     <b>{r.data.name}</b>
                     <div className="model-display-badges">
+                      {r.data.kind === "video" && r.data.settings?.remakeVideoEditEnabled && (
+                        <small className="official" title="一键复刻已开启视频编辑">视频编辑</small>
+                      )}
                       {officialModel(r.data) && (
                         <small
                           className="official"

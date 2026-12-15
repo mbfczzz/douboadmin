@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { prepare, tick } = require("./remake-fixture.cjs");
+const { prepare, tick, chooseSpec } = require("./remake-fixture.cjs");
 
 async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }) {
   const f = await prepare({ agent });
@@ -25,10 +25,7 @@ async function setup(agent = false, options = { seconds: 10, models: { video: 2 
   task.data.assets = ["face", "cup"].map(id => ({ id, isImage: true, data: { type: "image/jpeg", size: 20 } }));
   await task.loadRemakeModels();
   const spec = key => task.data.remakeSpecs.find(s => s.key === key);
-  const select = (key, index) => task.changeRemakeSpec({
-    currentTarget: { dataset: { index: task.data.remakeSpecs.indexOf(spec(key)) } },
-    detail: { value: String(index) },
-  });
+  const select = (key, index) => chooseSpec(task, key, index);
   return { ...f, requests, spec, select };
 }
 

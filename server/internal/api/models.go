@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -61,6 +62,30 @@ func (a *Server) models(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, out)
 }
 
+func (a *Server) checkRemakeEditSetting(ctx context.Context, original core.Model, settings core.ModelSettings) error {
+	if settings.RemakeVideoEdit == nil || !*settings.RemakeVideoEdit {
+		return nil
+	}
+	next := original
+	next.Settings = settings
+	next = next.Effective()
+	if !next.RemakeEditEnabled() || !slices.Contains(next.ReferenceTypes, "video") {
+		return errors.New("一键复刻视频编辑需要中转视频模型，并启用全能参考和参考视频")
+	}
+	// Unrelated operations, including taking a model offline, must not
+	// depend on the current availability of Managed.
+	if !original.RemakeEditEnabled() {
+		cards := a.editCatalog(ctx, true)
+		if cards == nil {
+			return errors.New("暂时无法核实中转站的视频编辑能力，请稍后再试")
+		}
+		if cards[original.Key] == nil {
+			return errors.New("中转站未提供原生视频编辑能力，请核对线路和中转站版本")
+		}
+	}
+	return nil
+}
+
 func (a *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Version int64      `json:"version"`
@@ -80,6 +105,10 @@ func (a *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := in.Data
+	// A pre-upgrade admin client may omit the field when saving other settings.
+	if d.Settings.RemakeVideoEdit == nil {
+		d.Settings.RemakeVideoEdit = m.Settings.RemakeVideoEdit
+	}
 	if err := d.Settings.Validate(m); err != nil {
 		fail(w, 400, err.Error())
 		return
@@ -90,6 +119,10 @@ func (a *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Published && (!m.Supported() || !m.Available) {
 		fail(w, 400, "此模型暂不能上架到小程序")
+		return
+	}
+	if err := a.checkRemakeEditSetting(r.Context(), m, d.Settings); err != nil {
+		fail(w, 400, err.Error())
 		return
 	}
 	// Upstream keys and capability definitions cannot be forged by an admin form.

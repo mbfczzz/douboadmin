@@ -42,6 +42,7 @@ export function remakeOriginal(job: Job): RemakeOriginal {
 export type EditOptions = {
   seconds: number;
   models: Record<string, number>;
+  imageSizeMB?: Record<string, number>;
   resolutions?: Record<string, string[]>;
   promptLimits?: Record<string, number>;
 };

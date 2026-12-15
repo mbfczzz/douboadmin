@@ -116,13 +116,14 @@
         </block>
       </view>
       <view wx:if="{{remakeSpecs.length}}" class="remake-specs">
-        <picker wx:for="{{remakeSpecs}}" wx:key="key" range="{{item.labels}}" value="{{item.index}}" data-index="{{index}}" bindchange="changeRemakeSpec"
-          disabled="{{item.values.length<2||busy||draftLoading||rebreaking||swapUploading>=0}}" aria-label="{{item.label+item.text}}">
-          <view class="remake-spec">{{item.text}}<t-icon wx:if="{{item.values.length>1}}" name="chevron-down" size="13" /></view>
-        </picker>
+        <view wx:for="{{remakeSpecs}}" wx:key="key" class="remake-spec" data-key="{{item.key}}" bindtap="openRemakeSpec"
+          aria-role="{{item.values.length>1?'button':'text'}}" aria-label="{{item.label+'，'+item.text}}"
+          aria-disabled="{{item.values.length<2||busy||draftLoading||rebreaking||swapUploading>=0}}">
+          {{item.text}}<t-icon wx:if="{{item.values.length>1}}" name="chevron-down" size="13" />
+        </view>
       </view>
       <view class="remake-ready">
-        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" title="生成同款用的模型" disabled="{{busy||rebreaking||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
+        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" scope="{{job.id+remakeSpecs[0].value}}" title="{{remakeSpecs[0].value==='video_edit'?'视频编辑模型':'生成同款用的模型'}}" disabled="{{busy||rebreaking||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
         <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||swapUploading>=0||loadingAssets||assetError||draftLoading||draftError||!remakePrompt||remakeCount>remakeLimit}}" bindtap="generateRemake">生成同款</button>
       </view>
     </block>
@@ -180,5 +181,8 @@
   </view>
 </view>
 <ui-dialog id="ui-dialog" />
+<model-picker wx:if="{{remakeSpecs.length}}" id="remake-options" variant="options"
+  models="{{specMenu.items}}" value="{{specMenu.value}}" title="{{specMenu.title}}" scope="{{job.id+remakeModel}}"
+  disabled="{{busy||draftLoading||rebreaking||swapUploading>=0}}" bind:change="changeRemakeSpec" />
 <choice-sheet id="choice-sheet" />
 <audio-recorder show="{{!!audioSrc}}" max="{{0}}" src="{{audioSrc}}" length="{{audioLength}}" bind:close="closeAudio" />

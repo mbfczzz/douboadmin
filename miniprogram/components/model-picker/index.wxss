@@ -127,3 +127,36 @@
   color: var(--ui-on-brand);
   box-shadow: none;
 }
+.mp-choices {
+  padding: 4px 16px 16px;
+}
+.mp-choices .mp-head {
+  padding: 0;
+  margin: 0 -8px 4px 4px;
+}
+.mp-choices .mp-option {
+  min-height: 48px;
+  padding: 13px 14px;
+}
+.mp-choices .mp-option + .mp-option {
+  margin-top: 6px;
+}
+.mp-choices .mp-fallback {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  color: var(--ui-link);
+}
+.mp-choices .on .mp-fallback {
+  color: var(--ui-brand);
+  background: #00c8dc1c;
+}
+.mp-choices .mp-desc {
+  line-height: 18px;
+}
+/* Keep the heading, close button and safe area outside the scrolling list. */
+@media (max-height: 360px) {
+  .mp-choices .mp-list {
+    max-height: calc(100vh - 118px - env(safe-area-inset-bottom));
+  }
+}

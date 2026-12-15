@@ -10,11 +10,12 @@ func TestVideoEditorsRespectManagedRestrictions(t *testing.T) {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`[
 			{"id":"noedit","modality":"video","params_schema":{"modes":["omni_ref"],"video_edit":false}},
-			{"id":"blocked","modality":"video","params_schema":{"video_edit":true,"ref_limits":{"videos":0}}},
-			{"id":"noimage","modality":"video","params_schema":{"video_edit":true},"managed_constraints":{"omniRefImageEnabled":false}},
-			{"id":"a","modality":"video","params_schema":{"video_edit":true,"duration":["4s","15s"],"resolution":["720p","1080p"],"ref_limits":{"image":4}},
+			{"id":"reference-only","modality":"video","params_schema":{"video_edit":true}},
+			{"id":"blocked","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true,"ref_limits":{"videos":0}}},
+			{"id":"noimage","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true},"managed_constraints":{"omniRefImageEnabled":false}},
+			{"id":"a","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true,"duration":["4s","15s"],"resolution":["720p","1080p"],"ref_limits":{"image":4}},
 			 "managed_constraints":{"refLimits":{"omniRef.imageCount":2},"durations":["4s",10,16],"resolutions":["720P"]}},
-			{"id":"b","modality":"video","params_schema":{"video_edit":true,"resolution_by_mode":{"video_edit":["1080p"]}},
+			{"id":"b","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true,"resolution_by_mode":{"video_edit":["1080p"]}},
 			 "managed_constraints":{"min_duration":3,"max_duration":12,"max_images":4,"max_total":3}}
 		]`))
 	}))

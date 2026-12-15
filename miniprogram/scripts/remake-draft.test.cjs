@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { harness } = require("./harness.cjs");
+const { chooseSpec } = require("./remake-fixture.cjs");
 
 const tick = () => new Promise(setImmediate);
 const tap = (index) => ({ currentTarget: { dataset: { index } } });
@@ -97,8 +98,7 @@ test("ready task uses the server draft without a chat request; only Generate cli
   assert.equal(drafts.length, 1);
   assert.deepEqual(calls, []);
   assert.equal(p.data.remakeCount, Array.from(p.data.remakePrompt).length);
-  const resolution = p.data.remakeSpecs.findIndex((s) => s.key === "resolution");
-  await p.changeRemakeSpec({ ...tap(resolution), detail: { value: "1" } });
+  await chooseSpec(p, "resolution", 1);
   assert.equal(drafts.length, 1);
   await p.generateRemake();
   assert.equal(videos.length, 1);
@@ -137,7 +137,7 @@ test("cancelling a change keeps the user's edits", async () => {
   const { p, calls, enter } = fixture();
   await enter();
   p.editRemakePrompt({ detail: { value: "保留手写文字" } });
-  await p.changeRemakeSpec({ ...tap(0), detail: { value: "0" } });
+  await chooseSpec(p, "duration", 0);
   await tick();
   assert.equal(p.data.remakePrompt, "保留手写文字");
   assert.equal(p.data.remakeSpecs[0].value, 10);
@@ -168,9 +168,7 @@ test("a late draft never replaces a newer selection; no chat model still allows 
 test("changing the duration refreshes the timed draft and generation uses the displayed choices", async () => {
   const { p, videos, drafts, enter } = fixture({ chat: false });
   await enter();
-  const change = (key, index) => p.changeRemakeSpec({
-    ...tap(p.data.remakeSpecs.findIndex((spec) => spec.key === key)), detail: { value: String(index) },
-  });
+  const change = (key, index) => chooseSpec(p, key, index);
   await change("duration", 0);
   assert.equal(drafts.at(-1).seconds, 5);
   await change("ratio", 0);

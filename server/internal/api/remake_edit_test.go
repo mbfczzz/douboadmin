@@ -29,9 +29,9 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{"data":[
-				{"id":"sd","modality":"video","params_schema":{"video_edit":true,"modes":["omni_ref"],"duration":["4s","15s"],"ref_limits":{"image":2}},
+				{"id":"sd","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true,"modes":["omni_ref"],"duration":["4s","15s"],"ref_limits":{"image":2}},
 				 "managed_constraints":{"maxPromptChars":500,"refLimits":{"omniRef.imageSizeMB":1}}},
-				{"id":"regular","modality":"video","params_schema":{"modes":["omni_ref"]}}
+				{"id":"regular","modality":"video","params_schema":{"video_edit":true,"modes":["omni_ref"]}}
 			]}`))
 		case "POST /managed/openapi/v1/generations":
 			submissions.Add(1)
@@ -55,7 +55,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		}
 	}
 	for _, key := range []string{"sd", "regular"} {
-		put("models", "local-"+key, core.Model{ID: "local-" + key, Key: key, Kind: "video", Published: true, Available: true,
+		put("models", "local-"+key, core.Model{ID: "local-" + key, Name: key, Key: key, Kind: "video", Published: true, Available: true,
 			ReferenceTypes: []string{"video", "image"}, Modes: []string{"omni_ref"}, Durations: []int{9, 10}, Ratios: []string{"9:16"},
 			Resolutions: []string{"720p"}, Settings: core.ModelSettings{ReferenceVideoBilling: true,
 				PriceMatrix: map[string]map[string]float64{"10s": {"720p": 60}, "9s": {"720p": 54}}}})
@@ -82,6 +82,33 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	if w := call(a, "GET", path, other, "", nil); w.Code == 200 {
 		t.Fatal("another user read the source")
 	}
+	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
+	set := func(id string, flag *bool, status int) {
+		t.Helper()
+		row, err := a.Store.Get(ctx, "models", id)
+		var m core.Model
+		if err != nil || json.Unmarshal(row.Data, &m) != nil {
+			t.Fatal("missing model", id)
+		}
+		m.Settings.RemakeVideoEdit = flag
+		w := call(a, "PUT", "/api/admin/models/"+id, admin, "", map[string]any{"version": row.Version, "data": m})
+		if w.Code != status {
+			t.Fatal(id, w.Code, w.Body.String())
+		}
+	}
+	on, disabled := true, false
+	empty := func() {
+		t.Helper()
+		w := call(a, "GET", path, user, "", nil)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"models":{}`) {
+			t.Fatal("unselected model offered for editing", w.Code, w.Body.String())
+		}
+	}
+	empty()
+	set("local-regular", &on, 400)
+	set("demo-image", &on, 400)
+	set("local-sd", &on, 200)
+	set("local-sd", nil, 200) // older admin form editing another field
 	options := call(a, "GET", path, user, "", nil)
 	if options.Code != 200 || !strings.Contains(options.Body.String(), `"models":{"local-sd":2}`) || !strings.Contains(options.Body.String(), `"seconds":10`) {
 		t.Fatal(options.Code, options.Body.String())
@@ -136,6 +163,15 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	}
 	cost := int64(6000)
 	in.ExpectedCostUnits = &cost
+	set("local-sd", &disabled, 200)
+	empty()
+	for _, endpoint := range []string{"/api/jobs/quote", "/api/jobs"} {
+		if w := call(a, "POST", endpoint, user, "disabled-editor", in); w.Code != 400 || !strings.Contains(w.Body.String(), "未开放") {
+			t.Fatal("stale edit request", w.Code, w.Body.String())
+		}
+	}
+	price(legacy, 11400, 5400)
+	set("local-sd", &on, 200)
 	if w := call(a, "POST", "/api/jobs", user, "edit-job-1", in); w.Code != 202 {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -160,7 +196,8 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	if _, err = p.Generate(ctx, job); !errors.Is(err, provider.ErrPending) {
 		t.Fatal(err)
 	}
-	if submissions.Load() != 1 || sent["mode"] != "video_edit" || sent["ratio"] != nil || sent["duration"] != nil || sent["model"] != "sd" ||
+	if submissions.Load() != 1 || sent["mode"] != "video_edit" || sent["native_edit_only"] != true ||
+		sent["ratio"] != nil || sent["duration"] != nil || sent["model"] != "sd" ||
 		!reflect.DeepEqual(sent["video_urls"], []any{"https://cdn.test/source.mp4"}) ||
 		!reflect.DeepEqual(sent["image_urls"], []any{"https://cdn.test/cup.jpg", "https://cdn.test/girl.jpg"}) {
 		t.Fatal(sent)

@@ -1,7 +1,7 @@
 // The model a generation runs on, shown as one row; tapping it opens a
 // sheet of the models that fit (utils/model-pick.ts builds the list and
 // remembers the pick). Emits change {id}.
-type ModelItem = { id: string; label: string; iconURL?: string; description?: string };
+type ModelItem = { id: string; label: string; iconURL?: string; iconName?: string; description?: string };
 
 Component({
   properties: {

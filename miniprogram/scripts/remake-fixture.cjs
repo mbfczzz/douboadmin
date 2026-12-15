@@ -47,4 +47,9 @@ async function prepare({ agent = false, fresh = true, hidden = false, storage = 
   return { h, models, task, dialogs, requests, videos, open };
 }
 
-module.exports = { prepare, tick };
+function chooseSpec(task, key, index) {
+  task.openRemakeSpec({ currentTarget: { dataset: { key } } });
+  return task.changeRemakeSpec({ detail: { id: task.data.specMenu.items[index].id } });
+}
+
+module.exports = { prepare, tick, chooseSpec };

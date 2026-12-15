@@ -10,6 +10,7 @@ import {
 } from "./parameter-options";
 import {
   effectiveModel,
+  officialModel,
   modeLabels,
   qualityLabels,
   type SettingsProps,
@@ -79,7 +80,7 @@ function ReferenceLimits({
                       span={2}
                       integer
                       max={60}
-                      hint="一键复刻按此截取原视频开头并去掉原声；0 按官方上限（Seedance 2.5 为 30 秒，其他 15 秒）"
+                      hint="参考复刻使用静音副本，视频编辑使用完整原片。填 0 沿用默认时长上限。"
                       value={limits["omniRef.videoSeconds"] || 0}
                       onChange={(n) => set("omniRef.videoSeconds", n)}
                     />
@@ -110,6 +111,8 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
     image = m.kind === "image",
     video = m.kind === "video";
   if (!image && !video) return null;
+  const acceptsVideo = e.modes.includes("omni_ref") && m.referenceTypes.includes("video") &&
+    s.omniReferences?.video !== false;
   const resolutionOptions = parameterOptions(
     image ? imageResolutions : videoResolutions,
     [...(s.resolutions || []), ...m.resolutions],
@@ -132,6 +135,19 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
           onChange={(modes) => onChange({ modes })}
         />
       </Section>
+      {video && !officialModel(m) && (
+        <Section label="一键复刻" hint={acceptsVideo
+          ? "开启时会核对中转站的原生编辑能力。仅支持参考生成的模型不能开启，参考复刻不受影响。"
+          : "请先启用全能参考和参考视频。"}>
+          <label className="config-toggle">
+            <input type="checkbox" checked={!!s.remakeVideoEditEnabled}
+              disabled={!acceptsVideo && !s.remakeVideoEditEnabled}
+              onChange={e => onChange({ remakeVideoEditEnabled: e.target.checked })} />
+            <span>视频编辑</span>
+            <small>{s.remakeVideoEditEnabled ? "开启" : "关闭"}</small>
+          </label>
+        </Section>
+      )}
       {video && (
         <Section
           label="视频生成计费"

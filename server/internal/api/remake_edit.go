@@ -105,7 +105,7 @@ func (a *Server) originalForEdit(ctx context.Context, user, job string) (editSou
 
 // Respect local price tiers as well as the account's actual duration range.
 func (s editSource) allows(m core.Model, card *relay.VideoEditor) bool {
-	if !m.Usable() || m.Kind != "video" || card == nil || core.ArkDirect(m.Key) ||
+	if !m.Usable() || !m.RemakeEditEnabled() || card == nil ||
 		!slices.Contains(m.ReferenceTypes, "video") || !slices.Contains(m.Durations, s.seconds) ||
 		s.length > float64(core.RefVideoSeconds(m)) || core.ReferenceVideoTotalError(m, []float64{s.length}) != nil {
 		return false
@@ -121,23 +121,27 @@ func (a *Server) remakeEditOptions(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	cards := a.editCatalog(ctx, false)
-	if cards == nil {
-		fail(w, 503, "视频编辑能力暂时无法读取")
-		return
-	}
 	rows, err := store.AllRecords(ctx, a.Store, "models", "")
 	if err != nil {
 		dbError(w, err)
 		return
 	}
 	models := map[string]int{}
+	var cards map[string]*relay.VideoEditor
 	promptLimits := map[string]int{}
+	imageLimits := map[string]float64{}
 	resolutions := map[string][]string{}
 	for _, row := range rows {
 		var m core.Model
-		if json.Unmarshal(row.Data, &m) != nil || !clientSupportsModel(r, m) {
+		if json.Unmarshal(row.Data, &m) != nil || !m.RemakeEditEnabled() || !m.Usable() || !clientSupportsModel(r, m) {
 			continue
+		}
+		if cards == nil {
+			cards = a.editCatalog(ctx, false)
+			if cards == nil {
+				fail(w, 503, "视频编辑能力暂时无法读取")
+				return
+			}
 		}
 		m = m.Effective()
 		card := cards[m.Key]
@@ -151,15 +155,22 @@ func (a *Server) remakeEditOptions(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(resolutions[row.ID]) > 0 || len(m.Resolutions) == 0 && card.SupportsResolution("") {
 			models[row.ID] = card.Images
+			if limit := card.ImageSizeMB(); limit > 0 {
+				imageLimits[row.ID] = limit
+			}
 			if limit := card.PromptLimit(); limit > 0 {
 				promptLimits[row.ID] = limit
 			}
 		}
 	}
-	reply(w, 200, map[string]any{"seconds": source.seconds, "models": models, "resolutions": resolutions, "promptLimits": promptLimits})
+	reply(w, 200, map[string]any{"seconds": source.seconds, "models": models, "resolutions": resolutions,
+		"imageSizeMB": imageLimits, "promptLimits": promptLimits})
 }
 
 func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) error {
+	if !m.RemakeEditEnabled() {
+		return fmt.Errorf("该模型未开放一键复刻视频编辑，请重新选择模型")
+	}
 	if in.Kind != "video" || in.Feature != "remake" || in.TemplateID != "" || in.SourceID == "" || in.Ratio != "" ||
 		counts["video"] != 1 || len(in.Assets) != 1+counts["image"] || core.ArkDirect(m.Key) {
 		return fmt.Errorf("视频编辑仅适用于一键复刻，请使用一段原片并跟随原片画幅")

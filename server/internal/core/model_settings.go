@@ -34,6 +34,8 @@ type ModelSettings struct {
 	Ideas             []string           `json:"ideas,omitempty"`
 	MaxPromptChars    int                `json:"maxPromptChars,omitempty"`
 	VideoBillingMode  string             `json:"videoBillingMode,omitempty"`
+	// Only explicitly selected models may be used for remake edits.
+	RemakeVideoEdit *bool `json:"remakeVideoEditEnabled,omitempty"`
 	// ReferenceVideoBilling charges each 全能参考 video on top of the
 	// generation (FlowLight 参考视频计费); see ReferenceVideoUnits.
 	ReferenceVideoBilling bool `json:"referenceVideoBillingEnabled,omitempty"`
@@ -63,6 +65,10 @@ type ModelSettings struct {
 	PricePerRequestByResolution map[string]float64            `json:"pricePerRequestByResolution,omitempty"`
 	ErrorHints                  []ErrorHint                   `json:"errorHints,omitempty"`
 	AvailabilityStatus          string                        `json:"availabilityStatus,omitempty"`
+}
+
+func (m Model) RemakeEditEnabled() bool {
+	return m.Kind == "video" && !ArkDirect(m.Key) && m.Settings.RemakeVideoEdit != nil && *m.Settings.RemakeVideoEdit
 }
 
 // Modes retain their protocol restrictions; parameter overrides are authoritative.

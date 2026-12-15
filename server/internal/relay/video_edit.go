@@ -40,9 +40,11 @@ func (c *Client) VideoEditors(ctx context.Context) (map[string]*VideoEditor, err
 	out := map[string]*VideoEditor{}
 	for _, row := range rows {
 		var flags struct {
-			Edit bool `json:"video_edit"`
+			Edit   bool `json:"video_edit"`
+			Native bool `json:"native_video_edit"`
 		}
-		if row.Modality != "video" || json.Unmarshal(row.Schema, &flags) != nil || !flags.Edit {
+		// Older relays may translate video_edit to an ordinary reference request.
+		if row.Modality != "video" || json.Unmarshal(row.Schema, &flags) != nil || !flags.Edit || !flags.Native {
 			continue
 		}
 		var schema Schema
@@ -124,4 +126,8 @@ func (e VideoEditor) PromptLimit() int {
 func (e VideoEditor) AllowsSize(kind string, size int64) bool {
 	mb := e.rules.Limits["omniRef."+kind+"SizeMB"]
 	return mb <= 0 || float64(size) <= mb*1024*1024
+}
+
+func (e VideoEditor) ImageSizeMB() float64 {
+	return e.rules.Limits["omniRef.imageSizeMB"]
 }
