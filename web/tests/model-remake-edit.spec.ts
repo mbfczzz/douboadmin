@@ -22,21 +22,28 @@ for (const width of [1440, 390]) {
     });
     const dialog = page.getByRole("dialog", { name: /^生成能力 ·/ });
     const toggle = dialog.getByRole("checkbox", { name: /视频编辑/ });
+    const reference = dialog.getByRole("checkbox", { name: /参考复刻/ });
     for (const enabled of [true, false]) {
       await page.getByRole("button", { name: "生成能力", exact: true }).click();
       await expect(toggle).toBeChecked({ checked: !enabled });
+      await expect(reference).toBeChecked({ checked: enabled });
       await toggle.setChecked(enabled);
+      await expect(reference).toBeChecked({ checked: enabled });
+      await reference.setChecked(!enabled);
       if (enabled) {
-        await expect(dialog).toContainText("参考复刻不受影响");
+        await expect(dialog).toContainText("小程序默认使用参考复刻");
         await page.screenshot({ path: `../.runtime/remake-edit-admin-${width}.png`, animations: "disabled" });
       }
       await dialog.getByRole("button", { name: "保存", exact: true }).click();
       await expect(page.locator(".save-confirmation")).toContainText("一键复刻 · 视频编辑");
+      await expect(page.locator(".save-confirmation")).toContainText("一键复刻 · 参考复刻");
       await confirmSubmission(page);
       await expect(dialog).toHaveCount(0);
       expect(row.data.settings?.remakeVideoEditEnabled).toBe(enabled);
+      expect(row.data.settings?.remakeReferenceEnabled).toBe(!enabled);
       expect(row.data.settings?.description).toBe("保留原说明");
       await expect(page.locator(".model-display-badges").getByText("视频编辑")).toHaveCount(enabled ? 1 : 0);
+      await expect(page.locator(".model-display-badges").getByText("参考复刻")).toHaveCount(enabled ? 0 : 1);
     }
   });
 }
@@ -45,4 +52,19 @@ test("a model without video input cannot offer remake editing", async ({ page })
   await openModels(page, route => route.fulfill({ json: modelPage("video") }));
   await page.getByRole("button", { name: "生成能力", exact: true }).click();
   await expect(page.getByRole("checkbox", { name: /视频编辑/ })).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name: /参考复刻/ })).toBeDisabled();
+});
+
+test("official video models can opt out of reference remakes without offering native editing", async ({ page }) => {
+  const result = modelPage("video");
+  Object.assign(result.items[0].data, {
+    key: "arkvideo:test", modes: ["omni_ref"], referenceTypes: ["video"], durations: [10], resolutions: ["720p"],
+  });
+  await openModels(page, route => route.fulfill({ json: result }));
+  await page.getByRole("button", { name: "生成能力", exact: true }).click();
+  const reference = page.getByRole("checkbox", { name: /参考复刻/ });
+  await expect(reference).toBeChecked();
+  await reference.uncheck();
+  await expect(reference).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /视频编辑/ })).toHaveCount(0);
 });

@@ -83,6 +83,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		t.Fatal("another user read the source")
 	}
 	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
+	var reference *bool
 	set := func(id string, flag *bool, status int) {
 		t.Helper()
 		row, err := a.Store.Get(ctx, "models", id)
@@ -91,6 +92,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 			t.Fatal("missing model", id)
 		}
 		m.Settings.RemakeVideoEdit = flag
+		m.Settings.RemakeReference = reference
 		w := call(a, "PUT", "/api/admin/models/"+id, admin, "", map[string]any{"version": row.Version, "data": m})
 		if w.Code != status {
 			t.Fatal(id, w.Code, w.Body.String())
@@ -157,6 +159,40 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	price(in, 6000, 0)
 	legacy := in
 	legacy.SourceID, legacy.Mode, legacy.Ratio = "", "omni_ref", "9:16"
+	price(legacy, 11400, 5400)
+	reference = &disabled
+	set("local-sd", &on, 200)
+	reference = nil
+	set("local-sd", nil, 200) // An older administrator must not re-enable reference.
+	cfg := call(a, "GET", "/api/config", user, "", nil)
+	var exposed struct{ Models []core.Model }
+	if cfg.Code != 200 || json.Unmarshal(cfg.Body.Bytes(), &exposed) != nil {
+		t.Fatal("public configuration unavailable", cfg.Code)
+	}
+	found := false
+	for _, m := range exposed.Models {
+		if m.ID == "local-sd" {
+			found = m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference && m.RemakeEditEnabled()
+		}
+	}
+	if !found {
+		t.Fatal("mini-program did not receive the edit-only settings")
+	}
+	for _, endpoint := range []string{"/api/jobs/quote", "/api/jobs"} {
+		if w := call(a, "POST", endpoint, user, "disabled-ref", legacy); w.Code != 400 || !strings.Contains(w.Body.String(), "未开放参考复刻") {
+			t.Fatal("stale reference request", w.Code, w.Body.String())
+		}
+	}
+	ordinary := legacy
+	ordinary.Feature = ""
+	price(ordinary, 11400, 5400)
+	price(in, 6000, 0)
+	if w := call(a, "GET", path, user, "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"local-sd":2`) {
+		t.Fatal("disabling reference also disabled editing", w.Code, w.Body.String())
+	}
+	reference = &on
+	set("local-sd", nil, 200)
+	reference = nil
 	price(legacy, 11400, 5400)
 	if _, err := a.Billing.Adjust(ctx, "user-a", "test-edit-credit", "admin", "test", 15000); err != nil {
 		t.Fatal(err)

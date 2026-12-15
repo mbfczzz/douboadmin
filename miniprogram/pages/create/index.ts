@@ -127,7 +127,7 @@ Page({
     const known = (cold || switched) && peekConfig(10 * 60 * 1000);
     const pick = (list: ModelChoice[]) => list.find((m) => m.id === this.data.model) || featureModel(list, this.data.feature) || list[0];
     if (known) {
-      const first = modelChoices(known.models, this.data.kind);
+      const first = modelChoices(known.models, this.data.kind, this.data.feature);
       const m = pick(first);
       if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
       if (known.models.some((m) => m.kind === "chat")) this.setData({ promptOptimize: true });
@@ -143,7 +143,7 @@ Page({
       if (version !== this.modelVersion) return;
       const chat = c.models.some((m) => m.kind === "chat"); // 优化提示词 is a chat task
       if (chat !== this.data.promptOptimize) this.setData({ promptOptimize: chat });
-      const available = modelChoices(c.models, this.data.kind);
+      const available = modelChoices(c.models, this.data.kind, this.data.feature);
       if (available.length) {
         const m = pick(available);
         // Unchanged catalog: skip re-sending the model list to the view.

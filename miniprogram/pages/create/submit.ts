@@ -6,7 +6,6 @@ import { generationDetails } from "../../services/generation-confirm";
 import { matchPromptLength } from "./length-check";
 import { featureProblem } from "./feature";
 import { referenceClip, lengthProblem } from "../../services/reference-clip";
-import { loadConfig } from "../../utils/config-cache";
 
 import type { SubmitEditor as Editor } from "./editor-types";
 export async function generate(page: Editor) {
@@ -58,7 +57,7 @@ export async function generate(page: Editor) {
     // limit is no warning here).
     if (data.feature === "remake") {
       details.notes = ["原视频会去掉声音，按模型的参考上限截取后作为参考"];
-      const tooLong = lengthProblem(data.remakeSource?.duration || 0, model, (await loadConfig()).models);
+      const tooLong = lengthProblem(data.remakeSource?.duration || 0, model, data.availableModels);
       if (tooLong) throw new Error(tooLong);
       input.assets = await Promise.all(input.assets.map((id) => (data.assets.find((a) => a.id === id)?.isVideo ? referenceClip(id, model) : id)));
     }

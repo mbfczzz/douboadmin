@@ -9,6 +9,7 @@ import {
   parameterOptions,
 } from "./parameter-options";
 import {
+  acceptsRemake,
   effectiveModel,
   officialModel,
   modeLabels,
@@ -111,8 +112,8 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
     image = m.kind === "image",
     video = m.kind === "video";
   if (!image && !video) return null;
-  const acceptsVideo = e.modes.includes("omni_ref") && m.referenceTypes.includes("video") &&
-    s.omniReferences?.video !== false;
+  const acceptsVideo = acceptsRemake(m);
+  const reference = acceptsVideo && s.remakeReferenceEnabled !== false;
   const resolutionOptions = parameterOptions(
     image ? imageResolutions : videoResolutions,
     [...(s.resolutions || []), ...m.resolutions],
@@ -135,17 +136,27 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
           onChange={(modes) => onChange({ modes })}
         />
       </Section>
-      {video && !officialModel(m) && (
-        <Section label="一键复刻" hint={acceptsVideo
-          ? "开启时会核对中转站的原生编辑能力。仅支持参考生成的模型不能开启，参考复刻不受影响。"
-          : "请先启用全能参考和参考视频。"}>
-          <label className="config-toggle">
-            <input type="checkbox" checked={!!s.remakeVideoEditEnabled}
-              disabled={!acceptsVideo && !s.remakeVideoEditEnabled}
-              onChange={e => onChange({ remakeVideoEditEnabled: e.target.checked })} />
-            <span>视频编辑</span>
-            <small>{s.remakeVideoEditEnabled ? "开启" : "关闭"}</small>
-          </label>
+      {video && (
+        <Section label="一键复刻" hint={!acceptsVideo ? "请先启用全能参考和参考视频。"
+          : officialModel(m) ? "方舟直连模型仅支持参考复刻。"
+          : "小程序默认使用参考复刻。两项可独立设置，开启视频编辑时会核对中转站的原生编辑能力。"}>
+          <div className="config-inline">
+            <label className="config-toggle">
+              <input type="checkbox" checked={reference} disabled={!acceptsVideo}
+                onChange={e => onChange({ remakeReferenceEnabled: e.target.checked })} />
+              <span>参考复刻</span>
+              <small>{reference ? "开启" : "关闭"}</small>
+            </label>
+            {!officialModel(m) && (
+              <label className="config-toggle">
+                <input type="checkbox" checked={!!s.remakeVideoEditEnabled}
+                  disabled={!acceptsVideo && !s.remakeVideoEditEnabled}
+                  onChange={e => onChange({ remakeVideoEditEnabled: e.target.checked })} />
+                <span>视频编辑</span>
+                <small>{s.remakeVideoEditEnabled ? "开启" : "关闭"}</small>
+              </label>
+            )}
+          </div>
         </Section>
       )}
       {video && (
@@ -220,7 +231,7 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
         />
       )}
       {/* After the section, so its 0-means-default hint stays with its own fields. */}
-      {video && e.modes.includes("omni_ref") && m.referenceTypes.includes("video") && (m.settings.omniReferences || {}).video !== false && (
+      {acceptsVideo && (
         <RefVideoTotal model={m} onChange={onChange} />
       )}
       {image && (

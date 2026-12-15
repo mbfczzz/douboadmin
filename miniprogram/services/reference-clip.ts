@@ -22,7 +22,9 @@ export function lengthProblem(seconds: number, model: Model, models: Model[]) {
 
 // The longest original any offered video model takes (0: none takes video).
 export async function longestReference() {
-  const models = (await loadConfig()).models.filter(takesVideo);
+  const config = await loadConfig();
+  const models = config.models.filter(m => takesVideo(m) && (m.settings?.remakeReferenceEnabled !== false ||
+    config.remakeVideoEdit && m.settings.remakeVideoEditEnabled && !m.key?.startsWith("arkvideo:")));
   return models.reduce((n, m) => Math.max(n, clipSeconds(m)), 0);
 }
 

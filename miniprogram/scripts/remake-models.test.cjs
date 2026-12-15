@@ -52,6 +52,9 @@ test("a reference-only selection can enter editing and each method remembers its
 test("a replacement filters editors by type, count and file size without falling back to reference generation", async () => {
   const { task, videos, ids, method, pictures } = await setup();
   await pictures(20);
+  assert.equal(task.draftPlan.mode, "omni_ref");
+  assert.ok(!ids().includes("no-image"));
+  await method(true);
   assert.deepEqual(ids(), ["editor", "editor2"]);
   await pictures(2 * 1024 * 1024);
   assert.deepEqual(ids(), ["editor2"]);
@@ -103,4 +106,76 @@ test("a revoked editor is cleared on quote rejection and retry only refreshes th
   assert.equal(task.data.remakeModel, "editor2");
   assert.equal(task.draftPlan.mode, "video_edit");
   assert.equal(attempts, 1);
+});
+
+test("each mode can use a separate list, including edit-only and disabled entries", async () => {
+  const { task, models, ids, method, videos, options, h } = await setup();
+  const reference = models[0], editor = models.find(m => m.id === "editor");
+  for (const m of models) m.settings = {
+    remakeReferenceEnabled: m === reference,
+    remakeVideoEditEnabled: m === editor,
+  };
+  options.models.video = 2; // A cached response must not override a local switch.
+  h.storage.set("model-pick:remake", "editor");
+  h.storage.set("model-pick:remake-edit", "video");
+  await task.loadRemakeModels(true);
+  assert.deepEqual(ids(), ["video"]);
+  assert.equal(task.data.remakeModel, "video");
+  await method(true);
+  assert.deepEqual(ids(), ["editor"]);
+  await task.generateRemake();
+  assert.equal(videos[0].model, "editor");
+  assert.equal(videos[0].mode, "video_edit");
+  await method(false);
+  await task.generateRemake();
+  assert.equal(videos[1].model, "video");
+  assert.equal(videos[1].mode, "omni_ref");
+});
+
+test("reference stays selected when empty and editing is never queried until selected", async () => {
+  const { task, models, ids, method, videos, h, options } = await setup();
+  let reads = 0;
+  h.service("hot-import").editOptions = async () => { reads++; return options; };
+  for (const m of models) m.settings = { remakeReferenceEnabled: false };
+  await task.loadRemakeModels(true);
+  assert.equal(reads, 0);
+  assert.equal(task.data.remakeSpecs[0].value, "omni_ref");
+  assert.deepEqual(ids(), []);
+  await task.generateRemake();
+  assert.equal(videos.length, 0);
+  await method(true);
+  assert.equal(reads, 1);
+  assert.equal(task.data.remakeModel, "editor");
+  assert.equal(task.draftPlan.mode, "video_edit");
+});
+
+test("the selected reference cannot silently change between reviewing and submitting", async () => {
+  const { task, models, videos, ids } = await setup();
+  task.editRemakePrompt({ detail: { value: "保留手写内容" } });
+  models[0].settings = { remakeReferenceEnabled: false };
+  await task.generateRemake();
+  assert.equal(videos.length, 0);
+  assert.ok(task.data.draftError);
+  await task.retryRemakeDraft();
+  assert.ok(!ids().includes("video"));
+  assert.equal(task.data.remakePrompt, "保留手写内容");
+  assert.ok(task.data.draftError);
+});
+
+test("legacy remake drafts and upload limits respect the flags without hiding regular creation models", async () => {
+  const { h, models } = await setup();
+  const video = (id, seconds, reference, edit) => ({
+    ...models[0], id, referenceRules: { omni_ref: { video: { maxSeconds: seconds } } },
+    settings: { remakeReferenceEnabled: reference, remakeVideoEditEnabled: edit },
+  });
+  const catalog = [video("reference", 10, true, false), video("editor", 15, false, true), video("ordinary", 30, false, false)];
+  const { modelChoices } = h.service("creation/models");
+  const ids = feature => Array.from(modelChoices(catalog, "video", feature), m => m.id);
+  assert.deepEqual(ids("remake"), ["reference"]);
+  assert.deepEqual(ids(""), ["reference", "editor", "ordinary"]);
+  const { longestReference } = h.service("reference-clip");
+  h.service("../utils/config-cache").loadConfig = async () => ({ models: catalog, remakeVideoEdit: true });
+  assert.equal(await longestReference(), 15);
+  catalog[1].settings.remakeVideoEditEnabled = false;
+  assert.equal(await longestReference(), 10);
 });

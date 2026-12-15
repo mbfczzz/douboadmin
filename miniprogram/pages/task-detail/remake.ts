@@ -50,8 +50,8 @@ function choicesFor(page: Page, job: Job, config: Config) {
   return remakeChoices(config, job, d.swaps, d.assets, d.remakeModel, !!page.editing, page.prefs || {}, page.editors);
 }
 
-function planFor(page: Page, job: Job, config: Config, choices = choicesFor(page, job, config)) {
-  return prepareRemake(config, job, choices, page.prefs || {}, page.sourceShape || page.shape, page.editors);
+function planFor(page: Page, job: Job, choices: ReturnType<typeof choicesFor>) {
+  return prepareRemake(job, choices, page.prefs || {}, page.sourceShape || page.shape, page.editors);
 }
 
 export const remakeHandlers = {
@@ -73,7 +73,8 @@ export const remakeHandlers = {
   videoShape(this: Page, e: WechatMiniprogram.CustomEvent<Shape>) {
     if (!e.detail.width || !e.detail.height) return;
     this.shape = e.detail;
-    if (this.draftPlan && !this.data.draftError && !this.sourceShape && !this.prefs?.ratio) this.setData({ remakeSpecs: remakeSpecs(this.draftPlan, this.shape) });
+    if (this.draftPlan && !this.data.draftLoading && !this.data.draftError && !this.sourceShape && !this.prefs?.ratio)
+      this.setData({ remakeSpecs: remakeSpecs(this.draftPlan, this.shape) });
   },
   async loadRemakeModels(this: Page, retry = false) {
     const job = this.data.job;
@@ -84,18 +85,7 @@ export const remakeHandlers = {
     try {
       const config = await loadConfig(retry);
       if (!current()) return;
-      if (config.remakeVideoEdit && (retry || !this.editors || Date.now() - (this.editorReadAt || 0) >= 60000)) {
-        if (!this.loadingEditors) this.loadingEditors = editOptions(job.id).catch(() => undefined);
-        const options = await this.loadingEditors;
-        if (!current()) return;
-        this.loadingEditors = undefined;
-        if (!options && this.editing) {
-          this.setData({ remakeModels: [] });
-          throw new Error("暂时无法核实视频编辑能力，已保留原稿");
-        }
-        this.editors = options;
-        this.editorReadAt = Date.now();
-      }
+      if (retry || !config.remakeVideoEdit) this.editors = undefined;
       this.remakeConfig = config;
       if (!this.data.swapLoaded && !this.editing) {
         const list = remakeModels(config);
@@ -125,30 +115,44 @@ export const remakeHandlers = {
     const rev = this.draftLoad = (this.draftLoad || 0) + 1;
     const current = currentRemake(this);
     const active = () => current() && this.draftLoad === rev;
-    let fallback: Page["data"]["remakeSpecs"] = [];
+    const editing = this.prefs?.method === "video_edit";
+    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing)];
     try {
+      // Reference remakes never need to wait for the native editing catalog.
+      if (editing && this.remakeConfig.remakeVideoEdit &&
+          (!this.editors || Date.now() - (this.editorReadAt || 0) >= 60000)) {
+        this.setData({ draftLoading: true, remakeSpecs: fallback, remakeModels: [] });
+        const read = this.loadingEditors || editOptions(job.id).catch(() => undefined);
+        this.loadingEditors = read;
+        const options = await read;
+        if (this.loadingEditors === read) this.loadingEditors = undefined;
+        if (!active()) return;
+        this.editors = options;
+        this.editorReadAt = Date.now();
+      }
       const choices = choicesFor(this, job, this.remakeConfig);
-      const { edit, list, model, canEdit } = choices;
+      const { edit, list, model } = choices;
       this.editing = edit;
-      this.setData({ remakeModels: pickerItems(list), remakeModel: model?.id || "" });
-      if (canEdit || edit) fallback = [methodSpec(edit)];
-      if (edit && !model) {
-        this.prefs = { ...this.prefs, method: "video_edit" };
-        this.setData({ draftLoading: false, remakeSpecs: fallback, draftError: "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻" });
+      const labels: Record<string, string> = {};
+      choices.pictures.forEach((id, i) => (labels[id] = "图片" + (i + 1)));
+      this.setData({ remakeModels: pickerItems(list), remakeModel: model?.id || "", remakeLabels: labels });
+      if (!model) {
+        const draftError = !edit ? "暂无适合当前素材的参考复刻模型，请调整素材或切换为视频编辑"
+          : this.remakeConfig.remakeVideoEdit && !this.editors ? "暂时无法核实视频编辑能力，请重试或切换为参考复刻"
+          : "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻";
+        this.setData({ draftLoading: false, remakeSpecs: fallback, draftError });
         return;
       }
-      const plan = planFor(this, job, this.remakeConfig, choices);
-      const labels: Record<string, string> = {};
-      plan.pictures.forEach((id, i) => (labels[id] = "图片" + (i + 1)));
+      const plan = planFor(this, job, choices);
       fallback = remakeSpecs(plan);
-      this.setData({ remakeSpecs: fallback, remakeLimit: plan.limit, remakeLabels: labels });
+      this.setData({ remakeSpecs: fallback, remakeLimit: plan.limit });
       if (returning && this.dirtyDraft && this.draftPlan?.key !== plan.key) {
         this.setData({ draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请重新选择模型或复刻方式" });
         return;
       }
-      if (!force && this.draftPlan?.key === plan.key && !this.data.draftLoading && (!this.data.draftError || this.dirtyDraft)) {
+      if (!force && this.draftPlan?.key === plan.key && (this.dirtyDraft || this.data.remakePrompt && !this.data.draftError)) {
         this.draftPlan = plan;
-        if (this.data.draftError && !this.reloadBreakdown) this.setData({ draftError: "" });
+        this.setData({ draftLoading: false, draftError: this.reloadBreakdown ? this.data.draftError : "" });
         return;
       }
       this.dirtyDraft = false;
@@ -208,11 +212,11 @@ export const remakeHandlers = {
       const config = await loadConfig();
       if (!active()) return;
       const choices = choicesFor(this, job, config);
-      if (choices.edit && !choices.model) {
-        this.setData({ draftError: "编辑模型已不可用，请重新核对" });
+      if (!choices.model || this.data.remakeModel && this.data.remakeModel !== choices.model.id) {
+        this.setData({ draftError: "所选模型已不可用，请重新核对" });
         return;
       }
-      const plan = planFor(this, job, config, choices);
+      const plan = planFor(this, job, choices);
       const prior = this.draftPlan;
       if (prior && (prior.key !== plan.key ||
           prior.settings.resolution !== plan.settings.resolution || prior.settings.quality !== plan.settings.quality ||
@@ -252,10 +256,10 @@ export const remakeHandlers = {
       if (active()) openTask(created.id, this);
     } catch (e) {
       if (active()) error(e);
-      if (this.editing && active() && e instanceof RequestError && e.status === 400 &&
-          /未开放一键复刻视频编辑|无法按所选参数编辑原片|请选择已上架的有效模型/.test(e.message)) {
+      if (active() && e instanceof RequestError && e.status === 400 &&
+          /未开放参考复刻|未开放一键复刻视频编辑|无法按所选参数编辑原片|请选择已上架的有效模型/.test(e.message)) {
         this.editors = undefined;
-        this.setData({ remakeModels: [], draftError: "编辑模型已变化，请重新核对" });
+        this.setData({ remakeModels: [], draftError: "复刻模型已变化，请重新核对" });
       }
       if (reading && active() && e instanceof RequestError && e.status === 409) {
         this.reloadBreakdown = true;

@@ -4,10 +4,11 @@ import { referenceSettings, creationMode } from "./references";
 
 import type { ModelChoice } from "../../pages/create/editor-types";
 
-export function modelChoices(models: Model[], kind: string): ModelChoice[] {
+export function modelChoices(models: Model[], kind: string, feature = ""): ModelChoice[] {
   return models
     .filter((model) =>
       model.kind === kind &&
+      (feature !== "remake" || model.settings?.remakeReferenceEnabled !== false && referenceSettings(model).allowVideo) &&
       (kind === "chat" || !/^(ark|deepseek):/.test(model.key || "")),
     )
     .map((model) => ({

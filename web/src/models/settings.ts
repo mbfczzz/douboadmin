@@ -29,6 +29,10 @@ export const modelKinds: Record<string, string> = {
 // chat models (deepseek: / ark:, listed by 对话模型 settings), or the relay.
 export const officialModel = (m: Pick<Model, "key">) =>
   /^ark(video|image):/.test(m.key);
+export const acceptsRemake = (m: Model) =>
+  m.kind === "video" && m.modes?.includes("omni_ref") &&
+  (!m.settings?.modes?.length || m.settings.modes.includes("omni_ref")) &&
+  m.referenceTypes?.includes("video") && m.settings?.omniReferences?.video !== false;
 // AI混剪, rendered on this server (FFmpeg), also fixed.
 export const mixModel = (m: Pick<Model, "key">) => m.key === "local:mix";
 export function modelSource(m: Pick<Model, "key">) {
@@ -107,6 +111,7 @@ export function modelDraft(m: Model): ModelDraft {
     referenceTypes: m.referenceTypes || [],
     settings: {
       ...m.settings,
+      ...(acceptsRemake(m) ? { remakeReferenceEnabled: m.settings?.remakeReferenceEnabled ?? true } : {}),
       modes: e.modes,
       resolutions: m.settings?.hideResolution ? [] : e.resolutions,
       ratios: e.ratios,

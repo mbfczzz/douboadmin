@@ -21,12 +21,10 @@ test("each generation page shows the picker", () => {
 });
 
 test("生成同款 offers the models that take the original video and uses the pick", async () => {
-  const h = harness(), submitted = [], toasts = [];
+  const h = harness(), submitted = [];
   h.service("hot-import").remakeBrief = async () => ({ prompt: "复刻描述", width: 0, height: 0 });
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [video("text-only", []), video("video-only", ["video"]), video("both", ["image", "video"])] });
   h.api.submitInput = async (input) => { submitted.push(input); return { id: "gen", input, status: "queued" }; };
-  h.wx.showToast = (o) => toasts.push(o.title);
-  h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   h.service("reference-clip").referenceClip = async (id) => id + "-clip";
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "src", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：t", duration: 10, assets: [] } } });
@@ -39,7 +37,7 @@ test("生成同款 offers the models that take the original video and uses the p
   page.setData({ assets: [{ id: "pic", isImage: true, data: { type: "image/jpeg", size: 1 } }] });
   await page.generateRemake();
   assert.equal(submitted.length, 0);
-  assert.match(toasts.at(-1), /video-only 不能同时带上原视频和这些图片/);
+  assert.match(page.data.draftError, /模型已不可用/);
   await page.chooseRemakeModel({ detail: { id: "both" } });
   await page.generateRemake();
   assert.equal(submitted[0].model, "both");
@@ -96,21 +94,21 @@ test("the reference clip length is the model's limit (15 s when unknown)", () =>
   assert.equal(clipSeconds({}), 15);
 });
 
-test("an original longer than the chosen model's reference limit is refused, naming a model that can take it", async () => {
-  const h = harness(), submitted = [], toasts = [];
+test("an original longer than the chosen model's reference limit is refused and only fitting models are listed", async () => {
+  const h = harness(), submitted = [];
   const rules = (s) => ({ omni_ref: { video: { maxCount: 3, maxSizeMB: 50, maxSeconds: s } } });
   h.service("hot-import").remakeBrief = async () => ({ prompt: "复刻描述", width: 0, height: 0 });
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [{ ...video("sd20", ["video"]), name: "Seedance 2.0", referenceRules: rules(15) }, { ...video("sd25", ["video"]), name: "Seedance 2.5", referenceRules: rules(30) }] });
   h.api.submitInput = async (input) => { submitted.push(input); return { id: "gen", input, status: "queued" }; };
   h.service("reference-clip").referenceClip = async (id) => id + "-muted";
-  h.wx.showToast = (o) => toasts.push(o.title);
-  h.wx.showModal = async (o) => (toasts.push(o.content), { confirm: true }); // a long one, read whole
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "src", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：t", duration: 20, assets: [] } } });
   await page.chooseRemakeModel({ detail: { id: "sd20" } });
   await page.generateRemake();
   assert.equal(submitted.length, 0);
-  assert.match(toasts.at(-1), /原视频 20 秒，Seedance 2\.0 最长只能参考 15 秒的视频，生成不了，可换成 Seedance 2\.5/);
+  assert.match(page.data.draftError, /模型已不可用/);
+  await page.loadRemakeModels();
+  assert.equal(ids(page.data.remakeModels), "sd25");
   await page.chooseRemakeModel({ detail: { id: "sd25" } });
   await page.generateRemake();
   assert.equal(submitted[0].model, "sd25");

@@ -140,7 +140,7 @@ test("cancelling a change keeps the user's edits", async () => {
   await chooseSpec(p, "duration", 0);
   await tick();
   assert.equal(p.data.remakePrompt, "保留手写文字");
-  assert.equal(p.data.remakeSpecs[0].value, 10);
+  assert.equal(p.data.remakeSpecs.find(s => s.key === "duration").value, 10);
   assert.deepEqual(calls, []);
 });
 

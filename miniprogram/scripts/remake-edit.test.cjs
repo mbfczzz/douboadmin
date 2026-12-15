@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { prepare, tick, chooseSpec } = require("./remake-fixture.cjs");
 
-async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }) {
+async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }, edit = true) {
   const f = await prepare({ agent });
   const { task, models, h } = f;
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
@@ -26,10 +26,25 @@ async function setup(agent = false, options = { seconds: 10, models: { video: 2 
   await task.loadRemakeModels();
   const spec = key => task.data.remakeSpecs.find(s => s.key === key);
   const select = (key, index) => chooseSpec(task, key, index);
+  assert.equal(spec("method").text, "参考复刻");
+  assert.equal(requests.length, 0);
+  if (edit) await select("method", 1);
   return { ...f, requests, spec, select };
 }
 
 for (const agent of [false, true]) {
+  test((agent ? "Agent" : "standalone") + " stays in reference mode with replacements until the user chooses to edit", async () => {
+    const { task, videos, requests, open, spec } = await setup(agent, undefined, false);
+    await open();
+    assert.equal(spec("method").value, "omni_ref");
+    await task.generateRemake();
+    assert.equal(requests.length, 0);
+    assert.equal(videos.length, 1);
+    assert.equal(videos[0].mode, "omni_ref");
+    assert.equal(videos[0].feature, "remake");
+    assert.deepEqual(Array.from(videos[0].assets), ["clip", "cup", "face"]);
+  });
+
   test((agent ? "Agent" : "standalone") + " edits the full original with selected image order and measured duration", async () => {
     const { task, videos, requests, spec, open, h } = await setup(agent);
     h.service("reference-clip").referenceClip = () => { throw Error("must not mute"); };
@@ -73,7 +88,7 @@ test("switching back restores normal reference mode, duration and muted input", 
 });
 
 test("no replacement defaults to reference but permits an explicit timed edit", async () => {
-  const { task, videos, select, spec } = await setup();
+  const { task, videos, select, spec } = await setup(false, undefined, false);
   task.data.swaps = [];
   task.data.assets = [];
   await task.refreshRemake();
@@ -87,8 +102,12 @@ test("no replacement defaults to reference but permits an explicit timed edit", 
 
 test("no editing on unsupported cards, disallowed picture counts or unpriced lengths", async () => {
   for (const options of [{ seconds: 10, models: {} }, { seconds: 10, models: { video: 1 } }, { seconds: 9, models: { video: 2 } }]) {
-    const { task, spec, videos } = await setup(false, options);
-    assert.equal(spec("method"), undefined);
+    const { task, spec, videos, select } = await setup(false, options);
+    assert.equal(spec("method").text, "视频编辑");
+    assert.ok(task.data.draftError);
+    await task.generateRemake();
+    assert.equal(videos.length, 0);
+    await select("method", 0);
     await task.generateRemake();
     assert.equal(videos[0].mode, "omni_ref");
   }
@@ -176,7 +195,7 @@ test("changing the selected method after a stale confirmation cannot affect a di
   dialogs[0].resolve(true);
   await pending;
   assert.equal(task.data.remakePrompt, "只改最后一秒");
-  assert.equal(task.prefs?.method, undefined);
+  assert.equal(task.prefs?.method, "video_edit");
 });
 
 test("a manual edit with full-width references reaches Managed in numbered form", async () => {

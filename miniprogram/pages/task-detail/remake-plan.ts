@@ -3,7 +3,7 @@ import type { EditOptions } from "../../services/hot-import";
 import { modelChoices, modelSettings, nearestRatio } from "../../services/creation/models";
 import { referenceError, creationMode, referenceSettings } from "../../services/creation/references";
 import { longestVideo } from "../../services/model-names";
-import { lengthProblem } from "../../services/reference-clip";
+import { clipSeconds } from "../../services/reference-clip";
 import { chosenSwaps } from "./swap";
 import { savedModel } from "../../utils/model-pick";
 import type { SwapRow } from "./swap";
@@ -28,45 +28,43 @@ const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row
 const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
 const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
-export const remakeModels = (config: Config) => modelChoices(config.models, "video").filter((m) => !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
+export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "" : "remake")
+  .filter(m => (!edit || m.settings?.remakeVideoEditEnabled !== false) &&
+    !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
 
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
   chosen: string, wasEditing: boolean, prefs: Settings, options?: EditOptions) {
   const { swaps, pictures } = pictureSwaps(swapRows, pictureAssets);
-  const models = remakeModels(config);
+  const edit = prefs.method === "video_edit";
+  const models = remakeModels(config, edit);
+  const seconds = options?.seconds || 0;
+  const duration = edit ? seconds : job.input.duration || 0;
   const references = [
-    { id: job.resultAssetId!, data: { type: "video/mp4", size: 0 } } as Row<Asset>,
+    { id: job.resultAssetId!, data: { type: "video/mp4", size: 0, duration } } as Row<Asset>,
     ...pictures.map((id) => pictureAssets.find((a) => a.id === id) || ({ id, data: { type: "image/jpeg", size: 0 } } as Row<Asset>)),
   ] as Row<Asset>[];
-  const seconds = options?.seconds || 0;
-  const editors = config.remakeVideoEdit && options && seconds > 0 ? models.filter(m => {
+  const list = models.filter(m => {
+    if (duration > clipSeconds(m) || referenceError(m, references, true)) return false;
+    if (!edit) return true;
+    if (!config.remakeVideoEdit || !options || seconds <= 0) return false;
     const res = options.resolutions?.[m.id];
     const mb = options.imageSizeMB?.[m.id];
     return !m.key?.startsWith("arkvideo:") && (options.models[m.id] ?? -1) >= pictures.length &&
       m.durations?.includes(seconds) && (!res || m.resolutions.some(r => res.includes(r))) &&
-      (!mb || !references.some(a => a.data.size > mb * 1024 * 1024)) &&
-      !lengthProblem(seconds, m, config.models) && !referenceError(m, references, true);
-  }) : [];
-  const canEdit = editors.length > 0;
-  const edit = prefs.method ? prefs.method === "video_edit"
-    : pictures.length > 0 && !prefs.duration && !prefs.ratio && (canEdit || wasEditing);
-  const list = edit ? editors : models;
+      (!mb || !references.some(a => a.data.size > mb * 1024 * 1024));
+  });
   const keep = edit === wasEditing && list.find(m => m.id === chosen);
-  const fitting = edit ? editors : models.filter(m => !referenceError(m, references, true));
-  const model = keep || savedModel(edit ? "remake-edit" : "remake", fitting);
-  return { swaps, pictures, references, list, model, edit, canEdit, seconds };
+  const model = keep || savedModel(edit ? "remake-edit" : "remake", list);
+  return { swaps, pictures, references, list, model, edit, seconds };
 }
 
-export function prepareRemake(config: Config, job: Job, choice: ReturnType<typeof remakeChoices>,
+export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>,
   prefs: Settings, shape?: Shape, options?: EditOptions) {
-  const { swaps, pictures, references, model, edit, canEdit, seconds: editSeconds } = choice;
-  if (!model) throw new Error(pictures.length ? "暂无同时支持原视频和这些图片的模型，请减少图片或联系管理员" : "暂无支持参考视频的模型，无法生成同款");
-  if (referenceError(model, references, true)) throw new Error(`${model.name} 不能同时带上原视频和这些图片，请换个模型或少放几张图`);
+  const { swaps, pictures, references, model, edit, seconds: editSeconds } = choice;
+  if (!model) throw new Error("请选择可用的复刻模型");
   const original = remakeOriginal(job);
   const available = options?.resolutions?.[model.id];
   const resolutions = available && model.resolutions.filter(r => available.includes(r));
-  const tooLong = lengthProblem(edit ? editSeconds : original.duration, model, config.models);
-  if (tooLong) throw new Error(tooLong);
   const settings = modelSettings(edit && resolutions ? { ...model, resolutions } : model, {
     resolution: prefs.resolution || "", quality: prefs.quality, ratio: prefs.ratio || nearestRatio(model.ratios, shape),
     duration: edit ? editSeconds : prefs.duration || Math.round(original.duration) || 5, assets: references,
@@ -77,7 +75,7 @@ export function prepareRemake(config: Config, job: Job, choice: ReturnType<typeo
   const mode = edit ? "video_edit" : creationMode(model, references);
   const key = JSON.stringify([job.id, job.resultAssetId, model.id, mode, seconds, limit, pictures, swaps]);
   return {
-    key, model, original, settings, seconds, limit, pictures, swaps, mode, edit, canEdit,
+    key, model, original, settings, seconds, limit, pictures, swaps, mode, edit,
     brief: async () => {
       const result = await remakeBrief(job.id, seconds, limit, pictures.length, swaps, pictures, edit);
       if (!!result?.edit !== edit) throw new Error("复刻方式已变化，请重新打开任务");
@@ -108,6 +106,5 @@ export function remakeSpecs(plan: RemakePlan, shape?: Shape) {
     const index = r.values.findIndex((v) => v === r.value);
     return { ...r, labels, index, text: labels[index] };
   });
-  if (plan.canEdit) specs.unshift(methodSpec(plan.edit));
-  return specs;
+  return [methodSpec(plan.edit), ...specs];
 }

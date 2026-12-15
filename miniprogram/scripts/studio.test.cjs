@@ -134,18 +134,18 @@ test("生成同款 picks a fitting model, has the server write the description a
 });
 
 test("生成同款 never sends pictures to a model that only accepts video", async () => {
-  const h = harness(), messages = [], video = { id: "video-only", kind: "video", name: "video-only", referenceTypes: ["video"], modes: ["omni_ref"], durations: [10], resolutions: ["720p"], ratios: ["9:16"], settings: {} };
+  const h = harness(), video = { id: "video-only", kind: "video", name: "video-only", referenceTypes: ["video"], modes: ["omni_ref"], durations: [10], resolutions: ["720p"], ratios: ["9:16"], settings: {} };
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [video] });
-  h.wx.showToast = (o) => messages.push(o.title);
-  h.wx.showModal = async (o) => (messages.push(o.content), { confirm: true }); // a long one, read whole
   let submitted = 0;
   h.api.submitInput = async () => { submitted++; };
   h.service("reference-clip").referenceClip = async (id) => id + "-clip";
   const page = h.page("task-detail");
   page.setData({ swapLoaded: true, job: { id: "job", status: "succeeded", resultAssetId: "source-video", input: { kind: "import", purpose: "remake", sourceId: "7301", prompt: "一键复刻：标题", duration: 10, assets: [] } }, assets: [{ id: "picture", isImage: true, data: { type: "image/jpeg", size: 10 } }] });
+  await page.loadRemakeModels();
+  assert.equal(page.data.remakeModels.length, 0);
+  assert.match(page.data.draftError, /暂无适合当前素材的参考复刻模型/);
   await page.generateRemake();
   assert.equal(submitted, 0);
-  assert.match(messages[0], /同时支持原视频和这些图片/);
 });
 
 test("一键复刻 keeps the draft on task details without opening the editor", async () => {

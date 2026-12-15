@@ -162,6 +162,8 @@ export interface Model {
   >;
   icon?: string;
   settings?: {
+    remakeReferenceEnabled?: boolean;
+    remakeVideoEditEnabled?: boolean;
     hideQuality?: boolean;
     hideResolution?: boolean;
     defaultPrompt?: string;

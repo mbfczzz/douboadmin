@@ -68,6 +68,10 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	// video providers. Never truncate the description or its references.
 	mode := core.NormalizeGenerationMode(in.Mode)
 	edit := mode == core.VideoEdit
+	if in.Kind == "video" && in.Feature == "remake" && !edit &&
+		m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference {
+		return fmt.Errorf("该模型未开放参考复刻，请重新选择模型")
+	}
 	if edit && in.Kind == "video" {
 		in.Prompt, err = core.RemakeEditReferences(in.Prompt, len(in.Assets)-1)
 		if err != nil {

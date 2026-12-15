@@ -1,7 +1,7 @@
 import type { Model, Row } from "../api";
 import { ModelIcon } from "./brands";
 import ModelState from "./ModelState";
-import { mixModel, modelKinds, officialModel } from "./settings";
+import { acceptsRemake, mixModel, modelKinds, officialModel } from "./settings";
 import { modelSections, sectionsFor, type ModelSection } from "./sections";
 
 export default function ModelTable({
@@ -49,7 +49,10 @@ export default function ModelTable({
                   <div>
                     <b>{r.data.name}</b>
                     <div className="model-display-badges">
-                      {r.data.kind === "video" && r.data.settings?.remakeVideoEditEnabled && (
+                      {acceptsRemake(r.data) && r.data.settings?.remakeReferenceEnabled !== false && (
+                        <small className="official" title="一键复刻已开启参考复刻">参考复刻</small>
+                      )}
+                      {acceptsRemake(r.data) && !officialModel(r.data) && r.data.settings?.remakeVideoEditEnabled && (
                         <small className="official" title="一键复刻已开启视频编辑">视频编辑</small>
                       )}
                       {officialModel(r.data) && (

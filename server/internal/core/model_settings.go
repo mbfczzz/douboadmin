@@ -34,6 +34,8 @@ type ModelSettings struct {
 	Ideas             []string           `json:"ideas,omitempty"`
 	MaxPromptChars    int                `json:"maxPromptChars,omitempty"`
 	VideoBillingMode  string             `json:"videoBillingMode,omitempty"`
+	// Existing video models keep reference remakes unless explicitly disabled.
+	RemakeReference *bool `json:"remakeReferenceEnabled,omitempty"`
 	// Only explicitly selected models may be used for remake edits.
 	RemakeVideoEdit *bool `json:"remakeVideoEditEnabled,omitempty"`
 	// ReferenceVideoBilling charges each 全能参考 video on top of the
