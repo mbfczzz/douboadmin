@@ -6,14 +6,14 @@ import {
   request,
   error,
   jobView,
-  uid,
   enterPage,
   hasSession,
+  sessionUserId,
   login,
   openPage,
 } from "../../utils/api";
 import type { Job, Row, Asset } from "../../services/types";
-import { confirmBudget } from "../../services/business";
+import { retry } from "./retry";
 import { assetViews } from "./assets";
 import { remakeHandlers } from "./remake";
 import { specHandlers, specState } from "./remake-options";
@@ -22,46 +22,49 @@ import { swapHandlers } from "./swap";
 import { takeRemake } from "../../services/remake-entry";
 import type { RemakeEntry } from "../../services/remake-entry";
 import type { SwapRow } from "./swap";
+
+const data = {
+  ...draftState,
+  ...specState,
+  remakeLabels: {} as Record<string, string>,
+  candidateCount: 0,
+  audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
+  audioLength: 0,
+  job: null as ReturnType<typeof jobView> | null,
+  loading: true,
+  loadError: "",
+  busy: false,
+  assets: [] as ReturnType<typeof assetViews>,
+  swaps: [] as SwapRow[], // 一键复刻: which picture replaces which subject
+  swapUrls: {} as Record<string, string>, // picture of each swap pick
+  swapUploading: -1, // active slot, including slot 0 when no subjects were found
+  swapLoaded: false,
+  mainKept: "", // the main person, kept while others are swapped
+  breakdownMissing: false, // 生成同款 would have only the title to go on
+  breakdownUnread: false, // the breakdown could not be read (network)
+  breakdownStale: false, // an older breakdown, or one that found nobody: 重新拆解 swaps better
+  rebreaking: false,
+  remakeModels: [] as { id: string; label: string }[], // 生成同款 can use (model-picker)
+  remakeModel: "",
+  needsLogin: false,
+  signingIn: false,
+  assetError: "",
+  loadingAssets: false,
+  promptOpen: false, // long prompts start folded to five lines
+};
+export type TaskData = typeof data;
+
 Page({
   ...remakeHandlers,
   ...specHandlers,
   ...draftHandlers,
   ...swapHandlers,
-  data: {
-    ...draftState,
-    ...specState,
-    remakeLabels: {} as Record<string, string>,
-    candidateCount: 0,
-    audioSrc: "", // a reference audio played in the sheet (components/audio-recorder, listening only)
-    audioLength: 0,
-    job: null as ReturnType<typeof jobView> | null,
-    loading: true,
-    loadError: "",
-    busy: false,
-    assets: [] as ReturnType<typeof assetViews>,
-    swaps: [] as SwapRow[], // 一键复刻: which picture replaces which subject
-    swapUrls: {} as Record<string, string>, // picture of each swap pick
-    swapUploading: -1, // active slot, including slot 0 when no subjects were found
-    swapLoaded: false,
-    mainKept: "", // the main person, kept while others are swapped
-    breakdownMissing: false, // 生成同款 would have only the title to go on
-    breakdownUnread: false, // the breakdown could not be read (network)
-    breakdownStale: false, // an older breakdown, or one that found nobody: 重新拆解 swaps better
-    rebreaking: false,
-    remakeModels: [] as { id: string; label: string }[], // 生成同款 can use (model-picker)
-    remakeModel: "",
-    needsLogin: false,
-    signingIn: false,
-    assetError: "",
-    loadingAssets: false,
-    promptOpen: false, // long prompts start folded to five lines
-  },
+  data,
   id: "",
   entry: undefined as RemakeEntry | undefined,
   timer: 0,
   fetching: false,
-  retryKey: "",
-  retryApproval: undefined as number | undefined,
+  retry,
   destroyed: false,
   visible: true,
   remakeVisit: 0,
@@ -72,11 +75,6 @@ Page({
     // Opened from the queue or works list: show that row now, then refresh.
     const known = recallRow<ReturnType<typeof jobView>>(o.id);
     if (known) this.setData({ job: jobView(known), loading: false });
-    // The key is only stored once a retry is attempted, so opening task
-    // details does not leave storage entries behind.
-    this.retryKey = wx.getStorageSync("retry-" + this.id) || uid();
-    const approval = wx.getStorageSync("retry-approval-" + this.id);
-    if (typeof approval === "number") this.retryApproval = approval;
   },
   onShow() {
     this.visible = true;
@@ -118,15 +116,19 @@ Page({
   requireLogin() {
     clearInterval(this.timer);
     this.resetRemake();
-    this.setData({ ...draftState, needsLogin: true, loading: false, loadError: "", job: null, assets: [], assetError: "", swaps: [], swapLoaded: false });
+    this.setData({ ...draftState, ...specState, needsLogin: true, loading: false, loadError: "", job: null,
+      assets: [], assetError: "", swaps: [], swapLoaded: false, audioSrc: "", remakeLabels: {} });
   },
   async load() {
     if (!hasSession()) return this.requireLogin();
+    const owner = sessionUserId();
+    if (this.data.job?.userId && this.data.job.userId !== owner) this.requireLogin();
     if (this.fetching) return;
     this.fetching = true;
     try {
       const j = await request<Job>("/jobs/" + this.id);
       if (this.destroyed) return;
+      if (owner !== sessionUserId() || j.id !== this.id || j.userId && j.userId !== owner) return this.requireLogin();
       const final = (status?: string) => status === "succeeded" || status === "failed";
       const wasFinal = final(this.data.job?.status);
       const [job] = keepImages(this.data.job ? [this.data.job] : [], [jobView(j)]);
@@ -151,28 +153,27 @@ Page({
       void this.loadRemakeModels().catch(() => undefined); // its 生成同款 model choice
     } catch (e) {
       if (this.destroyed) return;
-      if (!hasSession()) this.requireLogin();
-      else this.setData({ loading: false, loadError: (e as Error).message });
+      if (!hasSession() || owner !== sessionUserId()) this.requireLogin();
+      else this.setData({ loading: false, needsLogin: false, loadError: (e as Error).message });
     } finally {
       this.fetching = false;
     }
   },
   async loadAssets() {
     if (!this.data.job || this.data.loadingAssets) return;
-    const id = this.id;
+    const owner = sessionUserId(), id = this.id;
+    const current = () => !this.destroyed && this.data.job?.id === id && owner === sessionUserId();
     this.setData({ loadingAssets: true, assetError: "" });
     try {
-      const rows = await Promise.all(
-        this.data.job.input.assets.map((assetId: string) =>
-          request<Row<Asset>>("/assets/" + assetId),
-        ),
-      );
-      if (!this.destroyed && id === this.id)
+      const ids: string[] = this.data.job.input.assets;
+      const rows = await Promise.all(ids.map(assetId => request<Row<Asset>>("/assets/" + assetId)));
+      if (rows.some((row, i) => row.id !== ids[i])) throw Error("素材编号不符");
+      if (current())
         this.setData({
           assets: assetViews(rows),
         });
     } catch {
-      if (!this.destroyed && id === this.id) {
+      if (current()) {
         if (!hasSession()) this.requireLogin();
         else this.setData({ assetError: "参考素材暂时无法加载，点击重试" });
       }
@@ -181,39 +182,6 @@ Page({
         this.setData({ loadingAssets: false });
         if (!this.data.assetError && !this.fetching) void this.loadSwaps();
       }
-    }
-  },
-  async retry() {
-    if (this.data.busy) return;
-    this.setData({ busy: true });
-    try {
-      if (!this.data.job) return;
-      if (this.retryApproval === undefined) {
-        const approved = await confirmBudget(this.data.job.input);
-        this.retryApproval = approved.expectedCostUnits || 0;
-        wx.setStorageSync("retry-approval-" + this.id, this.retryApproval);
-      }
-      wx.setStorageSync("retry-" + this.id, this.retryKey);
-      const j = await request<Job>(
-        "/jobs/" + this.id + "/retry",
-        "POST",
-        { expectedCostUnits: this.retryApproval },
-        this.retryKey,
-      );
-      wx.removeStorageSync("retry-" + this.id);
-      wx.removeStorageSync("retry-approval-" + this.id);
-      wx.redirectTo({ url: "/pages/task-detail/index?id=" + j.id });
-    } catch (e) {
-      if (
-        (e as { status?: number }).status === 409 &&
-        (e as Error).message.includes("积分价格")
-      ) {
-        this.retryApproval = undefined;
-        wx.removeStorageSync("retry-approval-" + this.id);
-      }
-      error(e);
-    } finally {
-      this.setData({ busy: false });
     }
   },
   previewAsset(e: WechatMiniprogram.TouchEvent) {

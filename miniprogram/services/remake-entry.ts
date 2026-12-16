@@ -1,6 +1,6 @@
 import { uid } from "./ids";
 import { sessionUserId } from "./session";
-import { mention } from "../utils/agent-plan";
+import { mention, normalizeRefs } from "../utils/agent-plan";
 import type { Asset, Row } from "./types";
 
 export type Candidate = Row<Asset> & { label: string };
@@ -33,7 +33,7 @@ export function takeRemake(key: string) {
 export function remakeNote(entry: RemakeEntry | undefined, pictures: string[]) {
   if (!entry?.note) return { text: "", missing: "" };
   let missing = "";
-  const text = entry.note.replace(/＠/g, "@").replace(mention, (whole, at, kind: string, n: string, unit = "") => {
+  const text = normalizeRefs(entry.note).replace(mention, (whole, at, kind: string, n: string, unit = "") => {
     if (!at && unit) return whole;
     const label = kind + n;
     if (kind === "视频" && entry.video?.label === label) return "@视频1" + unit;

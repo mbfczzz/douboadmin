@@ -281,18 +281,6 @@ Page({
       if (!this.destroyed) this.setData({ busy: false });
     }
   },
-  enter() {
-    if (this.entering || this.destroyed) return;
-    this.entering = true;
-    wx.reLaunch({
-      url: "/pages/templates/index",
-      fail: () => {
-        this.entering = false;
-        if (!this.destroyed)
-          this.setData({ loadError: "进入失败，请点击重试" });
-      },
-    });
-  },
   signOut() {
     return signOutActivation(this);
   },

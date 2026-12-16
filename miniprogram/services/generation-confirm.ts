@@ -11,6 +11,7 @@ export type BudgetDetails = {
   rows: { label: string; value: string; media?: DialogMedia[] }[];
   notes: string[];
   active?: () => boolean;
+  remakeTask?: string;
   chatCeiling?: number;
 };
 type Billing = { caption: string; amount?: string; rows: { label: string; value: string }[]; footer: string };

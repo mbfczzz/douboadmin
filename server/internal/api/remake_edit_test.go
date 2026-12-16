@@ -15,6 +15,29 @@ import (
 	"testing"
 )
 
+func TestReferenceRemakeRequoteRecoversOnlyTheSameRequest(t *testing.T) {
+	a, user, _ := setup(t)
+	before, after := int64(500), int64(600)
+	in := core.JobInput{Kind: "video", Feature: "remake", Mode: "omni_ref", Model: "video", Prompt: "参考@视频1",
+		Assets: []string{"muted", "face"}, ExpectedCostUnits: &before}
+	key := "interrupted-reference"
+	original := core.NewJob("user-a", key, in)
+	if _, err := a.Store.CreateJob(t.Context(), original); err != nil {
+		t.Fatal(err)
+	}
+	in.ExpectedCostUnits = &after
+	w := call(a, "POST", "/api/jobs", user, key, in)
+	var job core.Job
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.ID != original.ID ||
+		job.Input.ExpectedCostUnits == nil || *job.Input.ExpectedCostUnits != before {
+		t.Fatal("failed to recover the accepted reference at its original price", w.Code, w.Body.String())
+	}
+	in.Assets = []string{"muted", "different"}
+	if w = call(a, "POST", "/api/jobs", user, key, in); w.Code != 409 {
+		t.Fatal("different image reused previous task", w.Code)
+	}
+}
+
 func TestRemakeEditRoundTrip(t *testing.T) {
 	a, user, other := setup(t)
 	ctx := t.Context()

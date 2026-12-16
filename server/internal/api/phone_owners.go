@@ -17,13 +17,25 @@ type phoneOwner struct {
 
 const errPhoneTaken = "该手机号已被其他账号使用"
 
-// phoneTaken is the early check before sending a code; claimPhone decides.
-func (a *Server) phoneTaken(ctx context.Context, phone, user string) (bool, error) {
+// Registration and administrative edits use the same ownership test as
+// login. This check is read-only. claimPhone rechecks under lock at save.
+func (a *Server) phoneTaken(ctx context.Context, phone, user string, forSMS bool) (bool, error) {
 	_, o, e := recordOf[phoneOwner](ctx, a.Store, "phone_owners", phone)
 	if errors.Is(e, core.ErrNotFound) {
 		return false, nil
 	}
-	return e == nil && o.User != "" && o.User != user, e
+	if e != nil || o.User == "" || o.User == user {
+		return false, e
+	}
+	row, e := a.Store.Get(ctx, "users", o.User)
+	if errors.Is(e, core.ErrNotFound) {
+		// An orphaned reservation requires proof of the number before reuse.
+		return !forSMS, nil
+	}
+	if e != nil {
+		return false, e
+	}
+	return holdsPhone(row, phone), nil
 }
 
 // claimPhone locks the number's record (creating it if needed) so two
@@ -63,12 +75,19 @@ func ownerActive(tx store.Transaction, user, phone string) (bool, error) {
 	} else if e != nil {
 		return false, e
 	}
-	var profile map[string]any
-	if json.Unmarshal(row.Data, &profile) != nil {
-		return true, nil
+	return holdsPhone(row, phone), nil
+}
+
+func holdsPhone(row core.Record, phone string) bool {
+	var profile *struct {
+		Archived bool   `json:"archived"`
+		Phone    string `json:"phone"`
+		Verified string `json:"verifiedPhone"`
 	}
-	verified, _ := profile["verifiedPhone"].(string)
-	return profile["archived"] != true && (inputPhone(profile) == phone || verified == phone), nil
+	if json.Unmarshal(row.Data, &profile) != nil || profile == nil {
+		return true
+	}
+	return !profile.Archived && (profile.Phone == phone || profile.Verified == phone)
 }
 
 // releasePhone frees a number the user no longer holds (new phone, archived).

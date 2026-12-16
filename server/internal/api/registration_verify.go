@@ -86,7 +86,7 @@ func (a *Server) register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Server) registerWithoutSMS(ctx context.Context, user, name, phone string) (string, error) {
-	if taken, e := a.phoneTaken(ctx, phone, user); e != nil || taken {
+	if taken, e := a.phoneTaken(ctx, phone, user, false); e != nil || taken {
 		if taken {
 			return errPhoneTaken, e
 		}

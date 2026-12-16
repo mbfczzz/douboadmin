@@ -10,12 +10,13 @@ import { AuthCancelledError, RequestError } from "./errors";
 // without the confirm dialog; details join that dialog (confirmBudget).
 export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
   const edit = channel === "remake" && input.mode === "video_edit" && input.sourceId;
-  const storage = edit ? "pending-remake-edit:" + edit : "pending-" + channel;
+  const scope = edit ? "remake-edit:" + edit : details?.remakeTask ? "remake-ref:" + details.remakeTask : channel;
+  const storage = "pending-" + scope;
   const fingerprint = JSON.stringify(input);
   let pending = wx.getStorageSync(storage) as
     { fingerprint: string; key: string; input?: Input } | undefined;
-  // An older build stored the last interrupted edit under the shared key.
-  const legacy = edit && wx.getStorageSync("pending-remake");
+  // An older build used one key for all remakes.
+  const legacy = scope !== channel && wx.getStorageSync("pending-remake");
   if (!pending && legacy?.fingerprint === fingerprint) pending = legacy;
   if (!pending || pending.fingerprint !== fingerprint) {
     pending = { fingerprint, key: uid() };

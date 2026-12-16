@@ -124,7 +124,7 @@ func (a *Server) sendSMSCode(w http.ResponseWriter, r *http.Request) {
 	if !a.allowAll(w, r, "发送过于频繁，请 60 秒后再试", limit{"sms-ip:" + clientIP(r), 10}, limit{"sms-user:" + user, 1}, limit{"sms-phone:" + phone, 1}) {
 		return
 	}
-	if taken, e := a.phoneTaken(r.Context(), phone, user); e != nil {
+	if taken, e := a.phoneTaken(r.Context(), phone, user, true); e != nil {
 		dbError(w, e)
 		return
 	} else if taken {

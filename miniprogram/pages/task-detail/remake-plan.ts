@@ -73,9 +73,10 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
   const seconds = settings.duration || Math.min(longestVideo() || 120, Math.round(original.duration) || 5);
   const limit = Math.min(settings.maxPromptChars, 20000, edit ? options?.promptLimits?.[model.id] || 20000 : 20000);
   const mode = edit ? "video_edit" : creationMode(model, references);
-  const key = JSON.stringify([job.id, job.resultAssetId, model.id, mode, seconds, limit, pictures, swaps]);
+  const binding = JSON.stringify([job.id, job.resultAssetId, mode, seconds, pictures, swaps]);
+  const key = JSON.stringify([binding, model.id, limit]);
   return {
-    key, model, original, settings, seconds, limit, pictures, swaps, mode, edit,
+    key, binding, model, original, settings, seconds, limit, pictures, swaps, mode, edit,
     brief: async () => {
       const result = await remakeBrief(job.id, seconds, limit, pictures.length, swaps, pictures, edit);
       if (!!result?.edit !== edit) throw new Error("复刻方式已变化，请重新打开任务");

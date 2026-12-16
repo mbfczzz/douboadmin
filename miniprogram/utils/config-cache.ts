@@ -1,4 +1,4 @@
-import { request, sessionUserId } from "./api";
+import { AuthCancelledError, request, sessionToken, sessionUserId } from "./api";
 import { rememberModels } from "../services/model-names";
 import type { Config } from "../services/types";
 
@@ -14,13 +14,22 @@ const GUEST_MS = 10 * 1000;
 const STORE = "config-cache";
 type Entry = { owner: string; at: number; value: Config };
 let memory: Entry | undefined;
-let pending: { owner: string; promise: Promise<Config> } | undefined;
+let currentToken = "";
+let revision = 0;
+let pending: { token: string; promise: Promise<Config> } | undefined;
+
+export function clearGuestConfig() {
+  if (!memory?.value.models?.length) memory = undefined;
+  pending = undefined;
+  revision++;
+}
 
 // The last known config for this account, for first paint only. Pages that
 // let the user act on it (create) pass a short age limit.
 export function peekConfig(maxAgeMs = Infinity): Config | undefined {
   const owner = sessionUserId();
-  let entry = memory?.owner === owner ? memory : undefined;
+  if (owner && !sessionToken()) return;
+  let entry = memory?.owner === owner && currentToken === sessionToken() ? memory : undefined;
   if (!entry) {
     try {
       const saved = wx.getStorageSync(STORE) as Entry | "";
@@ -29,28 +38,36 @@ export function peekConfig(maxAgeMs = Infinity): Config | undefined {
       // no stored copy
     }
   }
-  if (!entry || Date.now() - entry.at > maxAgeMs) return undefined;
+  if (!entry || !Array.isArray(entry.value?.models) || !Number.isFinite(entry.at) || Date.now() - entry.at > maxAgeMs) return undefined;
   rememberModels(entry.value.models);
   return entry.value;
 }
 
 export function loadConfig(force = false): Promise<Config> {
-  const owner = sessionUserId();
-  if (!force && memory?.owner === owner && Date.now() - memory.at < (memory.value.models?.length ? FRESH_MS : GUEST_MS)) return Promise.resolve(memory.value);
-  if (!force && pending?.owner === owner) return pending.promise;
-  const promise = request<Config>("/config", "GET", undefined, undefined, false).then((value) => {
+  const owner = sessionUserId(), token = sessionToken();
+  if (!force && pending?.token === token) return pending.promise;
+  if (!force && memory?.owner === owner && currentToken === token &&
+    Date.now() - memory.at < (memory.value.models?.length ? FRESH_MS : GUEST_MS)) return Promise.resolve(memory.value);
+  const read = ++revision;
+  const promise = request<Config>("/config", "GET", undefined, undefined, false, token).then((value) => {
+    if (sessionToken() !== token || sessionUserId() !== owner) throw new AuthCancelledError();
+    if (read !== revision) {
+      if (pending?.token === token) return pending.promise;
+      if (memory?.owner === owner && currentToken === token) return memory.value;
+      throw new AuthCancelledError();
+    }
+    currentToken = token;
     rememberModels(value.models);
-    if (sessionUserId() === owner) {
-      memory = { owner, at: Date.now(), value };
-      try {
-        if (value.models?.length) wx.setStorageSync(STORE, memory);
-      } catch {
-        // storage full: memory copy still serves this session
-      }
+    memory = { owner, at: Date.now(), value };
+    try {
+      if (value.models?.length) wx.setStorageSync(STORE, memory);
+      else if (owner) wx.removeStorageSync(STORE);
+    } catch {
+      // storage full: memory copy still serves this session
     }
     return value;
   });
-  const attempt = { owner, promise };
+  const attempt = { token, promise };
   pending = attempt;
   const settle = () => {
     if (pending === attempt) pending = undefined;

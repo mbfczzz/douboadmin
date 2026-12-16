@@ -1,19 +1,12 @@
 import { allowDraftChange, currentRemake, remakeBusy } from "./remake-draft";
-import type { remakeSpecs, Settings } from "./remake-plan";
-import type { SwapPage } from "./swap";
+import type { remakeSpecs } from "./remake-plan";
+import type { RemakePage as Page } from "./remake-page";
 
 type Spec = ReturnType<typeof remakeSpecs>[number];
 type Option = { id: string; label: string; iconName?: string; description?: string };
 export const specState = {
   remakeSpecs: [] as Spec[],
   specMenu: { title: "", value: "", items: [] as Option[] },
-};
-
-type Page = SwapPage & {
-  data: typeof specState & { remakeModel: string };
-  prefs?: Settings;
-  selectComponent(id: string): { show(): void } | null;
-  activeSpec?: () => Spec | undefined;
 };
 
 function option(id: string, label: string): Option {

@@ -5,6 +5,7 @@ import { skills, sessions, createSession, sessionDetail, updateSession, metadata
 import type { Skill, SessionRow, SessionDetail } from "../../services/agent";
 import type { ChatMessage } from "../../services/types";
 import { editorAsset } from "../../utils/editor-assets";
+import { freshUrl, noteIssued } from "../../utils/view-cache";
 import { draftFor, materialData } from "./materials";
 import { remember, remembered } from "./remember";
 import { patch } from "./patch";
@@ -125,7 +126,13 @@ export const sessionHandlers = {
     remember(id);
     // Re-signed links for the same files would reload every picture on each visit.
     const shown = new Map(this.data.materials.map((m) => [m.id, m]));
-    const data = materialData(detail.assets.map((a) => shown.get(a.id) || editorAsset(a)));
+    const data = materialData(detail.assets.map(a => {
+      const old = shown.get(a.id);
+      if (old && freshUrl(old.data.url)) return old;
+      const asset = editorAsset(a);
+      noteIssued(asset.data.url);
+      return asset;
+    }));
     // A draft (its attachments, an edit) stays only within its own project.
     const same = previous?.id === detail.id;
     if (!same) this.chatCeiling = 0;

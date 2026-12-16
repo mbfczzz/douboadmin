@@ -6,10 +6,9 @@ import type { Swap } from "../../services/hot-import";
 import { assetViews } from "./assets";
 import { choose } from "../../services/choice";
 import { allowDraftChange, currentRemake, remakeBusy } from "./remake-draft";
-import type { DraftPage } from "./remake-draft";
+import type { RemakePage as SwapPage } from "./remake-page";
 
 const MAX_PICTURES = 3;
-type AssetView = ReturnType<typeof assetViews>[number];
 
 // 一键复刻 with the user's own pictures: the breakdown lists the original's
 // subjects (主角、商品…); each one gets its own picture slot — upload there
@@ -18,16 +17,6 @@ type AssetView = ReturnType<typeof assetViews>[number];
 // Pictures given on older remake pages are a first guess (people and
 // products first, in order).
 export type SwapRow = BreakdownSubject & { pick: string }; // pick: picture asset id, "" = keep
-
-export type SwapPage = DraftPage & {
-  data: {
-    swaps: SwapRow[];
-    swapUrls: Record<string, string>;
-    swapLoaded: boolean;
-    assets: AssetView[];
-  };
-  refreshRemake(force?: boolean, returning?: boolean): Promise<void>;
-};
 
 export function firstGuess(subjects: BreakdownSubject[], pictures: string[]): SwapRow[] {
   const left = [...pictures];
@@ -116,16 +105,18 @@ export const swapHandlers = {
   async loadSwaps(this: SwapPage) {
     const job = this.data.job;
     if (!job || job.deleted || job.input.purpose !== "remake" || job.status !== "succeeded" || this.data.swapLoaded || this.breakdown !== undefined) return;
+    const current = currentRemake(this);
     this.breakdown = null; // loading (once)
-    await restoreRemakeEntry(this, job as never); // opened again: the Agent project it began in
     try {
+      await restoreRemakeEntry(this, job); // opened again: the Agent project it began in
+      if (!current()) return;
       const breakdown = await fetchBreakdown(job.input.sourceId || "");
-      if (!this.destroyed && this.data.job?.id === job.id) showSwaps(this, breakdown);
+      if (current()) showSwaps(this, breakdown);
     } catch {
       // Not read (network): said as such, with 重新读取; 生成同款 still
       // works, the server reads the breakdown itself.
-      this.breakdown = undefined;
-      if (!this.destroyed && this.data.job?.id === job.id) {
+      if (current()) {
+        this.breakdown = undefined;
         this.setData({ swapLoaded: true, breakdownUnread: true, breakdownMissing: false, swaps: [], mainKept: "" });
         void this.refreshRemake(true);
       }
@@ -142,16 +133,17 @@ export const swapHandlers = {
     const job = this.data.job;
     if (!job?.resultAssetId || remakeBusy(this.data)) return;
     if (this.dirtyDraft && !(await allowDraftChange(this))) return;
+    const current = currentRemake(this);
     this.setData({ rebreaking: true });
     try {
-      const breakdown = await rerunBreakdown(job.input.sourceId || "", job.resultAssetId, () => !this.destroyed);
-      if (this.destroyed) return;
+      const breakdown = await rerunBreakdown(job.input.sourceId || "", job.resultAssetId, current);
+      if (!current()) return;
       if (!breakdown) throw new Error("原视频还是没有拆解成功，可稍后再试");
       this.setData({ rebreaking: false });
       showSwaps(this, breakdown);
       if (!usableBreakdown(breakdown)) error(new Error("重新拆解完成，但仍没认出可替换的人物或商品"));
     } catch (e) {
-      if (!this.destroyed) error(e);
+      if (current()) error(e);
     } finally {
       if (!this.destroyed) this.setData({ rebreaking: false });
     }

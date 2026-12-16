@@ -6,39 +6,15 @@ import { normalizeRefs } from "../../utils/agent-plan";
 import { nearestRatio } from "../../services/creation/models";
 import { referenceClip } from "../../services/reference-clip";
 import { editOptions } from "../../services/hot-import";
-import type { EditOptions } from "../../services/hot-import";
 import { remakeNote } from "../../services/remake-entry";
 import { generationDetails } from "../../services/generation-confirm";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import { canEdit, methodSpec, prepareRemake, remakeChoices, remakeModels, remakeSpecs } from "./remake-plan";
-import type { Settings, Shape } from "./remake-plan";
+import type { Shape } from "./remake-plan";
 import { allowDraftChange, currentRemake, referenceBrief, remakeBusy, setDraft, validateDraft, guardDraft } from "./remake-draft";
-import type { SwapPage } from "./swap";
+import type { RemakePage as Page } from "./remake-page";
 
 export { nearestRatio };
-
-type Page = SwapPage & {
-  data: {
-    loadingAssets: boolean;
-    assetError: string;
-    remakeModel: string;
-    remakeModels: { id: string }[];
-    remakeSpecs: ReturnType<typeof remakeSpecs>;
-  };
-  shape?: Shape;
-  sourceShape?: Shape;
-  prefs?: Settings;
-  editError?: string; // why the server cannot edit this original (its 4xx reason)
-  editors?: EditOptions;
-  editing?: boolean;
-  loadingEditors?: Promise<EditOptions | undefined>;
-  editorReadAt?: number;
-  modelLoad?: number;
-  remakeConfig?: Config;
-  draftLoad?: number;
-  reloadBreakdown?: boolean;
-  loadSwaps(): Promise<void>;
-};
 
 function ready(page: Page) {
   const d = page.data, job = d.job;
@@ -83,6 +59,7 @@ export const remakeHandlers = {
     const job = this.data.job;
     if (job?.input.purpose !== "remake" || job.status !== "succeeded" || job.deleted) return;
     const rev = this.modelLoad = (this.modelLoad || 0) + 1;
+    const reviewed = retry && this.data.draftError ? this.data.remakeModel : "";
     const sameJob = currentRemake(this);
     const current = () => sameJob() && this.modelLoad === rev && !this.data.busy;
     try {
@@ -94,7 +71,7 @@ export const remakeHandlers = {
         const list = remakeModels(config);
         this.setData({ remakeModels: pickerItems(list), remakeModel: savedModel("remake", list)?.id || "" });
       }
-      await this.refreshRemake(false, true);
+      await this.refreshRemake(false, true, reviewed);
     } catch (e) {
       if (current()) this.setData({ draftError: (e as Error).message || "模型读取失败" });
     }
@@ -112,23 +89,23 @@ export const remakeHandlers = {
   },
   // The breakdown and models load independently. Same input on a repeated
   // onShow (album, model picker, task switch) keeps the user's exact text.
-  async refreshRemake(this: Page, force = false, returning = false) {
+  async refreshRemake(this: Page, force = false, returning = false, reviewed = "") {
     const job = ready(this);
     if (!job || !this.remakeConfig || this.destroyed) return;
     const rev = this.draftLoad = (this.draftLoad || 0) + 1;
     const current = currentRemake(this);
     const active = () => current() && this.draftLoad === rev;
     const editing = this.prefs?.method === "video_edit";
-    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, canEdit(this.remakeConfig))];
+    const editable = canEdit(this.remakeConfig);
+    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, editable)];
     try {
       // Reference remakes never need to wait for the native editing catalog.
       if (editing && this.remakeConfig.remakeVideoEdit &&
           (!this.editors || Date.now() - (this.editorReadAt || 0) >= 60000)) {
         this.setData({ draftLoading: true, remakeSpecs: fallback, remakeModels: [] });
-        // The server's own reason (not an MP4, a length it cannot edit) is
-        // shown; only a network failure asks to try again.
+        // Show the original's rejection (400). Login, rate and network errors can be retried.
         const read = this.loadingEditors || editOptions(job.id).catch((e) => {
-          // The server's reason for this original (400); a login, rate or network failure is retried.
+          if (!current()) return;
           this.editError = e instanceof RequestError && e.status === 400 ? e.message : undefined;
           return undefined;
         });
@@ -154,13 +131,14 @@ export const remakeHandlers = {
         return;
       }
       const plan = planFor(this, job, choices);
-      fallback = remakeSpecs(plan, undefined, canEdit(this.remakeConfig));
+      fallback = remakeSpecs(plan, undefined, editable);
       this.setData({ remakeSpecs: fallback, remakeLimit: plan.limit });
-      if (returning && this.dirtyDraft && this.draftPlan?.key !== plan.key) {
-        this.setData({ draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请重新选择模型或复刻方式" });
+      const resume = this.dirtyDraft && reviewed === model.id && this.draftPlan?.binding === plan.binding;
+      if (returning && this.dirtyDraft && !resume && this.draftPlan?.key !== plan.key) {
+        this.setData({ draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请核对模型和参数" });
         return;
       }
-      if (!force && this.draftPlan?.key === plan.key && (this.dirtyDraft || this.data.remakePrompt && !this.data.draftError)) {
+      if (resume || !force && this.draftPlan?.key === plan.key && (this.dirtyDraft || this.data.remakePrompt && !this.data.draftError)) {
         this.draftPlan = plan;
         this.setData({ draftLoading: false, draftError: this.reloadBreakdown ? this.data.draftError : "" });
         return;
@@ -180,7 +158,7 @@ export const remakeHandlers = {
       if (!brief?.prompt?.trim()) throw new Error("复刻提示词为空，请重试");
       this.reloadBreakdown = false;
       if (brief.width && brief.height) this.sourceShape = { width: brief.width, height: brief.height };
-      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape, canEdit(this.remakeConfig)) });
+      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape, editable) });
       setDraft(this, note.text ? brief.prompt + "\n用户补充要求（优先）：" + note.text : brief.prompt);
     } catch (e) {
       if (!active()) return;
@@ -262,10 +240,12 @@ export const remakeHandlers = {
       } else if (pictures.length && this.remakeConfig?.remakeVideoEdit) {
         details.notes.push("本次使用参考复刻，模型将根据原片和图片生成新视频。");
       }
-      const created = await submitInput(input, "remake", false, { ...details, active });
-      guardDraft(false); // generated: nothing is lost on leaving
+      const created = await submitInput(input, "remake", false, { ...details, active, remakeTask: job.id });
       rememberRows([created]);
-      if (active()) openTask(created.id, this);
+      if (active()) {
+        guardDraft(false);
+        openTask(created.id, this);
+      }
     } catch (e) {
       if (active()) error(e);
       if (active() && e instanceof RequestError && e.status === 400 &&

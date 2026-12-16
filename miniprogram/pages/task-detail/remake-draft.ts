@@ -1,26 +1,12 @@
 import { sessionUserId } from "../../utils/api";
-import type { Job } from "../../utils/api";
 import { normalizeRefs } from "../../utils/agent-plan";
 import { ask } from "../../services/dialog";
 import type { RemakePlan } from "./remake-plan";
-import type { Breakdown } from "../../services/hot-breakdown";
-import type { RemakeEntry } from "../../services/remake-entry";
+import type { RemakePage as DraftPage } from "./remake-page";
 
 export const draftState = {
   remakePrompt: "", remakeCount: 0, remakeLimit: 20000, draftLoading: false, draftError: "", unboundNote: false,
   draftFolded: false,
-};
-
-export type DraftPage = {
-  data: typeof draftState & { job: Job | null; busy: boolean; swapUploading: number; rebreaking: boolean };
-  breakdown?: Breakdown | null;
-  entry?: RemakeEntry;
-  draftPlan?: RemakePlan;
-  dirtyDraft?: boolean;
-  visible: boolean;
-  remakeVisit: number;
-  destroyed: boolean;
-  setData(data: Record<string, unknown>, done?: () => void): void;
 };
 
 // Only generated text passes through here. Leave user edits and quoted dialogue intact.

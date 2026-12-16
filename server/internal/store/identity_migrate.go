@@ -5,7 +5,12 @@ import (
 	"fmt"
 )
 
-const userPhoneOwnersBackfill = "INSERT INTO phone_owners (id,owner_id,version,`user`) SELECT phone,'',1,id FROM users WHERE COALESCE(archived,0)=0 AND COALESCE(phone,'')<>'' ON DUPLICATE KEY UPDATE `user`=VALUES(`user`), version=phone_owners.version+1"
+// Compare before assigning the owner. Re-running migrate must not invalidate
+// a version held by another deployment for the very same phone binding.
+const userPhoneOwnersBackfill = "INSERT INTO phone_owners (id,owner_id,version,`user`) " +
+	"SELECT phone,'',1,id FROM users WHERE COALESCE(archived,0)=0 AND COALESCE(phone,'')<>'' " +
+	"ON DUPLICATE KEY UPDATE version=phone_owners.version+IF(phone_owners.`user` <=> VALUES(`user`),0,1), " +
+	"`user`=VALUES(`user`)"
 
 // Run only through the explicit migrate command, with writers stopped.
 // Conflicting historical identities abort migration instead of choosing a winner.
