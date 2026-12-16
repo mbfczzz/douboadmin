@@ -35,7 +35,7 @@ const lookSystem = `你是短视频剪辑助手。下面是用户上传的素材
 // next round looks again (the videos watched so far are cached).
 func (p *Mix) look(ctx context.Context, j core.Job, row *core.Record, e *Execution) (map[int][]mixplan.Shot, []mixplan.Pick, bool) {
 	out, picks := map[int][]mixplan.Shot{}, []mixplan.Pick{}
-	if j.Input.Mix.Subtitles != nil {
+	if j.Input.Mix.Subtitles != nil || j.Input.Mix.Style == core.AutoFilm {
 		return out, picks, true
 	}
 	if len(e.MixShots) > 0 {
@@ -57,10 +57,8 @@ func (p *Mix) look(ctx context.Context, j core.Job, row *core.Record, e *Executi
 	return out, picks, true
 }
 
-// score has each video watched (cached per video, shared with the Agent)
-// and its shots scored in one question (with 按文案配画面, the shot for each
-// sentence too).
-func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []mixplan.Pick) {
+// describe shares the Agent's cached notes and preserves original asset indexes.
+func (p *Mix) describe(ctx context.Context, j core.Job) map[int][]mixplanShot {
 	shots := map[int][]mixplanShot{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -110,6 +108,11 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 		}(i, a)
 	}
 	wg.Wait()
+	return shots
+}
+
+func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []mixplan.Pick) {
+	shots := p.describe(ctx, j)
 	if len(shots) == 0 {
 		return map[int][]mixplan.Shot{}, nil
 	}

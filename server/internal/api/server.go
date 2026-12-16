@@ -72,6 +72,7 @@ type Server struct {
 	ArkVideo *arkvideo.Client
 	// MixTools render AI混剪 on this server (FFmpeg); not Ready when absent.
 	MixTools mixrender.Tools
+	MixMusic bool // at least one licensed background track on this deployment
 	// Speech hears the videos' words for AI混剪 语音转文字; nil or no key: off.
 	Speech *speech.Client
 	// VoiceInputOff hides 按住说话 though Speech is set up (SPEECH_VOICE_INPUT

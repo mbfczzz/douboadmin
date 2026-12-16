@@ -58,11 +58,19 @@ func (a *Server) secOpenID(ctx context.Context, id Identity) string {
 // textRisky: WeChat finds one of texts risky (a review verdict passes and
 // stays in the log for a person to look at).
 func (a *Server) textRisky(r *http.Request, scene int, texts ...string) bool {
-	id := identity(r)
+	return a.checkText(r.Context(), identity(r), scene, r.Pattern, texts...)
+}
+
+// The worker checks the finished narration before either TTS or subtitles.
+func (a *Server) RiskyMixScript(ctx context.Context, user, script string) bool {
+	return a.checkText(ctx, Identity{ID: user, Role: "user"}, wechat.SceneForum, "AI一键成片文案", script)
+}
+
+func (a *Server) checkText(parent context.Context, id Identity, scene int, pattern string, texts ...string) bool {
 	if !a.secReady() || id.Role != "user" {
 		return false
 	}
-	openid := a.secOpenID(r.Context(), id)
+	openid := a.secOpenID(parent, id)
 	if openid == "" {
 		return false
 	}
@@ -74,7 +82,7 @@ func (a *Server) textRisky(r *http.Request, scene int, texts ...string) bool {
 	// submission waits for. A risky piece stops them all; a failed piece
 	// does not stop the others (secGiveUp failures do: WeChat is down, the
 	// text is let through as in any outage).
-	ctx, cancel := context.WithTimeout(r.Context(), secBudget)
+	ctx, cancel := context.WithTimeout(parent, secBudget)
 	defer cancel()
 	var risky atomic.Bool
 	var failures atomic.Int32 // one failed piece does not stop the others
@@ -95,7 +103,7 @@ func (a *Server) textRisky(r *http.Request, scene int, texts ...string) bool {
 			if err != nil && ctx.Err() != nil {
 				return // cancelled after a verdict or the budget: not a WeChat failure to log
 			}
-			a.secLog(id.ID, "文本内容安全检测", "", "", call, v, err, "已拦截「"+cmp.Or(ops[r.Pattern].label, r.Pattern)+"」")
+			a.secLog(id.ID, "文本内容安全检测", "", "", call, v, err, "已拦截「"+cmp.Or(ops[pattern].label, pattern)+"」")
 			switch {
 			case err == nil && v.Suggest == "risky":
 				risky.Store(true)

@@ -1,11 +1,5 @@
 import { request, error } from "../../utils/api";
-import type { mixState } from "./state";
-
-type Page = {
-  data: typeof mixState;
-  destroyed: boolean;
-  setData(data: Record<string, unknown>): void;
-};
+import type { MixEditor as Page } from "../../services/page-contracts";
 
 // AI 改写文案 (POST /mix/rewrite): the text becomes spoken lines for the
 // chosen length; what was written is kept for 撤销 until the next edit.

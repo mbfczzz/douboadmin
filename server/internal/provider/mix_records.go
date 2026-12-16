@@ -30,8 +30,11 @@ func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) err
 	if err != nil || bill.State != "reserved" || bill.UsedUnits != nil {
 		return err
 	}
-	share := math.Min(1, math.Ceil(seconds)/float64(j.Input.Duration))
-	used := int64(math.Ceil(float64(bill.Units) * share))
+	// Whole seconds and hundredths of a point. A float ratio can turn
+	// 31/60 of 3000 into 1550.0000000000002 and charge one extra unit.
+	target := int64(j.Input.Duration)
+	elapsed := int64(math.Min(math.Ceil(seconds), float64(target)))
+	used := (bill.Units*elapsed + target - 1) / target
 	bill.UsedUnits = &used
 	row.Data = core.Data(bill)
 	_, err = p.Store.Put(ctx, "job_billing", row, row.Version)
@@ -144,6 +147,9 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 				return 0, err
 			}
 			lengths[k] = d
+			if j.Input.Mix.Style == core.AutoFilm && d+0.12 < piece.Seconds() {
+				return 0, &mixrender.InputError{Cause: "素材实际时长短于选中的镜头"}
+			}
 		}
 		if temp {
 			_ = os.Remove(path)

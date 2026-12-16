@@ -1,13 +1,21 @@
 <view class="biz-card">
   <text class="mix-label">声音</text>
+  <view wx:if="{{auto&&config.voiceModels.length}}" class="biz-row">
+    <text>智能配音</text>
+    <switch checked="{{autoVoice}}" color="#00c8dc" data-field="autoVoice" bindchange="toggle" />
+  </view>
+  <view wx:if="{{auto}}" class="biz-row">
+    <text>自动字幕</text>
+    <switch checked="{{autoCaptions}}" color="#00c8dc" data-field="autoCaptions" bindchange="toggle" />
+  </view>
   <view class="biz-row mix-switch-row">
-    <text>保留素材原声</text>
+    <text>{{auto&&autoVoice&&config.voiceModels.length?'无配音时保留原声':'保留素材原声'}}</text>
     <switch checked="{{keepOriginalAudio}}" color="#00c8dc" data-field="keepOriginalAudio" bindchange="toggle" />
   </view>
-  <picker range="{{musicNames}}" value="{{musicIndex}}" bindchange="chooseMusic">
+  <picker range="{{musicNames}}" bindchange="chooseMusic">
     <view class="mix-music">
       <view class="mix-music-icon"><image class="gl gl-20" src="/assets/glyphs/music.png" /></view>
-      <view class="mix-music-copy"><text>背景音乐</text><text class="biz-small">{{musicLabel}}</text></view>
+      <view class="mix-music-copy"><text>背景音乐</text><text class="biz-small">{{auto&&config.autoMusic&&!musicId&&musicVolume?'自动匹配':musicLabel}}</text></view>
       <t-icon name="chevron-right" size="18" />
     </view>
   </picker>

@@ -1,39 +1,35 @@
-import { error, submitInput, submitBatch, openTask, openPage, isNavigating } from "../../utils/api";
-import type { Row, Asset, Input } from "../../services/types";
+import { error, sessionUserId, submitInput, submitBatch, openTask, openPage, isNavigating } from "../../utils/api";
+import type { Input } from "../../services/types";
 import type { mixState, MixConfig } from "./state";
 
-type Page = {
-  data: typeof mixState;
-  visible: boolean;
-  destroyed: boolean;
-  setData(data: Record<string, unknown>): void;
-};
+import type { MixEditor as Page } from "../../services/page-contracts";
 
 // The AI混剪 job the page describes (server api/mix.go checks it again).
 export function mixInput(d: typeof mixState): Input {
   const config = d.config as MixConfig;
-  const voices = config.voiceModels?.[d.modelIndex];
+  const voices = config.voiceModels?.[d.auto ? 0 : d.modelIndex];
+  const voice = voices?.voices[d.auto ? 0 : d.voiceIndex] || "";
+  const narrate = d.auto ? d.autoVoice && !!voice : d.narration;
   return {
     kind: "mix",
     model: config.model?.id || "",
-    prompt: d.script,
-    assets: d.assets.map((a: Row<Asset>) => a.id),
+    prompt: d.auto ? d.brief : d.script,
+    assets: d.assets.map(a => a.id),
     ratio: d.ratio,
     resolution: d.resolution,
     duration: d.duration,
-    voice: d.narration ? voices?.voices[d.voiceIndex] || "" : "",
+    voice: narrate ? voice : "",
     mix: {
-      style: d.style,
+      style: d.auto ? "auto" : d.style,
       keepOriginalAudio: d.keepOriginalAudio,
-      narration: d.narration,
-      ttsModel: d.narration ? voices?.id || "" : "",
-      captions: d.captions,
+      narration: narrate,
+      ttsModel: narrate ? voices?.id || "" : "",
+      captions: d.auto ? d.autoCaptions : d.captions,
       // Newer choices go only when on: a server older than them refuses any
       // field it does not know.
-      ...(d.transcribe ? { transcribe: true } : {}),
-      ...(d.transcribe && d.trim ? { trim: true } : {}),
-      ...(d.captions && d.config?.captionStyles ? { captionStyle: d.captionStyle } : {}),
-      ...(d.arrange ? { arrange: true } : {}),
+      ...(!d.auto && d.transcribe ? { transcribe: true, ...(d.trim ? { trim: true } : {}) } : {}),
+      ...(!d.auto && d.captions && config.captionStyles ? { captionStyle: d.captionStyle } : {}),
+      ...(!d.auto && d.arrange ? { arrange: true } : {}),
       music: d.musicId,
       musicVolume: d.musicVolume / 100,
     },
@@ -45,12 +41,14 @@ export function mixInput(d: typeof mixState): Input {
 export async function startMix(page: Page) {
   const d = page.data;
   if (d.busy || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
+  if (d.auto && !d.config?.autoFilm) return error(new Error("一键成片暂不可用，请切换手动混剪"));
   const missing = !d.config?.enabled
     ? d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")
     : !d.assets.length
       ? "先添加图片或视频素材"
       : d.restoreError
         ? d.restoreError
+        : d.auto ? ""
         : (d.narration || (d.captions && !d.transcribe)) && !d.script.trim()
           ? "开启配音或字幕时请填写文案"
           : d.arrange && !d.script.trim()
@@ -62,8 +60,12 @@ export async function startMix(page: Page) {
   page.setData({ busy: true });
   try {
     // 批量多版本: the versions show together in 任务 (one opens its own 任务详情).
-    const count = Math.min(d.count, d.config?.maxVariants || 1);
-    const jobs = count > 1 ? await submitBatch(mixInput(d), count, "mix") : [await submitInput(mixInput(d), "mix")];
+    const count = d.auto ? 1 : Math.min(d.count, d.config?.maxVariants || 1);
+    const input = mixInput(d), visit = page.revision, user = sessionUserId();
+    const active = () => page.visible && !page.destroyed && visit === page.revision && user === sessionUserId()
+      && JSON.stringify(mixInput(d)) === JSON.stringify(input);
+    const jobs = count > 1 ? await submitBatch(input, count, "mix")
+      : [await submitInput(input, "mix", false, d.auto ? { rows: [], notes: [], active } : undefined)];
     if (!page.visible || page.destroyed) wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
     else if (count > 1) openPage(page, { url: "/pages/tasks/index" });
     else openTask(jobs[0].id, page);

@@ -7,11 +7,11 @@
   >
   <include src="./parts/materials.wxml" />
   <include src="./parts/settings.wxml" />
-  <include src="./parts/narration.wxml" />
-  <include src="./parts/sound.wxml" />
+  <block wx:if="{{!auto}}"><include src="./parts/narration.wxml" /></block>
+  <block wx:if="{{!auto||advanced}}"><include src="./parts/sound.wxml" /></block>
   <view class="mix-submit">
-    <text class="mix-summary">{{assets.length}} 个素材 · {{duration}} 秒 · {{ratio}}</text>
-    <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring||rewriting}}" bindtap="generate">开始混剪</button>
+    <text class="mix-summary">{{assets.length}} 个素材 · {{auto?'最多':''}}{{duration}} 秒 · {{ratio}}</text>
+    <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'一键成片':'开始混剪'}}</button>
   </view>
 </view>
 <ui-dialog id="ui-dialog" />

@@ -63,7 +63,10 @@ type Mix struct {
 	Vision *vision.Client
 	Ask    func(ctx context.Context, system, user string) (string, error)
 	// Speech hears what is said in the videos for 语音转文字 (mix_listen.go).
-	Speech *speech.Client
+	Speech      *speech.Client
+	Voices      func(context.Context, string) ([]string, bool)
+	RiskyScript func(context.Context, string, string) bool
+	MusicDir    string
 }
 
 // Narration is the 配音 turn of a mix: the script read by its tts model.
@@ -116,6 +119,18 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix.RemoveSubtitles != nil {
 		return p.removeSubtitles(ctx, j, &row, e)
 	}
+	var film mixplan.Film
+	if j.Input.Mix.Style == core.AutoFilm {
+		film, err = p.prepareFilm(ctx, j, &row, &e)
+		if err != nil {
+			return "", err
+		}
+		// Work on a copy: job history and the idempotency hash keep the user's brief.
+		options := *j.Input.Mix
+		options.Narration = film.Voice != ""
+		options.KeepOriginalAudio = options.KeepOriginalAudio && !options.Narration
+		j.Input.Mix, j.Input.Prompt, j.Input.Voice = &options, film.Script(), film.Voice
+	}
 	voice := ""
 	if j.Input.Mix.Narration { // read before a slot is taken: waiting for it holds none
 		_ = p.Store.Progress(ctx, j, 5, "正在配音…")
@@ -152,10 +167,10 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix.Subtitles != nil {
 		return p.subtitleVideo(ctx, j, &row, e)
 	}
-	return p.render(ctx, j, &row, e, voice, shots, words, picks)
+	return p.render(ctx, j, &row, e, voice, shots, words, picks, film)
 }
 
-func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execution, voice string, shots map[int][]mixplan.Shot, words map[int][]mixplan.Word, picks []mixplan.Pick) (string, error) {
+func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execution, voice string, shots map[int][]mixplan.Shot, words map[int][]mixplan.Word, picks []mixplan.Pick, film mixplan.Film) (string, error) {
 	mix, read := j.Input.Mix, words[voiceKey] // the 配音 as heard
 	delete(words, voiceKey)
 	e.Phase, e.Note = "rendering", ""
@@ -191,7 +206,18 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 			return "", ErrRetryLater
 		}
 	}
-	pieces := p.plan(ctx, j, &job, clips, picks, len(words) > 0, read)
+	var pieces []mixplan.Piece
+	if mix.Style == core.AutoFilm {
+		pieces = p.filmTimeline(ctx, film, &job, clips, read)
+		if !mix.Captions {
+			job.Captions = nil
+		}
+		if len(pieces) == 0 {
+			return "", p.fail(ctx, row, e, 0, "画面和配音时长未能匹配，请调整素材后重试", "")
+		}
+	} else {
+		pieces = p.plan(ctx, j, &job, clips, picks, len(words) > 0, read)
+	}
 	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
 		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
 	}

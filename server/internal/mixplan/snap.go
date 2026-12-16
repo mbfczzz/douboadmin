@@ -48,6 +48,9 @@ func Snap(pieces []Piece, beats []float64, fade float64) []Piece {
 }
 
 func nearest(beats []float64, t float64) (float64, bool) {
+	if len(beats) == 0 {
+		return 0, false
+	}
 	i := sort.SearchFloat64s(beats, t)
 	switch {
 	case i == 0:

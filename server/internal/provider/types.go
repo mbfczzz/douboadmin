@@ -67,8 +67,7 @@ type Execution struct {
 	// MixWords: what is said in each material (语音转文字), decided once
 	// (mix_listen.go).
 	MixWords json.RawMessage `json:"mixWords,omitempty"`
-	// MixPicks: the shot for each sentence (按文案配画面), decided with the
-	// shots' scores ("[]" when none).
+	// MixPicks: the one-click film, or the shot for each sentence of a manual mix.
 	MixPicks json.RawMessage `json:"mixPicks,omitempty"`
 	// MixFocus: where each cropped piece's subject is ("material@in" →
 	// x, y), kept so a render again crops the same.

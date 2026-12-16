@@ -71,7 +71,7 @@ export async function uploadMusic(page: Editor) {
       page.setData({
         musicId: "asset:" + row.id,
         musicLabel: row.data.name,
-        musicIndex: 0,
+        musicVolume: page.data.musicVolume || 20,
       });
   } catch (e) {
     if (revision === page.assetRevision && !cancelled(e)) error(e);
@@ -83,17 +83,17 @@ export async function uploadMusic(page: Editor) {
 export async function restoreMusic(page: Editor, revision: number) {
   const id = page.data.musicId;
   if (!id) {
-    page.setData({ musicIndex: 0, musicLabel: "不使用背景音乐" });
+    page.setData({ musicLabel: "不使用背景音乐" });
     return;
   }
   if (!id.startsWith("asset:")) {
-    page.setData({ musicIndex: 0, musicLabel: "请重新上传音乐文件" });
+    page.setData({ musicLabel: "请重新上传音乐文件" });
     return;
   }
   try {
     const row = await request<Row<Asset>>("/assets/" + id.slice(6));
     if (page.revision === revision && page.data.musicId === id)
-      page.setData({ musicIndex: 0, musicLabel: row.data.name });
+      page.setData({ musicLabel: row.data.name });
   } catch {
     if (page.revision === revision && page.data.musicId === id)
       page.setData({ musicLabel: "音乐未能恢复，请重新选择" });

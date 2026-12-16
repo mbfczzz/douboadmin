@@ -10,6 +10,8 @@ import "strings"
 const (
 	MixKey     = "local:mix"
 	MixModelID = "ai-mix"
+	// AutoFilm uses Prompt as direction, never as verbatim narration.
+	AutoFilm = "auto"
 	// MixMaxMaterials: at most this many pictures and videos per mix.
 	MixMaxMaterials = 10
 	// MixScriptLimit: the 旁白 / 字幕 text, in characters.

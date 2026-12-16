@@ -30,6 +30,16 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("AI混剪暂未开放")
 	}
 	mix := in.Mix
+	auto := mix != nil && mix.Style == core.AutoFilm
+	if auto {
+		if !a.autoFilmReady() {
+			return fmt.Errorf("一键成片暂不可用，请切换手动混剪")
+		}
+		if mix.Sound != nil || mix.Subtitles != nil || mix.RemoveSubtitles != nil ||
+			mix.Transcribe || mix.Trim || mix.Arrange || mix.Batch != "" || mix.Variant != 0 {
+			return fmt.Errorf("一键成片请单独提交")
+		}
+	}
 	if mix != nil && (mix.RemoveSubtitles != nil || mix.Style == "remove-subtitles") {
 		return a.validateSubtitleRemoval(ctx, user, m, in)
 	}
@@ -42,7 +52,7 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	switch {
 	case mix == nil:
 		return fmt.Errorf("混剪参数缺失，请重新打开 AI混剪")
-	case !slices.Contains(core.MixStyles, mix.Style):
+	case !auto && !slices.Contains(core.MixStyles, mix.Style):
 		return fmt.Errorf("请选择剪辑风格")
 	case !slices.Contains(m.Durations, in.Duration):
 		return fmt.Errorf("请选择可用的目标时长")
@@ -70,7 +80,7 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("按文案配画面需要填写文案")
 	case mix.Variant < 0 || mix.Variant >= core.MixMaxVariants || !batchID(mix.Batch):
 		return fmt.Errorf("批量生成参数无效，请重新提交")
-	case (mix.Narration || mix.Captions && !mix.Transcribe) && strings.TrimSpace(in.Prompt) == "":
+	case !auto && (mix.Narration || mix.Captions && !mix.Transcribe) && strings.TrimSpace(in.Prompt) == "":
 		return fmt.Errorf("开启配音或字幕时请填写文案")
 	}
 	for _, id := range in.Assets {
@@ -85,16 +95,18 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		if err := a.mixAsset(ctx, user, mix.MusicAsset(), "audio"); err != nil {
 			return err
 		}
-		mix.MusicVolume = math.Max(0, math.Min(1, mix.MusicVolume))
-	} else {
+	}
+	if mix.Music == "" && !auto {
 		mix.MusicVolume = 0
+	} else {
+		mix.MusicVolume = math.Max(0, math.Min(1, mix.MusicVolume))
 	}
 	if mix.Narration {
-		voices, ok := a.voiceModel(ctx, mix.TTSModel)
+		voices, ok := a.MixVoiceOptions(ctx, mix.TTSModel)
 		if !ok {
 			return fmt.Errorf("请选择可用的配音模型")
 		}
-		if len(voices) > 0 && !slices.Contains(voices, in.Voice) {
+		if (auto || len(voices) > 0) && !slices.Contains(voices, in.Voice) {
 			return fmt.Errorf("请选择配音音色")
 		}
 	} else {
@@ -107,6 +119,10 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 // arrangeReady: 按文案配画面 is offered (videos watched by 视频理解, shots
 // picked by a chat model).
 func (a *Server) arrangeReady() bool { return a.Vision.Ready() && a.ChatReady }
+
+func (a *Server) autoFilmReady() bool {
+	return a.Objects != nil && a.arrangeReady() && a.Ask != nil
+}
 
 // batchID: none, or a short id of letters, digits and dashes.
 func batchID(s string) bool {
@@ -135,8 +151,8 @@ func (a *Server) mixAsset(ctx context.Context, user, id string, kinds ...string)
 	return fmt.Errorf("AI混剪只能使用图片和视频素材")
 }
 
-// voiceModel: a usable relay 配音 model and its voices.
-func (a *Server) voiceModel(ctx context.Context, id string) ([]string, bool) {
+// MixVoiceOptions: a usable relay 配音 model and its voices.
+func (a *Server) MixVoiceOptions(ctx context.Context, id string) ([]string, bool) {
 	m, err := a.model(ctx, id)
 	if err != nil || m.Kind != "audio" || !m.Usable() || !a.Relay.Ready() || core.ArkDirect(m.Key) {
 		return nil, false
@@ -174,6 +190,8 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out["voiceModels"] = voices
+	out["autoFilm"] = a.autoFilmReady()
+	out["autoMusic"] = a.MixMusic
 	out["soundSkills"] = a.soundSkills(len(voices) > 0)
 	out["soundLanguages"] = soundLanguages
 	out["maxDialogueLines"] = core.MaxDialogueLines
@@ -191,7 +209,7 @@ func (a *Server) mixVoices(ctx context.Context) ([]map[string]any, error) {
 		if json.Unmarshal(row.Data, &vm) != nil || vm.Kind != "audio" {
 			continue
 		}
-		if list, ok := a.voiceModel(ctx, row.ID); ok && len(list) > 0 {
+		if list, ok := a.MixVoiceOptions(ctx, row.ID); ok && len(list) > 0 {
 			voices = append(voices, map[string]any{"id": row.ID, "name": vm.Name, "voices": list, "sort": vm.Sort})
 		}
 	}

@@ -13,16 +13,17 @@ import (
 
 // Job is one cut to render, every file local.
 type Job struct {
-	Pieces        []mixplan.Piece // for Render; the worker segments them itself
-	Width, Height int
-	Style         string
-	KeepOriginal  bool              // the videos' own sound (quieter under a 配音)
-	Narration     string            // 配音 file, from the start
-	Music         string            // looped under the whole cut
-	MusicVolume   float64           // 0–1
-	Captions      []mixplan.Caption // subtitle lines and their times
-	CaptionStyle  string            // classic (""), box or bold (subtitles.go)
-	Dir           string            // scratch files go here
+	Pieces         []mixplan.Piece // for Render; the worker segments them itself
+	Width, Height  int
+	Style          string
+	KeepOriginal   bool              // the videos' own sound (quieter under a 配音)
+	Narration      string            // 配音 file, from the start
+	NarrationSpeed float64           // a slightly long read must finish before the last frame
+	Music          string            // looped under the whole cut
+	MusicVolume    float64           // 0–1
+	Captions       []mixplan.Caption // subtitle lines and their times
+	CaptionStyle   string            // classic (""), box or bold (subtitles.go)
+	Dir            string            // scratch files go here
 }
 
 const (
@@ -93,7 +94,7 @@ func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
 	if p.Clip.Image {
 		args = append(args, "-loop", "1", "-framerate", strconv.Itoa(fps), "-t", d, "-i", p.Clip.Path)
 	} else {
-		if p.Clip.Seconds > 0 {
+		if p.Clip.Seconds > 0 || p.In > 0 {
 			args = append(args, "-ss", num(p.In), "-t", d)
 		}
 		args = append(args, "-i", p.Clip.Path)
@@ -160,7 +161,11 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 	mix, next := []string{"[ac]"}, n
 	if j.Narration != "" {
 		args = append(args, "-i", j.Narration)
-		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,atrim=0:%s,asetpts=PTS-STARTPTS[nar]", next, num(total)))
+		tempo := ""
+		if j.NarrationSpeed > 1 {
+			tempo = "atempo=" + num(j.NarrationSpeed) + ","
+		}
+		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,%satrim=0:%s,asetpts=PTS-STARTPTS[nar]", next, tempo, num(total)))
 		mix, next = append(mix, "[nar]"), next+1
 		if j.KeepOriginal {
 			graph = append(graph, "[ac]volume=0.35[acq]")

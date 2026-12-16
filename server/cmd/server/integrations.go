@@ -92,9 +92,12 @@ func localMix(ctx context.Context, app *api.Server, values settings.Values, rela
 	if err != nil || slots < 1 || slots > 8 {
 		slots = 1
 	}
-	return &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots),
+	mix := &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots),
+		Voices: app.MixVoiceOptions, RiskyScript: app.RiskyMixScript, MusicDir: os.Getenv("MIX_MUSIC_DIR"),
 		Vision: app.Vision, Ask: chat.Ask, // the best shots of each video first
 		Speech: app.Speech} // 语音转文字
+	app.MixMusic = len(mix.MusicChoices()) > 0
+	return mix
 }
 
 // chatModels sets up DeepSeek / 豆包 (服务接入配置 → 对话模型) and lists their

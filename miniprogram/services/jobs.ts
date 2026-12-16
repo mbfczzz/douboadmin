@@ -1,29 +1,53 @@
 import { request } from "./request";
-import { sessionToken } from "./session";
+import { sessionToken, sessionUserId } from "./session";
 import { uid } from "./ids";
 import type { Job, Input } from "./types";
 import { confirmBudget } from "./business";
 import type { BudgetDetails } from "./business";
 import { track } from "./analytics";
 import { AuthCancelledError, RequestError } from "./errors";
+
+type Pending = { fingerprint: string; key: string; input?: Input; sent?: number };
+const pendingFor = (key: string): Pending | undefined => wx.getStorageSync(key);
+const priceChanged = (e: unknown) => e instanceof RequestError && e.status === 409 && e.message.includes("积分价格");
+
+// A lost response keeps only the key, never the price approval. Read again
+// on completion so another film submitted meanwhile keeps its own key.
+async function submitFilm(input: Input, details?: BudgetDetails) {
+  const approved = await confirmBudget(input, false, details);
+  if (details?.active && !details.active()) throw new AuthCancelledError();
+  const storage = "films-" + sessionUserId();
+  const id = JSON.stringify(input);
+  const keys = wx.getStorageSync(storage) || {};
+  const key = keys[id] || uid();
+  wx.setStorageSync(storage, { ...keys, [id]: key });
+  const job = await request<Job>("/jobs", "POST", approved, key, true, sessionToken());
+  const current = wx.getStorageSync(storage);
+  if (current?.[id] === key) {
+    delete current[id];
+    wx.setStorageSync(storage, current);
+  }
+  track("generate_submit", "create", job.id);
+  return job;
+}
 // quietPerToken: a 按量 chat turn whose price the page already shows sends
 // without the confirm dialog; details join that dialog (confirmBudget).
 export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
+  if (input.mix?.style === "auto") return submitFilm(input, details);
   const edit = channel === "remake" && input.mode === "video_edit" && input.sourceId;
   const scope = edit ? "remake-edit:" + edit : details?.remakeTask ? "remake-ref:" + details.remakeTask : channel;
-  const storage = "pending-" + scope;
   const fingerprint = JSON.stringify(input);
-  let pending = wx.getStorageSync(storage) as
-    { fingerprint: string; key: string; input?: Input } | undefined;
+  const storage = "pending-" + scope;
+  let pending = pendingFor(storage);
   // An older build used one key for all remakes.
   const legacy = scope !== channel && wx.getStorageSync("pending-remake");
   if (!pending && legacy?.fingerprint === fingerprint) pending = legacy;
   if (!pending || pending.fingerprint !== fingerprint) {
     pending = { fingerprint, key: uid() };
   }
-  // Retry a remake with the same key but always confirm the current price.
-  const remake = channel === "remake";
-  if (!pending.input || remake) {
+  // Reconfirm remakes without changing their retry keys.
+  const recheck = channel === "remake";
+  if (!pending.input || recheck) {
     pending.input = await confirmBudget(input, quietPerToken, details);
     if (details?.active && !details.active()) throw new AuthCancelledError();
     wx.setStorageSync(storage, pending);
@@ -32,14 +56,9 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
   if (details?.active && !details.active()) throw new AuthCancelledError();
   let j: Job;
   try {
-    j = await request<Job>("/jobs", "POST", pending.input, pending.key, true, remake ? sessionToken() : undefined);
+    j = await request<Job>("/jobs", "POST", pending.input, pending.key, true, recheck ? sessionToken() : undefined);
   } catch (e) {
-    if (
-      e instanceof RequestError &&
-      e.status === 409 &&
-      e.message.includes("积分价格")
-    )
-      wx.removeStorageSync(storage);
+    if (priceChanged(e)) wx.removeStorageSync(storage);
     throw e;
   }
   wx.removeStorageSync(storage);
@@ -54,7 +73,7 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
 export async function submitBatch(input: Input, count: number, channel: string) {
   const storage = "pending-" + channel;
   const fingerprint = JSON.stringify([input, count]);
-  let pending = wx.getStorageSync(storage) as { fingerprint: string; key: string; sent?: number; input?: Input } | undefined;
+  let pending = pendingFor(storage);
   if (!pending || pending.fingerprint !== fingerprint) pending = { fingerprint, key: uid(), sent: 0 };
   const sent = pending.sent || 0;
   if (!pending.input) {
@@ -69,7 +88,7 @@ export async function submitBatch(input: Input, count: number, channel: string) 
       jobs.push(await request<Job>("/jobs", "POST", version, key + "-" + i));
     } catch (e) {
       // A new price: the versions left are confirmed again (the sent ones stay).
-      if (e instanceof RequestError && e.status === 409 && e.message.includes("积分价格")) pending.input = undefined;
+      if (priceChanged(e)) pending.input = undefined;
       throw e;
     } finally {
       wx.setStorageSync(storage, pending);

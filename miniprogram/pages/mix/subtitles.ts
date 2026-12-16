@@ -1,37 +1,23 @@
-import { cancelled, chooseReferenceFile, enterPage, error, openTask, request, submitInput, upload } from "../../utils/api";
-import type { Asset, Job, Row } from "../../services/types";
-import { chooseSource, pickWorks } from "../../utils/work-picker";
+import { cancelled, error } from "../../utils/api";
+import type { Asset, Row } from "../../services/types";
+import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
-import { playVideo } from "../../utils/play-video";
 import { mixState } from "./state";
-import type { MixConfig } from "./state";
 import { recognize, restoreSubtitles, subtitleInput, tier } from "./subtitle-data";
 
 type Tap = WechatMiniprogram.TouchEvent;
-type Options = { asset?: string; job?: string };
 
 Page({
   data: {
     ...restoreSubtitles(),
-    source: null as Row<Asset> | null, config: null as MixConfig | null,
-    loading: true, loadError: "", busy: false, picking: false, listening: false, notice: "",
+    ...sourceState,
+    picking: false, listening: false, notice: "",
     active: 0, resolution: "", duration: 0, preview: "",
     looks: mixState.captionLooks,
     sizes: [{ id: "small", label: "小" }, { id: "normal", label: "中" }, { id: "large", label: "大" }],
     positions: [{ id: "top", label: "上方" }, { id: "middle", label: "居中" }, { id: "bottom", label: "下方" }],
   },
-  sourceOptions: {} as Options,
-  revision: 0,
-  visible: true,
-  destroyed: false,
-  onLoad(options: Options) {
-    this.sourceOptions = options;
-    void this.load();
-  },
-  onShow() {
-    this.visible = true;
-    enterPage(this);
-  },
+  ...sourceHandlers,
   onHide() {
     this.visible = false;
     if (this.data.listening) this.stopRecognition();
@@ -40,29 +26,12 @@ Page({
     this.destroyed = true;
     this.revision++;
   },
-  async load() {
-    const run = ++this.revision;
-    this.setData({ loading: true, loadError: "" });
-    try {
-      const config = await request<MixConfig>("/mix/config", "GET", undefined, undefined, false);
-      if (run !== this.revision) return;
-      if (!config.enabled || !config.subtitles || !config.model) throw new Error("一键配字幕暂未开放");
-      this.setData({ config, resolution: config.model.resolutions[0] });
-      const saved = this.sourceOptions.job ? (await request<Job>("/jobs/" + encodeURIComponent(this.sourceOptions.job))).input : undefined;
-      if (run !== this.revision) return;
-      if (saved && !saved.mix?.subtitles) throw new Error("原任务不是配字幕作品");
-      const id = saved?.assets[0] || this.sourceOptions.asset;
-      const file = id ? await request<Row<Asset>>("/assets/" + encodeURIComponent(id)) : null;
-      if (run !== this.revision) return;
-      const settings = restoreSubtitles(saved);
-      const resolution = saved?.resolution || config.model.resolutions[0];
-      this.setData({ config, resolution, ...settings, preview: settings.lines[0]?.text || settings.script.split("\n")[0] || "" });
-      if (file) this.useSource(file);
-    } catch (e) {
-      if (run === this.revision) this.setData({ loadError: (e as Error).message || "读取失败" });
-    } finally {
-      if (run === this.revision) this.setData({ loading: false });
-    }
+  load() {
+    return loadSource(this, "subtitles", (config, saved) => {
+      const draft = restoreSubtitles(saved);
+      const resolution = saved?.resolution || config.model!.resolutions[0];
+      this.setData({ config, resolution, ...draft, preview: draft.lines[0]?.text || draft.script.split("\n")[0] || "" });
+    }, file => this.useSource(file));
   },
   useSource(file: Row<Asset>) {
     tier(this.data.config!, file);
@@ -72,9 +41,7 @@ Page({
     if (this.data.picking || this.data.busy || this.data.listening || !this.data.config) return;
     this.setData({ picking: true });
     try {
-      const from = await chooseSource("视频");
-      if (!from || this.destroyed) return;
-      const file = from === "works" ? (await pickWorks(this, ["video"], 1))[0] : await upload((await chooseReferenceFile("video")).path);
+      const file = await pickVideo(this);
       if (!file || this.destroyed || file.id === this.data.source?.id) return;
       this.useSource(file);
       this.setData({ lines: [], script: "", manual: true, active: 0, preview: "" });
@@ -83,9 +50,6 @@ Page({
     } finally {
       if (!this.destroyed) this.setData({ picking: false });
     }
-  },
-  play() {
-    if (this.data.source) playVideo(this, this.data.source.data.url, "原视频");
   },
   stopRecognition() {
     this.revision++;
@@ -138,15 +102,6 @@ Page({
   },
   async generate() {
     if (this.data.busy || this.data.picking || this.data.listening) return;
-    try {
-      const input = subtitleInput(this.data);
-      this.setData({ busy: true });
-      const job = await submitInput(input, "subtitles");
-      if (!this.destroyed && this.visible) openTask(job.id, this);
-    } catch (e) {
-      if (!this.destroyed && !cancelled(e)) error(e);
-    } finally {
-      if (!this.destroyed) this.setData({ busy: false });
-    }
+    await submitEdit(this, "subtitles", () => subtitleInput(this.data));
   },
 });

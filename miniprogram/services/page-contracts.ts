@@ -14,6 +14,8 @@ export interface WalletEditor {
 }
 
 export interface MixEditor {
+  visible: boolean;
+  destroyed: boolean;
   data: typeof mixState;
   assetRevision: number;
   revision: number;

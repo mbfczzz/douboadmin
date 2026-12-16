@@ -1,12 +1,12 @@
+import { mixConfig, sourceFile } from "./source";
 import { showArt } from "../../utils/ui-art";
-import { request, error, enterPage, openPage, openTab } from "../../utils/api";
+import { error, enterPage, openPage, openTab } from "../../utils/api";
 import type { Row, Asset, Input } from "../../services/types";
 import {
   restoreEditorAssets,
   clearEditorAssets,
 } from "../../utils/editor-assets";
 import { mixState } from "./state";
-import type { MixConfig } from "./state";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
 import { startMix } from "./submit";
 import { rewriteScript, undoRewrite } from "./rewrite";
@@ -16,6 +16,7 @@ Page({
   assetRevision: 0,
   restoreIds: [] as string[],
   revision: 0,
+  restored: false,
   visible: true,
   destroyed: false,
   onShow() {
@@ -38,31 +39,37 @@ Page({
         });
       const text = wx.getStorageSync("mix-source-text");
       wx.removeStorageSync("mix-source-text");
-      if (text && !this.data.script) this.setData({ script: text });
+      if (text && !this.data.script) this.setData({ script: text, auto: false });
     }
     // 再编辑 / 修改后再试 from 任务详情: the job's own choices.
     const draft = wx.getStorageSync("mix-draft") as Input;
     if (draft) {
+      this.restored = true;
       wx.removeStorageSync("mix-draft");
       const mix = draft.mix;
+      const auto = mix?.style === "auto";
+      const on = {
+        transcribe: !!mix?.transcribe, arrange: !!mix?.arrange,
+        narration: !auto && !!mix?.narration, captions: !auto && !!mix?.captions,
+      };
       this.setData({
-        script: draft.prompt || "",
+        auto,
+        brief: auto ? draft.prompt : "",
+        script: auto ? "" : draft.prompt || "",
+        autoVoice: !auto || !!mix?.narration,
+        autoCaptions: !auto || !!mix?.captions,
         scriptBefore: "",
         ratio: draft.ratio,
         resolution: draft.resolution,
         duration: draft.duration,
-        style: mix?.style || "clean",
+        style: auto ? "clean" : mix?.style || "clean",
         keepOriginalAudio: mix?.keepOriginalAudio ?? true,
-        transcribe: !!mix?.transcribe,
+        ...on, on,
         trim: !!mix?.trim,
         captionStyle: mix?.captionStyle || "classic",
-        arrange: !!mix?.arrange,
-        narration: !!mix?.narration,
-        captions: !!mix?.captions,
-        on: { transcribe: !!mix?.transcribe, narration: !!mix?.narration, captions: !!mix?.captions, arrange: !!mix?.arrange },
         musicId: mix?.music || "",
         // A job without music kept 0: its volume starts at the default again.
-        musicVolume: mix?.music ? Math.round(mix.musicVolume * 100) : 20,
+        musicVolume: mix?.music || auto ? Math.round((mix?.musicVolume ?? 0.2) * 100) : 20,
         ttsModel: mix?.ttsModel || "",
         selectedVoice: draft.voice || "",
       });
@@ -87,7 +94,7 @@ Page({
   async load() {
     const version = ++this.revision;
     try {
-      const config = await request<MixConfig>("/mix/config", "GET", undefined, undefined, false);
+      const config = await mixConfig();
       if (version !== this.revision || !this.visible || this.destroyed) return;
       const d = this.data, model = config.model;
       const pick = <T>(list: T[] | undefined, value: T) => (!list?.length || list.includes(value) ? value : list[0]);
@@ -96,7 +103,10 @@ Page({
       const voiceModels = config.voiceModels || [];
       const modelIndex = Math.max(0, voiceModels.findIndex((m) => m.id === d.ttsModel));
       const voices = voiceModels[modelIndex]?.voices || [];
+      const transcribe = d.transcribe && !!config.transcribe;
+      const arrange = d.arrange && !!config.arrange;
       this.setData({
+        auto: !d.config && !d.script && !this.restored ? !!config.autoFilm : d.auto,
         config: { ...config, message: config.message || (config.enabled ? "" : "AI混剪暂未开放") },
         ratio: pick(model?.ratios, d.ratio),
         resolution: pick(model?.resolutions, d.resolution),
@@ -105,11 +115,9 @@ Page({
         durationIndex: durations.indexOf(duration),
         scriptLimit: config.scriptLimit || 1000,
         features: mixState.features.filter((f) => (f.field !== "transcribe" || config.transcribe) && (f.field !== "arrange" || config.arrange)),
-        transcribe: d.transcribe && !!config.transcribe,
-        trim: d.trim && d.transcribe && !!config.transcribe,
-        arrange: d.arrange && !!config.arrange,
+        transcribe, arrange, trim: d.trim && transcribe,
         count: Math.max(1, ...mixState.counts.filter((n) => n <= d.count && n <= (config.maxVariants || 1))),
-        on: { ...d.on, transcribe: d.on.transcribe && !!config.transcribe, arrange: d.on.arrange && !!config.arrange },
+        on: { ...d.on, transcribe, arrange },
         modelNames: voiceModels.map((m) => m.name),
         modelIndex,
         voices,
@@ -126,9 +134,7 @@ Page({
     }
   },
   async restoreAssets(ids: string[]) {
-    await restoreEditorAssets(this, ids, (id) =>
-      request<Row<Asset>>("/assets/" + id),
-    );
+    await restoreEditorAssets(this, ids, sourceFile);
   },
   retryAssets() {
     void this.restoreAssets(this.restoreIds);
@@ -137,7 +143,7 @@ Page({
     clearEditorAssets(this);
   },
   input(e: WechatMiniprogram.Input) {
-    this.setData({ script: e.detail.value, scriptBefore: "" });
+    this.setData(this.data.auto ? { brief: e.detail.value } : { script: e.detail.value, scriptBefore: "" });
   },
   async rewrite() {
     await rewriteScript(this);
@@ -153,7 +159,9 @@ Page({
   // Settings are local and always adjustable; only actions that need the
   // mix service (adding files, uploading music, starting) say it is not open.
   toggle(e: WechatMiniprogram.CustomEvent<{ value: boolean }>) {
-    this.setFeature(e.currentTarget.dataset.field, e.detail.value);
+    const field = e.currentTarget.dataset.field;
+    if (field.startsWith("auto")) this.setData({ [field]: e.detail.value });
+    else this.setFeature(field, e.detail.value);
   },
   flip(e: WechatMiniprogram.TouchEvent) {
     const field = e.currentTarget.dataset.field as string;
@@ -162,14 +170,12 @@ Page({
   // 语音转文字 subtitles the videos' own speech: it keeps their sound and
   // never goes with 配音, which replaces it, nor with 按文案配画面.
   setFeature(field: string, on: boolean) {
-    const next: Record<string, unknown> = { [field]: on };
-    const tiles = { ...this.data.on, [field]: on };
-    if (field === "narration" && on) Object.assign(next, { keepOriginalAudio: false, transcribe: false }), (tiles.transcribe = false);
-    if (field === "transcribe" && on) Object.assign(next, { keepOriginalAudio: true, narration: false, arrange: false }), (tiles.narration = tiles.arrange = false);
-    if (field === "arrange" && on) (next.transcribe = false), (tiles.transcribe = false);
-    if (field === "keepOriginalAudio" && !on) (next.transcribe = false), (tiles.transcribe = false);
-    if (!tiles.transcribe) next.trim = false; // 去掉停顿和口癖 goes with 语音转文字
-    this.setData({ ...next, on: tiles });
+    const next: Record<string, boolean> = { [field]: on };
+    if (field === "narration" && on) Object.assign(next, { keepOriginalAudio: false, transcribe: false });
+    if (field === "transcribe" && on) Object.assign(next, { keepOriginalAudio: true, narration: false, arrange: false });
+    if ((field === "arrange" && on) || (field === "keepOriginalAudio" && !on)) next.transcribe = false;
+    if (!(next.transcribe ?? this.data.transcribe)) next.trim = false; // 去掉停顿和口癖 goes with 语音转文字
+    this.setData({ ...next, on: { ...this.data.on, ...next } });
   },
   closed() {
     if (this.data.config?.enabled) return false;
@@ -194,7 +200,7 @@ Page({
     this.setData({ voiceIndex: i, selectedVoice: this.data.voices[i] || "" });
   },
   chooseMusic() {
-    this.setData({ musicIndex: 0, musicId: "", musicLabel: "不使用背景音乐" });
+    this.setData({ musicId: "", musicLabel: "不使用背景音乐", musicVolume: this.data.auto ? 0 : this.data.musicVolume });
   },
   async add() {
     if (!this.closed()) await addAssets(this);

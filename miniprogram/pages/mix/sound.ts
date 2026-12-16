@@ -1,39 +1,25 @@
-import { cancelled, chooseReferenceFile, enterPage, error, openTask, request, submitInput, upload } from "../../utils/api";
-import type { Asset, Job, Row } from "../../services/types";
-import { chooseSource, pickWorks } from "../../utils/work-picker";
+import { cancelled, chooseReferenceFile, error, request, upload } from "../../utils/api";
+import type { Asset, Row } from "../../services/types";
+import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
-import { playVideo } from "../../utils/play-video";
 import { recognize, tier } from "./subtitle-data";
 import { settings, soundInput } from "./sound-data";
 import type { RoleLine } from "./sound-data";
-import type { MixConfig } from "./state";
 
 type Event = WechatMiniprogram.CustomEvent<{ value: string }>;
 type Tap = WechatMiniprogram.TouchEvent;
-type Options = { action?: string; asset?: string; job?: string };
 type Advice = { text: string; start: number; volume: number; hint: string };
 
 Page({
   data: {
-    source: null as Row<Asset> | null, config: null as MixConfig | null,
-    title: "视频声音", loading: true, loadError: "", busy: false, processing: "",
+    ...sourceState,
+    title: "视频声音", processing: "",
     model: 0, voices: [] as string[], voice: 0, lines: [] as RoleLine[], language: 0,
     script: "", translation: "", description: "", musicName: "", music: "", stem: "vocal",
     volume: 20, start: 0, keep: true, action: "", duration: 0, last: 0, suggestion: "",
     voiceMode: false, musicMode: false, modelNames: [] as string[],
   },
-  sourceOptions: {} as Options,
-  visible: true,
-  destroyed: false,
-  revision: 0,
-  onLoad(options: Options) {
-    this.sourceOptions = options;
-    void this.load();
-  },
-  onShow() {
-    this.visible = true;
-    enterPage(this);
-  },
+  ...sourceHandlers,
   onHide() {
     this.visible = false;
     if (this.data.processing === "识别中" || this.data.processing === "分析中") this.cancelPlan();
@@ -42,25 +28,11 @@ Page({
     this.destroyed = true;
     this.revision++;
   },
-  async load() {
-    const run = ++this.revision;
-    this.setData({ loading: true, loadError: "" });
-    try {
-      const { job, asset, action } = this.sourceOptions;
-      const config = await request<MixConfig>("/mix/config", "GET", undefined, undefined, false);
-      const saved = job ? (await request<Job>("/jobs/" + encodeURIComponent(job))).input : undefined;
-      if (this.revision !== run) return;
-      const draft = settings(config, saved?.mix?.sound?.action || action || "", saved);
-      this.setData({ config, ...draft });
-      const id = saved?.assets[0] || asset;
-      if (!id) return;
-      const file = await request<Row<Asset>>("/assets/" + encodeURIComponent(id));
-      if (run === this.revision) this.useFile(file);
-    } catch (e) {
-      if (run === this.revision) this.setData({ loadError: (e as Error).message || "加载失败" });
-    } finally {
-      if (run === this.revision) this.setData({ loading: false });
-    }
+  load() {
+    return loadSource(this, "sound", (config, saved) => {
+      const action = saved?.mix?.sound?.action || this.sourceOptions.action || "";
+      this.setData({ config, ...settings(config, action, saved) });
+    }, file => this.useFile(file));
   },
   useFile(file: Row<Asset>) {
     tier(this.data.config!, file);
@@ -79,9 +51,7 @@ Page({
         if (!this.destroyed) this.setData({ music: "asset:" + row.id, musicName: row.data.name || "已上传音频" });
         return;
       }
-      const from = await chooseSource("视频");
-      if (!from || this.destroyed) return;
-      const row = from === "works" ? (await pickWorks(this, ["video"], 1))[0] : await upload((await chooseReferenceFile("video")).path);
+      const row = await pickVideo(this);
       if (!row || this.destroyed || row.id === this.data.source?.id) return;
       this.useFile(row);
       this.setData({ start: 0, suggestion: "", script: "", translation: "", lines: this.data.lines.map((l: RoleLine) => ({ ...l, text: "" })) });
@@ -90,9 +60,6 @@ Page({
     } finally {
       if (!this.destroyed) this.setData({ processing: "" });
     }
-  },
-  play() {
-    if (this.data.source) playVideo(this, this.data.source.data.url, "原视频");
   },
   change(e: Event) {
     if (this.data.busy || this.data.processing) return;
@@ -164,15 +131,6 @@ Page({
   },
   async generate() {
     if (!this.data.source || this.data.busy || this.data.processing) return;
-    try {
-      const input = soundInput(this.data);
-      this.setData({ busy: true });
-      const job = await submitInput(input, "sound");
-      if (this.visible && !this.destroyed) openTask(job.id, this);
-    } catch (err) {
-      if (!this.destroyed && !cancelled(err)) error(err);
-    } finally {
-      if (!this.destroyed) this.setData({ busy: false });
-    }
+    await submitEdit(this, "sound", () => soundInput(this.data));
   },
 });

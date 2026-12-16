@@ -79,7 +79,7 @@ func (a *Server) validateSound(ctx context.Context, user string, model core.Mode
 		if track.Action == "translate" && (!slices.Contains(soundLanguages, track.Language) || !a.rewriteReady(ctx)) {
 			return fmt.Errorf("请检查翻译服务和目标语言")
 		}
-		available, ok := a.voiceModel(ctx, mix.TTSModel)
+		available, ok := a.MixVoiceOptions(ctx, mix.TTSModel)
 		if !ok || len(available) == 0 {
 			return fmt.Errorf("请选择可用的配音模型")
 		}
