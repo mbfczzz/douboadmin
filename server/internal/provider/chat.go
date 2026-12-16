@@ -203,8 +203,11 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		}
 	}
 	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, files.seconds, files.audio)
+	plain := j.Input.AgentTurn != nil && j.Input.AgentTurn.Plain // an older mini-program shows lines as text
 	if adapt != "" {
 		system += adapt
+	} else if session.Skills != nil && plain {
+		system += core.AgentPlainText(pinned)
 	} else if session.Skills != nil {
 		system += core.AgentSkillsText(pinned)
 	}
@@ -217,7 +220,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if core.AgentTextOnly(question) {
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
-	if session.Skills != nil {
+	if session.Skills != nil && !plain {
 		system += core.AgentNextText
 	}
 	if core.AgentRemakeEdit(question, counts["video"] > 0) {

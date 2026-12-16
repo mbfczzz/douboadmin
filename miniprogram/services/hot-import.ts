@@ -11,8 +11,21 @@ export const REMAKE_SOURCE_KEY = "remake-source";
 
 export type RemakeOriginal = { title: string; text: string; duration: number };
 
-export function startRemake(videoId: string, original: RemakeOriginal, pictures: string[]) {
+// origin: the Agent project it began in and the request there, kept on the
+// task so the remake goes back to that project however it is reopened.
+// refs: each label the request could name (项目的 图片N / 视频N) and its
+// material, so a later reopening finds them though the numbers moved.
+export type Origin = { project?: string; note?: string; pictures?: { id: string; label: string }[]; video?: { id: string; label: string } };
+const originBody = (o: Origin = {}) => {
+  if (!o.project) return {};
+  const refs: Record<string, string> = {};
+  for (const m of [...(o.pictures || []), ...(o.video ? [o.video] : [])]) refs[m.label] = m.id;
+  return { project: o.project, note: o.note || "", refs };
+};
+
+export function startRemake(videoId: string, original: RemakeOriginal, pictures: string[], origin?: Origin) {
   return request<Job>("/hot/videos/" + videoId + "/import", "POST", {
+    ...originBody(origin),
     purpose: "remake",
     assets: pictures,
     title: original.title,
@@ -23,8 +36,9 @@ export function startRemake(videoId: string, original: RemakeOriginal, pictures:
 
 // 一键复刻 from the user's own uploaded video (instead of a Douyin one): the
 // same preparation task, without the download.
-export function startUploadRemake(videoAssetId: string, original: { title: string; duration: number }, pictures: string[]) {
+export function startUploadRemake(videoAssetId: string, original: { title: string; duration: number }, pictures: string[], origin?: Origin) {
   return request<Job>("/remake/upload", "POST", {
+    ...originBody(origin),
     video: videoAssetId,
     assets: pictures,
     title: original.title,

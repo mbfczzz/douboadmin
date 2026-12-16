@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,11 +23,15 @@ import (
 
 const unsafeText = "内容可能含有违规信息，请修改后重试"
 
-// Text goes to WeChat in pieces of this many characters, at most this many
-// pieces (a long 一键复刻 description starts with what the user wrote).
+// Text goes to WeChat in pieces of this many characters, all of it up to
+// the longest prompt a model may take (100000 字): nothing is passed
+// unchecked behind harmless text at its start.
 const (
-	secPiece  = 2500
-	secPieces = 4
+	secPiece    = 2500
+	secPieces   = 40
+	secParallel = 8
+	secBudget   = 12 * time.Second // within the mini-program's 20 s for POST /jobs
+	secGiveUp   = 3                // failed pieces that mean WeChat is down
 )
 
 func (a *Server) secReady() bool {
@@ -60,18 +66,47 @@ func (a *Server) textRisky(r *http.Request, scene int, texts ...string) bool {
 	if openid == "" {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
+	all := []string{}
 	for _, text := range texts {
-		for _, part := range pieces(strings.TrimSpace(text), secPiece, secPieces) {
-			v, call, err := a.WeChat.MsgSecCheck(ctx, openid, scene, part)
-			a.secLog(id.ID, "文本内容安全检测", "", "", call, v, err, "已拦截「"+cmp.Or(ops[r.Pattern].label, r.Pattern)+"」")
-			if err == nil && v.Suggest == "risky" {
-				return true
-			}
-		}
+		all = append(all, pieces(strings.TrimSpace(text), secPiece, secPieces)...)
 	}
-	return false
+	// A long text's pieces go to WeChat a few at a time, within what a
+	// submission waits for. A risky piece stops them all; a failed piece
+	// does not stop the others (secGiveUp failures do: WeChat is down, the
+	// text is let through as in any outage).
+	ctx, cancel := context.WithTimeout(r.Context(), secBudget)
+	defer cancel()
+	var risky atomic.Bool
+	var failures atomic.Int32 // one failed piece does not stop the others
+	slots := make(chan struct{}, secParallel)
+	var wg sync.WaitGroup
+	for _, part := range all {
+		if ctx.Err() != nil || risky.Load() {
+			break
+		}
+		slots <- struct{}{}
+		wg.Add(1)
+		go func(part string) {
+			defer func() { <-slots; wg.Done() }()
+			if ctx.Err() != nil || risky.Load() {
+				return
+			}
+			v, call, err := a.WeChat.MsgSecCheck(ctx, openid, scene, part)
+			if err != nil && ctx.Err() != nil {
+				return // cancelled after a verdict or the budget: not a WeChat failure to log
+			}
+			a.secLog(id.ID, "文本内容安全检测", "", "", call, v, err, "已拦截「"+cmp.Or(ops[r.Pattern].label, r.Pattern)+"」")
+			switch {
+			case err == nil && v.Suggest == "risky":
+				risky.Store(true)
+				cancel()
+			case err != nil && failures.Add(1) >= secGiveUp:
+				cancel() // WeChat is down: the rest would fail the same way
+			}
+		}(part)
+	}
+	wg.Wait()
+	return risky.Load()
 }
 
 func pieces(text string, size, most int) []string {

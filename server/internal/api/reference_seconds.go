@@ -143,6 +143,10 @@ func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in cor
 	}
 	limit := core.RefVideoSeconds(m)
 	for i, n := range seconds {
+		// An edit's own original is not a reference clip: no shortest length.
+		if core.NormalizeGenerationMode(in.Mode) != core.VideoEdit && n < core.MinRefVideoSeconds-0.05 {
+			return fmt.Errorf("参考视频%d 只有 %s 秒，至少需要 %d 秒，请换一段更长的视频", i+1, strconv.FormatFloat(math.Floor(n*10)/10, 'f', -1, 64), core.MinRefVideoSeconds)
+		}
 		if n > float64(limit) {
 			return fmt.Errorf("参考视频%d 时长 %s 秒，%s 最长只能参考 %d 秒，请剪短后再提交", i+1, strconv.FormatFloat(math.Ceil(n*10)/10, 'f', -1, 64), m.Name, limit)
 		}

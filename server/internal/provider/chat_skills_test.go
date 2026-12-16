@@ -11,7 +11,7 @@ import (
 func TestEverySkillReachesTheChatRequestOnce(t *testing.T) {
 	ctx, s := t.Context(), store.NewMemory()
 	seen := map[string]bool{}
-	for _, skill := range core.AgentSkillsByCategory() {
+	for _, skill := range core.AgentSkills { // retired ones too: older projects still use them
 		if skill.ID == "" || seen[skill.ID] || skill.Output == "" || !strings.Contains(skill.Instruction, "技能："+skill.Name) {
 			t.Fatalf("invalid skill %q", skill.ID)
 		}

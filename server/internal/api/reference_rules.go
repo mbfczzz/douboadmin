@@ -67,7 +67,7 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 				rule.MaxSizeMB = size
 			}
 			if mode == "omni_ref" && typ == "video" {
-				rule.MaxSeconds = core.RefVideoSeconds(m)
+				rule.MinSeconds, rule.MaxSeconds = core.MinRefVideoSeconds, core.RefVideoSeconds(m)
 			}
 			if mode == "omni_ref" && typ == "audio" {
 				rule.MinSeconds, rule.MaxSeconds = core.MinRefAudioSeconds, core.RefAudioSeconds(m)

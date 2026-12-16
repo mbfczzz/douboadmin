@@ -57,5 +57,29 @@ test("微信文件 takes pictures and videos; audio and documents say they are c
   assert.equal(sent.length, 1);
   assert.equal(p.data.resultKey, "file");
   p.choose({ currentTarget: { dataset: { key: "audio" } } });
-  assert.match(toasts.at(-1), /音频转文字即将开放/);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.match(toasts.at(-1), /音频转文字暂未开放/, "not offered without 语音识别 on the server");
+});
+
+// Where the server hears audio (config.extractAudio): 音频提取 and a chat's
+// MP3 or WAV are uploaded and heard by 语音识别, never by a chat model.
+test("音频提取 and a chat's MP3 are heard by speech recognition", async () => {
+  const h = harness(), sent = [], asked = [];
+  h.api.request = async (path, method, body) => {
+    if (path === "/config") return { models, uiArt: {}, extractAudio: true };
+    if (path === "/extract/audio") return asked.push(body.assetId), { status: "done", text: "大家好\n欢迎光临" };
+    return {};
+  };
+  h.service("jobs").submitInput = async (input) => (sent.push(input), { id: "j", status: "succeeded", result: "x" });
+  h.api.upload = async (path) => ({ id: path.includes("talk") ? "talk" : "chat", data: { url: "u", type: "audio/mpeg" } });
+  const p = h.page("extract");
+  p.onLoad();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(p.data.audioReady, true);
+  h.wx.chooseMessageFile = async (o) => (assert.deepEqual([...o.extension], ["mp3", "wav"]), { tempFiles: [{ path: "tmp/talk.mp3", name: "talk.mp3", size: 100 }] });
+  await p.extractAudio();
+  assert.deepEqual([asked, p.data.video.text, p.data.resultKey, p.data.busy], [["talk"], "大家好\n欢迎光临", "audio", false]);
+  h.wx.chooseMessageFile = async () => ({ tempFiles: [{ path: "tmp/chat.wav", name: "chat.wav", size: 100 }] });
+  await p.extractFile();
+  assert.deepEqual([asked, p.data.resultKey, sent.length], [["talk", "chat"], "file", 0]);
 });

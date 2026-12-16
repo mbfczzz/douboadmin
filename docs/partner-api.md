@@ -27,7 +27,7 @@
 | GET / POST | /admin/partners/{id}/codes/{kind} | kind 为 member / s1 / s2 / bind：查看（首次读取时生成）/ 重置。会员开通码所有服务商都有，S1 邀请码仅分公司，S2 邀请码分公司和 S1，绑定码仅后台创建的服务商；已绑定时 bind 返回 `{user}` |
 | DELETE | /admin/partners/{id}/codes/bind | 解除绑定并生成新绑定码 |
 | GET | /provider | 小程序服务商中心：名称、身份 `role`、状态、会员数 `members`、可用的码 `codes{member,s1?,s2?}`、直接下级 `children`（S2 没有）、后台账号；只返回本服务商及其下级 |
-| POST | /provider/password | 扫码登记成为的服务商：开通后台登录（账号为验证手机号）或重置密码，返回 `{account, password}`；密码加密保存，`GET /provider` 在未被后台修改前一直返回 `password`，被修改后返回 `passwordChanged: true` |
+| POST | /provider/password | 已停用：一律返回 403（服务商不再开通后台登录，见 account-authority.md），仅为兼容旧版小程序保留 |
 | GET | /admin/memberships | 按 provider/用户编号/状态查询会员（含 `referrer` 推荐人；状态 pending/active/disabled/unbound/rejected） |
 | GET | /admin/users/{id}/activation | 用户开通来源：`kind` 为 owner/member/none，登记记录 `registration`、会员记录、推荐人 `referrer`、服务商链路 `chain[{id,name,role,status}]` |
 | PUT | /admin/memberships/{id} | `{version,status,reason}`；仅对已开通/已停用会员：active/disabled/unbound |

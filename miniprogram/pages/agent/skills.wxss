@@ -55,8 +55,7 @@
   font-weight: 600;
   color: var(--ui-text);
 }
-.skills-count,
-.skills-sub {
+.skills-count {
   font-size: 13px;
   line-height: 20px;
   color: var(--ui-muted);
@@ -67,10 +66,6 @@
   margin: 0 -8px 0 auto;
   justify-content: center;
   color: var(--ui-link);
-}
-.skills-sub {
-  display: block;
-  padding: 8px 4px 16px;
 }
 .skills-scroll {
   height: 72vh;

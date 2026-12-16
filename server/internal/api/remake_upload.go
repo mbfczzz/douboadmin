@@ -18,10 +18,13 @@ func (a *Server) remakeUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v struct {
-		Video    string   `json:"video"`
-		Assets   []string `json:"assets"`
-		Title    string   `json:"title"`
-		Duration int      `json:"duration"`
+		Video    string            `json:"video"`
+		Assets   []string          `json:"assets"`
+		Title    string            `json:"title"`
+		Duration int               `json:"duration"`
+		Project  string            `json:"project"` // the Agent project it began in, if any
+		Note     string            `json:"note"`    // what the user asked there
+		Refs     map[string]string `json:"refs"`    // the request's 图片N / 视频N → material
 	}
 	if !decode(w, r, &v) {
 		return
@@ -47,6 +50,12 @@ func (a *Server) remakeUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	in := core.JobInput{Kind: "import", Model: "hot-import", Purpose: hotvideo.RemakePurpose, SourceID: hotvideo.UploadSource(v.Video),
 		Assets: v.Assets, Duration: v.Duration, Prompt: remakePrompt(title, "")}
+	origin, err := a.remakeOrigin(r.Context(), user, v.Project, v.Note, v.Refs)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	in.RemakeOrigin = origin
 	job := core.NewJob(user, key, in)
 	job.ActivationRequired = a.Config.RequireActivation
 	j, e := a.Store.CreateJob(r.Context(), job)

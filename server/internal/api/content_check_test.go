@@ -4,10 +4,13 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -142,6 +145,10 @@ func TestLongTextIsCheckedInPieces(t *testing.T) {
 	if len(pieces("", 2500, 4)) != 0 {
 		t.Fatal("empty text checked")
 	}
+	// The longest prompt a model may take is checked to its end.
+	if all := pieces(strings.Repeat("字", 100000), secPiece, secPieces); len(all) != 40 || len([]rune(all[39])) != 2500 {
+		t.Fatal("a long prompt's end left unchecked", len(all))
+	}
 }
 
 type checkStore struct{ Objects }
@@ -228,4 +235,57 @@ func waitFor(t *testing.T, done func() bool) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+// A long text is judged to its end, a few pieces at a time; when WeChat
+// fails, the rest is not sent (nor logged) one by one.
+func TestALongTextIsJudgedToItsEndAndAnOutageStopsEarly(t *testing.T) {
+	a, _, asked := secFixture(t)
+	r := httptest.NewRequest("POST", "/api/jobs", nil)
+	r = r.WithContext(context.WithValue(r.Context(), identityKey, Identity{ID: "user-a", Role: "user", WeChatOpenID: "openid-a"}))
+	if !a.textRisky(r, 2, strings.Repeat("海边日落。", 6000)+"违规词") {
+		t.Fatal("what comes after 30000 harmless characters went unchecked")
+	}
+	checks := func() (n int) {
+		for _, s := range *asked {
+			if strings.HasPrefix(s, "/wxa/msg_sec_check") {
+				n++
+			}
+		}
+		return
+	}
+	_ = checks()
+	var failed atomic.Int32
+	a.WeChat.HTTP = wxTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path == "/wxa/msg_sec_check" {
+			failed.Add(1)
+			return nil, fmt.Errorf("network down")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"access_token":"t","expires_in":7200}`))}, nil
+	})
+	if a.textRisky(r, 2, strings.Repeat("海边日落。", 20000)) {
+		t.Fatal("an outage refused the text")
+	}
+	if n := int(failed.Load()); n > secParallel+secGiveUp {
+		t.Fatal("an outage still sent every piece:", n)
+	}
+	// One failed piece does not let a risky one later in the text through.
+	var calls atomic.Int32
+	a.WeChat.HTTP = wxTransport(func(r *http.Request) (*http.Response, error) {
+		body := `{"access_token":"t","expires_in":7200}`
+		if r.URL.Path == "/wxa/msg_sec_check" {
+			raw, _ := io.ReadAll(r.Body)
+			if calls.Add(1) == 1 {
+				return nil, fmt.Errorf("a blip")
+			}
+			body = `{"errcode":0,"errmsg":"ok","result":{"suggest":"pass","label":100}}`
+			if strings.Contains(string(raw), "违规词") {
+				body = `{"errcode":0,"errmsg":"ok","result":{"suggest":"risky","label":20002}}`
+			}
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	if !a.textRisky(r, 2, strings.Repeat("海边日落。", 10000)+"违规词") {
+		t.Fatal("one failed piece let the rest through")
+	}
 }

@@ -8,7 +8,7 @@ import { loadConfig } from "../utils/config-cache";
 // from a picture or a video (askChat with the file). Ordinary chat tasks,
 // priced and confirmed like any other.
 const WAIT_MS = 2000;
-const GIVE_UP_MS = 3 * 60 * 1000;
+const GIVE_UP_MS = 6 * 60 * 1000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Pictures need a model that sees them. Any direct chat model may receive a
@@ -42,7 +42,7 @@ export async function askChat(instruction: string, opts: { assets?: string[]; ne
   if (!model) throw new Error(opts.needs === "video" ? "暂无能看视频的对话模型" : "暂无能识别图片的对话模型");
   const purpose = opts.needs ? "extract-" + opts.needs : "";
   const job = await submitInput({ kind: "chat", model: model.id, prompt: instruction, resolution: "", ratio: "", duration: 0, assets: opts.assets || [], ...(purpose ? { purpose } : {}) }, opts.channel || "ask");
-  return waitFor(job, opts.alive || (() => true), "还在识别，可稍后在任务队列里查看");
+  return waitFor(job, opts.alive || (() => true), "识别时间较长，已停止等待；稍后完成仍会计费，请勿重复提交");
 }
 
 export type ScriptAsset = { id: string; isImage?: boolean; isVideo?: boolean };
@@ -84,5 +84,5 @@ export async function writeScript(instruction: string, alive: () => boolean = ()
   if (Array.from(prompt).length > (model.settings?.maxPromptChars || 20000)) throw new Error("提示词太长，无法优化，请先精简");
   const input = { kind: "chat", model: model.id, prompt, resolution: "", ratio: "", duration: 0, assets: ids, ...(extra.purpose ? { purpose: extra.purpose } : {}) };
   const job = await submitInput(input, extra.channel || "script");
-  return waitFor(job, alive, "剧本还在生成，可稍后在 Agent 里查看");
+  return waitFor(job, alive, "生成时间较长，已停止等待；稍后完成仍会计费，请勿重复提交");
 }

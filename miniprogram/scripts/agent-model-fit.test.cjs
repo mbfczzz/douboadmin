@@ -60,6 +60,12 @@ test("the create page refuses a reference video longer than its model takes, as 
   assert.equal(referenceError(models[1], materials(15)), "");
   assert.equal(referenceError(models[1], materials(15.04)), "参考视频1 时长 15.1 秒，sd20 最长只能参考 15 秒，请剪短后再提交");
   assert.equal(referenceError(models[1], [{ id: "old", data: { type: "video/mp4", size: 1 } }]), "", "a length not known is left to the server");
+  // …and one shorter than the server's minSeconds (官方 2 s), before it is priced.
+  const withMin = { ...models[1], referenceRules: { omni_ref: { video: { ...models[1].referenceRules.omni_ref.video, minSeconds: 2 } } } };
+  assert.equal(referenceError(withMin, materials(1.2)), "参考视频1 只有 1.2 秒，至少需要 2 秒，请换一段更长的视频");
+  assert.equal(referenceError(withMin, materials(1.98)), "", "2 s as measured");
+  const { lengthProblem } = harness().service("../services/reference-clip");
+  assert.match(lengthProblem(1.5, models[1], models), /原视频只有 1\.5 秒，参考视频至少需要 2 秒/);
 });
 
 test("确认生成 uses the best fit; the last pick only when it fits as well, the card's pick only for its plan", async () => {

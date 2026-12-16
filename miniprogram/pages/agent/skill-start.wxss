@@ -89,7 +89,7 @@
 @media (max-height: 640px) {
   .composer.has-bar { margin: 5px 12px 8px; }
   .agent-bar { margin-top: 4px; }
-  .skill-action, .subject-summary { margin-top: 4px; }
+  .skill-action { margin-top: 4px; }
 }
 .caption-entry {
   flex: none;

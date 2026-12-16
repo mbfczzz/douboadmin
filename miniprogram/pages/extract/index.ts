@@ -1,14 +1,15 @@
 import { request, error, enterPage, openPage } from "../../utils/api";
 import { mediaHandlers, loadReadModels } from "./media";
+import { loadConfig } from "../../utils/config-cache";
 type Result = { title: string; author: string; text: string };
 
 // 文案提取: a Douyin share link gives the video's caption; a picture, a phone
-// video or a chat file is read by a chat model (media.ts). Audio waits for a
-// speech-to-text service, so it only says so.
+// video or a chat file is read by a chat model (media.ts); an audio file is
+// heard by the server's 语音识别 (audio.ts) where it is offered.
 const METHODS = [
   { key: "link", title: "短视频链接", note: "抖音分享链接提取文案", icon: "link", ic: "icLink" },
   { key: "image", title: "图片提取", note: "手机图片转文字", icon: "image", ic: "icPhotoText" },
-  { key: "audio", title: "音频提取", note: "音频转文字（即将开放）", icon: "voice", ic: "icAudio" },
+  { key: "audio", title: "音频提取", note: "聊天里的 MP3、WAV 转文字", icon: "voice", ic: "icAudio" },
   { key: "video", title: "本地视频", note: "手机视频转文字", icon: "video", ic: "icVideo" },
   { key: "file", title: "微信文件提取", note: "聊天里的图片、视频转文字", icon: "file-muted", ic: "icWxfile" },
 ];
@@ -17,11 +18,13 @@ Page({
   ...mediaHandlers,
   // video: the result shown (a link's caption, a picture's or video's text), under resultKey's row.
   // readModels / readModel: the chat models that read pictures and videos, the one picked.
-  data: { methods: METHODS, linkOpen: false, link: "", busy: false, working: "", video: null as Result | null, resultKey: "", readModels: [] as { id: string; label: string }[], readModel: "" },
+  // audioReady: 音频提取 offered (config.extractAudio: 语音识别 on the server).
+  data: { audioReady: false, methods: METHODS, linkOpen: false, link: "", busy: false, working: "", video: null as Result | null, resultKey: "", readModels: [] as { id: string; label: string }[], readModel: "" },
   revision: 0,
   destroyed: false,
   onLoad() {
     void loadReadModels(this).catch(() => undefined);
+    void loadConfig().then((c) => !this.destroyed && this.setData({ audioReady: !!c.extractAudio })).catch(() => undefined);
   },
   onShow() {
     enterPage(this);
@@ -38,7 +41,7 @@ Page({
     } else if (key === "image") void this.extractImage();
     else if (key === "video") void this.extractVideo();
     else if (key === "file") void this.extractFile();
-    else wx.showToast({ title: "音频转文字即将开放", icon: "none" });
+    else if (key === "audio") void this.extractAudio();
   },
   input(e: WechatMiniprogram.Input) {
     this.setData({ link: e.detail.value });

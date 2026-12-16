@@ -144,6 +144,11 @@ export function referenceError(
     const long = seconds ? videos.findIndex((a) => (a.data.duration || 0) > seconds) : -1;
     if (long >= 0)
       return `参考视频${long + 1} 时长 ${Math.ceil((videos[long].data.duration || 0) * 10) / 10} 秒，${model.name} 最长只能参考 ${seconds} 秒，请剪短后再提交`;
+    // Too short a clip fails at the model after being priced (refused on submit too).
+    const least = type === "video" ? rule?.minSeconds || 0 : 0;
+    const short = least ? videos.findIndex((a) => a.data.duration !== undefined && a.data.duration > 0 && a.data.duration < least - 0.05) : -1;
+    if (short >= 0)
+      return `参考视频${short + 1} 只有 ${Math.floor((videos[short].data.duration || 0) * 10) / 10} 秒，至少需要 ${least} 秒，请换一段更长的视频`;
     // 火山方舟 Seedance counts the videos together (arkvideo.CheckReferences).
     if (seconds && model.key?.startsWith("arkvideo:") && videos.reduce((n, a) => n + (a.data.duration || 0), 0) > seconds + 0.1)
       return `${model.name} 的参考视频总时长不能超过 ${seconds} 秒`;

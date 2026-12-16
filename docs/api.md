@@ -35,8 +35,7 @@
 | DELETE | /admin/templates/{id} | `{version}`，下架并软删除 |
 | POST | /admin/assets?purpose=cover | 上传封面，JPG / PNG / WebP，最多 5 MB |
 | GET / POST | /admin/jobs | 管理任务列表 / 管理员发起真实模型测试任务 |
-| GET | /admin/jobs/{id}/execution | 上游任务号和执行阶段，不返回密钥 |
-| POST | /admin/jobs/{id}/resume | 恢复已知上游任务的查询 / 保存，禁止盲目重发生成 |
+| POST | /admin/jobs/{id}/resume | 恢复已知上游任务的查询 / 保存，禁止盲目重发生成（后台已无入口，仅保留接口） |
 | GET | /admin/users、/admin/feedback | 用户、反馈列表 |
 
 ## 生成任务

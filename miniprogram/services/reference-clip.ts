@@ -13,8 +13,13 @@ const takesVideo = (m: Model) => m.kind === "video" && !!m.referenceRules?.omni_
 
 // "" when the model takes an original this long; else why it cannot, naming a
 // model that can when there is one.
+// A reference video shorter than this fails at the model (官方：2–15 秒).
+export const MIN_CLIP_SECONDS = 2;
+
 export function lengthProblem(seconds: number, model: Model, models: Model[]) {
   const limit = clipSeconds(model);
+  if (seconds && seconds < MIN_CLIP_SECONDS - 0.05)
+    return `原视频只有 ${Math.floor(seconds * 10) / 10} 秒，参考视频至少需要 ${MIN_CLIP_SECONDS} 秒，请换一条更长的视频`;
   if (!seconds || seconds <= limit) return "";
   const other = models.find((m) => takesVideo(m) && seconds <= clipSeconds(m));
   return `原视频 ${Math.round(seconds)} 秒，${model.name} 最长只能参考 ${limit} 秒的视频，生成不了` + (other ? `，可换成 ${other.name}` : "，请换一条 " + limit + " 秒以内的视频");

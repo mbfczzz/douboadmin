@@ -8,7 +8,7 @@ async function prepare({ agent = false, fresh = true, hidden = false, storage = 
   const task = h.page("task-detail");
   const models = [
     { id: "video", name: "视频", kind: "video", referenceTypes: ["image", "video"],
-      modes: ["omni_ref"], ratios: ["9:16"], durations: [5, 10], resolutions: ["720p"], settings: {} },
+      modes: ["omni_ref"], ratios: ["9:16"], durations: [5, 10], resolutions: ["720p"], settings: { remakeVideoEditEnabled: true } }, // 视频编辑 on in the admin, as the server requires
     { id: "chat", name: "DeepSeek", kind: "chat" },
   ];
   h.service("../utils/config-cache").loadConfig = async () => ({ models });

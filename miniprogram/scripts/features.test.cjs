@@ -120,7 +120,7 @@ test("legacy 一键复刻 preserves the server prompt without starting a script"
   assert.deepEqual(sent, []);
 });
 
-test("without a chat model the remake description is skipped quietly", async () => {
+test("an old 一键复刻 link to the create page stays quiet without a chat model", async () => {
   const h = harness(), toasts = [], sent = [];
   h.wx.showToast = (o) => toasts.push(o.title);
   h.service("../utils/config-cache").loadConfig = async () => ({ models: [{ id: "v", kind: "video" }] });

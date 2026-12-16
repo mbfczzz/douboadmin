@@ -136,7 +136,7 @@ test("reference stays selected when empty and editing is never queried until sel
   const { task, models, ids, method, videos, h, options } = await setup();
   let reads = 0;
   h.service("hot-import").editOptions = async () => { reads++; return options; };
-  for (const m of models) m.settings = { remakeReferenceEnabled: false };
+  for (const m of models) m.settings = { ...m.settings, remakeReferenceEnabled: false }; // 视频编辑 stays as configured
   await task.loadRemakeModels(true);
   assert.equal(reads, 0);
   assert.equal(task.data.remakeSpecs[0].value, "omni_ref");

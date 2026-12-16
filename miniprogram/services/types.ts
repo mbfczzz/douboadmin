@@ -26,8 +26,8 @@ export interface ChatMessage {
   gen?: { status: string; progress: number; kind: string; thumb: string; error: string; count: number; asset?: string }; // a generation from a plan
   latest?: boolean; // the newest plan, the one that can still generate
   copy?: string; // what 复制 puts on the clipboard
-  used?: string[];
-  next?: string[]; // its 「接下来：」 line: what the user may say next (buttons) // the skills a reply says it used (its 「已使用：」 line)
+  used?: string[]; // the skills a reply says it used (its 「已使用：」 line)
+  next?: string[]; // its 「接下来：」 line: what the user may say next (buttons)
   version?: number; // 第 N 版 among the conversation's plans
   broken?: boolean; // the reply had a plan the app could not read (cut off or malformed)
 }
@@ -90,6 +90,7 @@ export interface Input {
   expectedCostUnits?: number;
   voice?: string;
   purpose?: string;
+  remakeOrigin?: { project: string; note?: string; refs?: Record<string, string> }; // a 一键复刻 begun in an Agent project
   feature?: string; // the 创作 preset it came from, for 功能使用 statistics
   sourceId?: string;
   // AI混剪 (kind "mix"): prompt is the 旁白 / 字幕 text, voice the 配音 voice.
@@ -198,6 +199,7 @@ export interface Config {
   activationRequired?: boolean;
   completionTemplateId?: string;
   voiceInput?: boolean; // 按住说话 (豆包语音 configured on the server)
+  extractAudio?: boolean; // 文案提取's 音频提取 (语音识别 and FFmpeg on the server)
   relayConfigured: boolean;
   mixAvailable: boolean;
   mixMessage?: string;

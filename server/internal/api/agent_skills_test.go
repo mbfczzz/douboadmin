@@ -48,7 +48,16 @@ func TestAgentSkillsArePinned(t *testing.T) {
 			t.Fatal("抖音 off: 一键复刻 takes an upload", s)
 		}
 	}
-	if len(all) < 20 || len(categories) != len(core.AgentSkillCategories) {
+	offered := map[string]bool{}
+	for _, s := range core.AgentSkills {
+		if !core.RetiredAgentSkills[s.ID] {
+			offered[s.Category] = true
+		}
+		if core.RetiredAgentSkills[s.ID] && slices.ContainsFunc(all, func(o core.AgentSkill) bool { return o.ID == s.ID }) {
+			t.Fatal("a retired skill offered:", s.ID)
+		}
+	}
+	if len(all) < 15 || len(categories) != len(offered) {
 		t.Fatal(len(all), categories)
 	}
 	// Browsed by the problem each solves, in AgentSkillCategories order.
@@ -172,9 +181,16 @@ func TestTurnKeepsOnlyServerConfirmedPins(t *testing.T) {
 		t.Fatal("empty pins lost in job storage", err)
 	}
 	a.Hot = &hotvideo.Service{Client: &hotvideo.Client{BaseURL: "http://localhost", Key: "fixture"}}
-	change := call(a, "PUT", "/api/agent/sessions/"+row.ID, one, "", map[string]any{"version": row.Version, "skills": []string{"douyin"}})
-	if change.Code != 200 {
-		t.Fatal(change.Body.String())
+	// 账号拆解 is retired: never newly pinned, an older project keeps it.
+	if change := call(a, "PUT", "/api/agent/sessions/"+row.ID, one, "", map[string]any{"version": row.Version, "skills": []string{"douyin"}}); change.Code != 400 {
+		t.Fatal("a retired skill newly pinned", change.Code, change.Body.String())
+	}
+	stored, _ := a.Store.Get(t.Context(), "agent_sessions", row.ID)
+	var older core.AgentSession
+	_ = json.Unmarshal(stored.Data, &older)
+	older.Skills = []string{"douyin"}
+	if _, err := a.Store.Put(t.Context(), "agent_sessions", core.Record{ID: row.ID, Owner: stored.Owner, Data: core.Data(older)}, stored.Version); err != nil {
+		t.Fatal(err)
 	}
 	queued.Prompt = "分析这个账号 https://v.douyin.com/abc/"
 	j := core.NewJob("user-a", "turn", queued)

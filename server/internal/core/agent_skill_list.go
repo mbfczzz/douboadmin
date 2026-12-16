@@ -12,13 +12,17 @@ func AgentSkillsByCategory() []AgentSkill {
 	out := []AgentSkill{}
 	for _, c := range AgentSkillCategories {
 		for _, s := range AgentSkills {
-			if s.Category == c {
+			if s.Category == c && !RetiredAgentSkills[s.ID] {
 				out = append(out, s)
 			}
 		}
 	}
 	return out
 }
+
+// RetiredAgentSkills are no longer offered (the mini-program hides them
+// too): a project that pinned one before keeps using it.
+var RetiredAgentSkills = map[string]bool{"douyin": true, "optimize": true, "review": true, "copy": true, "thrifty": true, "hook": true, "variants": true}
 
 // AgentSkillUploaded is a skill that reads a pasted link (Link) as it is
 // offered while 抖音 data is off: its video is uploaded instead.

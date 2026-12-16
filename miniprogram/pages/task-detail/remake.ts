@@ -10,9 +10,9 @@ import type { EditOptions } from "../../services/hot-import";
 import { remakeNote } from "../../services/remake-entry";
 import { generationDetails } from "../../services/generation-confirm";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
-import { methodSpec, prepareRemake, remakeChoices, remakeModels, remakeSpecs } from "./remake-plan";
+import { canEdit, methodSpec, prepareRemake, remakeChoices, remakeModels, remakeSpecs } from "./remake-plan";
 import type { Settings, Shape } from "./remake-plan";
-import { allowDraftChange, currentRemake, referenceBrief, remakeBusy, setDraft, validateDraft } from "./remake-draft";
+import { allowDraftChange, currentRemake, referenceBrief, remakeBusy, setDraft, validateDraft, guardDraft } from "./remake-draft";
 import type { SwapPage } from "./swap";
 
 export { nearestRatio };
@@ -28,6 +28,7 @@ type Page = SwapPage & {
   shape?: Shape;
   sourceShape?: Shape;
   prefs?: Settings;
+  editError?: string; // why the server cannot edit this original (its 4xx reason)
   editors?: EditOptions;
   editing?: boolean;
   loadingEditors?: Promise<EditOptions | undefined>;
@@ -64,17 +65,19 @@ export const remakeHandlers = {
     this.draftPlan = undefined;
     this.prefs = undefined;
     this.editors = undefined;
+    this.editError = undefined;
     this.loadingEditors = undefined;
     this.modelLoad = (this.modelLoad || 0) + 1;
     this.remakeConfig = undefined;
     this.dirtyDraft = false;
+    guardDraft(false);
     this.draftLoad = (this.draftLoad || 0) + 1;
   },
   videoShape(this: Page, e: WechatMiniprogram.CustomEvent<Shape>) {
     if (!e.detail.width || !e.detail.height) return;
     this.shape = e.detail;
     if (this.draftPlan && !this.data.draftLoading && !this.data.draftError && !this.sourceShape && !this.prefs?.ratio)
-      this.setData({ remakeSpecs: remakeSpecs(this.draftPlan, this.shape) });
+      this.setData({ remakeSpecs: remakeSpecs(this.draftPlan, this.shape, canEdit(this.remakeConfig)) });
   },
   async loadRemakeModels(this: Page, retry = false) {
     const job = this.data.job;
@@ -116,19 +119,26 @@ export const remakeHandlers = {
     const current = currentRemake(this);
     const active = () => current() && this.draftLoad === rev;
     const editing = this.prefs?.method === "video_edit";
-    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing)];
+    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, canEdit(this.remakeConfig))];
     try {
       // Reference remakes never need to wait for the native editing catalog.
       if (editing && this.remakeConfig.remakeVideoEdit &&
           (!this.editors || Date.now() - (this.editorReadAt || 0) >= 60000)) {
         this.setData({ draftLoading: true, remakeSpecs: fallback, remakeModels: [] });
-        const read = this.loadingEditors || editOptions(job.id).catch(() => undefined);
+        // The server's own reason (not an MP4, a length it cannot edit) is
+        // shown; only a network failure asks to try again.
+        const read = this.loadingEditors || editOptions(job.id).catch((e) => {
+          // The server's reason for this original (400); a login, rate or network failure is retried.
+          this.editError = e instanceof RequestError && e.status === 400 ? e.message : undefined;
+          return undefined;
+        });
         this.loadingEditors = read;
         const options = await read;
         if (this.loadingEditors === read) this.loadingEditors = undefined;
         if (!active()) return;
         this.editors = options;
         this.editorReadAt = Date.now();
+        if (options) this.editError = undefined;
       }
       const choices = choicesFor(this, job, this.remakeConfig);
       const { edit, list, model } = choices;
@@ -138,13 +148,13 @@ export const remakeHandlers = {
       this.setData({ remakeModels: pickerItems(list), remakeModel: model?.id || "", remakeLabels: labels });
       if (!model) {
         const draftError = !edit ? "暂无适合当前素材的参考复刻模型，请调整素材或切换为视频编辑"
-          : this.remakeConfig.remakeVideoEdit && !this.editors ? "暂时无法核实视频编辑能力，请重试或切换为参考复刻"
+          : this.remakeConfig.remakeVideoEdit && !this.editors ? (this.editError ? this.editError + "（也可切换为参考复刻）" : "暂时无法核实视频编辑能力，请重试或切换为参考复刻")
           : "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻";
         this.setData({ draftLoading: false, remakeSpecs: fallback, draftError });
         return;
       }
       const plan = planFor(this, job, choices);
-      fallback = remakeSpecs(plan);
+      fallback = remakeSpecs(plan, undefined, canEdit(this.remakeConfig));
       this.setData({ remakeSpecs: fallback, remakeLimit: plan.limit });
       if (returning && this.dirtyDraft && this.draftPlan?.key !== plan.key) {
         this.setData({ draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请重新选择模型或复刻方式" });
@@ -156,6 +166,7 @@ export const remakeHandlers = {
         return;
       }
       this.dirtyDraft = false;
+      guardDraft(false);
       this.draftPlan = plan;
       this.setData({ draftLoading: true, draftError: "", unboundNote: false });
       setDraft(this, "");
@@ -169,7 +180,7 @@ export const remakeHandlers = {
       if (!brief?.prompt?.trim()) throw new Error("复刻提示词为空，请重试");
       this.reloadBreakdown = false;
       if (brief.width && brief.height) this.sourceShape = { width: brief.width, height: brief.height };
-      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape) });
+      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape, canEdit(this.remakeConfig)) });
       setDraft(this, note.text ? brief.prompt + "\n用户补充要求（优先）：" + note.text : brief.prompt);
     } catch (e) {
       if (!active()) return;
@@ -252,6 +263,7 @@ export const remakeHandlers = {
         details.notes.push("本次使用参考复刻，模型将根据原片和图片生成新视频。");
       }
       const created = await submitInput(input, "remake", false, { ...details, active });
+      guardDraft(false); // generated: nothing is lost on leaving
       rememberRows([created]);
       if (active()) openTask(created.id, this);
     } catch (e) {

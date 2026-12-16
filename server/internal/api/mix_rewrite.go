@@ -56,6 +56,9 @@ func (a *Server) rewriteMix(w http.ResponseWriter, r *http.Request) {
 	case text == "":
 		fail(w, 400, "先写下想说的内容或关键词")
 		return
+	case len([]rune(text)) > core.MixScriptLimit: // the platform pays for every character sent
+		fail(w, 400, fmt.Sprintf("文案最多 %d 字，请精简后再改写", core.MixScriptLimit))
+		return
 	case !a.rewriteLimit.allow(identity(r).ID, time.Now()):
 		fail(w, 429, "改写太频繁，请稍后再试")
 		return

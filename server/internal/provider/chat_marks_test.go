@@ -94,4 +94,14 @@ func TestNextStepsOnlyForPinningClients(t *testing.T) {
 	if strings.Contains(old, "【引导用户】") || !strings.Contains(pinned, "【引导用户】") {
 		t.Fatal("next steps asked of the wrong project")
 	}
+	// A pinned project's turn from an older mini-program (which shows the
+	// reply as text): neither line is asked for.
+	ad := core.AgentSession{Skill: "general", Skills: []string{"adfilm"}, Assets: []string{}}
+	newer, _ := sessionSystem(ctx, s, j, ad)
+	j.Input.AgentTurn = &core.AgentTurn{Skills: []string{"adfilm"}, Plain: true}
+	older, _ := sessionSystem(ctx, s, j, ad)
+	if !strings.Contains(newer, "「已使用：") || !strings.Contains(newer, "【引导用户】") ||
+		strings.Contains(older, "「已使用：") || strings.Contains(older, "【引导用户】") || !strings.Contains(older, "广告大片") {
+		t.Fatal("an older mini-program asked for lines it shows as text\n", older)
+	}
 }

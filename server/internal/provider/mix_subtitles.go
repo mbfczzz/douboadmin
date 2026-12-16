@@ -19,8 +19,10 @@ type TranscriptLine struct {
 
 // Transcript shares the per-asset lease and recognition cache used by Mix.
 // Preserve short utterances and punctuation: there are no cuts to align.
+// Transcript is what a video or an audio file says (文案提取's 音频提取
+// takes audio), heard once by 语音识别 and kept per material.
 func (p *Mix) Transcript(ctx context.Context, user, id string) ([]TranscriptLine, bool, error) {
-	a, err := p.Media.MixAsset(ctx, user, id, "video")
+	a, err := p.Media.MixAsset(ctx, user, id, "video", "audio")
 	if err != nil {
 		return nil, false, err
 	}
@@ -33,16 +35,22 @@ func (p *Mix) Transcript(ctx context.Context, user, id string) ([]TranscriptLine
 	if !done {
 		return nil, false, nil
 	}
-	row, err := p.Store.Get(ctx, "speech_notes", id)
+	row, err := p.Store.Get(ctx, "speech_notes", a.ID)
 	var note speechNote
-	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &note) != nil || note.Status != "done" {
+	if err == nil && row.Owner == user && json.Unmarshal(row.Data, &note) == nil && note.Status == "submitted" {
+		return nil, false, nil // a long recording still being heard: asked again
+	}
+	if err != nil || row.Owner != user || note.Status != "done" {
 		return nil, false, errors.New("语音识别未完成")
 	}
 	out := []TranscriptLine{}
 	last := 0.0
 	for _, l := range note.Lines {
 		text := strings.Join(strings.Fields(l.Text), " ")
-		start, end := max(last, l.Start), min(a.Seconds, l.End)
+		start, end := max(last, l.Start), l.End
+		if a.Seconds > 0 { // a length not recorded does not cut what was heard
+			end = min(a.Seconds, end)
+		}
 		if text != "" && end-start >= 0.01 {
 			out = append(out, TranscriptLine{text, start, end})
 			last = end

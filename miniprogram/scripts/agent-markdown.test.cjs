@@ -45,7 +45,7 @@ test("去编辑页精调 carries a plan's materials; a plain reply is never take
   // a short prompt carries the shots along (planPrompt).
   const draft = h.wx.getStorageSync("edit-draft");
   assert.deepEqual(JSON.parse(JSON.stringify(draft.assets)), ["p2", "v1"]);
-  assert.equal(draft.prompt, "开场@图片1\n分镜：\n0-3秒：推门（用@视频1）");
+  assert.equal(draft.prompt, "开场@图片1\n分镜：\n推门（用@视频1）"); // its material named with its scene, no seconds
   assert.equal(draft.model, "omni", "the editor opens with the card's model, its lengths and ratios");
   page.onUnload();
 });

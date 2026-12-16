@@ -115,7 +115,15 @@ test("Agent and standalone use identical preparation, replacement mapping, serve
     assert.equal(input.feature, "remake");
     assert.equal(input.prompt, task.data.remakePrompt);
     assert.deepEqual(input.assets, ["muted", "face"]);
-    return plain({ imports: f.imports, drafts: f.drafts, scripts: f.scripts, clips: f.clips, input });
+    // The Agent's import also keeps its project and request on the task
+    // (reopened later, the remake still goes back to it); nothing else differs.
+    const imports = plain(f.imports).map(({ body, ...rest }) => {
+      const { project, note, refs, ...same } = body || {};
+      assert.equal(project, viaAgent ? "proj" : undefined);
+      if (viaAgent) assert.ok(typeof note === "string" && refs, "with its materials");
+      return { ...rest, body: same };
+    });
+    return plain({ imports, drafts: f.drafts, scripts: f.scripts, clips: f.clips, input });
   }
   assert.deepEqual(await run(true), await run(false));
 });

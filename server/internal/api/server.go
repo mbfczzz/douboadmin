@@ -81,7 +81,7 @@ type Server struct {
 	errorRules errorRules
 	featured   featuredLists // 优秀作品's list, kept a minute (featured_cache.go)
 	editors    remakeEditors
-	ChatReady  bool          // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
+	ChatReady  bool // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
 	// Ask is one text question to that chat model (AI混剪's AI 改写文案).
 	Ask       func(ctx context.Context, system, user string) (string, error)
 	Billing   *billing.Service

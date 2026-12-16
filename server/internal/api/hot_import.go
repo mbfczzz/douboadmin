@@ -30,11 +30,14 @@ func (a *Server) importHot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v struct {
-		Purpose  string   `json:"purpose"`
-		Assets   []string `json:"assets"`
-		Title    string   `json:"title"`
-		Text     string   `json:"text"`
-		Duration int      `json:"duration"`
+		Purpose  string            `json:"purpose"`
+		Assets   []string          `json:"assets"`
+		Title    string            `json:"title"`
+		Text     string            `json:"text"`
+		Duration int               `json:"duration"`
+		Project  string            `json:"project"` // the Agent project it began in, if any
+		Note     string            `json:"note"`    // what the user asked there
+		Refs     map[string]string `json:"refs"`    // the request's 图片N / 视频N → material
 	}
 	if !decode(w, r, &v) {
 		return
@@ -53,6 +56,12 @@ func (a *Server) importHot(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Purpose, in.Assets, in.Duration = v.Purpose, v.Assets, v.Duration
 		in.Prompt = remakePrompt(v.Title, v.Text)
+		origin, err := a.remakeOrigin(r.Context(), identity(r).ID, v.Project, v.Note, v.Refs)
+		if err != nil {
+			fail(w, 400, err.Error())
+			return
+		}
+		in.RemakeOrigin = origin
 	} else if v.Purpose != "" {
 		fail(w, 400, "导入用途无效")
 		return

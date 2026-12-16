@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"doubo/server/internal/core"
 	"doubo/server/internal/provider"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,9 @@ func TestTheScriptIsRewrittenForTheCut(t *testing.T) {
 	}
 	if w := call(a, "POST", "/api/mix/rewrite", user, "", map[string]any{"script": " "}); w.Code != 400 || !strings.Contains(w.Body.String(), "先写下") {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := call(a, "POST", "/api/mix/rewrite", user, "", map[string]any{"script": strings.Repeat("字", core.MixScriptLimit+1)}); w.Code != 400 || !strings.Contains(w.Body.String(), "最多") || asked != "" {
+		t.Fatal("an overlong script sent to the model", w.Code, w.Body.String())
 	}
 	w := call(a, "POST", "/api/mix/rewrite", user, "", body)
 	var out struct{ Script string }

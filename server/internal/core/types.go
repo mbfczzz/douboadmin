@@ -68,6 +68,10 @@ type JobInput struct {
 	// Revises is the earlier chat turn this one edits and asks again; that
 	// turn leaves the conversation the model sees.
 	Revises string `json:"revises,omitempty"`
+	// RemakeOrigin: a 一键复刻 begun in an Agent project, kept on its
+	// preparation task, so however the task page is opened again the remake
+	// goes back to that project with the user's request.
+	RemakeOrigin *RemakeOrigin `json:"remakeOrigin,omitempty"`
 	// Source "upload" marks a finished video an administrator uploaded for
 	// the user: a work, but never a generation (no model, billing or stats).
 	Source string `json:"source,omitempty"`
@@ -133,3 +137,13 @@ func NewJob(user, key string, input JobInput) Job {
 	return Job{ID: Digest(user + "\x00" + key)[:32], UserID: user, Input: input, Status: "queued", Hash: Digest(string(b)), CreatedAt: now, UpdatedAt: now}
 }
 func Data(v any) json.RawMessage { b, _ := json.Marshal(v); return b }
+
+// RemakeOrigin is the Agent project a 一键复刻 began in and what the user
+// asked there (its @图片N name that project's pictures).
+type RemakeOrigin struct {
+	Project string `json:"project"`
+	Note    string `json:"note,omitempty"`
+	// Refs: each 图片N / 视频N the request could name, its material then
+	// (the project's numbers move when a material is removed).
+	Refs map[string]string `json:"refs,omitempty"`
+}

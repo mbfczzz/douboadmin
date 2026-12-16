@@ -3,11 +3,12 @@ import { askChat, chatChoices } from "../../services/ai-script";
 import { loadConfig } from "../../utils/config-cache";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
 import type { Asset, Row } from "../../services/types";
+import { AUDIO, chooseChatAudio, hearAudio } from "./audio";
 
 // 文案提取 from a picture (图片提取), a phone video (本地视频) or a file sent
 // in a chat (微信文件: pictures and videos). A chat model reads it: a
 // picture's text as laid out, a video's narration, lines and captions in
-// order. Audio waits for a speech-to-text service.
+// order. Audio is heard by 语音识别 instead (audio.ts).
 type Result = { title: string; author: string; text: string };
 type Page = {
   data: { busy: boolean; working: string; readModel: string };
@@ -68,14 +69,36 @@ export const mediaHandlers = {
   extractVideo(this: Page) {
     return pick(this, "video", () => chooseReferenceFile("video"));
   },
-  // From a chat: a picture or a video; audio and documents are not read yet.
-  extractFile(this: Page) {
-    return pick(this, "file", async () => {
-      const r = await wx.chooseMessageFile({ count: 1, type: "all", extension: ["jpg", "jpeg", "png", "webp", "mp4", "mov", "mp3", "wav", "m4a", "pdf", "doc", "docx", "txt"] });
-      const f = r.tempFiles[0];
-      if (!/\.(jpe?g|png|webp|mp4|mov)$/i.test(f.name)) throw new Error("暂只支持聊天里的图片和视频，音频和文档即将开放");
-      checkUploadSize(f.size, /\.(mp4|mov)$/i.test(f.name));
-      return { path: f.path };
-    });
+  // From a chat: a picture or a video (read by a chat model), or an MP3 or
+  // WAV (heard by 语音识别 where it is offered); documents are not read yet.
+  async extractFile(this: Page & { data: { audioReady?: boolean } }) {
+    if (this.data.busy) return;
+    let f: { path: string; name: string; size: number };
+    try {
+      const r = await wx.chooseMessageFile({ count: 1, type: "all", extension: ["jpg", "jpeg", "png", "webp", "mp4", "mov", "mp3", "wav", "pdf", "doc", "docx", "txt"] });
+      f = r.tempFiles[0];
+      if (AUDIO.test(f.name) && this.data.audioReady) checkUploadSize(f.size, false);
+      else if (!/\.(jpe?g|png|webp|mp4|mov)$/i.test(f.name))
+        throw new Error(this.data.audioReady ? "暂只支持聊天里的图片、视频和 MP3、WAV 音频，文档即将开放" : "暂只支持聊天里的图片和视频，音频和文档即将开放");
+      else checkUploadSize(f.size, /\.(mp4|mov)$/i.test(f.name));
+    } catch (e) {
+      if (!cancelled(e)) error(e);
+      return;
+    }
+    if (AUDIO.test(f.name)) return hearAudio(this, "file", f);
+    return pick(this, "file", async () => f);
+  },
+  // 音频提取: an MP3 or WAV from a chat.
+  async extractAudio(this: Page & { data: { audioReady?: boolean } }) {
+    if (this.data.busy) return;
+    if (!this.data.audioReady) return void wx.showToast({ title: "音频转文字暂未开放", icon: "none" });
+    let file: { path: string; name: string; size: number };
+    try {
+      file = await chooseChatAudio();
+    } catch (e) {
+      if (!cancelled(e)) error(e);
+      return;
+    }
+    return hearAudio(this, "audio", file);
   },
 };

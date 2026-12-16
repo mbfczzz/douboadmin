@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"regexp"
+	"strings"
+)
 
 // AgentSkill is one selectable ability, grouped by category for browsing.
 // The instruction steers the chat model; a reply that makes something ends with
@@ -31,6 +34,9 @@ const MaxAgentSkills = 1
 // account lookup or validation of this turn's plan. Nil Skills keeps legacy mode.
 type AgentTurn struct {
 	Skills []string `json:"skills"`
+	// Plain: sent by a mini-program before skills (no agent-skills-v2), which
+	// shows the reply as it is: no 「已使用」 or 「接下来」 line is asked for.
+	Plain bool `json:"plain,omitempty"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {
@@ -66,6 +72,13 @@ func AgentPinned(session AgentSession) []string {
 // user's words, so a tap fills the draft.
 const AgentNextText = "\n【引导用户】用户说得笼统、不知道做什么或问能做什么时，按本项目固定的技能和已有素材给出 2–3 个具体可做的事，不要只问「你想做什么」；缺素材或信息时一次只问最关键的一件，并说清在哪里添加（如点「图片」上传正脸照）。" +
 	"没有输出方案代码块的回复，最后单独一行写「接下来：」加 2–3 个用户下一步最可能说的话，用「｜」分隔，例如「接下来：按这个提示词生成一条｜换成我的产品再写一版｜提示词再简洁些」：用用户的口吻，每个不超过 14 个字，点一下填入草稿，由用户发送；你在问用户问题时写成他可能的回答；只写本项目现在真能做到的事。出了方案代码块的回复不写这一行。"
+
+// usedLines are the sentences asking for the 「已使用」 line, left out for
+// a mini-program that would show it as text (AgentTurn.Plain).
+var usedLines = regexp.MustCompile(`(用户只要成稿时省略标签；其他时候)?[^。]*「已使用：[^。]*。`)
+
+// AgentPlainText is AgentSkillsText without asking for the 「已使用」 line.
+func AgentPlainText(ids []string) string { return usedLines.ReplaceAllString(AgentSkillsText(ids), "") }
 
 // Only previously queued turns can have more than one skill.
 func AgentSkillsText(ids []string) string {

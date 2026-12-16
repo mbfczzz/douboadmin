@@ -101,11 +101,14 @@ func (p *Mix) hear(ctx context.Context, j core.Job, a media.MixAsset, dir string
 		return wordsOf(n.Lines), true
 	case n.Status == "failed" && time.Since(n.At) < listenRetry:
 		return nil, true
-	case n.Status == "submitted" && time.Since(n.SubmittedAt) < listenWait:
+	case n.Status == "submitted":
+		// Still asked after listenWait (a long recording heard late is kept
+		// for the next use); only a mix stops waiting for it then.
+		waited := time.Since(n.SubmittedAt) >= listenWait
 		state, err := p.Speech.Query(ctx, n.TaskID)
 		switch {
 		case err != nil || state.Queued:
-			return nil, false
+			return nil, waited // waited long enough: this mix goes on without its words
 		case state.Error != "":
 			n.Status, n.Error = "failed", state.Error
 		default:
@@ -114,8 +117,6 @@ func (p *Mix) hear(ctx context.Context, j core.Job, a media.MixAsset, dir string
 		n.At = time.Now().UTC()
 		_, _ = p.Store.Put(ctx, "speech_notes", core.Record{ID: a.ID, Owner: j.UserID, Data: core.Data(n)}, row.Version)
 		return wordsOf(n.Lines), true
-	case n.Status == "submitted":
-		return nil, true // waited long enough: this mix goes on without its words
 	case n.Status == "sending" && time.Since(n.SubmittedAt) < sendWait:
 		return nil, false // another job is sending it
 	}

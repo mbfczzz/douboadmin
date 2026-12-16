@@ -1,5 +1,5 @@
 import { chooseReferenceFile, upload, media, cancelled, error } from "../../utils/api";
-import { longestReference } from "../../services/reference-clip";
+import { longestReference, MIN_CLIP_SECONDS } from "../../services/reference-clip";
 import type { Row, Asset } from "../../services/types";
 
 // 一键复刻 from a video on the phone (not only a Douyin link): uploaded as
@@ -37,6 +37,10 @@ export const uploadHandlers = {
       const limit = await longestReference().catch(() => 0);
       if (limit && Math.round(file.duration || 0) > limit) {
         if (!this.destroyed) error(new Error(`这个视频 ${Math.round(file.duration || 0)} 秒，参考视频最长只能 ${limit} 秒，生成不了，请换一条 ${limit} 秒以内的视频`));
+        return;
+      }
+      if (file.duration && file.duration < MIN_CLIP_SECONDS - 0.05) {
+        if (!this.destroyed) error(new Error(`这个视频只有 ${Math.floor(file.duration * 10) / 10} 秒，参考视频至少需要 ${MIN_CLIP_SECONDS} 秒，请换一条更长的视频`));
         return;
       }
       // The button shows how far the upload is (a long video takes a while).

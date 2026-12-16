@@ -4,6 +4,7 @@ import type { ScriptAsset } from "../../services/ai-script";
 import { reviewOf } from "../../utils/plan-review";
 import type { creationData } from "./state";
 import { ask } from "../../services/dialog";
+import { whenShown } from "../../utils/when-shown";
 
 // Ordinary creation only. Preserve the user's references and the undo draft.
 // A paid answer is never dropped unseen: a prompt changed meanwhile asks first.
@@ -61,13 +62,17 @@ export const optimizeHandlers = {
     if (!d.prompt.trim()) return error(new Error("先写下想要的画面，再来优化"));
     const before = d.prompt, kind = d.kind, duration = d.duration;
     const what = kind === "video" ? (d.duration ? `视频，时长 ${d.duration} 秒` : "视频，时长由模型决定") : "图片";
-    const instruction = RULES.replace("LIMIT", String(Math.min(d.maxPromptChars, 3000))) + `\n类型：${what}。\n原提示词：\n` + before;
+    // Short prompts come out about 300–600 字; a long one may stay as long as it was.
+    const most = Math.min(d.maxPromptChars, Math.max(3000, Array.from(before).length));
+    const instruction = RULES.replace("LIMIT", String(most)) + `\n类型：${what}。\n原提示词：\n` + before;
     this.setData({ optimizing: true });
     try {
       const files = d.assets.slice(), refs = refsOf(before);
       const out = unwrap(await writeScript(instruction, () => !this.destroyed, d.scriptModel,
         { purpose: "prompt-optimize", channel: "optimize", files, refs }));
       if (!out || this.destroyed) return;
+      await whenShown(this);
+      if (this.destroyed) return;
       if (CUT.test(out)) throw new Error("优化结果太长被截断，请精简原文后再试");
       if (refsOf(out).join() !== refs.join()) throw new Error("优化结果没能保留全部素材引用，请再试一次");
       if (Array.from(out).length > this.data.maxPromptChars) throw new Error(`优化结果超过 ${this.data.maxPromptChars} 字，请精简原文后再试`);
@@ -79,6 +84,7 @@ export const optimizeHandlers = {
       if (this.destroyed) return;
       this.setData({ prompt: out, hasPrompt: true, promptBefore: this.data.prompt, promptAfter: out });
     } catch (e) {
+      await whenShown(this);
       if (!this.destroyed) error(e);
     } finally {
       if (!this.destroyed) this.setData({ optimizing: false });

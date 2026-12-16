@@ -62,7 +62,8 @@ test("去编辑页精调 and 确认生成 carry the plan's shots and 台词 when
     { time: "3-6秒", scene: "店内环境与明档", asset: "", line: "" },
   ] };
   const text = planPrompt(plan);
-  assert.match(text, /^探店短视频，暖色调。\n分镜：\n0-3秒：展示小店门头，镜头推入（用@图片2），台词：“谁懂啊！藏在巷子里的宝藏小馆”\n3-6秒：店内环境与明档$/);
+  // A summary carries its shots in order, never with seconds (the guide: 0-3秒 is unstable).
+  assert.match(text, /^探店短视频，暖色调。\n分镜：\n镜头1：展示小店门头，镜头推入（用@图片2），台词：“谁懂啊！藏在巷子里的宝藏小馆”\n镜头2：店内环境与明档$/);
   // The project's 图片2 alone is the editor's @图片1.
   const pic = (id) => ({ id, data: { type: "image/jpeg", url: "u" } });
   const sent = sentMaterials(text, [pic("p1"), pic("p2")]);
@@ -72,6 +73,15 @@ test("去编辑页精调 and 确认生成 carry the plan's shots and 台词 when
   const full = { ...plan, prompt: "0-3秒 门头（@图片2），台词谁懂啊！藏在巷子里的宝藏小馆；3-6秒 店内" };
   assert.equal(planPrompt(full), full.prompt);
   assert.equal(planPrompt({ ...plan, shots: [] }), plan.prompt);
+  // An edit is never split into shots, however short it is.
+  const edit = { ...plan, prompt: "编辑@视频1。杯子改成白色的。", shots: [{ time: "0-3秒", scene: "原片开场的杯子特写，一只手从画面右侧伸入拿起杯子", asset: "图片1", line: "" }, { time: "3-6秒", scene: "女孩喝一口", asset: "", line: "" }] };
+  assert.equal(planPrompt(edit), edit.prompt);
+  // A paragraph missing a material says where it goes (no 镜头N to point at).
+  const missing = { ...plan, prompt: "小店门头在巷子深处，镜头缓慢推入，店主笑着招呼，店内明档热气腾腾，客人排着队。", shots: [{ time: "0-3秒", scene: "门头", asset: "", line: "" }, { time: "3-6秒", scene: "明档", asset: "图片1", line: "" }] };
+  assert.match(planPrompt(missing), /\n分镜：\n明档（用@图片1）$/);
+  // One full paragraph (the current contract) gets no timed shots after it.
+  const paragraph = { ...plan, prompt: "@图片2 的小店门头在巷子深处，镜头缓慢推入，店主笑着说“谁懂啊！藏在巷子里的宝藏小馆”，店内明档热气腾腾。" };
+  assert.equal(planPrompt(paragraph), paragraph.prompt);
   // …unless a shot's material is not in it: then the shots go along, naming it.
   const unnamed = { ...full, shots: [{ time: "0-3秒", scene: "门头", asset: "图片1", line: "" }] };
   assert.match(planPrompt(unnamed), /（用@图片1）/);

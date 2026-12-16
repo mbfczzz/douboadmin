@@ -12,7 +12,8 @@ import (
 // Estimate pricing without requiring a prompt, uploaded references, or wallet writes.
 func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	in := core.JobInput{Kind: q.Get("kind"), Model: q.Get("model"), Resolution: q.Get("resolution"), Ratio: q.Get("ratio"), Quality: q.Get("quality")}
+	in := core.JobInput{Kind: q.Get("kind"), Model: q.Get("model"), Resolution: q.Get("resolution"), Ratio: q.Get("ratio"), Quality: q.Get("quality"),
+		Mode: core.NormalizeGenerationMode(q.Get("mode"))} // a video edit carries no reference video charge
 	if in.Kind != "image" && in.Kind != "video" {
 		fail(w, 400, "该类型暂不支持预估")
 		return
@@ -67,7 +68,20 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		units = 0
 	}
 	referenceUnits := int64(0)
-	if settings.BillingEnabled && m.Settings.ReferenceVideoBilling && len(in.Assets) > 0 {
+	// Priced as the confirmation (priceInput) prices it: 火山方舟 Seedance
+	// counts its reference videos' seconds; a relay model may add a
+	// reference video charge, never for an edit of the original.
+	_, ark := core.ArkVideo(m.Key)
+	if settings.BillingEnabled && in.Kind == "video" && ark {
+		seconds, e := a.referenceSeconds(r.Context(), in)
+		if e == nil {
+			units, e = billing.ArkVideoHold(m, in, seconds)
+		}
+		if e != nil {
+			quoteError(w, e)
+			return
+		}
+	} else if settings.BillingEnabled && m.Settings.ReferenceVideoBilling && in.Mode != core.VideoEdit && len(in.Assets) > 0 {
 		seconds, e := a.referenceSeconds(r.Context(), in)
 		if e == nil {
 			referenceUnits, e = core.ReferenceVideoUnits(m, in, seconds)

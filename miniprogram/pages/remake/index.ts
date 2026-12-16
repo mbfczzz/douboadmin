@@ -119,8 +119,8 @@ Page({
     try {
       const pictures: string[] = []; // chosen per subject on the task page (task-detail/swap.ts)
       const job = this.uploadId
-        ? await startUploadRemake(this.uploadId, { title: video.title, duration: this.data.seconds }, pictures)
-        : await startRemake(video.id, { title: video.title, text: video.text, duration: video.duration }, pictures);
+        ? await startUploadRemake(this.uploadId, { title: video.title, duration: this.data.seconds }, pictures, this.entry)
+        : await startRemake(video.id, { title: video.title, text: video.text, duration: video.duration }, pictures, this.entry);
       // The task page replaces this one, so Back does not return here.
       if (this.destroyed) return;
       if (this.entry) passRemake(this.entry, job.id);

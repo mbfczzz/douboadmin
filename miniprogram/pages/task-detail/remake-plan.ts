@@ -29,7 +29,7 @@ const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
 const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
 export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "" : "remake")
-  .filter(m => (!edit || m.settings?.remakeVideoEditEnabled !== false) &&
+  .filter(m => (!edit || m.settings?.remakeVideoEditEnabled === true) && // as the server: on only when set
     !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
 
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
@@ -86,14 +86,17 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
 
 export type RemakePlan = ReturnType<typeof prepareRemake>;
 
-export function methodSpec(edit: boolean) {
-  const labels = ["参考复刻", "视频编辑"];
+// 视频编辑 is offered only where the admin turned it on and a model does it.
+export const canEdit = (config?: Config) => !!config?.remakeVideoEdit && remakeModels(config, true).length > 0;
+
+export function methodSpec(edit: boolean, editable = true) {
+  const labels = editable || edit ? ["参考复刻", "视频编辑"] : ["参考复刻"];
   const index = edit ? 1 : 0;
-  const values = ["omni_ref", "video_edit"];
+  const values = editable || edit ? ["omni_ref", "video_edit"] : ["omni_ref"];
   return { key: "method", label: "复刻方式", values, labels, index, text: labels[index], value: values[index], suffix: "" };
 }
 
-export function remakeSpecs(plan: RemakePlan, shape?: Shape) {
+export function remakeSpecs(plan: RemakePlan, shape?: Shape, editable = true) {
   const s = plan.settings;
   const ratio = shape?.width && shape.height ? nearestRatio(s.ratios, shape) : s.ratio;
   const specs = [
@@ -106,5 +109,5 @@ export function remakeSpecs(plan: RemakePlan, shape?: Shape) {
     const index = r.values.findIndex((v) => v === r.value);
     return { ...r, labels, index, text: labels[index] };
   });
-  return [methodSpec(plan.edit), ...specs];
+  return [methodSpec(plan.edit, editable), ...specs];
 }

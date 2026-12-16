@@ -1,6 +1,7 @@
 package hotvideo
 
 import (
+	"doubo/server/internal/core"
 	"doubo/server/internal/vision"
 	"fmt"
 	"strings"
@@ -16,7 +17,7 @@ func compactSwapHead(b *vision.Breakdown, seconds int, swaps []Swap) string {
 		}
 		cast = append(cast, s.Name+"换成"+target)
 	}
-	return fmt.Sprintf("参考@视频1，生成一条 %d 秒的视频。%s。保留原动作、机位、场景与台词，图片只作外观参考。不要字幕、水印。\n分镜：", seconds, strings.Join(cast, "，"))
+	return fmt.Sprintf("参考@视频1，生成一条 %d 秒的视频。%s。保留原动作、机位、场景与台词，图片只作外观参考。"+core.RemakeCleanFrame+"\n分镜：", seconds, strings.Join(cast, "，"))
 }
 
 // swapHead is 生成同款's description before the shots when subjects are

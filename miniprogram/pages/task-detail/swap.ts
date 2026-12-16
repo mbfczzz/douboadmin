@@ -1,4 +1,5 @@
 import { fetchBreakdown, rerunBreakdown, usableBreakdown } from "../../services/hot-breakdown";
+import { restoreRemakeEntry } from "./remake-origin";
 import type { Breakdown, BreakdownSubject } from "../../services/hot-breakdown";
 import { chooseReferenceFile, upload, media, cancelled, error } from "../../utils/api";
 import type { Swap } from "../../services/hot-import";
@@ -116,6 +117,7 @@ export const swapHandlers = {
     const job = this.data.job;
     if (!job || job.deleted || job.input.purpose !== "remake" || job.status !== "succeeded" || this.data.swapLoaded || this.breakdown !== undefined) return;
     this.breakdown = null; // loading (once)
+    await restoreRemakeEntry(this, job as never); // opened again: the Agent project it began in
     try {
       const breakdown = await fetchBreakdown(job.input.sourceId || "");
       if (!this.destroyed && this.data.job?.id === job.id) showSwaps(this, breakdown);

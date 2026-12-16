@@ -32,6 +32,11 @@ func TestRemakeCompactPromptRetainsReferencesAndLastShot(t *testing.T) {
 			!strings.Contains(got, "台词“眼镜女生要开心”") {
 			t.Fatalf("limit %d: %s", limit, got)
 		}
+		// The quote adds nothing to it: still within the model's limit.
+		in := core.JobInput{Kind: "video", Feature: "remake", Prompt: got}
+		if core.PrepareVideoPrompt(&in); runes(in.Prompt) > limit {
+			t.Fatalf("limit %d: grew to %d when quoted", limit, runes(in.Prompt))
+		}
 	}
 }
 

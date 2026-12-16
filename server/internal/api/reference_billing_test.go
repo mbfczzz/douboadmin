@@ -96,7 +96,7 @@ func TestReferenceLongerThanTheModelTakesIsRefused(t *testing.T) {
 	if _, err := a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, 0); err != nil {
 		t.Fatal(err)
 	}
-	for id, seconds := range map[string]float64{"long": 16, "ok": 15} {
+	for id, seconds := range map[string]float64{"long": 16, "ok": 15, "short": 1.2, "two": 1.98} {
 		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/user-a/" + id + ".mp4", "type": "video/mp4", "size": 1, "duration": seconds})}, 0)
 	}
 	in := core.JobInput{Kind: "video", Model: m.ID, Prompt: "复刻@视频2", Resolution: "720p", Ratio: "9:16", Duration: 5, Mode: "omni_ref", Assets: []string{"ok", "long"}}
@@ -107,5 +107,14 @@ func TestReferenceLongerThanTheModelTakesIsRefused(t *testing.T) {
 	in.Assets = []string{"ok"}
 	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
 		t.Fatal("15 s is within the limit", w.Code, w.Body.String())
+	}
+	// Shorter than 2 s fails at the model: refused before it is quoted.
+	in.Assets = []string{"short"}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 400 || !strings.Contains(w.Body.String(), "参考视频1 只有 1.2 秒，至少需要 2 秒") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	in.Assets = []string{"two"} // measured with the encoder's rounding
+	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
+		t.Fatal("2 s as measured", w.Code, w.Body.String())
 	}
 }

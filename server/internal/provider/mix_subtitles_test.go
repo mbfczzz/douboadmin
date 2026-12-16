@@ -7,6 +7,7 @@ import (
 	"doubo/server/internal/store"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestLongSubtitleDoesNotCoverTheNextPause(t *testing.T) {
@@ -76,5 +77,35 @@ func TestTranscriptPreservesPunctuationAndReusesASR(t *testing.T) {
 	}
 	if f.submits != 1 || f.queries != 1 {
 		t.Fatal(f)
+	}
+}
+
+// 文案提取's 音频提取 hears an audio file the same way as a video's sound.
+func TestAnAudioFileIsHeardAsAVideosSound(t *testing.T) {
+	f := &fakeSpeech{}
+	p, _, _ := listenFixture(t, f)
+	if _, done, err := p.Transcript(t.Context(), "u", "voice"); err != nil || done {
+		t.Fatal(done, err)
+	}
+	if lines, done, err := p.Transcript(t.Context(), "u", "voice"); err != nil || !done || len(lines) != 1 || f.submits != 1 {
+		t.Fatal(lines, done, err, f)
+	}
+	if _, _, err := p.Transcript(t.Context(), "u", "p"); err == nil {
+		t.Fatal("a picture heard")
+	}
+}
+
+// A long recording heard after listenWait is still asked for: until then it
+// is reported as running (never a failure), and once heard it is kept.
+func TestALongRecordingIsStillAskedForAfterTheMixWait(t *testing.T) {
+	f := &fakeSpeech{queued: 1}
+	p, s, _ := listenFixture(t, f)
+	long := time.Now().UTC().Add(-2 * listenWait)
+	_, _ = s.Put(t.Context(), "speech_notes", core.Record{ID: "voice", Owner: "u", Data: core.Data(speechNote{Status: "submitted", TaskID: "t", SubmittedAt: long, At: long})}, 0)
+	if lines, done, err := p.Transcript(t.Context(), "u", "voice"); err != nil || done || lines != nil {
+		t.Fatal("a recording still being heard reported as", lines, done, err)
+	}
+	if lines, done, err := p.Transcript(t.Context(), "u", "voice"); err != nil || !done || len(lines) != 1 || f.submits != 0 {
+		t.Fatal("heard late but not kept", lines, done, err, f)
 	}
 }

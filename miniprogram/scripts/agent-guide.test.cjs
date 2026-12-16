@@ -40,3 +40,16 @@ test("a suggestion tapped after a pasted link keeps the link", () => {
   page.undoSuggestion();
   assert.equal(page.data.prompt, "随便写的");
 });
+
+// The model often wraps the two lines in Markdown, or says it used none.
+test("「已使用」 and 「接下来」 are read through Markdown, 无 is no skill", () => {
+  const { takeUsed, takeNext } = harness().service("../utils/chat");
+  assert.deepEqual(json(takeUsed("**已使用：**拆解反推\n正文")), { used: ["拆解反推"], text: "正文" });
+  assert.deepEqual(json(takeUsed("- 已使用：无\n正文")), { used: [], text: "正文" });
+  assert.deepEqual(json(takeUsed("已使用：提示词优化、发布文案\n好")), { used: ["提示词优化", "发布文案"], text: "好" });
+  assert.equal(takeUsed("**已使", true).text, "");
+  assert.equal(takeUsed("已经很好").text, "已经很好");
+  assert.deepEqual(json(takeNext("正文\n- **接下来：** 按这个生成｜换成产品")), { next: ["按这个生成", "换成产品"], text: "正文" });
+  assert.deepEqual(json(takeNext("正文\n接下来我会")), { next: [], text: "正文\n接下来我会" });
+  assert.equal(takeNext("正文\n**接下", true).text, "正文");
+});

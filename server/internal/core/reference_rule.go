@@ -10,7 +10,7 @@ type ReferenceRule struct {
 	// MaxSeconds: the longest reference video the model takes (全能参考 video
 	// only); 一键复刻 cuts the original to it.
 	MaxSeconds int `json:"maxSeconds,omitempty"`
-	// MinSeconds: the shortest reference audio the model takes (全能参考
+	// MinSeconds: the shortest reference audio or video the model takes (全能参考
 	// audio: 2 s); MaxSeconds is then also the audio's total.
 	MinSeconds int `json:"minSeconds,omitempty"`
 	// WithOthers: audio only beside a picture or video (火山方舟 Seedance 2.0).
@@ -19,6 +19,10 @@ type ReferenceRule struct {
 
 // MinRefAudioSeconds: 火山方舟 Seedance takes no reference audio shorter.
 const MinRefAudioSeconds = 2
+
+// MinRefVideoSeconds: nor a reference video shorter (官方：参考视频 2–15 秒):
+// it would be quoted, held and then fail at the supplier.
+const MinRefVideoSeconds = 2
 
 // RefAudioSeconds is how long the reference audio may be for this model,
 // each and all together: the operator's setting (模型配置 → 全能参考 · 参考

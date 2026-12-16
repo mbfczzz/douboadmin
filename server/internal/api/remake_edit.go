@@ -68,16 +68,6 @@ type editSource struct {
 	seconds int
 }
 
-// An interrupted submission can be quoted again at a different price. Only
-// recover the original job when every other field matches its original hash.
-func replayedEdit(old core.Job, in core.JobInput, key string) bool {
-	if in.Kind != "video" || in.Mode != core.VideoEdit || in.Feature != "remake" || old.Input.Mode != core.VideoEdit {
-		return false
-	}
-	in.ExpectedCostUnits = old.Input.ExpectedCostUnits
-	return core.NewJob(old.UserID, key, in).Hash == old.Hash
-}
-
 func (a *Server) originalForEdit(ctx context.Context, user, job string) (editSource, error) {
 	var source editSource
 	j, err := a.Store.Job(ctx, job)

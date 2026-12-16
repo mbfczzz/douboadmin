@@ -49,11 +49,12 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		return
 	}
 	user := identity(r).ID
-	in.AgentTurn = nil // client input never controls the snapshot or idempotency hash
+	in.AgentTurn = nil    // client input never controls the snapshot or idempotency hash
+	in.RemakeOrigin = nil // kept only on a 一键复刻's preparation task
 	j := core.NewJob(user, key, in)
 	j.ActivationRequired = a.Config.RequireActivation && identity(r).Role == "user"
 	if old, e := a.Store.Job(r.Context(), j.ID); e == nil {
-		if old.Hash != j.Hash && !replayedEdit(old, in, key) {
+		if old.Hash != j.Hash && !replayedSubmission(old, in, key) {
 			dbError(w, core.ErrIdempotency)
 			return
 		}
@@ -67,6 +68,9 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	if e := a.validateJob(r.Context(), user, &in); e != nil {
 		fail(w, 400, e.Error())
 		return
+	}
+	if in.AgentTurn != nil && !clientCapability(r, capabilityAgentSkills) {
+		in.AgentTurn.Plain = true // its reply is shown as text: no 「已使用」「接下来」 lines
 	}
 	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, in.Prompt) {
 		fail(w, 400, unsafeText)
@@ -152,4 +156,12 @@ func (a *Server) retry(w http.ResponseWriter, r *http.Request) {
 		mix.Batch, in.Mix = "", &mix
 	}
 	a.submit(w, r, in)
+}
+
+// An interrupted submission can be quoted again at a different price (any
+// kind: a remake, a chat task, a video): the job made under that key is
+// given back when every other field matches its original hash.
+func replayedSubmission(old core.Job, in core.JobInput, key string) bool {
+	in.ExpectedCostUnits = old.Input.ExpectedCostUnits
+	return core.NewJob(old.UserID, key, in).Hash == old.Hash
 }

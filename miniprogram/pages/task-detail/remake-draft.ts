@@ -24,6 +24,12 @@ export type DraftPage = {
 };
 
 // Only generated text passes through here. Leave user edits and quoted dialogue intact.
+// A handwritten draft is lost on leaving the page: WeChat asks first.
+export function guardDraft(dirty: boolean) {
+  if (dirty) wx.enableAlertBeforeUnload?.({ message: "手改的复刻提示词还没生成，离开后会丢失，确定离开吗？", fail() {} });
+  else wx.disableAlertBeforeUnload?.({ fail() {} });
+}
+
 export function referenceBrief(text: string) {
   return text.replace(/^(\s*(?:【画面文字限制】[^\n]*\n\s*)?)编辑\s*[@＠]\s*视频\s*[1１](?![\d０-９])/, "$1参考@视频1");
 }
@@ -75,6 +81,7 @@ export const draftHandlers = {
   editRemakePrompt(this: DraftPage, e: WechatMiniprogram.Input) {
     if (remakeBusy(this.data) || this.data.draftLoading || !this.draftPlan) return;
     if (e.detail.value === this.data.remakePrompt) return;
+    if (!this.dirtyDraft) guardDraft(true); // asked once, when the draft first changes
     this.dirtyDraft = true;
     setDraft(this, e.detail.value);
   },

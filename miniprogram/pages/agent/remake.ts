@@ -19,7 +19,7 @@ type Page = Parameters<typeof readLink>[0] & {
 export async function importDraftLink(page: Page) {
   const { current: m, prompt } = page.data;
   if (m && !m.watches && !/^(deepseek|ark):/.test(m.key || "")) {
-    error(new Error(`${m.name} 不能看视频，请换用 DeepSeek 或豆包后再复刻`));
+    error(new Error(`${m.name} 不能看视频，请换用 DeepSeek 或豆包后再发送链接`));
     return false;
   }
   page.setData({ uploading: true });

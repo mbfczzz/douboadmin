@@ -70,18 +70,29 @@ export function planPrompt(plan: Plan): string {
   // Current plans put timing in the preview only. Repeating the shot's
   // single thumbnail as a whole-scene reference can swap subject roles.
   const edit = /编辑\s*[@＠]?\s*视频\s*\d+/.test(plan.prompt);
-  const numbered = /镜头\s*[一二三四五六七八九十\d]+/.test(plan.prompt);
   const named = new Set(matches(plan.prompt, mention).filter((m) => !counted(m)).map((m) => m[2] + m[3]));
+  // A prompt shorter than its shots is only a summary: the shots go along
+  // (as 镜头1…, never with seconds).
+  // An edit or one continuous take is never split into shots (core/agent_scenes.go).
+  const whole = edit || /一镜到底|不切镜|连续长镜头/.test(plan.prompt);
+  const summary = !whole && !timed.size && Array.from(plan.prompt).length < plan.shots.reduce((n, s) => n + Array.from(s.scene || "").length, 0);
+  // A prompt without 镜头1… has no shot to point at: a missing material comes with its scene.
+  const numbered = /镜头\s*[一二三四五六七八九十\d]+/.test(plan.prompt);
   const extra = collect(plan.shots, ({ time, scene, asset, line }, i) => {
     const [range] = ranges(time);
-    const ordered = !timed.size && (edit || numbered);
-    const covered = ordered || !time || (range ? timed.has(range.join("-")) : plan.prompt.includes(time));
+    // No 0-3秒 in the prompt (the current contract: one paragraph, or 镜头1…):
+    // its shots' times are the preview's only; just what it left out is added.
+    const ordered = !timed.size;
+    const covered = !summary && (ordered || !time || (range ? timed.has(range.join("-")) : plan.prompt.includes(time)));
     const missingAsset = !edit && asset && !named.has(asset);
     const missingLine = line && !plan.prompt.includes(line);
     if (covered && !missingAsset && !missingLine) return [];
-    const visual = (covered && (time || ordered) ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
+    const unplaced = missingAsset && ordered && !numbered && !whole;
+    const visual = (covered && (time || ordered) && !unplaced ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
     const detail = [visual, missingLine ? `台词：“${line}”` : ""].filter(Boolean).join("，");
-    const label = ordered ? "镜头" + (i + 1) : time;
+    // 镜头N where the prompt or the added list has shots to count; a lone
+    // material for a plain paragraph comes with its scene instead.
+    const label = !ordered ? time : numbered || whole || summary ? "镜头" + (i + 1) : "";
     return detail ? [label ? `${label}：${detail}` : detail] : [];
   });
   return extra.length ? `${plan.prompt}\n分镜：\n${extra.join("\n")}` : plan.prompt;

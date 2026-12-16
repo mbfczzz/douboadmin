@@ -134,7 +134,7 @@ func (a *Server) mixTranscript(w http.ResponseWriter, r *http.Request) {
 		reply(w, 202, map[string]string{"status": "running"})
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 55*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 55*time.Second) // finishes sending even if the phone stops waiting
 	defer cancel()
 	mixer := provider.Mix{Store: a.Store, Media: a.Media, Renderer: a.MixTools, Speech: a.Speech}
 	lines, done, err := mixer.Transcript(ctx, user, input.AssetID)

@@ -10,6 +10,8 @@ import { REMAKE_SOURCE_KEY } from "../../services/hot-import";
 import { defaultPromptChars } from "../../services/creation/models";
 import { referenceSettings } from "../../services/creation/references";
 import type { Model } from "../../services/types";
+import { whenShown } from "../../utils/when-shown";
+import { ask } from "../../services/dialog";
 import type { VisibleEditor } from "./editor-types";
 
 // Feature presets opened from the 创作 page (剧情带货, 探店视频, AI证件照) and
@@ -114,19 +116,24 @@ export const featureHandlers = {
     const instruction = `你是短视频编剧。为一条 ${this.data.duration || 5} 秒的${f.script}写一段可直接用于 AI 视频生成的画面描述：按时间顺序写清场景、人物动作、镜头运动和要展示的重点，按事件分配篇幅，最长 ${limit} 字。${refs}只输出画面描述本身，不要标题和解释。\n用户的想法：${idea}`;
     this.setData({ scriptBusy: true });
     try {
-      const script = await writeScript(instruction, () => this.visible && !this.destroyed, this.data.scriptModel,
+      // Paid: kept while the page is hidden (a preview, WeChat in the background).
+      const script = await writeScript(instruction, () => !this.destroyed, this.data.scriptModel,
         { purpose: "script-" + feature, files });
+      if (script && !this.destroyed) await whenShown(this); // a hidden page: its question appears on return
       if (script && !this.destroyed) {
         if (script.includes("回复达到长度上限") || Array.from(script).length > this.data.maxPromptChars) throw new Error("剧本过长，请精简后重试");
         const d = this.data;
-        if (d.prompt !== before || d.feature !== feature || d.duration !== duration || assetKey(d.assets) !== assetKey(files)) {
-          throw new Error("内容已修改，剧本可在任务中查看");
-        }
+        if (d.feature !== feature || assetKey(d.assets) !== assetKey(files)) throw new Error("素材或功能已更换，已保留当前内容");
+        // Typed on or another length meanwhile: the user decides (nowhere else shows it).
+        if ((d.prompt !== before || d.duration !== duration) &&
+          !(await ask({ title: "剧本已写好", content: "写剧本期间内容或时长有改动，要用新剧本替换当前内容吗？", confirmText: "替换", cancelText: "保留当前" }))) return;
+        if (this.destroyed) return;
         const expected = refsOf(labels.join(" ") + " " + before);
         if (refsOf(script).join() !== expected.join()) throw new Error("剧本素材引用有误，已保留原文");
         this.setData({ prompt: script, hasPrompt: true });
       }
     } catch (e) {
+      await whenShown(this);
       if (!this.destroyed) error(e);
     } finally {
       if (!this.destroyed) this.setData({ scriptBusy: false });

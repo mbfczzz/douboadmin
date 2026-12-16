@@ -29,7 +29,7 @@ func (a *Server) agentPinned(ids []string) ([]string, error) {
 	if len(ids) > core.MaxAgentSkills {
 		return nil, errors.New("一次只能选择一个技能，请先取消已选技能")
 	}
-	if len(ids) == 1 && !a.selectableSkill(ids[0]) {
+	if len(ids) == 1 && (!a.selectableSkill(ids[0]) || core.RetiredAgentSkills[ids[0]]) { // older projects keep theirs, none is newly pinned
 		return nil, errors.New("技能不可用，请重新选择")
 	}
 	return ids, nil

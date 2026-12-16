@@ -47,24 +47,27 @@ export function streaming(job: Job, partial: string): ChatMessage {
 // A reply's first line 「已使用：提示词优化、发布文案」 (the skills it used,
 // asked of the Agent with skills pinned): shown as tags, not as text. Being
 // written, the line is held back until it ends.
-const USED = /^\s*已使用[:：][ \t]*([^\n]*)(\n|$)/;
+// Markdown the model may put around it (**已使用：**, - 接下来：) is allowed.
+const MARK = "[ \\t>#*\\-]*\\**";
+const USED = new RegExp("^\\s*" + MARK + "已使用\\**\\s*[:：]\\**[ \\t]*([^\\n]*)(\\n|$)");
+const NONE = /^(无|没有|暂无|未使用)[。.]?$/;
 export function takeUsed(text: string, streaming = false): { used: string[]; text: string } {
   const m = USED.exec(text);
-  if (!m) return { used: [], text: streaming && /^\s*已(使(用[:：]?)?)?$/.test(text) ? "" : text };
+  if (!m) return { used: [], text: streaming && new RegExp("^\\s*" + MARK + "(已(使(用\\**\\s*[:：]?)?)?)?$").test(text) ? "" : text };
   if (streaming && !m[2]) return { used: [], text: "" };
-  const used = m[1].split(/[、,，]+/).map((name) => name.trim()).filter(Boolean);
+  const used = m[1].replace(/\*/g, "").split(/[、,，]+/).map((name) => name.trim()).filter((name) => name && !NONE.test(name));
   return { used: used.slice(0, 3), text: text.slice(m[0].length) };
 }
 
 // A reply's last line 「接下来：按这个生成｜换成我的产品」 (asked of the Agent
 // in a project that pins skills): the user's likely next words, shown as
 // buttons that fill the composer. Being written, the line is held back.
-const NEXT = /\n[ \t]*接下来[:：][ \t]*([^\n]*)\s*$/;
+const NEXT = new RegExp("\\n" + MARK + "接下来\\**\\s*[:：]\\**[ \\t]*([^\\n]*)\\s*$");
 export function takeNext(text: string, streaming = false): { next: string[]; text: string } {
-  const at = text.search(/\n[ \t]*接(下(来[:：]?)?)?[^\n]*$/);
+  const at = text.search(new RegExp("\\n" + MARK + "接(下(来\\**\\s*[:：]?)?)?[^\\n]*$"));
   const m = NEXT.exec(text);
-  if (!m) return { next: [], text: streaming && at >= 0 && /\n[ \t]*接(下(来([:：].*)?)?)?$/.test(text) ? text.slice(0, at) : text };
-  const next = m[1].split(/[｜|]/).map((t) => t.trim().replace(/^[「“"]|[」”"]$/g, "")).filter((t) => t && t.length <= 30);
+  if (!m) return { next: [], text: streaming && at >= 0 && new RegExp("\\n" + MARK + "接(下(来\\**\\s*([:：].*)?)?)?$").test(text) ? text.slice(0, at) : text };
+  const next = m[1].replace(/\*/g, "").split(/[｜|]/).map((t) => t.trim().replace(/^[「“"]|[」”"]$/g, "")).filter((t) => t && t.length <= 30);
   return { next: next.slice(0, 3), text: text.slice(0, m.index).replace(/\s+$/, "") };
 }
 

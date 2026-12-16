@@ -47,3 +47,33 @@ func TestRemakeFromAnUploadedVideo(t *testing.T) {
 		t.Fatal("the owner should reach it (not broken down yet)", w.Code, w.Body.String())
 	}
 }
+
+// A 一键复刻 begun in an Agent project keeps that project and the request
+// on its task (the remake goes back to it however the page is reopened);
+// someone else's project is refused.
+func TestARemakeKeepsTheAgentProjectItBeganIn(t *testing.T) {
+	a, one, _ := setup(t)
+	a.Media = &media.Service{Store: a.Store, Objects: &thumbnailObjects{}}
+	vid := strings.Repeat("b", 32)
+	_, _ = a.Store.Put(t.Context(), "assets", core.Record{ID: vid, Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/v", "type": "video/mp4", "size": 1024})}, 0)
+	_, _ = a.Store.Put(t.Context(), "agent_sessions", core.Record{ID: "mine", Owner: "user-a", Data: core.Data(core.AgentSession{Title: "t", Skill: "general", Assets: []string{}})}, 0)
+	_, _ = a.Store.Put(t.Context(), "agent_sessions", core.Record{ID: "theirs", Owner: "user-b", Data: core.Data(core.AgentSession{Title: "t", Skill: "general", Assets: []string{}})}, 0)
+	body := map[string]any{"video": vid, "title": "我的探店", "duration": 12, "project": "theirs", "note": "把女主换成@图片1"}
+	if w := call(a, "POST", "/api/remake/upload", one, "origin-key-0001", body); w.Code != 400 {
+		t.Fatal("another user's project kept", w.Code, w.Body.String())
+	}
+	body["project"] = "mine"
+	body["refs"] = map[string]any{"图片1": "pic-a", "视频1": "vid-a", "bad label": "x"}
+	w := call(a, "POST", "/api/remake/upload", one, "origin-key-0002", body)
+	var j core.Job
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Input.RemakeOrigin == nil ||
+		j.Input.RemakeOrigin.Project != "mine" || j.Input.RemakeOrigin.Note != "把女主换成@图片1" ||
+		len(j.Input.RemakeOrigin.Refs) != 2 || j.Input.RemakeOrigin.Refs["图片1"] != "pic-a" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	delete(body, "project")
+	delete(body, "refs")
+	if w := call(a, "POST", "/api/remake/upload", one, "origin-key-0003", body); w.Code != 202 || strings.Contains(w.Body.String(), "remakeOrigin") {
+		t.Fatal("a remake from outside the Agent has no origin", w.Code, w.Body.String())
+	}
+}
