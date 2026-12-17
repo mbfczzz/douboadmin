@@ -25,6 +25,7 @@ import { financePage } from "../../services/finance-page";
 import type { FinancePage } from "../../services/finance-page";
 import { walletData, loggedOut } from "./state";
 import { checkout, recheckWaiting } from "./checkout";
+import { inApp } from "../../services/platform";
 import {
   estimateCheckout,
   confirmAdditionalPurchase,
@@ -109,6 +110,7 @@ Page({
           : "",
         available: points(info.wallet.availableUnits),
         allowed: canRecharge(info),
+        app: inApp(),
         needsLogin: false,
         error: ledger ? "" : "余额已更新，积分流水暂时无法加载，点击重试",
         ledger: ledger ? ledgerRows(ledger.items) : this.data.ledger,

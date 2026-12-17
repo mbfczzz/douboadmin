@@ -1,5 +1,6 @@
 import { API_BASE } from "../config";
 import { sessionToken } from "./session";
+import { inApp } from "./platform";
 function analyticsAllowed() {
   try { return wx.getStorageSync("analytics-consent") === true; }
   catch { return false; }
@@ -71,6 +72,7 @@ export function trackVisit(page: { route?: string }) {
         page: page.route,
         scene,
         platform: device.platform,
+        ...(inApp() ? { client: "app" } : {}), // the server counts app visits apart
       },
       timeout: 3000,
     });

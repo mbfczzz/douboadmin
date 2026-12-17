@@ -4,6 +4,7 @@ import { captureInvite, pendingInvite } from "./services/invitation";
 import { enforceAccess } from "./services/access";
 import { loginPending, sessionToken } from "./services/session";
 import { pauseVisit, resumeVisit } from "./services/analytics";
+import { remindInApp } from "./services/app-reminders";
 App({
   onShow(options) {
     captureInvite(options.query);
@@ -13,6 +14,7 @@ App({
     if (staleAuth && !sessionToken() && !wx.getStorageSync("account-deleted"))
       wx.reLaunch({ url: "/pages/templates/index" });
     else void enforceAccess(path);
+    void remindInApp(); // the Android app: new notifications since last look (no WeChat subscription there)
   },
   onHide: pauseVisit,
   onLaunch() {

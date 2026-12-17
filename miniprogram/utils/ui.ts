@@ -3,6 +3,7 @@ import { AuthCancelledError, errorMessage } from "../services/errors";
 import { media } from "../services/media";
 import type { Job } from "../services/types";
 import { enterPage } from "./motion";
+import { openPermissionSettings } from "../services/platform";
 import { openPage } from "./navigation";
 import { track } from "../services/analytics";
 import { resultImages } from "../services/result-images";
@@ -19,7 +20,7 @@ export function saveFailed(e: unknown) {
       confirmText: "去设置",
       icon: "image",
     }).then((ok) => {
-      if (ok) wx.openSetting({});
+      if (ok) openPermissionSettings();
     });
   else error(e instanceof Error ? e : new Error("保存失败，请重试"));
 }

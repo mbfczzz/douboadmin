@@ -42,9 +42,11 @@ import {
 import { codeState, enterCode, clearCode, pasteCode } from "./code-entry";
 import { showArt } from "../../utils/ui-art";
 import { legalConsentState, requireLegalConsent } from "../../services/legal-consent";
+import { inApp } from "../../services/platform";
 
 Page({
   data: {
+    app: inApp(), // the Android app: phone code / password login (pages/login), no WeChat login
     brandIcon: "",
     invite: "",
     logged: false,
@@ -52,6 +54,7 @@ Page({
     busy: false,
     ...legalConsentState,
     ...codeState,
+    codeMode: inApp(), // the app starts on the invite code (its scanner may not read mini-program codes)
     loadError: "",
     accountDeleted: false,
     wechatReady: false,
@@ -89,7 +92,7 @@ Page({
       this.owner = owner;
       this.inviteAttempt = "";
       stopCountdown(this);
-      this.setData({ ...registerState, ...codeState, status: null });
+      this.setData({ ...registerState, ...codeState, codeMode: this.data.app, status: null });
     }
     void loadBrand(this, () =>
       request<{ icon: string }>("/branding", "GET", undefined, undefined, false),
@@ -112,12 +115,13 @@ Page({
         );
         if (revision === this.revision)
           this.setData({
-            wechatReady: c.wechatLogin,
-            phoneReady: !!c.wechatPhoneLogin && supportsPhoneLogin(),
+            wechatReady: !this.data.app && c.wechatLogin,
+            phoneReady: !this.data.app && !!c.wechatPhoneLogin && supportsPhoneLogin(),
             status: null,
             loadError: "",
             ...registerState,
             ...codeState,
+            codeMode: this.data.app, // the app starts on the invite code
           });
         return;
       }
@@ -238,12 +242,19 @@ Page({
   },
   async scan() {
     if (this.data.busy || this.data.loading || !this.data.logged) return;
+    let read = false;
     try {
-      const result = await wx.scanCode({});
+      const invite = scannedInvite(await wx.scanCode({}));
+      read = true;
       if (this.destroyed) return;
-      await this.join(scannedInvite(result), "scan");
+      await this.join(invite, "scan");
     } catch (e) {
-      if (!this.destroyed && !cancelled(e)) error(e);
+      if (this.destroyed || cancelled(e)) return;
+      // The app's scanner may not read a mini-program code: the invite code instead.
+      if (this.data.app && !read) {
+        this.setData({ codeMode: true, codeFocus: true });
+        wx.showToast({ title: "二维码未识别，请输入邀请码登记", icon: "none", duration: 3000 });
+      } else error(e);
     }
   },
   confirm() {
@@ -268,7 +279,7 @@ Page({
         this.setData({ invite: "" });
       }
       this.revision++; // newer than any status load still in flight
-      this.setData({ status, loading: false, codeMode: false });
+      this.setData({ status, loading: false, codeMode: this.data.app });
       clearCode(this);
       if (status.active || status.canBrowse) this.enter();
       else wx.showToast({ title: "已登记，等待审核开通", icon: "none" });

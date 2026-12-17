@@ -1,6 +1,7 @@
 package api
 
 import (
+	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/partners"
 	"doubo/server/internal/virtualpay"
@@ -68,6 +69,10 @@ func (a *Server) order(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, publicOrder(row))
 }
 func (a *Server) createOrder(w http.ResponseWriter, r *http.Request) {
+	if clientCapability(r, capabilityAppPay) {
+		a.createAppOrder(w, r) // the Android app; the mini-program's channels below are unchanged
+		return
+	}
 	if a.Config.PaymentChannel == "wechat_virtual" {
 		a.createVirtualOrder(w, r)
 		return
@@ -159,6 +164,15 @@ func (a *Server) payOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if o.Channel == "wechat_virtual" {
 		a.payVirtualOrder(w, r, row, o, client.Code, client.Platform)
+		return
+	}
+	if o.Channel == billing.AppChannel {
+		// Signed for the Android app only: the mini-program cannot pay it.
+		if !clientCapability(r, capabilityAppPay) {
+			fail(w, 409, "这笔订单在 App 中创建，请回到 App 继续支付")
+			return
+		}
+		a.payAppOrder(w, r, row, o)
 		return
 	}
 	if !a.Pay.Ready() {

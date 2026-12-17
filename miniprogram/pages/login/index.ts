@@ -17,6 +17,7 @@ import { supportsPhoneLogin, authorizedPhoneCode } from "../../services/phone-lo
 import { showArt } from "../../utils/ui-art";
 import { smsState, smsHandlers } from "./sms";
 import { passwordState, passwordHandlers } from "./password";
+import { inApp } from "../../services/platform";
 import {
   legalConsent,
   legalConsentState,
@@ -33,6 +34,7 @@ Page({
     busy: false,
     ...legalConsentState,
     wechatReady: false,
+    app: inApp(), // the Android app (services/platform): no WeChat login
     phoneReady: false,
     demoAllowed: false,
     loadError: "",
@@ -100,9 +102,12 @@ Page({
         false,
       );
       if (this.destroyed) return;
+      const app = inApp(); // the Android app: phone code or password only
       this.setData({
-        wechatReady: c.wechatLogin,
-        phoneReady: !!c.wechatPhoneLogin && supportsPhoneLogin(),
+        app,
+        ...(app && !this.data.passwordOpen ? { smsOpen: true } : {}),
+        wechatReady: !app && c.wechatLogin,
+        phoneReady: !app && !!c.wechatPhoneLogin && supportsPhoneLogin(),
         demoAllowed: c.demoLogin,
         activationRequired: !!c.activationRequired,
       });

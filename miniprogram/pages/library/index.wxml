@@ -77,7 +77,7 @@
         <text class="legal-summary">{{document.summary}}</text>
       </view>
       <block wx:if="{{mode==='support'}}">
-        <button class="support-wechat" open-type="contact"><t-icon name="chat" size="20" />联系微信客服</button>
+        <button wx:if="{{!app}}" class="support-wechat" open-type="contact"><t-icon name="chat" size="20" />联系微信客服</button>
         <view class="support-list">
           <view wx:for="{{document.contacts}}" wx:key="label" class="support-row {{item.action?'actionable':''}}" data-action="{{item.action}}" data-value="{{item.value}}" bindtap="contact" aria-role="{{item.action?'button':''}}">
             <view><text class="support-label">{{item.label}}</text><text class="support-value" selectable>{{item.value}}</text></view>
@@ -91,7 +91,7 @@
           <text class="legal-section-title">{{item.title}}</text>
           <text wx:for="{{item.paragraphs}}" wx:for-item="paragraph" wx:key="*this" class="legal-paragraph" selectable>{{paragraph}}</text>
         </view>
-        <button wx:if="{{mode==='privacy'}}" class="official-privacy" bindtap="officialPrivacy">查看微信小程序隐私保护指引</button>
+        <button wx:if="{{mode==='privacy'&&!app}}" class="official-privacy" bindtap="officialPrivacy">查看微信小程序隐私保护指引</button>
       </block>
     </block>
   </block>

@@ -59,6 +59,9 @@ func (a *Server) wallet(w http.ResponseWriter, r *http.Request) {
 	if channel == "wechat_virtual" && len(products) == 0 && custom == nil {
 		ready = false
 	}
+	if clientCapability(r, capabilityAppPay) { // the Android app pays its own way (app_orders.go)
+		channel, ready, products, custom = billing.AppChannel, a.appPayReady() && !browseOnly(r), nil, nil
+	}
 	reply(w, 200, map[string]any{"wallet": value, "settings": settings, "settingsVersion": row.Version, "pricing": pricing, "paymentReady": ready, "iosPayment": a.rechargeIOS(), "paymentChannel": channel, "virtualProducts": products, "virtualCustom": custom})
 }
 func (a *Server) ledger(w http.ResponseWriter, r *http.Request) {

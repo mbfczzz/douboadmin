@@ -11,12 +11,14 @@ import {
 } from "../../utils/api";
 import type { Row, Config } from "../../services/types";
 import type { Preferences } from "../../services/business";
+import { inApp } from "../../services/platform";
 import { passwordState, passwordHandlers, loadPasswordState } from "./password";
 Page({
   data: {
     ...passwordState,
     row: null as Row<Preferences> | null,
     needsLogin: false,
+    app: inApp(), // the Android app: no WeChat subscription or privacy guide
     loadError: "",
     busy: false,
     completionTemplateId: "",

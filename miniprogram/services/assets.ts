@@ -1,3 +1,4 @@
+import { chooseFile } from "./platform";
 // Upload limits (the server checks the same): videos up to 500 MB, since
 // 一键复刻 takes whole phone recordings; pictures, audio and files 50 MB.
 const MB = 1024 * 1024;
@@ -22,9 +23,7 @@ export async function chooseMediaFile(
     (imageOnly && action.tapIndex === 2) ||
     (!imageOnly && action.tapIndex === 1)
   ) {
-    const res = await wx.chooseMessageFile({
-      count: 1,
-      type: "file",
+    const res = await chooseFile({
       extension: imageOnly
         ? ["jpg", "jpeg", "png", "webp"]
         : ["jpg", "jpeg", "png", "webp", "mp4", "mp3", "wav"],
@@ -53,9 +52,7 @@ export function cancelled(e: unknown) {
 
 export async function chooseReferenceFile(kind: "image" | "video" | "audio") {
   if (kind === "audio") {
-    const res = await wx.chooseMessageFile({
-      count: 1,
-      type: "file",
+    const res = await chooseFile({
       extension: ["mp3", "wav"],
     });
     const file = res.tempFiles[0];

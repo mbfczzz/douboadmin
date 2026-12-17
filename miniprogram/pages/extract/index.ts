@@ -1,6 +1,7 @@
 import { request, error, enterPage, openPage } from "../../utils/api";
 import { mediaHandlers, loadReadModels } from "./media";
 import { loadConfig } from "../../utils/config-cache";
+import { wording } from "../../services/platform";
 type Result = { title: string; author: string; text: string };
 
 // 文案提取: a Douyin share link gives the video's caption; a picture, a phone
@@ -9,9 +10,9 @@ type Result = { title: string; author: string; text: string };
 const METHODS = [
   { key: "link", title: "短视频链接", note: "抖音分享链接提取文案", icon: "link", ic: "icLink" },
   { key: "image", title: "图片提取", note: "手机图片转文字", icon: "image", ic: "icPhotoText" },
-  { key: "audio", title: "音频提取", note: "聊天里的 MP3、WAV 转文字", icon: "voice", ic: "icAudio" },
+  { key: "audio", title: "音频提取", note: wording("聊天里的 MP3、WAV 转文字", "手机里的 MP3、WAV 转文字"), icon: "voice", ic: "icAudio" },
   { key: "video", title: "本地视频", note: "手机视频转文字", icon: "video", ic: "icVideo" },
-  { key: "file", title: "微信文件提取", note: "聊天里的图片、视频转文字", icon: "file-muted", ic: "icWxfile" },
+  { key: "file", title: wording("微信文件提取", "手机文件提取"), note: wording("聊天里的图片、视频转文字", "手机里的图片、视频转文字"), icon: "file-muted", ic: "icWxfile" },
 ];
 
 Page({

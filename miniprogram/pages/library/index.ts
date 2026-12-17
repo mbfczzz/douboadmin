@@ -17,10 +17,12 @@ import {
 import type { Template, Row } from "../../services/types";
 import { jobPage } from "../../services/job-pages";
 import { legalFallback } from "./legal-documents";
+import { inApp } from "../../services/platform";
 import type { LegalDocument } from "./legal-documents";
 Page({
   data: {
     mode: "favorites",
+    app: inApp(), // the Android app: no WeChat privacy guide
     title: "我的收藏",
     templates: [] as Row<Template>[],
     unavailableFavorites: [] as Row<{ templateId: string; active: boolean }>[],

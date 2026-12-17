@@ -13,6 +13,7 @@ import {
 import type { Row } from "../../services/types";
 import type { Notice } from "../../services/business";
 import { withDays } from "../../utils/day";
+import { markSeen } from "../../services/app-reminders";
 // Orders get a wallet, failures a red mark, finished work a green check.
 function noticeIcon(n: Notice) {
   if (n.kind === "order") return { icon: "wallet", ic: "icRecharge", tone: "info" };
@@ -78,6 +79,7 @@ Page({
         "/notifications?page=" + page + "&size=20",
       );
       if (revision !== this.revision) return;
+      markSeen(result.unread); // seen here: the app reminds only of newer ones
       const rows=withDays([...(append ? this.data.items : []), ...result.items.map((r) => ({ ...r, time: date(r.createdAt), ...noticeIcon(r.data) }))]);
       this.setData({
         items: [...new Map(rows.map(row=>[row.id,row])).values()],

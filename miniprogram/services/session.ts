@@ -7,6 +7,7 @@ import {
   errorMessage,
 } from "./errors";
 import type { LoginPurpose } from "./login-context";
+import { clientSource, inApp } from "./platform";
 import type { Session, LoginResponse, PendingLogin, LoginExchange } from "./session-types";
 let pendingLogin: PendingLogin | undefined;
 let exchange: LoginExchange | undefined;
@@ -84,7 +85,7 @@ export function login(purpose: LoginPurpose = "default"): Promise<void> {
 export type SmsLogin = { phone: string; code: string; challenge: string };
 export type PasswordLogin = { phone: string; password: string };
 export function sendPhoneCode(phone: string) {
-  return publicRequest<{ challenge: string; resendIn: number }>("/auth/phone/code", "POST", { phone, source: "miniprogram" });
+  return publicRequest<{ challenge: string; resendIn: number }>("/auth/phone/code", "POST", { phone, source: clientSource() });
 }
 export async function signIn(mode: "wechat" | "demo" | "phone" | "password" = "wechat", phoneCode?: string, sms?: SmsLogin | PasswordLogin) {
   const generation = authGeneration;
@@ -97,12 +98,14 @@ export async function signIn(mode: "wechat" | "demo" | "phone" | "password" = "w
     let body: object;
     let endpoint = "/auth/wechat";
     if (mode === "phone" || mode === "password") {
-      // The WeChat code lets the session pay with WeChat; login works without it.
-      const wechat = await wx.login({ timeout: 10000 }).catch(() => undefined);
+      // The WeChat code lets the session pay with WeChat; login works without
+      // it (the Android app has no mini-program login).
+      const wechat = inApp() ? undefined : await wx.login({ timeout: 10000 }).catch(() => undefined);
       if (generation !== authGeneration) throw new AuthCancelledError();
-      body = { ...sms, source: "miniprogram", ...(wechat?.code ? { wechatCode: wechat.code } : {}) };
+      body = { ...sms, source: clientSource(), ...(wechat?.code ? { wechatCode: wechat.code } : {}) };
       endpoint = mode === "phone" ? "/auth/phone/login" : "/auth/password/login";
     } else if (mode === "wechat") {
+      if (inApp()) throw new Error("App 内请使用手机验证码或密码登录");
       let result: WechatMiniprogram.LoginSuccessCallbackResult;
       try {
         result = await wx.login({ timeout: 10000 });

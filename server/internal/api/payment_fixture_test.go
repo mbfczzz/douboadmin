@@ -61,11 +61,17 @@ func paymentGateway(t *testing.T, a *Server) *rsa.PrivateKey {
 
 func signedPayment(t *testing.T, a *Server, key *rsa.PrivateKey, id string, amount int64) *http.Request {
 	t.Helper()
+	return signedPaymentFrom(t, a, key, id, amount, "wx-test", "test-openid")
+}
+
+// signedPaymentFrom: a payment notification of the given app and payer.
+func signedPaymentFrom(t *testing.T, a *Server, key *rsa.PrivateKey, id string, amount int64, appid, openid string) *http.Request {
+	t.Helper()
 	plain, err := json.Marshal(map[string]any{
-		"appid": "wx-test", "mchid": "test-merchant", "out_trade_no": id,
+		"appid": appid, "mchid": "test-merchant", "out_trade_no": id,
 		"transaction_id": "payment-" + id, "trade_state": "SUCCESS",
 		"success_time": time.Now().UTC().Format(time.RFC3339),
-		"payer":        map[string]string{"openid": "test-openid"},
+		"payer":        map[string]string{"openid": openid},
 		"amount":       map[string]any{"total": amount, "currency": "CNY"},
 	})
 	if err != nil {

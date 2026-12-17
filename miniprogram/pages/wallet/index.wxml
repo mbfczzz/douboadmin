@@ -78,7 +78,7 @@
       >
         <view class="button-content"><text>{{pendingOrderId?'正在确认到账':allowed?(info.paymentChannel==='wechat_virtual'?'立即购买'+(amount?' ¥'+amount:''):'微信支付'):'充值暂未开放'}}</text></view></button
       ><text wx:if="{{!allowed}}" class="biz-note"
-        >{{info.pricing.message||'支付服务或当前设备尚未开放充值。'}}</text
+        >{{info.pricing.message||(app?'App 内充值暂未开放，可在微信小程序「豆播AI」中充值，积分两边通用。':'支付服务或当前设备尚未开放充值。')}}</text
       ></view
     >
     <view class="biz-card"

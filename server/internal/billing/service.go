@@ -84,12 +84,21 @@ func QuoteDetail(model core.Model, input core.JobInput) (int64, bool, error) {
 }
 
 func (s *Service) CreateOrder(ctx context.Context, user, key string, fen int64, settings core.PlatformSettings, appid, mchid, openid string, pricingVersion ...string) (out core.Record, err error) {
-	return s.createOrder(ctx, user, key, fen, settings, appid, mchid, openid, nil, pricingVersion...)
+	return s.createOrder(ctx, user, key, fen, settings, appid, mchid, openid, nil, "wechat_jsapi", pricingVersion...)
+}
+
+// AppChannel: WeChat Pay in the Android app (开放平台移动应用's AppID). Its
+// payer has no mini-program openid: the order keeps none, and its payment is
+// matched by app, merchant, amount and transaction.
+const AppChannel = "wechat_app"
+
+func (s *Service) CreateAppOrder(ctx context.Context, user, key string, fen int64, settings core.PlatformSettings, appid, mchid string, pricingVersion ...string) (core.Record, error) {
+	return s.createOrder(ctx, user, key, fen, settings, appid, mchid, "", nil, AppChannel, pricingVersion...)
 }
 func (s *Service) CreateVirtualOrder(ctx context.Context, user, key string, fen int64, settings core.PlatformSettings, appid, offerid, openid, pricingVersion string, goods core.VirtualOrder) (core.Record, error) {
-	return s.createOrder(ctx, user, key, fen, settings, appid, offerid, openid, &goods, pricingVersion)
+	return s.createOrder(ctx, user, key, fen, settings, appid, offerid, openid, &goods, "wechat_virtual", pricingVersion)
 }
-func (s *Service) createOrder(ctx context.Context, user, key string, fen int64, settings core.PlatformSettings, appid, mchid, openid string, goods *core.VirtualOrder, pricingVersion ...string) (out core.Record, err error) {
+func (s *Service) createOrder(ctx context.Context, user, key string, fen int64, settings core.PlatformSettings, appid, mchid, openid string, goods *core.VirtualOrder, channel string, pricingVersion ...string) (out core.Record, err error) {
 	if fen < 1 || fen > core.MaxOrderAmountFen || (goods == nil && (fen < settings.MinRechargeFen || fen > settings.MaxRechargeFen)) {
 		return out, fmt.Errorf("充值金额超出允许范围")
 	}
@@ -101,7 +110,7 @@ func (s *Service) createOrder(ctx context.Context, user, key string, fen int64, 
 	if goods == nil {
 		units = fen * settings.PointsPerYuan
 	}
-	order := core.Order{UserID: user, AmountFen: fen, PointsUnits: units, Status: "created", Channel: "wechat_jsapi", AppID: appid, MerchantID: mchid, OpenID: openid, ExpiresAt: time.Now().UTC().Add(30 * time.Minute), RequestHash: core.Digest(strconv.FormatInt(fen, 10))}
+	order := core.Order{UserID: user, AmountFen: fen, PointsUnits: units, Status: "created", Channel: channel, AppID: appid, MerchantID: mchid, OpenID: openid, ExpiresAt: time.Now().UTC().Add(30 * time.Minute), RequestHash: core.Digest(strconv.FormatInt(fen, 10))}
 	if goods != nil {
 		quantity, unitFen, e := goods.PurchaseDetails(fen)
 		if e != nil {
@@ -204,7 +213,9 @@ func (s *Service) Settle(ctx context.Context, p PaymentResult) error {
 		if channel != storedChannel {
 			return core.ErrPaymentMismatch
 		}
-		if p.AppID != order.AppID || p.MerchantID != order.MerchantID || p.OpenID != order.OpenID || p.AmountFen != order.AmountFen || p.Currency != "CNY" || p.TransactionID == "" || len(p.TransactionID) > 64 {
+		// An app order's payer has an openid under the app, never the mini-program's.
+		payer := p.OpenID == order.OpenID || storedChannel == AppChannel
+		if p.AppID != order.AppID || p.MerchantID != order.MerchantID || !payer || p.AmountFen != order.AmountFen || p.Currency != "CNY" || p.TransactionID == "" || len(p.TransactionID) > 64 {
 			return core.ErrPaymentMismatch
 		}
 		if order.Status == "paid" || order.Status == "refunding" || order.Status == "refunded" {

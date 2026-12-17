@@ -21,6 +21,8 @@ const (
 	capabilitySubtitles       = "agent-subtitles-v1"
 	capabilityRemoveSubtitles = "agent-remove-subtitles-v1"
 	capabilitySound           = "agent-sound-v1"
+	// The Android app (微信多端应用): pays with APP 支付 (orders channel wechat_app).
+	capabilityAppPay = "app-pay-v1"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

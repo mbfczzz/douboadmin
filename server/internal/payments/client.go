@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -16,9 +17,11 @@ import (
 
 type Config struct {
 	AppID, MerchantID, CertificateSerial, APIv3Key string
-	PrivateKeyPath, PublicKeyPath, PublicKeyID     string
-	NotifyURL, RefundNotifyURL                     string
-	IOSAllowed                                     bool
+	// MobileAppID: the Android app's 开放平台移动应用 AppID (APP 支付); empty: none.
+	MobileAppID                                string
+	PrivateKeyPath, PublicKeyPath, PublicKeyID string
+	NotifyURL, RefundNotifyURL                 string
+	IOSAllowed                                 bool
 }
 type Client struct {
 	Config Config
@@ -27,6 +30,12 @@ type Client struct {
 }
 
 func New(ctx context.Context, c Config) (*Client, error) {
+	// The mini-program's own AppID given as the app's would mark every
+	// mini-program payment as the app's: ignored, so the mini-program still pays.
+	if c.MobileAppID != "" && c.MobileAppID == c.AppID {
+		slog.Warn("WECHAT_PAY_APP_APPID equals the mini-program AppID; APP 支付 stays off")
+		c.MobileAppID = ""
+	}
 	p := &Client{Config: c}
 	if c.MerchantID == "" && c.PrivateKeyPath == "" && c.APIv3Key == "" {
 		return p, nil
@@ -59,6 +68,14 @@ func New(ctx context.Context, c Config) (*Client, error) {
 	return p, nil
 }
 func (p *Client) Ready() bool { return p != nil && p.api != nil && p.notify != nil }
+
+// AppReady: the Android app can pay (the merchant set up and its mobile app bound).
+func (p *Client) AppReady() bool { return p.Ready() && p.Config.MobileAppID != "" }
+
+// ownApp: a transaction of this merchant's mini-program or of its app.
+func (p *Client) ownApp(appid string) bool {
+	return appid == p.Config.AppID || (p.Config.MobileAppID != "" && appid == p.Config.MobileAppID)
+}
 func text(p *string) string {
 	if p == nil {
 		return ""

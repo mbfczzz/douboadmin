@@ -2,6 +2,7 @@ import { chooseReferenceFile, error } from "../../utils/api";
 import { choose } from "../../services/choice";
 import { modelChoices } from "../../services/creation/models";
 import type { Model, Row, Asset } from "../../services/types";
+import { wording } from "../../services/platform";
 
 // Audio in an Agent project (音频N): recorded or chosen from WeChat's chats,
 // referenced by name only (the Agent does not hear it); 确认生成 sends it to
@@ -32,7 +33,7 @@ export async function pickAudio(page: Page): Promise<{ path: string }[] | null> 
   if (!limit) return error(new Error("现在没有能参考音频的生成模型")), null;
   const how = await choose("添加音频", [
     { key: "record", title: "录音", hint: `最长 ${limit.max} 秒，最短 ${limit.min} 秒`, glyph: "/assets/glyphs/mic.png" },
-    { key: "file", title: "选择音频文件", hint: "MP3 或 WAV，从微信聊天中选择", icon: "folder-open" },
+    { key: "file", title: "选择音频文件", hint: wording("MP3 或 WAV，从微信聊天中选择", "MP3 或 WAV，从手机文件中选择"), icon: "folder-open" },
   ]);
   if (how === "record") page.setData({ recordOpen: true, recordMax: limit.max, recordMin: limit.min, recordSrc: "", recordLength: 0 });
   return how === "file" ? [await chooseReferenceFile("audio")] : null;

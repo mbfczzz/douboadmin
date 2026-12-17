@@ -10,6 +10,7 @@ import type { Job } from "../../services/types";
 import { track } from "../../services/analytics";
 import { resultImages } from "../../services/result-images";
 import { recallRow, freshUrl, noteIssued } from "../../utils/view-cache";
+import { inApp } from "../../services/platform";
 interface Share {
   token: string;
   path: string;
@@ -19,6 +20,7 @@ interface Share {
 }
 Page({
   data: {
+    app: inApp(), // the Android app: no WeChat share card, the link is copied
     job: null as Job | null,
     share: null as Share | null,
     title: "豆播创作作品",

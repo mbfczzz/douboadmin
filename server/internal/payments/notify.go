@@ -18,10 +18,10 @@ func (p *Client) PaymentNotification(r *http.Request) (billing.PaymentResult, er
 	if err != nil || n.EventType != "TRANSACTION.SUCCESS" {
 		return billing.PaymentResult{}, fmt.Errorf("支付通知验签、解密或事件类型校验失败")
 	}
-	if text(transaction.Appid) != p.Config.AppID || text(transaction.Mchid) != p.Config.MerchantID {
+	if !p.ownApp(text(transaction.Appid)) || text(transaction.Mchid) != p.Config.MerchantID {
 		return billing.PaymentResult{}, fmt.Errorf("支付通知商户或应用不匹配")
 	}
-	return transactionResult(&transaction)
+	return p.transactionResult(&transaction)
 }
 
 func (p *Client) RefundNotification(r *http.Request) (billing.RefundResult, error) {

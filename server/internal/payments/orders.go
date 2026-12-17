@@ -54,7 +54,7 @@ func (p *Client) Parameters(ctx context.Context, prepay string) (PayParams, erro
 	result.PaySign = signature.Signature
 	return result, nil
 }
-func transactionResult(t *transactions.Transaction) (billing.PaymentResult, error) {
+func (p *Client) transactionResult(t *transactions.Transaction) (billing.PaymentResult, error) {
 	var r billing.PaymentResult
 	if t == nil || t.Amount == nil || t.Payer == nil || text(t.TradeState) != "SUCCESS" {
 		return r, fmt.Errorf("订单尚未支付成功")
@@ -64,6 +64,9 @@ func transactionResult(t *transactions.Transaction) (billing.PaymentResult, erro
 		return r, fmt.Errorf("支付成功时间无效")
 	}
 	r = billing.PaymentResult{OrderID: text(t.OutTradeNo), TransactionID: text(t.TransactionId), AppID: text(t.Appid), MerchantID: text(t.Mchid), OpenID: text(t.Payer.Openid), Currency: text(t.Amount.Currency), AmountFen: number(t.Amount.Total), PaidAt: paid}
+	if p.Config.MobileAppID != "" && r.AppID == p.Config.MobileAppID {
+		r.Channel = billing.AppChannel // paid in the Android app
+	}
 	return r, nil
 }
 func (p *Client) Query(ctx context.Context, id string) (state string, result billing.PaymentResult, err error) {
@@ -76,11 +79,11 @@ func (p *Client) Query(ctx context.Context, id string) (state string, result bil
 		return "", result, serviceError()
 	}
 	state = text(t.TradeState)
-	if text(t.OutTradeNo) != id || text(t.Mchid) != p.Config.MerchantID || text(t.Appid) != p.Config.AppID {
+	if text(t.OutTradeNo) != id || text(t.Mchid) != p.Config.MerchantID || !p.ownApp(text(t.Appid)) {
 		return "", result, fmt.Errorf("微信查单身份不匹配")
 	}
 	if state == "SUCCESS" {
-		result, err = transactionResult(t)
+		result, err = p.transactionResult(t)
 	}
 	return
 }

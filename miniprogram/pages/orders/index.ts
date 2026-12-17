@@ -26,6 +26,7 @@ import {
   watchPayments,
 } from "../../services/payment-status";
 import { confirmAdditionalPurchase } from "../../services/wallet-checkout";
+import { inApp } from "../../services/platform";
 Page({
   wallet() {
     openOrBack(this, "/pages/wallet/index");
@@ -42,6 +43,7 @@ Page({
     if (this.data.rows.some((row: Row<Order>) => row.id === id)) wx.setClipboardData({ data: id, fail: error });
   },
   data: {
+    app: inApp(), // the Android app: no payment here
     rows: [] as Array<
       Row<Order> & {
         amount: string;
@@ -162,6 +164,8 @@ Page({
                       : "待支付"
                 : orderStates[r.data.status] || r.data.status,
             canPay:
+              // Each pays only its own: the app its APP 支付 orders, the mini-program the rest.
+              inApp() === (r.data.channel === "wechat_app") &&
               r.data.status === "created" &&
               !awaiting &&
               !expired &&

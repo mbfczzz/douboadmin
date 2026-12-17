@@ -1,3 +1,4 @@
+import { chooseFile } from "../../services/platform";
 import { upload, error, cancelled, checkUploadSize, request } from "../../utils/api";
 
 // 音频提取: an MP3 or WAV sent in a chat (the phone's own audio cannot be
@@ -20,7 +21,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const AUDIO = /\.(mp3|wav)$/i;
 
 export async function chooseChatAudio() {
-  const r = await wx.chooseMessageFile({ count: 1, type: "file", extension: ["mp3", "wav"] });
+  const r = await chooseFile({ extension: ["mp3", "wav"] });
   const f = r.tempFiles[0];
   if (!AUDIO.test(f.name)) throw new Error("请选择 MP3 或 WAV 音频");
   checkUploadSize(f.size, false);

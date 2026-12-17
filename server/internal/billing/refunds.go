@@ -96,15 +96,7 @@ func (s *Service) FinishRefund(ctx context.Context, result RefundResult) error {
 		if e = json.Unmarshal(row.Data, &refund); e != nil {
 			return e
 		}
-		channel := result.Channel
-		if channel == "" {
-			channel = "wechat_jsapi"
-		}
-		storedChannel := refund.Channel
-		if storedChannel == "" {
-			storedChannel = "wechat_jsapi"
-		}
-		if channel != storedChannel {
+		if refundFamily(result.Channel) != refundFamily(refund.Channel) {
 			return core.ErrPaymentMismatch
 		}
 		if refund.OrderID != result.OrderID || refund.AmountFen != result.AmountFen {
@@ -243,4 +235,15 @@ func (s *Service) CloseFailedRefund(ctx context.Context, id string) error {
 	}
 	return s.FinishRefund(ctx, RefundResult{Channel: refund.Channel, ID: id, OrderID: refund.OrderID, ProviderID: refund.ProviderID,
 		AmountFen: refund.AmountFen, Status: "CLOSED", CompletedAt: time.Now().UTC()})
+}
+
+// refundFamily: the refund API a channel's refunds come back from. WeChat Pay
+// (V3) refunds JSAPI and APP 支付 orders alike and its results carry no
+// channel, so an App order's refund matches as WeChat Pay; virtual payment
+// stays apart.
+func refundFamily(channel string) string {
+	if channel == "" || channel == "wechat_jsapi" || channel == AppChannel {
+		return "wechat_pay"
+	}
+	return channel
 }

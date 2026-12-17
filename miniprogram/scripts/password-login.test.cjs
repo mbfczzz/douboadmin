@@ -165,9 +165,9 @@ test("其他登录方式 shows the other two ways in, 密码登录 even without 
   const wxml = fs.readFileSync("pages/login/index.wxml", "utf8");
   const other = wxml.slice(wxml.indexOf('class="login-other"'), wxml.indexOf('class="login-foot"'));
   const method = (when, tap, icon, label) => new RegExp(`<button wx:if="\\{\\{${when}\\}\\}" class="login-method"[^>]*bindtap="${tap}"><view class="method-icon"><t-icon name="${icon}" size="22" /></view><text>${label}</text></button>`);
-  assert.match(wxml, /<view wx:if="\{\{wechatReady\|\|!passwordOpen\}\}" class="login-other">/);
+  assert.match(wxml, /<view wx:if="\{\{wechatReady\|\|app\|\|!passwordOpen\}\}" class="login-other">/); // app: the Android app (phone code / password)
   assert.match(other, method("wechatReady&&\\(smsOpen\\|\\|passwordOpen\\)", "closeSms", "logo-wechat-stroke", "\\{\\{phoneReady\\?'手机号授权':'微信登录'\\}\\}"));
-  assert.match(other, method("wechatReady&&!smsOpen", "otherPhone", "mobile", "验证码登录"));
+  assert.match(other, method("\\(wechatReady\\|\\|app\\)&&!smsOpen", "otherPhone", "mobile", "验证码登录"));
   assert.match(other, method("!passwordOpen", "openPassword", "lock-on", "密码登录"));
   assert.match(wxml, /\{\{smsOpen\?'验证码登录':passwordOpen\?'密码登录':heading\}\}/);
   // It works only after 手机号授权 / 验证码 and a password set in 设置: the page says so.

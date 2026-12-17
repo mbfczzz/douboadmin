@@ -19,8 +19,9 @@
   <form wx:elif="{{me}}" bindsubmit="save">
     <button
       class="profile-avatar-row"
-      open-type="chooseAvatar"
+      open-type="{{app?'':'chooseAvatar'}}"
       bindchooseavatar="chooseAvatar"
+      bindtap="pickAvatar"
       disabled="{{busy||uploadingAvatar}}"
       hover-class="profile-pressed"
       aria-label="更换头像"

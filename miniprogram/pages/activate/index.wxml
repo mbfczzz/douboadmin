@@ -20,7 +20,9 @@
   <block wx:if="{{!logged}}">
     <view class="activation-auth-card">
       <legal-consent checked="{{legalAgreed}}" bindchange="legalConsent" />
-      <button wx:if="{{phoneReady&&legalAgreed}}" class="biz-action" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{busy||loading||!wechatReady}}">{{accountDeleted?'手机号授权重新注册':'手机号授权登录'}}</button>
+      <button wx:if="{{app&&legalAgreed}}" class="biz-action" disabled="{{busy||loading}}" bindtap="phoneEntry">{{accountDeleted?'手机号重新注册':'手机号登录'}}</button>
+      <button wx:elif="{{app}}" class="biz-action needs-consent" disabled="{{busy||loading}}" bindtap="needConsent">{{accountDeleted?'手机号重新注册':'手机号登录'}}</button>
+      <button wx:elif="{{phoneReady&&legalAgreed}}" class="biz-action" open-type="getPhoneNumber" bindgetphonenumber="phoneLogin" loading="{{busy}}" disabled="{{busy||loading||!wechatReady}}">{{accountDeleted?'手机号授权重新注册':'手机号授权登录'}}</button>
       <button wx:elif="{{phoneReady}}" class="biz-action needs-consent" disabled="{{busy||loading||!wechatReady}}" bindtap="needConsent">{{accountDeleted?'手机号授权重新注册':'手机号授权登录'}}</button>
       <button wx:elif="{{legalAgreed}}" class="biz-action" loading="{{busy}}" disabled="{{busy||loading||!wechatReady}}" bindtap="login">微信登录</button>
       <button wx:else class="biz-action needs-consent" disabled="{{busy||loading||!wechatReady}}" bindtap="needConsent">微信登录</button>
@@ -82,11 +84,11 @@
         </view>
       </view>
     </block>
-    <button wx:if="{{status.canBrowse&&!status.active}}" class="text-button browse-link" disabled="{{busy||loading}}" bindtap="enter"><art-icon name="icBrowse" size="18" /><text>先浏览小程序</text></button>
+    <button wx:if="{{status.canBrowse&&!status.active}}" class="text-button browse-link" disabled="{{busy||loading}}" bindtap="enter"><art-icon name="icBrowse" size="18" /><text>{{app?'先逛逛':'先浏览小程序'}}</text></button>
     <view class="activation-links"><view class="activation-link" bindtap="refresh" aria-role="button"><art-icon name="icRefresh" size="16" /><text>{{loading?'正在检查授权…':'刷新授权状态'}}</text></view><view class="activation-link sign-out" bindtap="signOut" aria-role="button"><art-icon name="icLogout" size="16" /><text>退出登录</text></view></view>
   </block>
   </block>
   <view wx:if="{{!logged}}" class="signed-out-gap bottom" />
-  <view class="activation-legal"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
+  <view class="activation-legal"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text wx:if="{{!app}}" class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
 </view>
 <ui-dialog id="ui-dialog" />

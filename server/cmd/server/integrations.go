@@ -25,7 +25,7 @@ import (
 )
 
 func integrations(ctx context.Context, app *api.Server, values settings.Values) (provider.Provider, error) {
-	p, err := payments.New(ctx, payments.Config{AppID: app.Config.WeChatAppID, MerchantID: os.Getenv("WECHAT_PAY_MCH_ID"), CertificateSerial: os.Getenv("WECHAT_PAY_CERT_SERIAL"), APIv3Key: os.Getenv("WECHAT_PAY_API_V3_KEY"), PrivateKeyPath: os.Getenv("WECHAT_PAY_PRIVATE_KEY_PATH"), PublicKeyPath: os.Getenv("WECHAT_PAY_PUBLIC_KEY_PATH"), PublicKeyID: os.Getenv("WECHAT_PAY_PUBLIC_KEY_ID"), NotifyURL: os.Getenv("WECHAT_PAY_NOTIFY_URL"), RefundNotifyURL: os.Getenv("WECHAT_PAY_REFUND_NOTIFY_URL"), IOSAllowed: env("WECHAT_PAY_IOS_ALLOWED", "false") == "true"})
+	p, err := payments.New(ctx, payments.Config{AppID: app.Config.WeChatAppID, MerchantID: os.Getenv("WECHAT_PAY_MCH_ID"), CertificateSerial: os.Getenv("WECHAT_PAY_CERT_SERIAL"), APIv3Key: os.Getenv("WECHAT_PAY_API_V3_KEY"), PrivateKeyPath: os.Getenv("WECHAT_PAY_PRIVATE_KEY_PATH"), PublicKeyPath: os.Getenv("WECHAT_PAY_PUBLIC_KEY_PATH"), PublicKeyID: os.Getenv("WECHAT_PAY_PUBLIC_KEY_ID"), NotifyURL: os.Getenv("WECHAT_PAY_NOTIFY_URL"), RefundNotifyURL: os.Getenv("WECHAT_PAY_REFUND_NOTIFY_URL"), MobileAppID: os.Getenv("WECHAT_PAY_APP_APPID"), IOSAllowed: env("WECHAT_PAY_IOS_ALLOWED", "false") == "true"})
 	if err != nil {
 		slog.Warn("普通支付接入配置无效，支付未启用")
 	}

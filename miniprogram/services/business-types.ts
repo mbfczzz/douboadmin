@@ -12,7 +12,7 @@ export interface Platform {
   supportText: string;
 }
 export interface WalletInfo {
-  paymentChannel?: "wechat_jsapi" | "wechat_virtual";
+  paymentChannel?: "wechat_jsapi" | "wechat_virtual" | "wechat_app"; // wechat_app: the Android app
   virtualProducts?: VirtualProduct[];
   virtualCustom?: {
     productId: string;

@@ -19,6 +19,7 @@ import {
 import type { Template, Row, Asset } from "../../services/types";
 import { loadQuote } from "./quote";
 import { loadRecipe, recipeAsset, recipeHandlers } from "./recipe";
+import { wording } from "../../services/platform";
 Page({
   ...recipeHandlers,
   data: {
@@ -42,7 +43,7 @@ Page({
     sources: [
       { label: "相册", icon: "image", hint: "已有的商品照", tone: "image", image: "" },
       { label: "拍照", icon: "camera", hint: "现在就拍一张", tone: "video", image: "" },
-      { label: "聊天文件", icon: "folder-open", hint: "微信里收到的", tone: "audio", image: "" },
+      { label: wording("聊天文件", "手机文件"), icon: "folder-open", hint: wording("微信里收到的", "手机里存的"), tone: "audio", image: "" },
     ],
   },
   id: "",

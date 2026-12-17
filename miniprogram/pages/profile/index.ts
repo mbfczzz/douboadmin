@@ -2,6 +2,7 @@ import { ask } from "../../services/dialog";
 import {
   request,
   error,
+  cancelled,
   errorMessage,
   enterPage,
   hasSession,
@@ -20,9 +21,10 @@ import {
 } from "./form";
 import { chooseProfileAvatar } from "./avatar";
 import { saveProfile } from "./save";
+import { inApp } from "../../services/platform";
 
 Page({
-  data: { ...profileState, me: null as Me | null },
+  data: { ...profileState, me: null as Me | null, app: inApp() }, // app: the Android app (services/platform)
   revision: 0,
   editVersion: 0,
   ownerToken: "",
@@ -166,6 +168,20 @@ Page({
   done() {
     this.setData({ focusedField: "" });
     wx.hideKeyboard?.({ fail() {} });
+  },
+  // The Android app has no WeChat avatar picker: a photo from the album.
+  async pickAvatar() {
+    if (!this.data.app || !this.data.me || this.data.busy || this.data.uploadingAvatar) return;
+    let path = "";
+    try {
+      // Compressed, as WeChat's own avatar picker hands it over (avatar.ts takes up to 5 MB).
+      const res = await wx.chooseMedia({ count: 1, mediaType: ["image"], sourceType: ["album", "camera"], sizeType: ["compressed"] });
+      path = res.tempFiles[0]?.tempFilePath || "";
+    } catch (e) {
+      if (!cancelled(e)) error(e);
+      return;
+    }
+    if (path && !this.destroyed) await chooseProfileAvatar(this, path);
   },
   async chooseAvatar(e: WechatMiniprogram.CustomEvent<{ avatarUrl: string }>) {
     if (!this.data.me) return;

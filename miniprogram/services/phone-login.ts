@@ -1,7 +1,8 @@
+import { inApp } from "./platform";
 import { error } from "../utils/ui";
 
 export function supportsPhoneLogin() {
-  return !!wx.canIUse?.("button.open-type.getPhoneNumber");
+  return !inApp() && !!wx.canIUse?.("button.open-type.getPhoneNumber"); // a WeChat-only authorization
 }
 
 export function authorizedPhoneCode(e: WechatMiniprogram.CustomEvent) {

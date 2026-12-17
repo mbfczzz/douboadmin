@@ -11,6 +11,7 @@ import {
   invokeVirtualPayment,
   supportsVirtualPayment,
 } from "./virtual-payment";
+import { inApp } from "./platform";
 import {
   clearPayment,
   pendingPayments,
@@ -28,7 +29,10 @@ export function devicePlatform() {
     ? wx.getDeviceInfo().platform
     : wx.getSystemInfoSync().platform;
 }
+// The Android app pays with APP 支付 (its own channel, wechat_app, offered
+// by the server once the mobile app is bound); never with the mini-program's.
 export function canRecharge(info: WalletInfo) {
+  if (inApp()) return info.paymentChannel === "wechat_app" && info.paymentReady && info.pricing?.ready !== false && info.settings.rechargeEnabled;
   return (
     info.paymentReady &&
     info.pricing?.ready !== false &&
@@ -155,6 +159,10 @@ async function payOrder(id: string, expectedToken?: string) {
     throw new Error("此订单已结束或过期，请重新充值");
   }
   if (!canRecharge(info)) throw new Error("当前设备或服务暂未开放充值");
+  if (row.data.channel === "wechat_app") {
+    await appPayment(id, token);
+    return confirmPayment(row, info.wallet.userId, token);
+  }
   if (row.data.channel === "wechat_virtual") {
     await invokeVirtualPayment(
       row,
@@ -186,6 +194,21 @@ async function payOrder(id: string, expectedToken?: string) {
   );
   if (sessionToken() !== token) throw new AuthCancelledError();
   return confirmPayment(row, info.wallet.userId, token);
+}
+
+// APP 支付 in the Android app: the server signs the order for the bound
+// mobile app; wx.miniapp.requestPayment opens WeChat to pay (compiled into the app only).
+async function appPayment(id: string, token: string) {
+  const params = await request<{ mchId: string; prepayId: string; nonceStr: string; package: string; timeStamp: string; sign: string }>(
+    "/orders/" + id + "/pay", "POST", { platform: devicePlatform() });
+  if (!token || sessionToken() !== token) throw new AuthCancelledError();
+  await new Promise<void>((resolve, reject) => {
+    const mini = (wx as unknown as { miniapp?: { requestPayment?(o: object): void } }).miniapp;
+    if (!mini?.requestPayment) return reject(new Error("当前 App 版本不支持微信支付，请更新后重试"));
+    mini.requestPayment({ ...params, success: () => resolve(), fail: (e: { errMsg?: string; errCode?: number }) =>
+      reject(/cancel/i.test(e?.errMsg || "") || e?.errCode === -2 ? new PaymentCancelledError() : new Error("支付未完成，请查看订单状态")) });
+  });
+  if (sessionToken() !== token) throw new AuthCancelledError();
 }
 
 async function confirmPayment(row: Row<Order>, owner: string, token: string) {

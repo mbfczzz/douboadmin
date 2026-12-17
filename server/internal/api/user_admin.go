@@ -47,7 +47,7 @@ func (a *Server) updateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.Phone != oldPhone && input.Phone != "" {
-	if taken, e := a.phoneTaken(r.Context(), input.Phone, row.ID, false); e != nil {
+		if taken, e := a.phoneTaken(r.Context(), input.Phone, row.ID, false); e != nil {
 			dbError(w, e)
 			return
 		} else if taken {

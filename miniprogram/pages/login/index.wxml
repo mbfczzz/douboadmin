@@ -9,12 +9,12 @@
       <view wx:if="{{passwordOpen}}" class="login-description"><text>先用手机号授权或验证码登录</text><text>在「我的 › 设置」中设置密码后可用</text></view>
       <text wx:else class="login-description">{{smsOpen?'输入手机号，获取验证码后登录':description}}</text>
     </view>
-    <page-loading wx:if="{{loading}}" show mode="inline" text="正在连接微信…" />
+    <page-loading wx:if="{{loading}}" show mode="inline" text="{{app?'正在加载…':'正在连接微信…'}}" />
     <view wx:elif="{{loadError}}" class="error-box" bindtap="load">
       {{loadError}} · 点击重试
     </view>
     <view wx:else class="login-body">
-      <view wx:if="{{!wechatReady}}" class="login-notice">
+      <view wx:if="{{!wechatReady&&!app}}" class="login-notice">
         {{activationRequired?'微信登录暂不可用，请稍后重试。':'微信登录暂不可用，可以先逛逛，稍后再试。'}}
       </view>
       <!-- Unticked agreement: tapping asks for it (the handlers check). -->
@@ -40,11 +40,11 @@
         <button wx:if="{{demoAllowed}}" class="demo-entry" disabled="{{busy||!legalAgreed}}" bindtap="demo">开发演示登录</button>
       </block>
       <!-- The ways in that are not on screen. -->
-      <view wx:if="{{wechatReady||!passwordOpen}}" class="login-other">
+      <view wx:if="{{wechatReady||app||!passwordOpen}}" class="login-other">
         <view class="other-title"><text>其他登录方式</text></view>
         <view class="other-methods">
           <button wx:if="{{wechatReady&&(smsOpen||passwordOpen)}}" class="login-method" disabled="{{busy||returning}}" bindtap="closeSms"><view class="method-icon"><t-icon name="logo-wechat-stroke" size="22" /></view><text>{{phoneReady?'手机号授权':'微信登录'}}</text></button>
-          <button wx:if="{{wechatReady&&!smsOpen}}" class="login-method" disabled="{{busy||returning}}" bindtap="otherPhone"><view class="method-icon"><t-icon name="mobile" size="22" /></view><text>验证码登录</text></button>
+          <button wx:if="{{(wechatReady||app)&&!smsOpen}}" class="login-method" disabled="{{busy||returning}}" bindtap="otherPhone"><view class="method-icon"><t-icon name="mobile" size="22" /></view><text>验证码登录</text></button>
           <button wx:if="{{!passwordOpen}}" class="login-method" disabled="{{busy||returning}}" bindtap="openPassword"><view class="method-icon"><t-icon name="lock-on" size="22" /></view><text>密码登录</text></button>
         </view>
       </view>
@@ -53,7 +53,7 @@
   <view class="login-foot">
     <button class="text-button browse" disabled="{{busy||returning}}" bindtap="back">{{activationRequired?'返回授权页':backLabel}}</button>
     <legal-consent class="foot-consent" checked="{{legalAgreed}}" bindchange="legalConsent" />
-    <view class="legal-links"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
+    <view class="legal-links"><navigator class="legal-link" url="/pages/library/index?mode=terms" hover-class="none">用户协议</navigator><navigator class="legal-link divided" url="/pages/library/index?mode=privacy" hover-class="none">隐私政策</navigator><text wx:if="{{!app}}" class="legal-link divided" bindtap="privacy">微信隐私指引</text></view>
   </view>
 </view>
 <ui-dialog id="ui-dialog" />

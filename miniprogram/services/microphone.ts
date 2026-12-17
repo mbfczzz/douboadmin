@@ -1,3 +1,4 @@
+import { inApp, openPermissionSettings } from "./platform";
 // The microphone is one for the whole mini-program (wx.getRecorderManager):
 // whoever records holds it and gets its stop and error; a call or another
 // app's sound ends the recording there, kept so far. Used by the 录音 sheet
@@ -131,13 +132,13 @@ export function stop(who: Listener, drop = false) {
 // Why recording failed, said the same everywhere: the privacy guide not
 // declaring 录音 (the admin's to fix), the permission refused (settings).
 export function microphoneFailed(message: string) {
-  if (/privacy agreement|scope is not declared/i.test(message)) {
+  if (!inApp() && /privacy agreement|scope is not declared/i.test(message)) {
     wx.showModal({ title: "录音功能暂不可用", content: "当前小程序尚未在微信《用户隐私保护指引》中声明录音用途，请联系管理员完成配置后再试。", showCancel: false });
     return "privacy";
   }
   if (/auth|permission|deny/i.test(message)) {
     granted = false;
-    wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && wx.openSetting({}) });
+    wx.showModal({ title: "需要麦克风权限", content: "请在设置中允许使用麦克风后再录音", confirmText: "去设置", success: (r) => r.confirm && openPermissionSettings() });
     return "permission";
   }
   return "";
@@ -148,7 +149,7 @@ export function microphoneFailed(message: string) {
 // allowed (the next press records), "no" refused (said).
 let granted = false;
 export function primeMicrophone() {
-  if (granted) return;
+  if (granted || inApp()) return; // the app: the recorder asks Android itself
   wx.getSetting?.({
     success: (s) => {
       if (s.authSetting["scope.record"]) granted = true;
@@ -157,7 +158,9 @@ export function primeMicrophone() {
 }
 export const microphoneGranted = () => granted;
 export function microphoneAllowed(): Promise<"yes" | "now" | "no"> {
-  if (granted) return Promise.resolve("yes");
+  // The app has no WeChat scope.record: the recorder asks Android's own
+  // permission when it starts (its refusal comes back as a recorder error).
+  if (granted || inApp()) return Promise.resolve("yes");
   return new Promise((resolve) => {
     wx.getSetting({
       success: (s) => {

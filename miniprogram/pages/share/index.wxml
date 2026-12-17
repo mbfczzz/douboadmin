@@ -40,8 +40,9 @@
       >
         生成分享链接</button
       ><block wx:else
-        ><button class="biz-action" open-type="share">发给微信好友</button
-        ><view wx:if="{{share.publicDomainConfigured}}" class="copy-link" bindtap="copy"><image class="gl gl-16" src="/assets/glyphs/link.png" /><text>复制短链</text></view
+        ><button wx:if="{{!app}}" class="biz-action" open-type="share">发给微信好友</button
+        ><button wx:elif="{{share.publicDomainConfigured}}" class="biz-action" bindtap="copy">复制分享链接</button
+        ><view wx:if="{{share.publicDomainConfigured&&!app}}" class="copy-link" bindtap="copy"><image class="gl gl-16" src="/assets/glyphs/link.png" /><text>复制短链</text></view
         ><text class="biz-note"
           >{{share.publicDomainConfigured?'链接有效期 30 天，删除作品后失效。':'分享链接暂未开放，可以先保存作品后分享。'}}</text
         ></block

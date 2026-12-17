@@ -4,6 +4,7 @@ import { addReference, audioRoom, referenceError, selectedModel } from "./refere
 import type { ReferenceEditor as Editor } from "../../pages/create/editor-types";
 import type { Row, Asset } from "../types";
 import { choose } from "../choice";
+import { wording } from "../platform";
 
 // The 音频 tile: 录音 (the sheet, as long as the model still takes) or a
 // file from WeChat's chats, as before.
@@ -16,7 +17,7 @@ export async function addAudio(page: Editor) {
   page.setData({ assetsOpen: false }); // one sheet at a time
   const choice = await choose("添加音频", [
     { key: "record", title: "录音", hint: room.max >= room.min ? `最长 ${room.max} 秒，最短 ${room.min} 秒` : "参考音频已到上限", off: room.max < room.min, glyph: "/assets/glyphs/mic.png" },
-    { key: "file", title: "选择音频文件", hint: "MP3 或 WAV，从微信聊天中选择", icon: "folder-open" },
+    { key: "file", title: "选择音频文件", hint: wording("MP3 或 WAV，从微信聊天中选择", "MP3 或 WAV，从手机文件中选择"), icon: "folder-open" },
   ]);
   if (choice === "file") return addReference(page, "audio");
   if (choice !== "record") return;
