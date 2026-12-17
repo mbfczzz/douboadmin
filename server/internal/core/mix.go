@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"doubo/server/internal/mixplan"
+	"strings"
+)
 
 // AI混剪 cuts the user's own pictures and videos into one video on this
 // server (FFmpeg, mixrender); nothing is generated and no third party is
@@ -87,6 +90,9 @@ type MixInput struct {
 	// each starts from another material.
 	Batch   string `json:"batch,omitempty"`
 	Variant int    `json:"variant,omitempty"`
+	// Optional on new clients only. Old job JSON and request hashes stay unchanged.
+	Board  *mixplan.Board `json:"board,omitempty"`
+	Unique bool           `json:"unique,omitempty"`
 }
 
 // MusicAsset is the music file's asset id, "" for none.

@@ -1,5 +1,7 @@
 import { error, sessionUserId, submitInput, submitBatch, openTask, openPage, isNavigating } from "../../utils/api";
 import type { Input } from "../../services/types";
+import { submitMixVersions } from "./variants";
+import { boardInputs } from "./boards";
 import type { mixState, MixConfig } from "./state";
 
 import type { MixEditor as Page } from "../../services/page-contracts";
@@ -40,7 +42,7 @@ export function mixInput(d: typeof mixState): Input {
 // before the job goes, then its 任务详情 opens.
 export async function startMix(page: Page) {
   const d = page.data;
-  if (d.busy || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
+  if (d.busy || d.planning || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
   if (d.musicIssue) return error(new Error(d.musicIssue));
   if (d.auto && !d.config?.autoFilm) return error(new Error("一键成片暂不可用，请切换手动混剪"));
   const missing = !d.config?.enabled
@@ -61,15 +63,35 @@ export async function startMix(page: Page) {
   page.setData({ busy: true });
   try {
     // 批量多版本: the versions show together in 任务 (one opens its own 任务详情).
+    const preview = d.auto && d.plans.length > 0;
+    if (preview && !d.config?.storyboard) throw new Error("当前版本暂不支持分镜，请返回混剪设置");
+    if (preview && d.change.trim()) throw new Error("请先应用修改要求，或清空后提交当前版");
     const count = d.auto ? 1 : Math.min(d.count, d.config?.maxVariants || 1);
-    const input = mixInput(d), visit = page.revision, user = sessionUserId();
+    const base = mixInput(d), visit = page.revision, user = sessionUserId();
+    const build = () => preview ? boardInputs(page.data, mixInput(page.data)) : Array<Input>(count).fill(mixInput(page.data));
+    const inputs = build();
+    if (!inputs.length) throw new Error("请至少选中一个版本");
+    const snapshot = JSON.stringify(inputs);
+    const batch = inputs.length > 1;
+    // A pre-upgrade API cannot resume a new batch. Sending it through
+    // submitBatch would allocate a new key and charge completed lanes twice.
+    if (batch && !d.config?.distinctBatch) {
+      if (wx.getStorageSync("mix-versions:" + user)?.[snapshot]) throw new Error("原批次暂时无法续交，请稍后重试");
+      if (preview) throw new Error("当前仅可选择一个版本");
+    }
     const active = () => page.visible && !page.destroyed && visit === page.revision && user === sessionUserId()
-      && JSON.stringify(mixInput(d)) === JSON.stringify(input);
-    const jobs = count > 1 ? await submitBatch(input, count, "mix")
-      : [await submitInput(input, "mix", false, d.auto ? { rows: [], notes: [], active } : undefined)];
-    if (!page.visible || page.destroyed || (input.mix?.style === "auto" && !active()))
+      && (page.data.auto || count === Math.min(page.data.count, page.data.config?.maxVariants || 1))
+      && (!preview || JSON.stringify(page.data.assets.map(a => a.id)) === JSON.stringify(base.assets))
+      && JSON.stringify(build()) === snapshot;
+    const legacy = !preview && batch && wx.getStorageSync("pending-mix")?.fingerprint === JSON.stringify([base, count]);
+    const distinct = batch && d.config?.distinctBatch && !legacy;
+    const jobs = !batch
+      ? [await submitInput(inputs[0], "mix", false, d.auto ? { rows: [], notes: [], active } : undefined)]
+      : distinct ? await submitMixVersions(inputs, active)
+      : await submitBatch(base, count, "mix");
+    if (!page.visible || page.destroyed || ((base.mix?.style === "auto" || distinct) && !active()))
       wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
-    else if (count > 1) openPage(page, { url: "/pages/tasks/index" });
+    else if (batch) openPage(page, { url: "/pages/tasks/index" });
     else openTask(jobs[0].id, page);
   } catch (e) {
     error(e);

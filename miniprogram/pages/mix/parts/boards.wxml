@@ -1,0 +1,66 @@
+<view class="row biz-title-row mix-heading">
+  <text class="biz-heading">分镜预览</text>
+  <text class="biz-link" bindtap="leaveBoard" aria-role="button">返回设置</text>
+</view>
+<scroll-view scroll-x class="board-strip">
+  <view wx:for="{{plans}}" wx:key="name" class="board-tab {{index===plan?'current':''}}" bindtap="planTab" data-i="{{index}}" aria-role="button">{{item.selected?'✓ ':''}}{{item.name}}</view>
+</scroll-view>
+<view class="biz-card">
+  <view class="biz-row">
+    <text>{{plans[plan].board.scenes.length}} 镜 · {{planTotal}} / {{duration}} 秒</text>
+    <text class="biz-link" bindtap="pickPlan" aria-role="button">{{plans[plan].selected?'已选中 ✓':'选中此版'}}</text>
+  </view>
+  <text wx:if="{{planTotal>duration}}" class="biz-error">已超时，请缩短镜头或移除部分画面。</text>
+  <text wx:if="{{restoreError}}" class="biz-error" bindtap="retryAssets">{{restoreError}} · 重新加载</text>
+  <text class="biz-note">点缩略图查看原素材。锁定后，换一批会保留该镜头和文案。首镜、末镜可锁作片头、片尾。</text>
+  <view class="board-cut" wx:for="{{plans[plan].board.scenes}}" wx:for-item="cut" wx:for-index="i">
+    <view class="board-line">
+      <view class="board-cover" data-i="{{i}}" data-action="play" bindtap="sceneAction" aria-role="button" aria-label="查看原素材">
+        <image wx:if="{{assets[cut.asset-1].isImage || assets[cut.asset-1].data.thumbnailUrl}}" src="{{assets[cut.asset-1].data.thumbnailUrl||assets[cut.asset-1].data.url}}" mode="aspectFill" />
+        <text>{{assets[cut.asset-1].isImage?'图':'▶'}} {{cut.asset}}</text>
+      </view>
+      <view class="board-detail">
+        <view class="board-line">
+          <text class="board-title">{{i+1}} · {{groupNames[cut.role]||'镜头'}}</text>
+          <picker class="board-pick" range="{{planNames}}" value="{{cut.asset-1}}" data-i="{{i}}" data-field="asset" bindchange="sceneField" disabled="{{cut.locked||busy||planning}}">换素材 ▾</picker>
+          <text class="{{cut.locked?'board-locked':'biz-link'}}" data-i="{{i}}" data-action="lock" bindtap="sceneAction" aria-role="button">{{cut.locked?'已锁定':'锁定'}}</text>
+        </view>
+        <view class="board-line board-time">
+          <block wx:if="{{!assets[cut.asset-1].isImage}}">
+            <text>起点</text><input type="digit" value="{{cut.start}}" data-i="{{i}}" data-field="start" bindblur="sceneField" disabled="{{cut.locked||planning||busy}}" />
+          </block>
+          <text>时长</text><input type="digit" value="{{cut.seconds}}" data-i="{{i}}" data-field="seconds" bindblur="sceneField" disabled="{{cut.locked||planning||busy}}" /><text>秒</text>
+        </view>
+      </view>
+    </view>
+    <input class="biz-input board-text" value="{{cut.text}}" maxlength="24" data-i="{{i}}" data-field="text" bindinput="sceneField" placeholder="这一镜的旁白或字幕" disabled="{{cut.locked||busy||planning}}" />
+    <view class="board-ops" wx:if="{{!cut.locked}}">
+      <text class="board-span">{{spans[i]}}</text>
+      <text wx:if="{{i>0}}" data-action="up" data-i="{{i}}" bindtap="sceneAction">上移</text>
+      <text wx:if="{{plans[plan].board.scenes.length>i+1}}" data-action="down" data-i="{{i}}" bindtap="sceneAction">下移</text>
+      <text wx:if="{{plans[plan].board.scenes.length < 24}}" data-action="add" data-i="{{i}}" bindtap="sceneAction">插入</text>
+      <text wx:if="{{plans[plan].board.scenes.length>1}}" data-action="delete" data-i="{{i}}" bindtap="sceneAction">移除</text>
+    </view>
+    <text wx:else class="biz-note">{{spans[i]}}</text>
+  </view>
+</view>
+<view class="biz-card">
+  <picker wx:if="{{autoVoice&&planVoices.length}}" range="{{voiceOptions}}" disabled="{{busy||planning}}" bindchange="planVoice">
+    <view class="biz-row"><text>本版音色</text><text class="biz-link">{{plans[plan].voice||'无配音'}} ›</text></view>
+  </picker>
+  <view class="biz-row" bindtap="brand" aria-role="button">
+    <text>全片右上角标志</text><text class="biz-link">{{plans[plan].board.logo?'移除标志':'上传图片 ›'}}</text>
+  </view>
+  <block wx:if="{{autoCaptions}}">
+    <text class="mix-label">字幕样式</text>
+    <view class="biz-tabs">
+      <view wx:for="{{captionLooks}}" wx:key="value" class="{{captionStyle===item.value?'selected':''}}" data-field="captionStyle" data-value="{{item.value}}" bindtap="option">{{item.label}}</view>
+    </view>
+  </block>
+  <input class="biz-input board-text" value="{{change}}" disabled="{{planning||busy}}" maxlength="300" bindinput="revise" placeholder="修改要求，如把开场换成门头特写" />
+  <button class="biz-action biz-secondary" loading="{{planning}}" disabled="{{planning||busy||restoring}}" bindtap="previewPlans">{{change?'只调整当前版':'保留本版锁定镜头，换一批'}}</button>
+</view>
+<view class="mix-submit">
+  <text class="mix-summary">已选 {{picked}} / {{plans.length}} 版 · {{resolution}}</text>
+  <button class="biz-action" loading="{{busy}}" disabled="{{!picked||busy||planning||uploading||restoring}}" bindtap="generate">确认所选版本</button>
+</view>

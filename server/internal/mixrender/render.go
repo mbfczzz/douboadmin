@@ -23,6 +23,7 @@ type Job struct {
 	MusicVolume    float64           // 0–1
 	Captions       []mixplan.Caption // subtitle lines and their times
 	CaptionStyle   string            // classic (""), box or bold (subtitles.go)
+	Logo           string            // local image fetched from the owner's approved assets
 	Dir            string            // scratch files go here
 }
 
@@ -157,8 +158,17 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 	if len(look) == 0 {
 		look = []string{"null"}
 	}
-	graph = append(graph, "[vc]"+strings.Join(look, ",")+"[vout]")
 	mix, next := []string{"[ac]"}, n
+	if j.Logo == "" {
+		graph = append(graph, "[vc]"+strings.Join(look, ",")+"[vout]")
+	} else {
+		args = append(args, "-i", j.Logo)
+		size, pad := min(j.Width, j.Height)/6, min(j.Width, j.Height)/28
+		graph = append(graph, "[vc]"+strings.Join(look, ",")+"[base]",
+			fmt.Sprintf("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,format=rgba[logo]", next, size, size),
+			fmt.Sprintf("[base][logo]overlay=main_w-overlay_w-%d:%d:repeatlast=1[vout]", pad, pad))
+		next++
+	}
 	if j.Narration != "" {
 		args = append(args, "-i", j.Narration)
 		tempo := ""

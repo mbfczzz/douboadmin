@@ -248,6 +248,9 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
 		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
 	}
+	if err := p.prepareCut(ctx, j, row, e, pieces, assets, &job); err != nil {
+		return "", err
+	}
 	run, cancel := context.WithTimeout(ctx, renderLimit+focusTime) // FFmpeg's own limit is in cut
 	defer cancel()
 	out := filepath.Join(dir, "mix.mp4")

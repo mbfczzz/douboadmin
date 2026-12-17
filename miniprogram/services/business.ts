@@ -91,6 +91,6 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
   const balance = { label: "积分余额", value: `${points(q.availableUnits)} → ${points(q.availableUnits - q.units)} 积分` };
   await approve(made
     ? confirmGeneration(input, { caption: "本次将使用", amount: points(q.units), rows: [...rows.slice(0, rows.length - 2), balance], footer }, details)
-    : ask({ title: "本次将使用", amount: points(q.units), unit: "积分", rows, content: count > 1 ? "提交后扣除，每条单独生成，失败的那条自动退回" : footer, confirmText: "确认生成", icon: "star" }));
+    : ask({ title: "本次将使用", amount: points(q.units), unit: "积分", rows, content: count > 1 && !input.mix?.board ? "提交后扣除，每条单独生成，失败的那条自动退回" : footer, confirmText: "确认生成", icon: "star" }));
   return { ...input, expectedCostUnits: each };
 }

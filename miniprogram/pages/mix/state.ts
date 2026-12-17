@@ -1,5 +1,6 @@
 import type { Row, Asset } from "../../services/types";
 import type { MixConfig } from "../../services/mix-config";
+import { boardState } from "./boards";
 export type { MixConfig } from "../../services/mix-config";
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -29,6 +30,7 @@ const choices = {
 };
 export const mixState = {
   ...choices,
+  ...boardState,
   config: null as MixConfig | null,
   assets: [] as Array<Row<Asset> & { isImage: boolean }>,
   auto: false,

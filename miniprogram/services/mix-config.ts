@@ -2,6 +2,8 @@
 export interface MixConfig {
   enabled: boolean;
   autoFilm?: boolean;
+  storyboard?: boolean;
+  distinctBatch?: boolean;
   autoMusic?: boolean;
   message?: string;
   model?: { id: string; durations: number[]; resolutions: string[]; ratios: string[] };

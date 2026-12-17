@@ -33,6 +33,8 @@ func (a *Server) routes() {
 	m.HandleFunc("GET /api/config", a.config)
 	m.HandleFunc("GET /api/mix/config", a.mixConfig)
 	m.HandleFunc("POST /api/mix/rewrite", a.auth("user", a.rewriteMix))
+	m.HandleFunc("POST /api/mix/boards", a.auth("user", a.mixBoards))
+	m.HandleFunc("POST /api/mix/variants", a.auth("user", a.mixVariants))
 	m.HandleFunc("POST /api/mix/transcript", a.auth("user", a.mixTranscript))
 	m.HandleFunc("POST /api/extract/audio", a.auth("user", a.extractAudio))
 	m.HandleFunc("POST /api/mix/subtitle-frame", a.auth("user", a.subtitleFrame))

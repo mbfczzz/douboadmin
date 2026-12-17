@@ -51,6 +51,9 @@ func init() {
 		Table{Name: "speech_notes", Comment: "AI混剪「语音转文字」：视频里说的话（火山语音识别）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("status", Key), c("taskId", Short), c("lines", JSON), c("error", Text), c("submittedAt", Time), c("at", Time),
 		}},
+		Table{Name: "mix_batch_cuts", Comment: "批量混剪计划去重，按用户、批次和实际画面取摘要", Owner: "用户", Cols: []Col{
+			c("jobId", Key),
+		}},
 		Table{Name: "mix_usage", Comment: "AI混剪跨任务去重：用户的每个视频素材在以往混剪中用过的片段；id = 用户与素材的摘要", Owner: "用户", Cols: []Col{
 			c("uses", JSON),
 		}},

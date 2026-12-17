@@ -59,7 +59,11 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 	if err := p.Store.Progress(ctx, j, 2, "正在分析画面和对白…"); err != nil {
 		return empty, ErrPending
 	}
-	shots := p.describe(ctx, j)
+	return p.compose(ctx, j, p.describe(ctx, j), nil)
+}
+
+func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanShot, roles *[]int) (mixplan.Film, error) {
+	var empty mixplan.Film
 	clips := make([]mixplan.Clip, len(j.Input.Assets))
 	var input strings.Builder
 	fmt.Fprintf(&input, "时长上限：%d秒。创作要求：%s\n", j.Input.Duration, j.Input.Prompt)
@@ -107,14 +111,20 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 	if len(seen) == 0 {
 		return empty, errors.New("未能识别素材，请换一段清晰的素材重试")
 	}
+	system := filmSystem
+	if roles != nil {
+		system += "\n为每个镜头标注用途，在 JSON 最外层加 roles 数字数组，与 cuts 逐项对齐。1 开场、2 展示、3 细节、4 反馈、5 收尾。尊重指定分组。"
+	}
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
 			return empty, ctx.Err()
 		}
-		if err := p.Store.Progress(ctx, j, 4, "正在选镜头、编排画面和文案…"); err != nil {
-			return empty, ErrPending
+		if roles == nil {
+			if err := p.Store.Progress(ctx, j, 4, "正在选镜头、编排画面和文案…"); err != nil {
+				return empty, ErrPending
+			}
 		}
-		reply, err := p.Ask(ctx, filmSystem, input.String())
+		reply, err := p.Ask(ctx, system, input.String())
 		if err != nil && !errors.Is(err, ErrAskTruncated) {
 			return empty, err
 		}
@@ -128,6 +138,12 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 				}
 				if mix.Music == "" && mix.MusicVolume > 0 && p.soundtrack(draft.Mood) != "" {
 					f.Mood = draft.Mood
+				}
+				if roles != nil {
+					var tags struct{ Roles []int }
+					if json.Unmarshal([]byte(reply[first:last+1]), &tags) == nil {
+						*roles = tags.Roles
+					}
 				}
 				return f, nil
 			}
@@ -150,7 +166,12 @@ func (p *Mix) prepareFilm(ctx context.Context, j core.Job, row *core.Record, e *
 		}
 		return f, nil
 	}
-	f, err := p.direct(ctx, j)
+	var err error
+	if j.Input.Mix.Board != nil {
+		f, err = p.BoardFilm(ctx, j.UserID, j.Input)
+	} else {
+		f, err = p.direct(ctx, j)
+	}
 	if ctx.Err() != nil {
 		return f, ErrRetryLater
 	}
@@ -190,7 +211,9 @@ func (p *Mix) filmTimeline(ctx context.Context, f mixplan.Film, job *mixrender.J
 		beats = p.beats(ctx, job.Music, f.Duration())
 	}
 	pieces, caps := f.Timeline(clips, read, voice, beats)
-	if voice > 0 {
+	// A confirmed board keeps its exact cuts even if the synthesized voice
+	// finishes early. Direct films still follow the original speech fitting.
+	if voice > 0 && (p.filmLease == nil || p.filmLease.Input.Mix.Board == nil) {
 		pieces = f.FitRead(pieces, caps, voice)
 	}
 	job.Captions = caps

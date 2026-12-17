@@ -154,6 +154,10 @@ func (a *Server) retry(w http.ResponseWriter, r *http.Request) {
 	if in.Mix != nil { // a retried version of a batch reads its own 配音 (the batch's may have failed)
 		mix := *in.Mix
 		mix.Batch, in.Mix = "", &mix
+		mix.Unique = false
+		if mix.Board != nil {
+			mix.Variant = 0
+		}
 	}
 	a.submit(w, r, in)
 }

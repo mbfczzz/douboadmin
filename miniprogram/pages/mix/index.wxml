@@ -1,4 +1,8 @@
 <nav-bar title="AI混剪" back /><view class="page mix-page">
+  <block wx:if="{{auto && plans.length}}">
+    <include src="./parts/boards.wxml" />
+  </block>
+  <block wx:else>
   <view class="row biz-title-row mix-heading"
     ><text class="biz-heading">素材与灵感</text
     ><text class="biz-link" bindtap="hot">热门视频 ›</text></view
@@ -9,10 +13,15 @@
   <include src="./parts/settings.wxml" />
   <block wx:if="{{!auto}}"><include src="./parts/narration.wxml" /></block>
   <block wx:if="{{!auto||advanced}}"><include src="./parts/sound.wxml" /></block>
+  <block wx:if="{{config.storyboard}}">
+    <include src="./parts/plan-options.wxml" />
+  </block>
   <view class="mix-submit">
     <text class="mix-summary">{{assets.length}} 个素材 · {{auto?'最多':''}}{{duration}} 秒 · {{ratio}}</text>
-    <button class="biz-action" loading="{{busy}}" disabled="{{busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'一键成片':'开始混剪'}}</button>
+    <button wx:if="{{auto&&choosing&&config.storyboard}}" class="biz-action" loading="{{planning}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="previewPlans">{{planning?'规划中':'预览 '+planCount+' 版分镜'}}</button>
+    <button wx:else class="biz-action" loading="{{busy}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'一键成片':'开始混剪'}}</button>
   </view>
+  </block>
 </view>
 <ui-dialog id="ui-dialog" />
 <choice-sheet id="choice-sheet" />

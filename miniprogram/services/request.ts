@@ -59,7 +59,7 @@ export function request<T>(
           },
           // Large video operations may first fetch the original file; a chat
           // model's rewrite (45 s, plus two safety checks) is waited for longer.
-          timeout: path.endsWith("/reference-clip") || path === "/jobs/quote" ? 180000 : path === "/mix/rewrite" || path === "/extract/audio" || path === "/mix/transcript" ? 65000 : path.startsWith("/hot/") ? 45000 : 20000,
+          timeout: path.endsWith("/reference-clip") || path === "/jobs/quote" ? 180000 : path === "/mix/boards" ? 90000 : path === "/mix/rewrite" || path === "/extract/audio" || path === "/mix/transcript" ? 65000 : path.startsWith("/hot/") ? 45000 : 20000,
           success(res) {
             const meta = res.data as ResponseMeta;
             if (storedToken() !== storedAtSend) {

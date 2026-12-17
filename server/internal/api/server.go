@@ -71,8 +71,11 @@ type Server struct {
 	// the API checks it is set up before taking a job for them.
 	ArkVideo *arkvideo.Client
 	// MixTools render AI混剪 on this server (FFmpeg); not Ready when absent.
-	MixTools mixrender.Tools
-	MixMusic bool // at least one licensed background track on this deployment
+	MixTools    mixrender.Tools
+	MixMusic    bool // at least one licensed background track on this deployment
+	MixMusicDir string
+	boardSlots  chan struct{}
+	boardLimit  visitLimit
 	// Speech hears the videos' words for AI混剪 语音转文字; nil or no key: off.
 	Speech *speech.Client
 	// VoiceInputOff hides 按住说话 though Speech is set up (SPEECH_VOICE_INPUT
@@ -122,6 +125,8 @@ func New(s store.Store, sessions *Sessions, c Config) *Server {
 	a.Visits = &analytics.Visits{Store: s}
 	a.clickLimit.max = clicksPerMinute
 	a.rewriteLimit.max = rewritesPerMinute
+	a.boardSlots = make(chan struct{}, 2)
+	a.boardLimit.max = 4
 	a.transcriptLimit.max = 40 // includes three-second status polls
 	a.transcriptSlots = make(chan struct{}, 2)
 	a.frameLimit.max = 20

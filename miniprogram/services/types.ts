@@ -84,6 +84,20 @@ export interface Asset {
   thumbnailUrl?: string; // signed small cover: a video's first frame, a picture scaled to 640
   duration?: number; // videos: seconds, measured on upload
 }
+export interface MixScene {
+  role?: number;
+  asset: number;
+  start: number;
+  seconds: number;
+  text: string;
+  score?: number;
+  locked?: boolean;
+}
+export interface MixBoard {
+  scenes: MixScene[];
+  mood?: string;
+  logo?: string;
+}
 export interface Input {
   sessionId?: string; // Agent 创作项目
   revises?: string; // a chat turn this one edits and asks again
@@ -112,6 +126,8 @@ export interface Input {
     musicVolume: number; // 0–1
     batch?: string; // 批量多版本: the submission's versions share it (one 配音)
     variant?: number; // this version's place in it, from 0
+    board?: MixBoard;
+    unique?: boolean;
   };
   quality?: string;
   mode?: string;

@@ -36,6 +36,11 @@ func copyJob(j core.Job) core.Job {
 	j.Input.Assets = append([]string{}, j.Input.Assets...)
 	if j.Input.Mix != nil {
 		mix := *j.Input.Mix
+		if mix.Board != nil {
+			board := *mix.Board
+			board.Scenes = slices.Clone(board.Scenes)
+			mix.Board = &board
+		}
 		if mix.Sound != nil {
 			sound := *mix.Sound
 			sound.Voices = slices.Clone(sound.Voices)

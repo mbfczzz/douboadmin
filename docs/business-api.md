@@ -70,6 +70,6 @@
 | GET | /admin/logs、/admin/alerts | 最近脱敏日志/告警 |
 | PUT | /admin/alerts/{id}/ack | 确认告警 |
 
-小程序混剪界面保留，`/config` 返回 `mixAvailable=false` 和说明文案。混剪提交、音乐库及本地渲染接口已移除。
+旧客户端的 `/config` 保留 `mixAvailable=false`。新版小程序通过 `GET /mix/config` 查询可用能力，`POST /mix/boards` 预览分镜，`POST /mix/variants` 检查批量方案。报价、提交和实际成片结算见 [AI 混剪](ai-mix.md)。
 
 搜索缓存 5 分钟，热词缓存 10 分钟；第三方缺失的播放量等保持 null，不补假数。

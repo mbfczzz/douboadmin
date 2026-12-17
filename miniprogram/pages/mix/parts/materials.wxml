@@ -2,14 +2,17 @@
   ><view class="mix-materials"
     ><view class="mix-material" wx:for="{{assets}}" wx:key="id"
       ><image
-        wx:if="{{item.isImage}}"
+        wx:if="{{item.isImage || item.data.thumbnailUrl}}"
         src="{{item.data.thumbnailUrl||item.data.url}}"
         mode="aspectFill"
       /><view wx:else class="mix-video"
         ><image class="gl gl-32" src="/assets/glyphs/video-muted-lg.png" /><text
           >{{item.data.name}}</text
         ></view
-      ><view class="mix-remove" data-id="{{item.id}}" bindtap="remove" aria-role="button" aria-label="移除素材"
+      ><picker wx:if="{{auto&&choosing}}" disabled="{{planning}}" class="mix-group" range="{{groupNames}}" data-id="{{item.id}}" value="{{roles[item.id]||0}}" bindchange="group">
+        <text>{{index+1}} · {{groupNames[roles[item.id]||0]}} ▾</text>
+      </picker>
+      <view class="mix-remove" data-id="{{item.id}}" bindtap="remove" aria-role="button" aria-label="移除素材"
         ><t-icon name="close" size="16" /></view
       ></view
     ><view class="mix-add" bindtap="add"

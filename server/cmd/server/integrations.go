@@ -97,6 +97,7 @@ func localMix(ctx context.Context, app *api.Server, values settings.Values, rela
 		Vision: app.Vision, Ask: chat.Ask, // the best shots of each video first
 		Speech: app.Speech} // 语音转文字
 	app.MixMusic = len(mix.MusicChoices()) > 0
+	app.MixMusicDir = mix.MusicDir
 	return mix
 }
 

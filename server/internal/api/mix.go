@@ -31,12 +31,21 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	}
 	mix := in.Mix
 	auto := mix != nil && mix.Style == core.AutoFilm
+	if mix != nil && mix.Board != nil && !auto {
+		return fmt.Errorf("分镜仅适用于一键成片")
+	}
+	if mix != nil && mix.Unique && (mix.Batch == "" || mix.Subtitles != nil || mix.RemoveSubtitles != nil || mix.Sound != nil) {
+		return fmt.Errorf("请重新确认混剪批次")
+	}
+	if mix != nil && mix.Unique && !a.mixBatchReady(ctx) {
+		return fmt.Errorf("混剪批次暂不可用，请稍后重试")
+	}
 	if auto {
 		if !a.autoFilmReady() {
 			return fmt.Errorf("一键成片暂不可用，请切换手动混剪")
 		}
 		if mix.Sound != nil || mix.Subtitles != nil || mix.RemoveSubtitles != nil ||
-			mix.Transcribe || mix.Trim || mix.Arrange || mix.Batch != "" || mix.Variant != 0 {
+			mix.Transcribe || mix.Trim || mix.Arrange || (mix.Batch != "" || mix.Variant != 0) && (mix.Board == nil || !mix.Unique) {
 			return fmt.Errorf("一键成片请单独提交")
 		}
 	}
@@ -113,6 +122,9 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		mix.TTSModel, in.Voice = "", ""
 	}
 	in.Mode, in.Quality, in.TemplateID, in.SessionID = "", "", "", ""
+	if mix.Board != nil {
+		return a.validateBoard(ctx, user, *in)
+	}
 	return nil
 }
 
@@ -191,6 +203,8 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	out["voiceModels"] = voices
 	out["autoFilm"] = a.autoFilmReady()
+	out["storyboard"] = a.Media != nil && a.autoFilmReady()
+	out["distinctBatch"] = a.mixBatchReady(ctx)
 	out["autoMusic"] = a.MixMusic
 	out["soundSkills"] = a.soundSkills(len(voices) > 0)
 	out["soundLanguages"] = soundLanguages

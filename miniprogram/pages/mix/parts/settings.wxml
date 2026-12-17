@@ -1,10 +1,10 @@
 <view class="biz-card">
   <view wx:if="{{config.autoFilm||auto}}" class="biz-row">
     <text>AI 一键成片</text>
-    <switch checked="{{auto}}" color="#00c8dc" data-field="auto" bindchange="toggle" disabled="{{busy||rewriting}}" />
+    <switch checked="{{auto}}" color="#00c8dc" data-field="auto" bindchange="toggle" disabled="{{busy||planning||rewriting}}" />
   </view>
   <block wx:if="{{auto}}">
-    <textarea class="biz-input textarea" always-embed value="{{brief}}" maxlength="{{scriptLimit}}" placeholder="创作要求（选填），留空由 AI 选镜、编排和写文案" bindinput="input" />
+    <textarea class="biz-input textarea" always-embed value="{{brief}}" disabled="{{planning}}" maxlength="{{scriptLimit}}" placeholder="创作要求（选填），留空由 AI 选镜、编排和写文案" bindinput="input" />
     <view class="biz-row biz-link" data-field="advanced" data-value="{{!advanced}}" bindtap="option" aria-role="button">
       <text>高级设置</text><text>{{advanced?'收起':'展开'}}</text>
     </view>
@@ -34,12 +34,12 @@
   </view>
   </block>
   <view class="row mix-label"><text>{{auto?'时长上限':'目标时长'}}</text><text class="mix-value">{{duration}} 秒</text></view>
-  <slider class="mix-slider" min="0" max="{{durations.length-1}}" step="1" value="{{durationIndex}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="duration" bindchange="duration" />
+  <slider class="mix-slider" disabled="{{planning}}" min="0" max="{{durations.length-1}}" step="1" value="{{durationIndex}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="duration" bindchange="duration" />
 </view>
 <view wx:if="{{!auto&&config.maxVariants>1}}" class="biz-card">
   <view class="row mix-label"><text>生成数量</text><text class="mix-value">{{count}} 条</text></view>
   <view class="biz-tabs">
     <view wx:for="{{counts}}" wx:key="*this" wx:if="{{item<=config.maxVariants}}" class="{{count===item?'selected':''}}" data-field="count" data-value="{{item}}" bindtap="option">{{item}} 条</view>
   </view>
-  <text wx:if="{{count>1}}" class="biz-note">同一批素材剪出 {{count}} 条不同的视频，每条单独计费。</text>
+  <text wx:if="{{count>1}}" class="biz-note">每条单独计费。{{config.distinctBatch?'确认前检查可用组合，重复剪辑不收费。':'素材较短时，多个版本可能相似。'}}</text>
 </view>

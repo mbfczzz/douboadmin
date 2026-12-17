@@ -1,6 +1,6 @@
 import { mixConfig, sourceFile } from "./source";
 import { showArt } from "../../utils/ui-art";
-import { error, enterPage, openPage, openTab } from "../../utils/api";
+import { error, enterPage, openPage, openTab, sessionUserId } from "../../utils/api";
 import type { Row, Asset, Input } from "../../services/types";
 import {
   restoreEditorAssets,
@@ -8,10 +8,12 @@ import {
 } from "../../utils/editor-assets";
 import { mixState } from "./state";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
-import { startMix } from "./submit";
+import { startMix, mixInput } from "./submit";
+import { boardHandlers, fileNames, makeBoards, resumeBoard } from "./boards";
 import { rewriteScript, undoRewrite } from "./rewrite";
 
 Page({
+  ...boardHandlers,
   data: mixState,
   assetRevision: 0,
   restoreIds: [] as string[],
@@ -21,6 +23,10 @@ Page({
   destroyed: false,
   onShow() {
     this.visible = true;
+    if (this.data.planOwner && this.data.planOwner !== sessionUserId()) {
+      clearEditorAssets(this);
+      this.setData({ ...mixState });
+    }
     showArt(this, (art) => ({ "styles[0].image": art.mixNatural, "styles[1].image": art.mixFast, "styles[2].image": art.mixCinema }));
     enterPage(this);
     void this.load();
@@ -53,6 +59,7 @@ Page({
         narration: !auto && !!mix?.narration, captions: !auto && !!mix?.captions,
       };
       this.setData({
+        ...resumeBoard(draft),
         auto,
         brief: auto ? draft.prompt : "",
         script: auto ? "" : draft.prompt || "",
@@ -119,8 +126,11 @@ Page({
         features: mixState.features.filter((f) => (f.field !== "transcribe" || config.transcribe) && (f.field !== "arrange" || config.arrange)),
         transcribe, arrange, trim: d.trim && transcribe,
         count: Math.max(1, ...mixState.counts.filter((n) => n <= d.count && n <= (config.maxVariants || 1))),
+        planCount: config.distinctBatch && d.planCount <= (config.maxVariants || 1) ? d.planCount : 1,
         on: { ...d.on, transcribe, arrange },
         modelNames: voiceModels.map((m) => m.name),
+        planVoices: voiceModels[0]?.voices || [],
+        voiceOptions: ["无配音", ...(voiceModels[0]?.voices || [])],
         modelIndex,
         voices,
         voiceIndex: Math.max(0, voices.indexOf(d.selectedVoice)),
@@ -137,6 +147,7 @@ Page({
   },
   async restoreAssets(ids: string[]) {
     await restoreEditorAssets(this, ids, sourceFile);
+    if (!this.destroyed && this.data.plans.length) this.setData({planNames:fileNames(this.data)});
   },
   retryAssets() {
     void this.restoreAssets(this.restoreIds);
@@ -154,6 +165,7 @@ Page({
     undoRewrite(this);
   },
   option(e: WechatMiniprogram.TouchEvent) {
+    if (this.data.planning || (this.data.plans.length && this.data.busy)) return;
     this.setData({
       [e.currentTarget.dataset.field]: e.currentTarget.dataset.value,
     });
@@ -161,6 +173,7 @@ Page({
   // Settings are local and always adjustable; only actions that need the
   // mix service (adding files, uploading music, starting) say it is not open.
   toggle(e: WechatMiniprogram.CustomEvent<{ value: boolean }>) {
+    if (this.data.planning) return;
     const field = e.currentTarget.dataset.field;
     if (field.startsWith("auto")) this.setData({ [field]: e.detail.value });
     else this.setFeature(field, e.detail.value);
@@ -205,10 +218,11 @@ Page({
     this.setData({ musicId: "", musicIssue: "", musicLabel: mixState.musicLabel, musicVolume: this.data.auto ? 0 : this.data.musicVolume });
   },
   async add() {
+    if (this.data.planning) return;
     if (!this.closed()) await addAssets(this);
   },
   remove(e: WechatMiniprogram.TouchEvent) {
-    if (this.data.uploading) return;
+    if (this.data.uploading || this.data.planning) return;
     this.setData({
       assets: this.data.assets.filter(
         (a: Row<Asset>) => a.id !== e.currentTarget.dataset.id,
@@ -216,6 +230,7 @@ Page({
     });
   },
   async uploadMusic() {
+    if (this.data.planning) return;
     if (!this.closed()) await uploadMusic(this);
   },
   hot() {
@@ -223,5 +238,12 @@ Page({
   },
   async generate() {
     await startMix(this);
+  },
+  previewPlans() {
+    return makeBoards(this, mixInput(this.data));
+  },
+  useScript() {
+    if (this.data.busy || this.data.rewriting) return;
+    this.setData({auto:true,choosing:true,brief:this.data.script || this.data.brief});
   },
 });
