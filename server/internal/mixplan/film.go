@@ -134,8 +134,11 @@ func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Fi
 			record("时间段重叠")
 			continue
 		}
-		if repair && (text != strings.TrimSpace(c.Text) || d != c.Seconds) {
-			record("已调整时长或文案")
+		if repair && text != strings.Join(strings.Fields(c.Text), " ") {
+			record("文案过长已缩短")
+		}
+		if repair && d != c.Seconds {
+			record("已调整时长")
 		}
 		seen[Pick{k, s}] = true
 		film.Scenes = append(film.Scenes, Scene{Clip: k, Start: start, End: end, Seconds: d, Text: text, Score: c.Score})

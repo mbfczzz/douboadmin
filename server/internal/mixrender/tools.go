@@ -26,6 +26,7 @@ type Tools struct {
 	CanZoom         bool // optional photo motion for automatic cuts
 	CanSeparate     bool // optional stereo spectral filter, independent of ordinary mixing
 	CanErase        bool // optional subtitle region repair
+	CanInspect      bool // optional black / freeze / silence checks of a finished cut
 	FFmpeg, FFprobe string
 	Font, FontsDir  string   // family and the directory holding its file
 	Missing         []string // empty: ready
@@ -55,6 +56,7 @@ func Find() Tools {
 	t.CanZoom = strings.Contains(filters, " zoompan ")
 	t.CanSeparate = strings.Contains(filters, " afftfilt ")
 	t.CanErase = strings.Contains(filters, " delogo ")
+	t.CanInspect = strings.Contains(filters, " blackdetect ") && strings.Contains(filters, " freezedetect ") && strings.Contains(filters, " silencedetect ")
 	for _, need := range []struct{ list, name, label string }{
 		{encoders, " libx264 ", "libx264 编码"}, {encoders, " aac ", "aac 编码"},
 		{filters, " xfade ", "xfade 滤镜"}, {filters, " acrossfade ", "acrossfade 滤镜"}, {filters, " subtitles ", "subtitles 滤镜（libass）"},

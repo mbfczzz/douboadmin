@@ -107,11 +107,18 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 			if s.picture {
 				fmt.Fprintf(&input, "素材%d 图片 镜头1：%s\n", i+1, clipRunes(s.said, lookPerShot))
 			} else {
-				fmt.Fprintf(&input, "素材%d 镜头%d %g–%g秒：%s\n", i+1, k+1, s.Start, s.End, clipRunes(s.visual(), lookPerShot))
+				line := clipRunes(s.visual(), lookPerShot)
+				if s.camera != "" { // 景别 and camera move help pick close-ups and openings
+					line += "（" + clipRunes(s.camera, 20) + "）"
+				}
+				fmt.Fprintf(&input, "素材%d 镜头%d %g–%g秒：%s\n", i+1, k+1, s.Start, s.End, line)
 				if s.speech != "" {
 					fmt.Fprintf(&input, "对白记录：%s\n", clipRunes(s.speech, lookPerShot))
 				}
 			}
+		}
+		if hint := usedHint(p.used(ctx, j, id)); hint != "" && !c.Image {
+			fmt.Fprintf(&input, "素材%d 近期成片已用过：%s，同样合适时优先选其他片段。\n", i+1, hint)
 		}
 		clips[i] = c
 	}
@@ -131,7 +138,10 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		input.WriteString(preview.direction + "\n")
 		system += "\n为每个镜头标注用途，在 JSON 最外层加 roles 数字数组，与 cuts 逐项对齐。1 开场、2 展示、3 细节、4 反馈、5 收尾。尊重指定分组。"
 	}
-	plans := filmAttempts{goal: required}
+	plans := filmAttempts{goal: required, shots: shots}
+	if skipped := unusable(clips, shots, j.Input.Assets); skipped != "" {
+		plans.notes = append(plans.notes, skipped)
+	}
 	reviewing := false
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
@@ -157,22 +167,31 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		if preview == nil {
 			if reviewing && approvedFilm(reply) {
 				plans.notes = append(plans.notes, "AI 审片通过")
+				plans.approved = true
 				break
 			}
-			if plans.consider(reply, clips, j.Input.Duration, voices, attempt+1) {
-				if reviewing {
+			verdict, feedback := plans.consider(reply, clips, j.Input.Duration, voices, attempt+1)
+			switch {
+			case verdict == filmAccept && reviewing:
+				if plans.bestAttempt == attempt+1 {
 					plans.notes = append(plans.notes, "已采用审片后的方案")
+				} else {
+					plans.notes = append(plans.notes, "审片方案问题更多，保留初稿")
 				}
-				if attempt == 0 && goal > 1 {
-					reviewing = true
-					input.WriteString(reviewGuide)
-					input.WriteString(reviewDraft(reply, plans.best))
-					continue
+			case verdict == filmReview || verdict == filmAccept && attempt == 0 && goal > 1:
+				// The review sees the draft itself, and the rule issues if any.
+				reviewing = true
+				input.WriteString(reviewGuide)
+				input.WriteString(reviewDraft(reply, plans.best))
+				if feedback != "" {
+					fmt.Fprintf(&input, "\n规则检查发现：%s。请逐条修正后输出完整时间线。\n", feedback)
 				}
-				break
+				continue
+			case verdict == filmRetry:
+				fmt.Fprintf(&input, "方案检查：%s。请修正后重新输出完整方案。\n", feedback)
+				continue
 			}
-			fmt.Fprintf(&input, "方案检查：%s。请修正后重新输出完整方案。\n", plans.notes[len(plans.notes)-1])
-			continue
+			break
 		}
 		// Preview roles correspond one-to-one with cuts, never drop or reorder them.
 		draft, ok := decodeFilm(reply, false)

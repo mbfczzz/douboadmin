@@ -106,7 +106,7 @@ func (p *Mix) describe(ctx context.Context, j core.Job) map[int][]mixplanShot {
 				found = append(found, mixplanShot{
 					Shot:  mixplan.Shot{Start: s.Start, End: s.End, Score: 5},
 					said:  strings.Join(nonEmpty(scene, s.Speech), "，"),
-					scene: scene, facts: facts, speech: speech,
+					scene: scene, facts: facts, speech: speech, camera: s.Camera,
 				})
 			}
 			if len(found) > lookShots {
@@ -165,7 +165,8 @@ type mixplanShot struct {
 	mixplan.Shot
 	said                 string
 	scene, facts, speech string
-	picture              bool // a picture's one "shot"
+	camera               string // 景别 and camera move: told to the director only, never a caption
+	picture              bool   // a picture's one "shot"
 }
 
 // scores reads the scorer's reply strictly: a video's scores are used only

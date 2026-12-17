@@ -42,6 +42,9 @@ func (t Tools) Render(ctx context.Context, j Job, out string) (float64, error) {
 	if len(j.Pieces) == 0 {
 		return 0, fmt.Errorf("没有可用的素材片段")
 	}
+	if j.Style == "auto" && j.CutDuration == 0 { // as the worker does for a film
+		j.CutDuration = mixplan.Round(mixplan.Length(j.Pieces, 0))
+	}
 	segs, lengths := make([]string, len(j.Pieces)), make([]float64, len(j.Pieces))
 	for i, p := range j.Pieces {
 		segs[i] = filepath.Join(j.Dir, fmt.Sprintf("seg%03d.mp4", i))
@@ -94,7 +97,13 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 	if err := t.run(ctx, finalArgs(j, segs, lengths, total, subs, t.FontsDir, out)...); err != nil {
 		return 0, err
 	}
-	return t.Duration(ctx, out)
+	got, err := t.Duration(ctx, out)
+	// The container may report a few AAC frames of padding past the -t
+	// limit: the cut shows exactly total seconds and is billed on them.
+	if err == nil && got > total && got-total < 0.1 {
+		got = total
+	}
+	return got, err
 }
 
 // segmentArgs makes one piece a uniform segment: the frame filled (cropped,
@@ -188,13 +197,23 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 			fmt.Sprintf("[base][logo]overlay=main_w-overlay_w-%d:%d:repeatlast=1[vout]", pad, pad))
 		next++
 	}
+	// A film ducks its music under the 配音 (smoothly back up after each line)
+	// and limits the final mix so loud parts never clip.
+	film := j.Style == "auto" && j.Narration != "" && j.Music != ""
 	if j.Narration != "" {
 		args = append(args, "-i", j.Narration)
 		tempo := ""
 		if j.NarrationSpeed > 1 {
 			tempo = "atempo=" + num(j.NarrationSpeed) + ","
 		}
-		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,%satrim=0:%s,asetpts=PTS-STARTPTS[nar]", next, tempo, num(total)))
+		label := "[nar]"
+		if film {
+			label = "[narall]"
+		}
+		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,%satrim=0:%s,asetpts=PTS-STARTPTS%s", next, tempo, num(total), label))
+		if film {
+			graph = append(graph, "[narall]asplit=2[nar][key]", "[key]apad[keyp]")
+		}
 		mix, next = append(mix, "[nar]"), next+1
 		if j.KeepOriginal {
 			graph = append(graph, "[ac]volume=0.35[acq]")
@@ -204,14 +223,25 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 	if j.Music != "" {
 		args = append(args, "-stream_loop", "-1", "-i", j.Music)
 		fadeOut := math.Min(2, total/4)
-		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,atrim=0:%s,asetpts=PTS-STARTPTS,volume=%s,afade=t=out:st=%s:d=%s[mus]",
-			next, num(total), num(math.Max(0, math.Min(1, j.MusicVolume))), num(math.Max(0, total-fadeOut)), num(fadeOut)))
+		label := "[mus]"
+		if film {
+			label = "[musraw]"
+		}
+		graph = append(graph, fmt.Sprintf("[%d:a]aresample=44100,atrim=0:%s,asetpts=PTS-STARTPTS,volume=%s,afade=t=out:st=%s:d=%s%s",
+			next, num(total), num(math.Max(0, math.Min(1, j.MusicVolume))), num(math.Max(0, total-fadeOut)), num(fadeOut), label))
+		if film {
+			graph = append(graph, "[musraw][keyp]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=450[mus]")
+		}
 		mix = append(mix, "[mus]")
 	}
 	if len(mix) == 1 {
 		graph = append(graph, mix[0]+"anull[aout]")
 	} else {
-		graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0[aout]", strings.Join(mix, ""), len(mix)))
+		limit := ""
+		if j.Style == "auto" {
+			limit = ",alimiter=limit=0.95:level=false"
+		}
+		graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0%s[aout]", strings.Join(mix, ""), len(mix), limit))
 	}
 	return append(args, "-filter_complex", strings.Join(graph, ";"), "-map", "[vout]", "-map", "[aout]", "-t", num(total),
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-threads", threads, "-pix_fmt", "yuv420p",

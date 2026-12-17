@@ -251,14 +251,12 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	if err := p.prepareCut(ctx, j, row, e, pieces, assets, &job); err != nil {
 		return "", err
 	}
-	run, cancel := context.WithTimeout(ctx, renderLimit+focusTime) // FFmpeg's own limit is in cut
-	defer cancel()
 	out := filepath.Join(dir, "mix.mp4")
 	var focus map[string][2]float64 // 主体裁切: decided once, kept with the result
 	if json.Unmarshal(e.MixFocus, &focus) != nil || focus == nil {
 		focus = make(map[string][2]float64)
 	}
-	seconds, err := p.cut(run, j, job, assets, pieces, newFocuser(focus), out)
+	seconds, err := p.cutChecked(ctx, j, job, assets, pieces, newFocuser(focus), out, &e) // each cut: renderLimit+focusTime
 	e.MixFocus = core.Data(focus)
 	var input *mixrender.InputError
 	switch {

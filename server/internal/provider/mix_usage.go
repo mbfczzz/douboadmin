@@ -20,7 +20,10 @@ type mixUse struct {
 	Spans [][2]float64 `json:"spans"`
 }
 
-const usesKept = 20 // the latest mixes of a video remembered
+const (
+	usesKept  = 20                  // the latest mixes of a video remembered
+	usesFresh = 30 * 24 * time.Hour // older ones no longer steer a new mix
+)
 
 func usageID(user, asset string) string { return core.Digest(user + "\x00" + asset)[:32] }
 
@@ -36,8 +39,12 @@ func (p *Mix) used(ctx context.Context, j core.Job, assetID string) [][2]float64
 	}
 	_ = json.Unmarshal(row.Data, &v)
 	out := [][2]float64{}
+	made := j.CreatedAt
+	if made.IsZero() { // a board preview, not a job: what is finished by now
+		made = time.Now()
+	}
 	for _, u := range v.Uses {
-		if u.Job != j.ID && !u.At.After(j.CreatedAt) {
+		if u.Job != j.ID && !u.At.After(made) && made.Sub(u.At) < usesFresh {
 			out = append(out, u.Spans...)
 		}
 	}

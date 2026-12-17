@@ -59,7 +59,7 @@ func TestPreviewUsesCachedShotsAndRendersOnlyConfirmedBoard(t *testing.T) {
 		}
 		return directorExample, nil
 	}
-	options, err := p.Preview(t.Context(), j, 3, []int{0, 1})
+	options, _, err := p.Preview(t.Context(), j, 3, []int{0, 1})
 	if err != nil || len(options) != 2 || r.renders != 0 || options[0].Board.Scenes[0].Role != 1 || options[1].Board.Scenes[0].Role != 2 {
 		t.Fatal(err, options)
 	}
@@ -88,14 +88,14 @@ func TestPreviewUsesCachedShotsAndRendersOnlyConfirmedBoard(t *testing.T) {
 
 func TestPreviewRevisionKeepsLocksAndRejectsNoOp(t *testing.T) {
 	p, _, r, j := filmFixture(t)
-	options, err := p.Preview(t.Context(), j, 1, nil)
+	options, _, err := p.Preview(t.Context(), j, 1, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	board := options[0].Board
 	board.Scenes[0].Locked = true
 	j.Input.Mix.Board = &board
-	if _, err = p.Preview(t.Context(), j, 1, nil); err == nil {
+	if _, _, err = p.Preview(t.Context(), j, 1, nil); err == nil {
 		t.Fatal("unchanged plan returned as new")
 	}
 	p.Ask = func(_ context.Context, _, prompt string) (string, error) {
@@ -105,7 +105,7 @@ func TestPreviewRevisionKeepsLocksAndRejectsNoOp(t *testing.T) {
 		changed := strings.Replace(directorExample, "一杯奶茶", "改了开场", 1)
 		return strings.Replace(changed, "就在这儿", "到店看看", 1), nil
 	}
-	edited, err := p.Preview(t.Context(), j, 1, nil)
+	edited, _, err := p.Preview(t.Context(), j, 1, nil)
 	if err != nil || edited[0].Board.Scenes[0] != board.Scenes[0] ||
 		edited[0].Board.Scenes[2].Text != "到店看看" || r.renders != 0 {
 		t.Fatal(edited, err)

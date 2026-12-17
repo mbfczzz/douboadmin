@@ -8,7 +8,7 @@ export type Option = { board: MixBoard; voice: string; name: string; selected: b
 export const boardState = {
   plans: [] as Option[], plan: 0, planCount: 1, planTotal: 0, choosing: false, change: "",
   preset: 0, groupNames: ["自动", "开场", "展示", "细节", "反馈", "收尾"], roles: {} as Record<string, number>,
-  presets: ["自由发挥", "探店宣传", "商品带货", "门店引流", "产品介绍", "真人口播", "旅行记录"],
+  presets: ["自由发挥", "探店宣传", "商品带货", "门店引流", "产品介绍", "真人口播", "旅行记录", "种草分享", "服装穿搭", "美食探店", "质感氛围", "快剪卡点"],
   planAssets: [] as string[], planNames: [] as string[], planVoices: [] as string[], picked: 0, planning: false,
   spans: [] as string[], planOwner: "", voiceOptions: [] as string[],
 };
@@ -16,7 +16,10 @@ const briefs = ["", "探店宣传，从招牌特色切入，交代环境、体�
   "商品带货，前三秒展示效果，再给使用场景、细节和购买理由。",
   "门店引流，先给招牌服务，再展示过程和真实环境，结尾邀请到店。",
   "产品介绍，围绕核心用途、操作和细节展开。",
-  "真人口播，优先保留原话，按语义衔接镜头。", "旅行记录，以标志性风景开场，串联路线与感受。"];
+  "真人口播，优先保留原话，按语义衔接镜头。", "旅行记录，以标志性风景开场，串联路线与感受。",
+  "种草分享，从真实使用场景和细节引起兴趣，不夸大效果。", "服装穿搭，区分不同款式，突出版型、领口、腰线和上身效果。",
+  "美食探店，先给最诱人的特写，再交代制作过程和环境。", "质感氛围，用长镜和舒缓节奏突出光影、材质和情绪，弱化营销。",
+  "快剪卡点，短镜头快切，跟随音乐节奏，开头直接给最强画面。"];
 
 export const fileNames = (d: Page["data"]) => d.assets.map((a,i)=> (i+1)+" · "+(a.data.name || (a.isImage ? "图片" : "视频")));
 
@@ -66,7 +69,7 @@ export async function makeBoards(page: Page, base: Input) {
   const groups = d.assets.map(a => d.roles[a.id] || 0);
   page.setData({ planning: true });
   try {
-    const { versions } = await request<{versions: Option[]}>("/mix/boards", "POST", { input, count, groups });
+    const { versions, notice } = await request<{versions: Option[]; notice?: string}>("/mix/boards", "POST", { input, count, groups });
     if (!page.visible || page.destroyed || rev !== page.revision || owner && owner !== sessionUserId()) return;
     if (!d.auto || JSON.stringify(d.assets.map(a => a.id)) !== JSON.stringify(base.assets)) return;
     if (!versions?.length) throw new Error("没有可用的分镜，请调整素材");
@@ -77,6 +80,7 @@ export async function makeBoards(page: Page, base: Input) {
     } else {
       const plans = versions.map(p => ({ ...p, selected: true }));
       page.setData({ ...present(plans), planNames: fileNames(d), planAssets: base.assets, planOwner: sessionUserId() });
+      if (notice) wx.showToast({ title: notice, icon: "none", duration: 3000 }); // fewer versions than asked: why
     }
     wx.pageScrollTo?.({ scrollTop: 0, duration: 180 });
   } catch (e) {

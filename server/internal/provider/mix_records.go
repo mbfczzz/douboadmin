@@ -29,7 +29,7 @@ func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Ex
 		if err := recordLength(tx, j, seconds); err != nil {
 			return err
 		}
-		e.Phase, e.Note, e.Result = "succeeded", "", result
+		e.Phase, e.Note, e.Result = "succeeded", checkNote(e.Note), result
 		_, err := tx.Put("executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
 		return err
 	})
@@ -137,7 +137,7 @@ func (p *Mix) fetch(ctx context.Context, j core.Job, id, dir string, kinds ...st
 // pieces cut, then removed: one original on disk at most), and joins them.
 // Fetching and FFmpeg have renderLimit, besides the time spent placing
 // subjects (ctx allows renderLimit+focusTime).
-func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []media.MixAsset, pieces []mixplan.Piece, focus *focuser, out string) (float64, error) {
+func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []media.MixAsset, pieces []mixplan.Piece, focus *focuser, out string) (seconds, made float64, err error) {
 	segs, lengths := make([]string, len(pieces)), make([]float64, len(pieces))
 	started := time.Now()
 	limited := func() (context.Context, context.CancelFunc) {
@@ -168,21 +168,25 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 				path, temp, err = p.Media.MixFetch(fetch, a, job.Dir)
 				cancel()
 				if err != nil {
-					return 0, fmt.Errorf("%w：%v", errMaterialGone, err)
+					return 0, 0, fmt.Errorf("%w：%v", errMaterialGone, err)
 				}
 			}
 			job.PullBack = pullBack[k]
+			if job.Director { // not a confirmed board: its cuts stay exactly as approved
+				piece = p.skipDark(ctx, path, piece)
+				pieces[k].In, pieces[k].Out = piece.In, piece.Out // cover and 跨任务去重 see the real cut
+			}
 			piece.Focus = p.focus(ctx, job, path, piece, key, focus)
 			piece.Clip.Path, segs[k] = path, filepath.Join(job.Dir, fmt.Sprintf("seg%03d.mp4", k))
 			seg, cancel := limited()
 			d, err := p.Renderer.Segment(seg, piece, job, segs[k])
 			cancel()
 			if err != nil {
-				return 0, err
+				return 0, 0, err
 			}
 			lengths[k] = d
 			if j.Input.Mix.Style == core.AutoFilm && d+0.12 < piece.Seconds() {
-				return 0, &mixrender.InputError{Cause: "素材实际时长短于选中的镜头"}
+				return 0, 0, &mixrender.InputError{Cause: "素材实际时长短于选中的镜头"}
 			}
 		}
 		if temp {
@@ -192,7 +196,16 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 	}
 	join, cancel := limited()
 	defer cancel()
-	return p.Renderer.Join(join, job, segs, lengths, out)
+	// made: what the segments as measured add up to (the cut Join makes).
+	for _, d := range lengths {
+		made += d
+	}
+	made -= mixplan.Styles[job.Style].Fade * float64(max(0, len(lengths)-1))
+	if job.CutDuration > 0 {
+		made = min(made, job.CutDuration)
+	}
+	seconds, err = p.Renderer.Join(join, job, segs, lengths, out)
+	return seconds, made, err
 }
 
 // mixSeed: the job's own arrangement, the same every time it renders.

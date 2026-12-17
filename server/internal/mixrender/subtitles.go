@@ -14,16 +14,12 @@ import (
 // frame, in their style: white with a dark outline (classic, the default),
 // white on a dark box (box), or large yellow with a thick outline (bold).
 func writeASS(path, font, style string, caps []mixplan.Caption, width, height int, track *core.SubtitleTrack) error {
-	size, margin := height*45/1000, height*12/100
-	if width < height { // portrait: the frame is narrow, lines wrap sooner
-		size = width * 65 / 1000
-	}
+	size, margin := captionSize(width, height, style), height*12/100
 	primary, edge, border, outline := "&H00FFFFFF", "&H00000000", 1, max(2, size/14)
 	switch style {
 	case "box":
 		edge, border, outline = "&H80000000", 3, max(4, size/5)
 	case "bold":
-		size = size * 5 / 4
 		primary, outline = "&H0000D8FF", max(3, size/9)
 	}
 	align := 2
@@ -50,8 +46,9 @@ func writeASS(path, font, style string, caps []mixplan.Caption, width, height in
 	if style == "director" {
 		effect = `{\fad(85,65)\fscx96\fscy96\t(0,130,\fscx100\fscy100)}`
 	}
+	fit := perLine(width, size)
 	for _, c := range caps {
-		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), effect+assText(c.Text))
+		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), effect+wrapCaption(assText(c.Text), fit))
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o600)
 }

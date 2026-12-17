@@ -149,19 +149,20 @@ type previewDraft struct {
 }
 
 // A single analysis pass feeds all versions. No TTS, render or job on preview.
-func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) ([]BoardOption, error) {
+// short says why fewer versions than asked came back (too close to one).
+func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) (out []BoardOption, short string, err error) {
 	if count < 1 || count > len(angles) || j.Input.Mix == nil || p.Ask == nil {
-		return nil, errors.New("请检查分镜参数")
+		return nil, "", errors.New("请检查分镜参数")
 	}
 	previous := j.Input.Mix.Board
 	clips, err := p.MixClips(ctx, j.UserID, j.Input)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	shots := p.describe(ctx, j)
 	base := ""
-	var out []BoardOption
 	var plans []mixplan.Board
+	reasons := map[string]bool{}
 	if previous != nil {
 		ref, _ := json.Marshal(previous.Scenes)
 		base += "\n请按修改要求调整以下旧分镜。asset 为素材编号。保留 locked=true 的位置、文案和时间，不要重复使用同一片段。\n" + string(ref)
@@ -176,6 +177,7 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 		f, err := p.compose(ctx, j, shots, &draft)
 		roles := draft.roles
 		if err != nil {
+			reasons["方案无效"] = true
 			continue
 		}
 		b := mixplan.FromFilm(f)
@@ -199,9 +201,16 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 		}
 		film, err := b.Film(clips, j.Input.Duration)
 		if err != nil {
+			reasons["方案无效"] = true
 			continue
 		}
-		if err = mixplan.CompareBoards(plans, b, j.Input.Mix.Narration || j.Input.Mix.Captions); err != nil {
+		withScript := j.Input.Mix.Narration || j.Input.Mix.Captions
+		if err = mixplan.CompareBoards(plans, b, withScript); err != nil {
+			reasons[map[bool]string{true: "文案相近", false: "画面重复"}[strings.Contains(err.Error(), "文案")]] = true
+			continue
+		}
+		if why := mixplan.Distinct(plans, b, withScript); why != "" {
+			reasons[why] = true
 			continue
 		}
 		plans = append(plans, b)
@@ -209,7 +218,16 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 		used = append(used, fmt.Sprintf("素材%d开场，%s", b.Scenes[0].Asset, clipRunes(film.Script(), 90)))
 	}
 	if len(out) == 0 {
-		return nil, errors.New("暂无可用的新分镜，请减少锁定镜头、补充素材或调整创作要求")
+		return nil, "", errors.New("暂无可用的新分镜，请减少锁定镜头、补充素材或调整创作要求")
 	}
-	return out, nil
+	if len(out) < count && len(reasons) > 0 {
+		var why []string
+		for _, r := range []string{"画面重复", "开场相同", "镜头顺序相同", "文案相近", "方案无效"} {
+			if reasons[r] {
+				why = append(why, r)
+			}
+		}
+		short = fmt.Sprintf("只生成%d版：其余%s", len(out), strings.Join(why, "、"))
+	}
+	return out, short, nil
 }

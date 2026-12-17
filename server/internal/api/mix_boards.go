@@ -119,7 +119,7 @@ func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
 	defer cancel()
-	plans, err := a.boardPlanner().Preview(ctx, core.Job{UserID: user, Input: in}, v.Count, v.Groups)
+	plans, short, err := a.boardPlanner().Preview(ctx, core.Job{UserID: user, Input: in}, v.Count, v.Groups)
 	if err != nil {
 		fail(w, 422, err.Error())
 		return
@@ -134,7 +134,11 @@ func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "请调整创作要求后重试")
 		return
 	}
-	reply(w, 200, map[string]any{"versions": plans})
+	body := map[string]any{"versions": plans}
+	if short != "" { // fewer versions than asked: why (older clients ignore it)
+		body["notice"] = short
+	}
+	reply(w, 200, body)
 }
 
 // Check the selected versions before quoting. Real source cuts are compared

@@ -11,22 +11,37 @@ import (
 // Keep the best usable draft while asking once for a complete replacement.
 type filmAttempts struct {
 	goal        int
+	shots       map[int][]mixplanShot
 	best        mixplan.Film
 	bestAttempt int
+	bestIssues  int
+	repaired    bool // the kept plan was corrected locally (cuts dropped, lines shortened)
+	approved    bool // the reviewer passed the first draft
 	complete    bool
 	notes       []string
 }
 
-func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, voices []string, attempt int) bool {
+type filmVerdict int
+
+const (
+	filmRetry  filmVerdict = iota // invalid or incomplete: ask again, saying why
+	filmReview                    // a complete first draft with rule issues: review it with them
+	filmAccept
+)
+
+// consider keeps the best draft so far and says what to do next; feedback
+// is everything wrong with this draft (repairs and rule issues), for the
+// next request.
+func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, voices []string, attempt int) (filmVerdict, string) {
 	draft, ok := decodeFilm(reply, true)
 	if !ok {
 		a.notes = append(a.notes, fmt.Sprintf("第%d次方案JSON无效", attempt))
-		return false
+		return filmRetry, "上次输出不是有效的 JSON"
 	}
 	f, reason := mixplan.Repair(clips, draft.Cuts, float64(limit))
 	if issue := coverageIssue(f, a.goal); issue != "" {
 		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, issue))
-		return false
+		return filmRetry, issue
 	}
 	if len(voices) > 0 && (draft.Voice < 0 || draft.Voice > len(voices)) {
 		reason = strings.Trim(reason+"、音色编号越界", "、")
@@ -40,11 +55,47 @@ func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, v
 		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, reason))
 	}
 	complete := len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts)
-	if complete || !a.complete && f.Duration() > a.best.Duration() {
-		a.complete = complete
+	issues := append(filmIssues(f, clips, a.shots, a.goal), shortened(reason)...)
+	// A later draft replaces an earlier complete one only if it is no worse
+	// by the rule checks: a review that adds problems keeps the first draft.
+	if complete && (!a.complete || len(issues) <= a.bestIssues) || !a.complete && !complete && f.Duration() > a.best.Duration() {
+		a.complete, a.bestIssues, a.repaired = complete, len(issues), substantial(reason)
 		a.best, a.bestAttempt = f, attempt
 	}
-	return complete
+	if len(issues) > 0 {
+		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, strings.Join(issues, "；")))
+	}
+	feedback := strings.Join(append(nonEmpty(reason), issues...), "；")
+	switch {
+	case !complete:
+		return filmRetry, feedback
+	case len(issues) > 0 && attempt == 1:
+		return filmReview, strings.Join(issues, "；")
+	default:
+		return filmAccept, ""
+	}
+}
+
+// shortened turns the repair's shortened lines into a request to rewrite them.
+func shortened(reason string) []string {
+	var out []string
+	for _, part := range strings.Split(reason, "、") {
+		if n, ok := strings.CutSuffix(part, "文案过长已缩短"); ok {
+			out = append(out, n+"文案过长被截短，请改写成更短的完整句")
+		}
+	}
+	return out
+}
+
+// substantial: the repair changed more than durations (cuts dropped, lines
+// shortened, a voice replaced).
+func substantial(reason string) bool {
+	for _, part := range strings.Split(reason, "、") {
+		if part != "" && !strings.HasSuffix(part, "已调整时长") {
+			return true
+		}
+	}
+	return false
 }
 
 // Round-robin across distinct analyzed sources. Don't invent a caption,
@@ -103,15 +154,34 @@ func (a *filmAttempts) finish(p *Mix, j core.Job, clips []mixplan.Clip, shots ma
 				}
 			}
 		}
-		a.notes = append(a.notes, "已使用本地混剪")
-	} else if len(a.notes) > 0 {
-		a.notes = append(a.notes, fmt.Sprintf("采用第%d次方案的%d个镜头", a.bestAttempt, len(f.Scenes)))
+		a.notes = append(a.notes, "已使用本地混剪", "结果：本地兜底")
+	} else {
+		if len(a.notes) > 0 {
+			a.notes = append(a.notes, fmt.Sprintf("采用第%d次方案的%d个镜头", a.bestAttempt, len(f.Scenes)))
+		}
+		a.notes = append(a.notes, "结果："+a.outcome())
 	}
 	if j.Input.Mix.Music != "" || j.Input.Mix.MusicVolume <= 0 || p.soundtrack(f.Mood) == "" {
 		f.Mood = ""
 	}
 	f.PlanningNote = strings.Join(a.notes, "；")
 	return f, nil
+}
+
+// outcome tells administrators how the kept plan came about.
+func (a *filmAttempts) outcome() string {
+	switch {
+	case a.repaired || !a.complete:
+		return "局部修正"
+	case a.bestIssues > 0:
+		return "仍有诊断问题"
+	case a.approved:
+		return "模型通过（审片确认）"
+	case a.bestAttempt > 1:
+		return "重排"
+	default:
+		return "模型通过"
+	}
 }
 
 // Parse automatic cuts individually: a malformed field in one shot should
