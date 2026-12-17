@@ -1,6 +1,7 @@
 package mixplan
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -28,9 +29,10 @@ type Scene struct {
 // Film is persisted before requesting narration. Every retry uses the same
 // clips, words and voice, even if the video-analysis cache has changed.
 type Film struct {
-	Scenes []Scene
-	Voice  string
-	Mood   string
+	PlanningNote string `json:"planningNote,omitempty"`
+	Scenes       []Scene
+	Voice        string
+	Mood         string
 }
 
 const maxFilmScenes = 24
@@ -68,12 +70,39 @@ func (f Film) Valid(assets, limit int) bool {
 // Sequence respects the director's order. Never fill unused time from an
 // unselected source or let a long low-quality video displace a short one.
 func Sequence(clips []Clip, choices []Selection, limit float64) Film {
+	film, _ := sequence(clips, choices, limit, false)
+	return film
+}
+
+func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Film, []string) {
+	var issues []string
 	var film Film
 	seen := map[Pick]bool{}
-	for _, c := range choices {
+	for i, c := range choices {
 		k, s := c.Asset-1, c.Shot-1
-		if k < 0 || k >= len(clips) || s < 0 || s >= len(clips[k].Shots) || seen[Pick{k, s}] ||
-			c.Score < 4 || c.Score > 10 || c.Seconds <= 0 || c.Offset < 0 {
+		record := func(reason string) {
+			if repair && len(issues) < 4 {
+				issues = append(issues, fmt.Sprintf("第%d段%s", i+1, reason))
+			}
+		}
+		if c == (Selection{}) {
+			record("镜头字段缺失或格式错误")
+			continue
+		}
+		if k < 0 || k >= len(clips) || s < 0 || s >= len(clips[k].Shots) {
+			record("镜头编号越界")
+			continue
+		}
+		if seen[Pick{k, s}] {
+			record("镜头重复")
+			continue
+		}
+		if c.Score < 4 || c.Score > 10 {
+			record("评分不在4至10之间")
+			continue
+		}
+		if c.Seconds <= 0 || c.Offset < 0 {
+			record("时长或偏移无效")
 			continue
 		}
 		clip := clips[k]
@@ -84,23 +113,41 @@ func Sequence(clips []Clip, choices []Selection, limit float64) Film {
 		} else if clip.Seconds > 0 {
 			end = math.Min(clip.Seconds, end)
 		}
-		// FFmpeg receives milliseconds. Round both source boundaries
-		// inward once so fractional offsets never accumulate across cuts.
+		// Round inward to millisecond boundaries before fitting text.
 		start = math.Ceil(start*1000-1e-8) / 1000
 		end = math.Floor(end*1000+1e-8) / 1000
-		d := Round(math.Min(limit, math.Min(end-start, c.Seconds)))
+		available := math.Min(limit, end-start)
+		d := Round(math.Min(available, c.Seconds))
 		text := strings.TrimSpace(c.Text)
-		if d < 1 || !validLine(text, d) || overlaps(film.Scenes, k, start, end) {
+		if repair && available >= 1 {
+			d, text = fitLine(text, d, available)
+		}
+		if d < 1 {
+			record("可用时长不足1秒")
 			continue
+		}
+		if !validLine(text, d) {
+			record("文案为空或超长")
+			continue
+		}
+		if overlaps(film.Scenes, k, start, end) {
+			record("时间段重叠")
+			continue
+		}
+		if repair && (text != strings.TrimSpace(c.Text) || d != c.Seconds) {
+			record("已调整时长或文案")
 		}
 		seen[Pick{k, s}] = true
 		film.Scenes = append(film.Scenes, Scene{Clip: k, Start: start, End: end, Seconds: d, Text: text, Score: c.Score})
 		limit = Round(limit - d)
 		if limit < 1 || len(film.Scenes) >= maxFilmScenes {
+			if i+1 < len(choices) {
+				record("后达到时长或镜头数限制")
+			}
 			break
 		}
 	}
-	return film
+	return film, issues
 }
 
 func (f Film) Script() string {

@@ -140,6 +140,12 @@ func (a *Server) generationDetail(w http.ResponseWriter, r *http.Request, user s
 	if row, e := a.Store.Get(r.Context(), "executions", j.ID); e == nil {
 		var x provider.Execution
 		if json.Unmarshal(row.Data, &x) == nil {
+			if j.Input.Kind == "mix" && j.Input.Mix != nil && j.Input.Mix.Style == core.AutoFilm {
+				var plan struct{ PlanningNote string }
+				if json.Unmarshal(x.MixPicks, &plan) == nil && plan.PlanningNote != "" {
+					x.Note = strings.Trim(x.Note+"；"+plan.PlanningNote, "；")
+				}
+			}
 			exec = &genExecution{x.Phase, x.TaskID, x.ModelKey, x.Note, x.ErrorCause, x.StartedAt}
 		}
 	} else if !errors.Is(e, core.ErrNotFound) {

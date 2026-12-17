@@ -20,12 +20,21 @@ const directorExample = `{"voice":2,"mood":"warm","cuts":[
 ]}`
 
 func filmFixture(t *testing.T) (*Mix, *store.Memory, *fakeRenderer, core.Job) {
+	return filmWithOptions(t, 30, true)
+}
+
+func filmWithOptions(t *testing.T, duration int, narrate bool) (*Mix, *store.Memory, *fakeRenderer, core.Job) {
+	t.Helper()
 	p, s, r, _, _ := lookFixture(t, "")
-	j := claimMix(t, s, core.JobInput{
+	in := core.JobInput{
 		Kind: "mix", Model: core.MixModelID, Prompt: "先给饮品特写", Assets: []string{"v", "p"},
-		Duration: 30, Ratio: "9:16", Resolution: "720p", Voice: "女声",
+		Duration: duration, Ratio: "9:16", Resolution: "720p", Voice: "女声",
 		Mix: &core.MixInput{Style: core.AutoFilm, Narration: true, TTSModel: "tts", Captions: true, KeepOriginalAudio: true, MusicVolume: 0.3},
-	})
+	}
+	if !narrate {
+		in.Prompt, in.Voice, in.Mix.TTSModel, in.Mix.Narration = "", "", "", false
+	}
+	j := claimPricedMix(t, s, in, int64(duration)*100)
 	r.cut = map[string]mixplan.Piece{}
 	r.voice = 8
 	r.produced = 9
@@ -113,7 +122,7 @@ func TestFilmNeverNarratesRejectedOrUnusablePlans(t *testing.T) {
 		p.RiskyScript = func(context.Context, string, string) bool { return unsafe }
 		if !unsafe {
 			p.Ask = func(context.Context, string, string) (string, error) {
-				return strings.Replace(directorExample, "\"asset\":2", "\"asset\":8", 1), nil
+				return "", errors.New("director unavailable")
 			}
 		}
 		p.Narrate = func(context.Context, core.Job) (string, error) { t.Fatal("unexpected TTS"); return "", nil }

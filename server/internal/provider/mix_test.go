@@ -23,6 +23,11 @@ func mixJob(t *testing.T, s *store.Memory) core.Job {
 
 func claimMix(t *testing.T, s *store.Memory, in core.JobInput) core.Job {
 	t.Helper()
+	return claimPricedMix(t, s, in, 3000)
+}
+
+func claimPricedMix(t *testing.T, s *store.Memory, in core.JobInput, units int64) core.Job {
+	t.Helper()
 	if err := s.Atomic(t.Context(), func(tx store.Transaction) error {
 		_, e := store.ApplyFunds(tx, core.LedgerEntry{UserID: "u", Reference: "seed", Kind: "admin_adjust", AvailableDelta: 100000})
 		return e
@@ -30,7 +35,7 @@ func claimMix(t *testing.T, s *store.Memory, in core.JobInput) core.Job {
 		t.Fatal(err)
 	}
 	j := core.NewJob("u", core.NewID(), in)
-	j.CostUnits = 3000
+	j.CostUnits = units
 	if _, err := s.CreateJob(t.Context(), j); err != nil {
 		t.Fatal(err)
 	}

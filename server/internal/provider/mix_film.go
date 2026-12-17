@@ -24,6 +24,7 @@ type filmReply struct {
 	Voice int
 	Mood  string
 	Cuts  []mixplan.Selection
+	Roles []int
 }
 
 var filmMoods = []string{"warm", "bright", "calm", "pulse"}
@@ -115,6 +116,7 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 	if roles != nil {
 		system += "\n为每个镜头标注用途，在 JSON 最外层加 roles 数字数组，与 cuts 逐项对齐。1 开场、2 展示、3 细节、4 反馈、5 收尾。尊重指定分组。"
 	}
+	var plans filmAttempts
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
 			return empty, ctx.Err()
@@ -126,29 +128,38 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		}
 		reply, err := p.Ask(ctx, system, input.String())
 		if err != nil && !errors.Is(err, ErrAskTruncated) {
+			if roles == nil && len(plans.best.Scenes) > 0 && ctx.Err() == nil && !errors.Is(err, ErrPending) {
+				plans.notes = append(plans.notes, "第二次请求出错")
+				break
+			}
 			return empty, err
 		}
-		var draft filmReply
-		first, last := strings.IndexByte(reply, '{'), strings.LastIndexByte(reply, '}')
-		if first >= 0 && last > first && json.Unmarshal([]byte(reply[first:last+1]), &draft) == nil {
+		if roles == nil {
+			if plans.consider(reply, clips, j.Input.Duration, voices, attempt+1) {
+				break
+			}
+			fmt.Fprintf(&input, "方案检查：%s。请修正后重新输出完整方案。\n", plans.notes[len(plans.notes)-1])
+			continue
+		}
+		// Preview roles correspond one-to-one with cuts, never drop or reorder them.
+		draft, ok := decodeFilm(reply, false)
+		if ok && (len(voices) == 0 || draft.Voice >= 0 && draft.Voice <= len(voices)) {
 			f := mixplan.Sequence(clips, draft.Cuts, float64(j.Input.Duration))
-			if len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts) && (len(voices) == 0 || draft.Voice >= 0 && draft.Voice <= len(voices)) {
+			if len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts) {
 				if draft.Voice > 0 && draft.Voice <= len(voices) {
 					f.Voice = voices[draft.Voice-1]
 				}
 				if mix.Music == "" && mix.MusicVolume > 0 && p.soundtrack(draft.Mood) != "" {
 					f.Mood = draft.Mood
 				}
-				if roles != nil {
-					var tags struct{ Roles []int }
-					if json.Unmarshal([]byte(reply[first:last+1]), &tags) == nil {
-						*roles = tags.Roles
-					}
-				}
+				*roles = draft.Roles
 				return f, nil
 			}
 		}
 		input.WriteString("上次方案无效，请重新检查镜头编号、时间范围、文案长度和重复片段，减少镜头数量。\n")
+	}
+	if roles == nil {
+		return plans.finish(p, j, clips, shots, voices)
 	}
 	return empty, errors.New("无法按素材生成可用的剪辑方案")
 }

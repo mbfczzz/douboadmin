@@ -25,6 +25,7 @@ func (filmFiles) MixInputURL(context.Context, media.MixAsset) (string, error) {
 // real FFmpeg path can be tested without sending user media or paying for TTS.
 func TestFilmRealRender(t *testing.T) {
 	t.Run("long read", func(t *testing.T) { renderFilmFixture(t, 10, 9) })
+	t.Run("local fallback", func(t *testing.T) { renderFilmFixture(t, 0, 10) })
 	t.Run("short read", func(t *testing.T) { renderFilmFixture(t, 4.5, 5) })
 }
 
@@ -33,7 +34,11 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	if !tools.Ready() {
 		t.Skip("missing FFmpeg or CJK font")
 	}
-	p, s, _, j := filmFixture(t)
+	duration := 30
+	if voice == 0 {
+		duration = 10
+	}
+	p, s, _, j := filmWithOptions(t, duration, voice > 0)
 	p.Renderer = tools
 	ctx, dir := t.Context(), t.TempDir()
 	p.Media = filmFiles{&media.Service{Store: s, Dir: dir}}
@@ -55,7 +60,12 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	}
 	fixture("v", "video/mp4", "uploads/u/v.mp4", 20, "-f", "lavfi", "-i", "testsrc2=size=360x640:rate=10:duration=20", "-c:v", "libx264", "-preset", "ultrafast")
 	fixture("p", "image/png", "uploads/u/p.png", 0, "-f", "lavfi", "-i", "color=black:size=360x640", "-frames:v", "1")
-	fixture("voice", "audio/mp4", "results/u/voice.m4a", voice, "-f", "lavfi", "-i", fmt.Sprintf("sine=f=660:duration=%g", voice), "-c:a", "aac")
+	if voice == 0 {
+
+		p.Ask = func(context.Context, string, string) (string, error) { return "{}", nil }
+	} else {
+		fixture("voice", "audio/mp4", "results/u/voice.m4a", voice, "-f", "lavfi", "-i", fmt.Sprintf("sine=f=660:duration=%g", voice), "-c:a", "aac")
+	}
 	for _, id := range j.Input.Assets {
 		n := videoNote{Model: "seed-vision", Status: "done", Note: "一杯奶茶", At: time.Now()}
 		if id == "v" {
@@ -73,7 +83,7 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	row, err := s.Get(ctx, "assets", strings.TrimPrefix(result, "asset:"))
 	var a media.Asset
 	if err != nil || json.Unmarshal(row.Data, &a) != nil || a.Duration < expected-0.1 || a.Duration > expected+0.2 || a.Width != 720 || a.Height != 1280 ||
-		!tools.HasAudio(ctx, filepath.Join(dir, a.Key)) {
+		voice > 0 && !tools.HasAudio(ctx, filepath.Join(dir, a.Key)) {
 		t.Fatal(err, a)
 	}
 	var bill core.JobBilling

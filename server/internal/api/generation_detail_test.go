@@ -2,6 +2,8 @@ package api
 
 import (
 	"doubo/server/internal/core"
+	"doubo/server/internal/mixplan"
+	"doubo/server/internal/provider"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"fmt"
@@ -66,5 +68,24 @@ func TestGenerationDetailShowsInputsAndModelCalls(t *testing.T) {
 	}
 	if w = call(a, "GET", "/api/admin/jobs/"+j.ID+"/detail", admin, "", nil); w.Code != 200 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestGenerationDetailShowsFilmPlanningNote(t *testing.T) {
+	a, _, admin := activationFixture(t)
+	ctx := t.Context()
+	j := core.NewJob("user-a", "repair", core.JobInput{Kind: "mix", Model: core.MixModelID, Mix: &core.MixInput{Style: core.AutoFilm}})
+	if _, err := a.Store.CreateJob(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	f := mixplan.Film{PlanningNote: "第1次镜头编号越界；已使用本地混剪"}
+	e := provider.Execution{Phase: "succeeded", MixPicks: core.Data(f)}
+	if _, err := a.Store.Put(ctx, "executions", core.Record{ID: j.ID, Data: core.Data(e)}, 0); err != nil {
+		t.Fatal(err)
+	}
+	w := call(a, "GET", "/api/admin/jobs/"+j.ID+"/detail", admin, "", nil)
+	var out struct{ Execution genExecution }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Execution.Note != f.PlanningNote {
+		t.Fatal(w.Body.String())
 	}
 }
