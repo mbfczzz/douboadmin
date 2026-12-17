@@ -13,9 +13,12 @@ import (
 
 // Job is one cut to render, every file local.
 type Job struct {
+	CutDuration    float64         // cap accumulated frame and AAC padding at the planned end
 	Pieces         []mixplan.Piece // for Render; the worker segments them itself
 	Width, Height  int
 	Style          string
+	Director       bool              // direct auto film, not a manually confirmed board
+	PullBack       bool              // alternate motion on stills
 	KeepOriginal   bool              // the videos' own sound (quieter under a 配音)
 	Narration      string            // 配音 file, from the start
 	NarrationSpeed float64           // a slightly long read must finish before the last frame
@@ -53,6 +56,7 @@ func (t Tools) Render(ctx context.Context, j Job, out string) (float64, error) {
 
 // Segment makes one piece a uniform segment at out and returns its length.
 func (t Tools) Segment(ctx context.Context, p mixplan.Piece, j Job, out string) (float64, error) {
+	j.Director = j.Director && t.CanZoom
 	if err := t.run(ctx, segmentArgs(p, j, t.HasAudio(ctx, p.Clip.Path), out)...); err != nil {
 		return 0, err
 	}
@@ -73,10 +77,17 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 	if n := len(lengths); n > 1 {
 		total -= fade * float64(n-1)
 	}
+	if j.CutDuration > 0 {
+		total = min(total, j.CutDuration)
+	}
 	subs := ""
 	if len(j.Captions) > 0 {
 		subs = filepath.Join(j.Dir, "subtitles.ass")
-		if err := writeASS(subs, t.Font, j.CaptionStyle, j.Captions, j.Width, j.Height, nil); err != nil {
+		style := j.CaptionStyle
+		if j.Director && style == "" {
+			style = "director"
+		}
+		if err := writeASS(subs, t.Font, style, j.Captions, j.Width, j.Height, nil); err != nil {
 			return 0, err
 		}
 	}
@@ -92,7 +103,9 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
 	d := num(p.Seconds())
 	args := []string{}
-	if p.Clip.Image {
+	if p.Clip.Image && j.Director {
+		args = append(args, "-i", p.Clip.Path)
+	} else if p.Clip.Image {
 		args = append(args, "-loop", "1", "-framerate", strconv.Itoa(fps), "-t", d, "-i", p.Clip.Path)
 	} else {
 		if p.Clip.Seconds > 0 || p.In > 0 {
@@ -102,6 +115,9 @@ func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
 	}
 	args = append(args, "-f", "lavfi", "-t", d, "-i", "anullsrc=r=44100:cl=stereo")
 	video := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,%s,setsar=1,fps=%d,format=yuv420p[v]", j.Width, j.Height, cropFilter(p, j.Width, j.Height), fps)
+	if p.Clip.Image && j.Director {
+		video = photoFilter(p, j)
+	}
 	audio := "1:a"
 	if j.KeepOriginal && hasAudio && !p.Clip.Image {
 		audio = "0:a:0"
@@ -147,6 +163,9 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 	look := []string{}
 	if j.Style == "cinematic" { // 灰橙: a little more contrast, less colour, warm highlights and cool shadows
 		look = append(look, "eq=contrast=1.06:saturation=0.82:gamma=0.97", "colorbalance=rs=-0.03:bs=0.04:rh=0.05:bh=-0.05")
+	}
+	if j.Director && total >= 2 {
+		look = append(look, "fade=t=out:st="+num(total-0.16)+":d=0.16")
 	}
 	if subs != "" {
 		sub := "subtitles=filename=" + filterPath(subs)

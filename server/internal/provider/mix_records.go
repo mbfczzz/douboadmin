@@ -143,6 +143,17 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 	limited := func() (context.Context, context.CancelFunc) {
 		return context.WithDeadline(ctx, started.Add(renderLimit+focus.spent))
 	}
+	pullBack := make([]bool, len(pieces))
+	if job.Director {
+		job.CutDuration = mixplan.Round(mixplan.Length(pieces, 0))
+		reverse := false
+		for k, piece := range pieces {
+			if piece.Clip.Image {
+				pullBack[k] = reverse
+				reverse = !reverse
+			}
+		}
+	}
 	for i, a := range assets {
 		key := fmt.Sprint(i)
 		var path string
@@ -160,6 +171,7 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 					return 0, fmt.Errorf("%w：%v", errMaterialGone, err)
 				}
 			}
+			job.PullBack = pullBack[k]
 			piece.Focus = p.focus(ctx, job, path, piece, key, focus)
 			piece.Clip.Path, segs[k] = path, filepath.Join(job.Dir, fmt.Sprintf("seg%03d.mp4", k))
 			seg, cancel := limited()

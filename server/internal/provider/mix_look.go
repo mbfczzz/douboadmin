@@ -96,8 +96,18 @@ func (p *Mix) describe(ctx context.Context, j core.Job) map[int][]mixplanShot {
 				return
 			}
 			found := []mixplanShot{}
+			facts, song := directorFacts(n.Note)
 			for _, s := range shotsOf(n) {
-				found = append(found, mixplanShot{Shot: mixplan.Shot{Start: s.Start, End: s.End, Score: 5}, said: strings.Join(nonEmpty(s.Scene, s.Action, s.Speech), "，")})
+				scene := strings.Join(nonEmpty(s.Scene, s.Action), "，")
+				speech := s.Speech
+				if song {
+					speech = ""
+				}
+				found = append(found, mixplanShot{
+					Shot:  mixplan.Shot{Start: s.Start, End: s.End, Score: 5},
+					said:  strings.Join(nonEmpty(scene, s.Speech), "，"),
+					scene: scene, facts: facts, speech: speech,
+				})
 			}
 			if len(found) > lookShots {
 				found = found[:lookShots]
@@ -153,8 +163,9 @@ func (p *Mix) score(ctx context.Context, j core.Job) (map[int][]mixplan.Shot, []
 
 type mixplanShot struct {
 	mixplan.Shot
-	said    string
-	picture bool // a picture's one "shot"
+	said                 string
+	scene, facts, speech string
+	picture              bool // a picture's one "shot"
 }
 
 // scores reads the scorer's reply strictly: a video's scores are used only

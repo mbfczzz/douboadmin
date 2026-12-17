@@ -199,7 +199,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		return "", ErrRetryLater
 	}
 	defer os.RemoveAll(dir)
-	job := mixrender.Job{Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Dir: dir}
+	job := mixrender.Job{Director: mix.Style == core.AutoFilm && mix.Board == nil, Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Dir: dir}
 	job.Width, job.Height = core.MixSize(j.Input.Resolution, j.Input.Ratio)
 	// Keep original indexes even when the director skips an upload. A retry
 	// only depends on the files that appear in its saved timeline.

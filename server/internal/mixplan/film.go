@@ -202,6 +202,11 @@ func (f Film) Timeline(clips []Clip, words []Word, voice float64, beats []float6
 			want := boundary
 			if voice > 0 {
 				want = math.Max(boundary-snapMost, math.Min(boundary+snapMost, caps[i+1].In))
+				// Keep spoken lines authoritative. Only nudge the transition to a beat
+				// if it is within three frames of the actual sentence boundary.
+				if beat, ok := nearest(beats, want); ok && math.Abs(beat-caps[i+1].In) <= 0.1 && math.Abs(beat-boundary) <= snapMost {
+					want = beat
+				}
 			} else if beat, ok := nearest(beats, boundary); ok && math.Abs(beat-boundary) <= snapMost {
 				want = beat
 			}

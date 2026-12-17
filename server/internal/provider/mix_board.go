@@ -135,7 +135,18 @@ type BoardOption struct {
 	Name  string        `json:"name"`
 }
 
-var angles = []string{"亮点先行", "过程揭秘", "细节特写", "故事开场", "反应开场"}
+var angles = []struct{ name, direction string }{
+	{"亮点先行", "先给结果或最强卖点，接证据和选择理由，快切收尾"},
+	{"场景种草", "从真实使用场景的需求切入，展示动作和细节，避免虚构使用体验"},
+	{"氛围短片", "按色调和情绪编排，以有呼吸感的长镜和短句收尾，弱化营销"},
+	{"细节对比", "交叉剪辑两种细节或前后变化，用特写解释差异"},
+	{"故事开场", "先抛问题，再按起因、变化和结果讲完整故事"},
+}
+
+type previewDraft struct {
+	direction string
+	roles     []int
+}
 
 // A single analysis pass feeds all versions. No TTS, render or job on preview.
 func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) ([]BoardOption, error) {
@@ -148,7 +159,7 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 		return nil, err
 	}
 	shots := p.describe(ctx, j)
-	base := j.Input.Prompt
+	base := ""
 	var out []BoardOption
 	var plans []mixplan.Board
 	if previous != nil {
@@ -157,12 +168,13 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 	}
 	var used []string
 	for i := 0; i < count && ctx.Err() == nil; i++ {
-		j.Input.Prompt = fmt.Sprintf("%s\n这个版本采用%s，开场、镜头组合和旁白与之前版本明显不同。已用过：%s", base, angles[i], strings.Join(used, "；"))
+		draft := previewDraft{}
+		draft.direction = fmt.Sprintf("%s\n这个版本采用%s，开场、镜头组合和旁白与之前版本明显不同。已用过：%s", base, angles[i].name+"："+angles[i].direction, strings.Join(used, "；"))
 		if previous != nil && count == 1 {
-			j.Input.Prompt = base + "\n仅修改用户指定的部分，保留其余镜头和旁白。未指定时尝试新的剪辑顺序和文案。"
+			draft.direction = base + "\n仅修改用户指定的部分，保留其余镜头和旁白。未指定时尝试新的剪辑顺序和文案。"
 		}
-		var roles []int
-		f, err := p.compose(ctx, j, shots, &roles)
+		f, err := p.compose(ctx, j, shots, &draft)
+		roles := draft.roles
 		if err != nil {
 			continue
 		}
@@ -193,7 +205,7 @@ func (p *Mix) Preview(ctx context.Context, j core.Job, count int, groups []int) 
 			continue
 		}
 		plans = append(plans, b)
-		out = append(out, BoardOption{Board: b, Voice: f.Voice, Name: angles[i]})
+		out = append(out, BoardOption{Board: b, Voice: f.Voice, Name: angles[i].name})
 		used = append(used, fmt.Sprintf("素材%d开场，%s", b.Scenes[0].Asset, clipRunes(film.Script(), 90)))
 	}
 	if len(out) == 0 {

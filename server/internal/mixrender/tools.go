@@ -23,6 +23,7 @@ import (
 // or minimal FFmpeg build may have no libx264, xfade or libass; a server
 // may have no Chinese font).
 type Tools struct {
+	CanZoom         bool // optional photo motion for automatic cuts
 	CanSeparate     bool // optional stereo spectral filter, independent of ordinary mixing
 	CanErase        bool // optional subtitle region repair
 	FFmpeg, FFprobe string
@@ -51,6 +52,7 @@ func Find() Tools {
 		return string(out)
 	}
 	encoders, filters := list("-encoders"), list("-filters")
+	t.CanZoom = strings.Contains(filters, " zoompan ")
 	t.CanSeparate = strings.Contains(filters, " afftfilt ")
 	t.CanErase = strings.Contains(filters, " delogo ")
 	for _, need := range []struct{ list, name, label string }{

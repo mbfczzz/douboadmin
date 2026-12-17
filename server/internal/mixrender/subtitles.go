@@ -46,8 +46,12 @@ func writeASS(path, font, style string, caps []mixplan.Caption, width, height in
 	b.WriteString("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
 	fmt.Fprintf(&b, "Style: Default,%s,%d,%s,%s,%s,&H64000000,1,0,0,0,100,100,0,0,%d,%d,0,%d,%d,%d,%d,1\n\n", font, size, primary, primary, edge, border, outline, align, width/20, width/20, margin)
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
+	effect := ""
+	if style == "director" {
+		effect = `{\fad(85,65)\fscx96\fscy96\t(0,130,\fscx100\fscy100)}`
+	}
 	for _, c := range caps {
-		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), assText(c.Text))
+		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), effect+assText(c.Text))
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o600)
 }

@@ -29,14 +29,14 @@ func (m *fakeMixMedia) MixAsset(_ context.Context, _, id string, kinds ...string
 	if id == m.missing {
 		return media.MixAsset{}, errors.New("素材不可用")
 	}
-	kind := map[bool]string{true: "image", false: "video"}[id == "p"]
+	kind := map[bool]string{true: "image", false: "video"}[id == "p" || id == "p2"]
 	if id == "bgm" || id == "voice" {
 		kind = "audio"
 	}
 	if !slices.Contains(kinds, kind) {
 		return media.MixAsset{}, errors.New("素材类型不支持")
 	}
-	return media.MixAsset{ID: id, Key: "k/" + id, Image: id == "p", Seconds: map[string]float64{"v": 20}[id]}, nil
+	return media.MixAsset{ID: id, Key: "k/" + id, Image: id == "p" || id == "p2", Seconds: map[string]float64{"v": 20}[id]}, nil
 }
 func (m *fakeMixMedia) MixInputURL(_ context.Context, a media.MixAsset) (string, error) {
 	return "https://oss.test/" + a.ID, nil

@@ -63,7 +63,7 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 	return p.compose(ctx, j, p.describe(ctx, j), nil)
 }
 
-func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanShot, roles *[]int) (mixplan.Film, error) {
+func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanShot, preview *previewDraft) (mixplan.Film, error) {
 	var empty mixplan.Film
 	clips := make([]mixplan.Clip, len(j.Input.Assets))
 	var input strings.Builder
@@ -99,12 +99,18 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		}
 		seen[id] = true
 		c := mixplan.Clip{Seconds: asset.Seconds, Image: asset.Image}
+		if facts := shots[i][0].facts; facts != "" {
+			fmt.Fprintf(&input, "素材%d 分析：%s\n", i+1, facts)
+		}
 		for k, s := range shots[i] {
 			c.Shots = append(c.Shots, s.Shot)
 			if s.picture {
 				fmt.Fprintf(&input, "素材%d 图片 镜头1：%s\n", i+1, clipRunes(s.said, lookPerShot))
 			} else {
-				fmt.Fprintf(&input, "素材%d 镜头%d %g–%g秒：%s\n", i+1, k+1, s.Start, s.End, clipRunes(s.said, lookPerShot))
+				fmt.Fprintf(&input, "素材%d 镜头%d %g–%g秒：%s\n", i+1, k+1, s.Start, s.End, clipRunes(s.visual(), lookPerShot))
+				if s.speech != "" {
+					fmt.Fprintf(&input, "对白记录：%s\n", clipRunes(s.speech, lookPerShot))
+				}
 			}
 		}
 		clips[i] = c
@@ -112,30 +118,57 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 	if len(seen) == 0 {
 		return empty, errors.New("未能识别素材，请换一段清晰的素材重试")
 	}
-	system := filmSystem
-	if roles != nil {
+	system := filmSystem + directorGuide
+	goal := sourceGoal(clips, shots, j.Input.Duration)
+	required := 0
+	if strings.TrimSpace(j.Input.Prompt) == "" && j.Input.Mix.Board == nil {
+		required = goal
+	}
+	if goal > 1 {
+		fmt.Fprintf(&input, "除非创作要求指定素材范围或顺序，优先使用至少%d份不同素材。\n", goal)
+	}
+	if preview != nil {
+		input.WriteString(preview.direction + "\n")
 		system += "\n为每个镜头标注用途，在 JSON 最外层加 roles 数字数组，与 cuts 逐项对齐。1 开场、2 展示、3 细节、4 反馈、5 收尾。尊重指定分组。"
 	}
-	var plans filmAttempts
+	plans := filmAttempts{goal: required}
+	reviewing := false
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
 			return empty, ctx.Err()
 		}
-		if roles == nil {
-			if err := p.Store.Progress(ctx, j, 4, "正在选镜头、编排画面和文案…"); err != nil {
+		if preview == nil {
+			status := "正在选镜头、编排画面和文案…"
+			if attempt > 0 {
+				status = "正在检查选镜、节奏和字幕…"
+			}
+			if err := p.Store.Progress(ctx, j, 4, status); err != nil {
 				return empty, ErrPending
 			}
 		}
 		reply, err := p.Ask(ctx, system, input.String())
 		if err != nil && !errors.Is(err, ErrAskTruncated) {
-			if roles == nil && len(plans.best.Scenes) > 0 && ctx.Err() == nil && !errors.Is(err, ErrPending) {
+			if preview == nil && attempt > 0 && ctx.Err() == nil && !errors.Is(err, ErrPending) {
 				plans.notes = append(plans.notes, "第二次请求出错")
 				break
 			}
 			return empty, err
 		}
-		if roles == nil {
+		if preview == nil {
+			if reviewing && approvedFilm(reply) {
+				plans.notes = append(plans.notes, "AI 审片通过")
+				break
+			}
 			if plans.consider(reply, clips, j.Input.Duration, voices, attempt+1) {
+				if reviewing {
+					plans.notes = append(plans.notes, "已采用审片后的方案")
+				}
+				if attempt == 0 && goal > 1 {
+					reviewing = true
+					input.WriteString(reviewGuide)
+					input.WriteString(reviewDraft(reply, plans.best))
+					continue
+				}
 				break
 			}
 			fmt.Fprintf(&input, "方案检查：%s。请修正后重新输出完整方案。\n", plans.notes[len(plans.notes)-1])
@@ -145,6 +178,10 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		draft, ok := decodeFilm(reply, false)
 		if ok && (len(voices) == 0 || draft.Voice >= 0 && draft.Voice <= len(voices)) {
 			f := mixplan.Sequence(clips, draft.Cuts, float64(j.Input.Duration))
+			if issue := coverageIssue(f, required); issue != "" {
+				input.WriteString(issue + "。请重新编排。\n")
+				continue
+			}
 			if len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts) {
 				if draft.Voice > 0 && draft.Voice <= len(voices) {
 					f.Voice = voices[draft.Voice-1]
@@ -152,13 +189,13 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 				if mix.Music == "" && mix.MusicVolume > 0 && p.soundtrack(draft.Mood) != "" {
 					f.Mood = draft.Mood
 				}
-				*roles = draft.Roles
+				preview.roles = draft.Roles
 				return f, nil
 			}
 		}
 		input.WriteString("上次方案无效，请重新检查镜头编号、时间范围、文案长度和重复片段，减少镜头数量。\n")
 	}
-	if roles == nil {
+	if preview == nil {
 		return plans.finish(p, j, clips, shots, voices)
 	}
 	return empty, errors.New("无法按素材生成可用的剪辑方案")
@@ -218,7 +255,8 @@ func (p *Mix) filmTimeline(ctx context.Context, f mixplan.Film, job *mixrender.J
 		if job.NarrationSpeed > 1.35 {
 			return nil
 		}
-	} else if job.Music != "" {
+	}
+	if job.Music != "" && (voice == 0 || job.Director) {
 		beats = p.beats(ctx, job.Music, f.Duration())
 	}
 	pieces, caps := f.Timeline(clips, read, voice, beats)

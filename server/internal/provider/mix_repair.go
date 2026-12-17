@@ -10,8 +10,10 @@ import (
 
 // Keep the best usable draft while asking once for a complete replacement.
 type filmAttempts struct {
+	goal        int
 	best        mixplan.Film
 	bestAttempt int
+	complete    bool
 	notes       []string
 }
 
@@ -22,6 +24,10 @@ func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, v
 		return false
 	}
 	f, reason := mixplan.Repair(clips, draft.Cuts, float64(limit))
+	if issue := coverageIssue(f, a.goal); issue != "" {
+		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, issue))
+		return false
+	}
 	if len(voices) > 0 && (draft.Voice < 0 || draft.Voice > len(voices)) {
 		reason = strings.Trim(reason+"、音色编号越界", "、")
 		draft.Voice = 1
@@ -34,7 +40,8 @@ func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, v
 		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, reason))
 	}
 	complete := len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts)
-	if complete || f.Duration() > a.best.Duration() {
+	if complete || !a.complete && f.Duration() > a.best.Duration() {
+		a.complete = complete
 		a.best, a.bestAttempt = f, attempt
 	}
 	return complete
@@ -44,17 +51,38 @@ func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, v
 // repeat footage or pull a file that wasn't successfully analyzed.
 func localFilm(clips []mixplan.Clip, shots map[int][]mixplanShot, limit int) mixplan.Film {
 	var cuts []mixplan.Selection
-	for k := 0; k < lookShots; k++ {
+	seconds := 5.0
+	if goal := sourceGoal(clips, shots, limit); goal >= 2 {
+		seconds = min(5, float64(limit)/float64(goal))
+	}
+	// A bad opening frame should not push a whole source behind later
+	// rounds. Take the next usable shot from each source in turn.
+	next := make([]int, len(clips))
+	for {
+		before := len(cuts)
 		for i, clip := range clips {
-			if k >= len(clip.Shots) {
-				continue
+			for next[i] < len(clip.Shots) {
+				k := next[i]
+				next[i]++
+				shot := shots[i][k]
+				if !usableShot(clip, shot) {
+					continue
+				}
+				cuts = append(cuts, mixplan.Selection{
+					Asset: i + 1, Shot: k + 1, Seconds: seconds, Score: 5, Text: shot.visual(),
+				})
+				break
 			}
-			text := strings.TrimSpace(shots[i][k].said)
-			if text == "" || strings.Contains(text, "模糊") || strings.Contains(text, "黑屏") {
-				continue
-			}
-			cuts = append(cuts, mixplan.Selection{Asset: i + 1, Shot: k + 1, Seconds: 5, Score: 5, Text: text})
 		}
+		if len(cuts) == before {
+			break
+		}
+	}
+	// Lead with the detail shot if the video's opening was unusable, or
+	// if it can break up two consecutive stills with action.
+	if len(cuts) > 1 && !clips[cuts[0].Asset-1].Image && clips[cuts[1].Asset-1].Image &&
+		(cuts[0].Shot > 1 || len(cuts) > 2 && clips[cuts[2].Asset-1].Image) {
+		cuts[0], cuts[1] = cuts[1], cuts[0]
 	}
 	f, _ := mixplan.Repair(clips, cuts, float64(limit))
 	return f
@@ -118,4 +146,9 @@ func decodeFilm(reply string, automatic bool) (filmReply, bool) {
 		draft.Cuts = append(draft.Cuts, c)
 	}
 	return draft, true
+}
+
+func approvedFilm(reply string) bool {
+	var check struct{ Approve bool }
+	return json.Unmarshal([]byte(reply), &check) == nil && check.Approve
 }

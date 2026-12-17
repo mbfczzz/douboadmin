@@ -26,6 +26,7 @@ func (filmFiles) MixInputURL(context.Context, media.MixAsset) (string, error) {
 func TestFilmRealRender(t *testing.T) {
 	t.Run("long read", func(t *testing.T) { renderFilmFixture(t, 10, 9) })
 	t.Run("local fallback", func(t *testing.T) { renderFilmFixture(t, 0, 10) })
+	t.Run("two photos", func(t *testing.T) { renderFilmFixture(t, -1, 10) })
 	t.Run("short read", func(t *testing.T) { renderFilmFixture(t, 4.5, 5) })
 }
 
@@ -35,7 +36,7 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 		t.Skip("missing FFmpeg or CJK font")
 	}
 	duration := 30
-	if voice == 0 {
+	if voice <= 0 {
 		duration = 10
 	}
 	p, s, _, j := filmWithOptions(t, duration, voice > 0)
@@ -60,9 +61,14 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	}
 	fixture("v", "video/mp4", "uploads/u/v.mp4", 20, "-f", "lavfi", "-i", "testsrc2=size=360x640:rate=10:duration=20", "-c:v", "libx264", "-preset", "ultrafast")
 	fixture("p", "image/png", "uploads/u/p.png", 0, "-f", "lavfi", "-i", "color=black:size=360x640", "-frames:v", "1")
-	if voice == 0 {
+	if voice <= 0 {
 
 		p.Ask = func(context.Context, string, string) (string, error) { return "{}", nil }
+		if voice < 0 {
+			j.Input.Assets = append(j.Input.Assets, "p2")
+			fixture("p2", "image/png", "uploads/u/p2.png", 0, "-f", "lavfi", "-i", "color=white:size=360x640", "-frames:v", "1")
+			p.Ask = func(context.Context, string, string) (string, error) { return continuousDraft, nil }
+		}
 	} else {
 		fixture("voice", "audio/mp4", "results/u/voice.m4a", voice, "-f", "lavfi", "-i", fmt.Sprintf("sine=f=660:duration=%g", voice), "-c:a", "aac")
 	}
@@ -91,15 +97,17 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	if err != nil || json.Unmarshal(record.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != int64(expected*100) {
 		t.Fatalf("%.1f-second plan, duration %.4f, billing %s", expected, a.Duration, record.Data)
 	}
-	// Check actual decoded frames, not just the plan. The black picture
-	// comes first despite being uploaded second. Exclude the subtitle area.
-	for _, frame := range []struct {
-		at    float64
-		black bool
-	}{{0.5, true}, {expected / 2, false}} {
+	// Decode the top half, excluding captions. Black detail, moving video,
+	// then the optional white still must all be present in the actual output.
+	type sample struct{ at, low, high float64 }
+	frames := []sample{{0.5, 0, 10}, {expected / 2, 10, 240}}
+	if voice < 0 {
+		frames = append(frames, sample{8, 240, 255})
+	}
+	for _, frame := range frames {
 		pixel, err := exec.CommandContext(ctx, tools.FFmpeg, "-v", "error", "-ss", fmt.Sprint(frame.at), "-i", filepath.Join(dir, a.Key),
 			"-vf", "crop=iw:ih/2:0:0,scale=1:1,format=gray", "-frames:v", "1", "-f", "rawvideo", "pipe:1").Output()
-		if err != nil || len(pixel) != 1 || (pixel[0] < 10) != frame.black {
+		if err != nil || len(pixel) != 1 || float64(pixel[0]) < frame.low || float64(pixel[0]) > frame.high {
 			t.Fatal(frame, pixel, err)
 		}
 	}
