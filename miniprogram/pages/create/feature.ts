@@ -1,7 +1,7 @@
 import { error } from "../../utils/api";
 import { assetKey, writeScript, chatChoices } from "../../services/ai-script";
-import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
-import { loadConfig } from "../../utils/config-cache";
+import { savedModel, saveModel } from "../../utils/model-pick";
+import { chatItems } from "../../services/chat-model";
 import { refsOf } from "./optimize";
 import { loadCases, openCase } from "./feature-cases";
 import { ID_OPTIONS, idPrompt, loadIdCases, applyIdCase } from "./id-photo";
@@ -12,7 +12,7 @@ import { referenceSettings } from "../../services/creation/references";
 import type { Model } from "../../services/types";
 import { whenShown } from "../../utils/when-shown";
 import { ask } from "../../services/dialog";
-import type { VisibleEditor } from "./editor-types";
+import type { VisibleEditor as Page } from "./editor-types";
 
 // Feature presets opened from the 创作 page (剧情带货, 探店视频, AI证件照) and
 // from 一键复刻 (the original video arrives as a draft reference). They are
@@ -34,12 +34,10 @@ export const FEATURES: Record<string, Feature> = {
 };
 
 
-type Page = VisibleEditor & { data: VisibleEditor["data"] & { feature: string; featureChoice: Record<string, number>; scriptBusy: boolean; scriptModel: string } };
-
-// AI写剧本's chat model (model-picker under the bar), remembered.
-async function loadScriptModels(page: Page) {
-  const list = chatChoices((await loadConfig()).models);
-  if (!page.destroyed) page.setData({ scriptModels: pickerItems(list), scriptModel: savedModel("script", list)?.id || "" });
+// AI写剧本 and 优化提示词 use the same visible choice and catalog.
+export function scriptOptions(models: Model[]) {
+  const list = chatChoices(models);
+  return { scriptModels: chatItems(list), scriptModel: savedModel("script", list)?.id || "", promptOptimize: !!list.length };
 }
 
 export function applyFeature(page: Page, key: string) {
@@ -61,7 +59,6 @@ export function applyFeature(page: Page, key: string) {
     kind: f.kind, maxPromptChars: defaultPromptChars(f.kind), ratio: f.ratio || (f.kind === "image" ? "1:1" : "9:16"),
     prompt, hasPrompt: !!prompt,
   });
-  if (f.script) void loadScriptModels(page).catch(() => undefined);
   if (key === "idphoto") loadIdCases(page); // finished examples (id-photo.ts)
   else void loadCases(page, key, f.cases || "");
 }
@@ -85,6 +82,7 @@ export function featureProblem(data: { feature: string; assets: { isImage?: bool
 
 export const featureHandlers = {
   chooseScriptModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    if (this.data.scriptBusy || this.data.optimizing || !this.data.scriptModels.some(m => m.id === e.detail.id)) return;
     saveModel("script", e.detail.id);
     this.setData({ scriptModel: e.detail.id });
   },

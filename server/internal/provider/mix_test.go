@@ -18,6 +18,11 @@ func mixJob(t *testing.T, s *store.Memory) core.Job {
 	t.Helper()
 	in := core.JobInput{Kind: "mix", Model: core.MixModelID, Prompt: "春天来了。去公园吧！", Assets: []string{"v", "p"}, Ratio: "9:16", Resolution: "720p", Duration: 30, Voice: "女声",
 		Mix: &core.MixInput{Style: "clean", Narration: true, TTSModel: "tts", Captions: true, Music: "asset:bgm", MusicVolume: 0.3}}
+	return claimMix(t, s, in)
+}
+
+func claimMix(t *testing.T, s *store.Memory, in core.JobInput) core.Job {
+	t.Helper()
 	if err := s.Atomic(t.Context(), func(tx store.Transaction) error {
 		_, e := store.ApplyFunds(tx, core.LedgerEntry{UserID: "u", Reference: "seed", Kind: "admin_adjust", AvailableDelta: 100000})
 		return e

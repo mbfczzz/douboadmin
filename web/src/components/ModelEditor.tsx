@@ -34,6 +34,7 @@ export default function ModelEditor({
   onSaved: () => void;
 }) {
   const [model, setModel] = useState(() => modelDraft(row.data)),
+    [savedDurations, setSavedDurations] = useState(model.settings.durations),
     [busy, setBusy] = useState(false),
     [dirty, setDirty] = useState(false);
   // Each dialog edits one part; on a conflict keep only this part's changes
@@ -43,10 +44,13 @@ export default function ModelEditor({
   const record = useRecordSave(
       "models",
       row,
-      (latest, base) =>
+      (latest, base) => {
+        const fresh = modelDraft(latest);
+        setSavedDurations(fresh.settings.durations);
         setModel((edited) =>
-          rebaseDraft(modelDraft(base), edited, modelDraft(latest)),
-        ),
+          rebaseDraft(modelDraft(base), edited, fresh),
+        );
+      },
       {
         title: `确认修改${modelSections[section].title}`,
         labels: modelFieldLabels,
@@ -104,7 +108,7 @@ export default function ModelEditor({
               />
             )}
             {section === "capabilities" && (
-              <Capabilities model={model} onChange={patch} />
+              <Capabilities model={model} onChange={patch} savedDurations={savedDurations} />
             )}
             {section === "prompt" && (
               <PromptFields model={model} onChange={patch} />

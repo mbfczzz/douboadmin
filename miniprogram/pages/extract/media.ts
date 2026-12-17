@@ -1,8 +1,10 @@
 import { upload, error, cancelled, chooseMediaFile, chooseReferenceFile, checkUploadSize, request } from "../../utils/api";
 import { askChat, chatChoices } from "../../services/ai-script";
 import { loadConfig } from "../../utils/config-cache";
-import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
+import { chatItems } from "../../services/chat-model";
+import { savedModel, saveModel } from "../../utils/model-pick";
 import type { Asset, Row } from "../../services/types";
+import type { ExtractPage as Page } from "../../services/page-contracts";
 import { AUDIO, chooseChatAudio, hearAudio } from "./audio";
 
 // 文案提取 from a picture (图片提取), a phone video (本地视频) or a file sent
@@ -10,13 +12,6 @@ import { AUDIO, chooseChatAudio, hearAudio } from "./audio";
 // picture's text as laid out, a video's narration, lines and captions in
 // order. Audio is heard by 语音识别 instead (audio.ts).
 type Result = { title: string; author: string; text: string };
-type Page = {
-  data: { busy: boolean; working: string; readModel: string };
-  destroyed?: boolean;
-  revision: number;
-  visible?: boolean;
-  setData(data: Record<string, unknown>): void;
-};
 
 const PICTURE = "请提取这张图片中的全部文字，按原有段落和换行原样输出；只输出文字本身，不要解释。没有文字时回答：图片中没有识别到文字。";
 const VIDEO = "请把这段视频里的口播、台词和画面字幕按时间顺序转写，字幕与口播重复时只写一次，不输出分镜或分析。没有可识别的文字时回答：视频中没有识别到文案。";
@@ -42,20 +37,20 @@ async function pick(page: Page, key: string, choose: () => Promise<{ path: strin
   if (page.data.busy) return;
   try {
     const file = await choose();
+    if (page.destroyed || page.data.busy) return;
     page.setData({ busy: true, working: key });
     const row = await upload(file.path);
-    await read(page, key, row);
+    if (!page.destroyed) await read(page, key, row);
   } catch (e) {
     if (!cancelled(e)) error(e);
     page.setData({ busy: false, working: "" });
   }
 }
 
-// The chat models that read pictures (the 识别模型 picker); one that cannot
-// take a video gives way to one that can (askChat).
+// Show image-capable models. askChat checks the selected ID again for each file.
 export async function loadReadModels(page: Page) {
   const list = chatChoices((await loadConfig()).models, "image");
-  if (!page.destroyed) page.setData({ readModels: pickerItems(list), readModel: savedModel("extract", list)?.id || "" });
+  if (!page.destroyed) page.setData({ readModels: chatItems(list), readModel: savedModel("extract", list)?.id || "" });
 }
 
 export const mediaHandlers = {

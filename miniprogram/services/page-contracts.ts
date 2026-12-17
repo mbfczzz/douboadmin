@@ -2,7 +2,43 @@ import type { walletData } from "../pages/wallet/state";
 import type { mixState } from "../pages/mix/state";
 import type { registerState } from "../pages/activate/register";
 import type { AccessStatus } from "./access-types";
+import type { ChatModel } from "../pages/agent/models";
 type Fields = typeof registerState;
+
+export interface ExtractPage {
+  data: { busy: boolean; working: string; readModel: string };
+  destroyed?: boolean;
+  revision: number;
+  visible?: boolean;
+  setData(data: Record<string, unknown>): void;
+}
+
+export type ChatOptions = {
+  assets?: string[];
+  needs?: "image" | "video";
+  channel?: string;
+  alive?: () => boolean;
+  model?: string;
+};
+
+export interface ChatPricePage {
+  data: {
+    models: ChatModel[];
+    model: string;
+    modelPrices: Record<string, string>;
+    session?: { id: string } | null;
+    attached: { id: string }[];
+    prompt: string;
+    priceHint: string;
+    busy: boolean;
+    modelsOpen: boolean;
+  };
+  destroyed: boolean;
+  chatCeiling?: number;
+  quoteRun?: number;
+  priceTimer?: number;
+  setData(data: Record<string, unknown>): void;
+}
 
 export interface WalletEditor {
   data: typeof walletData;

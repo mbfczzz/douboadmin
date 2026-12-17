@@ -56,7 +56,9 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 	if !p.Vision.Ready() || p.Ask == nil {
 		return empty, errors.New("一键成片暂不可用")
 	}
-	_ = p.Store.Progress(ctx, j, 2, "正在分析画面和对白…")
+	if err := p.Store.Progress(ctx, j, 2, "正在分析画面和对白…"); err != nil {
+		return empty, ErrPending
+	}
 	shots := p.describe(ctx, j)
 	clips := make([]mixplan.Clip, len(j.Input.Assets))
 	var input strings.Builder
@@ -105,10 +107,12 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 	if len(seen) == 0 {
 		return empty, errors.New("未能识别素材，请换一段清晰的素材重试")
 	}
-	_ = p.Store.Progress(ctx, j, 4, "正在选镜头、编排画面和文案…")
 	for attempt := 0; attempt < 2; attempt++ {
 		if ctx.Err() != nil {
 			return empty, ctx.Err()
+		}
+		if err := p.Store.Progress(ctx, j, 4, "正在选镜头、编排画面和文案…"); err != nil {
+			return empty, ErrPending
 		}
 		reply, err := p.Ask(ctx, filmSystem, input.String())
 		if err != nil && !errors.Is(err, ErrAskTruncated) {
@@ -138,7 +142,10 @@ func (p *Mix) direct(ctx context.Context, j core.Job) (mixplan.Film, error) {
 func (p *Mix) prepareFilm(ctx context.Context, j core.Job, row *core.Record, e *Execution) (mixplan.Film, error) {
 	var f mixplan.Film
 	if len(e.MixPicks) > 0 {
-		if json.Unmarshal(e.MixPicks, &f) != nil || len(f.Scenes) == 0 {
+		mix := j.Input.Mix
+		if json.Unmarshal(e.MixPicks, &f) != nil || !f.Valid(len(j.Input.Assets), j.Input.Duration) ||
+			(f.Voice != "" && (!mix.Narration || mix.TTSModel == "")) ||
+			(f.Mood != "" && (mix.MusicVolume <= 0 || mix.Music != "" || !slices.Contains(filmMoods, f.Mood))) {
 			return f, p.fail(ctx, row, *e, 0, "剪辑方案无法恢复，请重试", "")
 		}
 		return f, nil
@@ -146,6 +153,9 @@ func (p *Mix) prepareFilm(ctx context.Context, j core.Job, row *core.Record, e *
 	f, err := p.direct(ctx, j)
 	if ctx.Err() != nil {
 		return f, ErrRetryLater
+	}
+	if errors.Is(err, ErrPending) {
+		return f, ErrPending
 	}
 	if err != nil {
 		return f, p.fail(ctx, row, *e, 0, "未能生成可用的剪辑方案，请检查素材后重试", err.Error())
@@ -180,6 +190,9 @@ func (p *Mix) filmTimeline(ctx context.Context, f mixplan.Film, job *mixrender.J
 		beats = p.beats(ctx, job.Music, f.Duration())
 	}
 	pieces, caps := f.Timeline(clips, read, voice, beats)
+	if voice > 0 {
+		pieces = f.FitRead(pieces, caps, voice)
+	}
 	job.Captions = caps
 	return pieces
 }

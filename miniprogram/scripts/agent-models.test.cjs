@@ -33,14 +33,14 @@ test("Agent switches between chat models and shows the per-turn price", async ()
   assert.equal(page.data.model, "ds");
   assert.equal(page.data.priceHint, "每轮最多约 0.43 积分");
   assert.equal(page.data.limit, 5000, "one message may be as long as 模型管理 sets");
-  await page.pickModel({ currentTarget: { dataset: { id: "db" } } });
+  await page.pickModel({ detail: { id: "db" } });
   assert.equal(page.data.priceHint, "每轮 0.43 积分");
   assert.equal(page.data.limit, 8000);
   assert.equal(h.wx.getStorageSync("agent-model"), "db");
   // The choice is remembered on the next visit.
   await page.loadModels();
   assert.equal(page.data.model, "db");
-  await page.pickModel({ currentTarget: { dataset: { id: "ds" } } });
+  await page.pickModel({ detail: { id: "ds" } });
   page.setData({ session: { id: "s1", version: 1, data: { title: "项目", skill: "general", assets: [] }, assets: [] } });
   page.input({ detail: { value: "写一段咖啡店脚本" } });
   await page.send();
@@ -97,12 +97,12 @@ test("the model picker shows each model's logo, description and price, and close
   };
   const page = h.page("agent");
   await page.loadModels();
-  assert.deepEqual(JSON.parse(JSON.stringify(page.data.current)), { id: "fl", name: "DeepSeek", key: "deepseek:deepseek-flash", icon: "/i/ds.png", desc: "反应快", rec: true, limit: 500, sees: true, watches: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(page.data.current)), { id: "fl", name: "DeepSeek", key: "deepseek:deepseek-flash", label: "DeepSeek Flash", group: "DeepSeek", iconURL: "/i/ds.png", description: "反应快", rec: true, limit: 500, sees: true, watches: false });
   page.openModels();
   assert.equal(page.data.modelsOpen, true);
   for (let i = 0; i < 20 && !page.data.modelPrices.pro; i++) await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(JSON.parse(JSON.stringify(page.data.modelPrices)), { fl: "每轮最多约 0.17 积分", pro: "每轮最多约 0.74 积分" });
-  await page.pickModel({ currentTarget: { dataset: { id: "pro" } } });
+  await page.pickModel({ detail: { id: "pro" } });
   assert.equal(page.data.modelsOpen, false);
   assert.equal(page.data.current.name, "DeepSeek Pro");
   assert.equal(page.data.sees, false);

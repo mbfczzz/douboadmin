@@ -163,7 +163,7 @@ Page({
     this.priceRun++;
     this.loadVersion++;
     this.fetching = false;
-    this.setData({ loadingOlder: false, mentionOpen: false });
+    this.setData({ loadingOlder: false, mentionOpen: false, modelsOpen: false });
     clearInterval(this.timer);
     this.stopStream();
   },
@@ -210,6 +210,7 @@ Page({
       if (sound) return this.openSound(undefined, sound, last?.gen?.asset);
       return this.openSubtitles(undefined, last?.gen?.asset, remove);
     }
+    const chosen = this.data.model;
     const pending = syncLegacySkills(this);
     if (pending || this.saving) {
       const { prompt, attached, session, editing } = this.data;
@@ -228,6 +229,7 @@ Page({
     }
     if (wantsRemake(this)) return this.openRemake();
     if (this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
+    if (chosen && chosen !== this.data.model) return error(new Error("模型已切换，请重新发送"));
     const draft = this.data.prompt;
     const previous = this.data.editing ? this.history.find((j: Job) => j.id === this.data.editing && j.input.sessionId === project) : undefined;
     if (!currentMentions(this.data, previous?.input)) return;
@@ -240,11 +242,11 @@ Page({
     if (!submitted) return error(new Error("请输入要发送的内容"));
     if (Array.from(submitted).length > this.data.limit) return error(new Error("超出字数限制，请精简描述"));
     const inProject = () => !this.destroyed && this.data.session?.id === project;
-    const active = () => inProject() && attached.length === this.data.attached.length &&
+    const active = () => inProject() && (!chosen || chosen === this.data.model) && attached.length === this.data.attached.length &&
       attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label);
     this.setData({ busy: true });
     try {
-      const model = await chatModel(this.data.model);
+      const model = await chatModel(chosen);
       if (!active()) return;
       if (model.id !== this.data.model) void this.loadModels(); // signed in again: show the picker
       if (!this.data.session) {
@@ -259,11 +261,12 @@ Page({
       const sees = (model.referenceTypes || []).includes("image");
       const assets = attached.map((m) => m.id);
       if (!sees && attached.some((m) => m.isImage)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
+      const visit = this.visit; // The first message may just have opened its project.
       const job = await submitInput(
         { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: project, ...(this.data.editing ? { revises: this.data.editing } : {}) },
         "agent",
         true,
-        { rows: [], notes: [], chatCeiling: this.chatCeiling, active },
+        { rows: [], notes: [], chatCeiling: this.chatCeiling, active: () => this.visit === visit && active() },
       );
       if (!inProject()) return;
       const added = chatMessages([job]);
@@ -284,6 +287,7 @@ Page({
       this.poll();
     } catch (e) {
       error(e);
+      if (/模型已下架/.test((e as Error).message)) void this.loadModels().catch(() => undefined);
       // Deleted on another device: fall back to the remaining projects.
       if (!this.destroyed && /创作项目不存在/.test((e as Error)?.message || "")) void this.loadSession().then(() => this.load(true));
     } finally {

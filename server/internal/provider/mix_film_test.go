@@ -21,12 +21,11 @@ const directorExample = `{"voice":2,"mood":"warm","cuts":[
 
 func filmFixture(t *testing.T) (*Mix, *store.Memory, *fakeRenderer, core.Job) {
 	p, s, r, _, _ := lookFixture(t, "")
-	j := mixJob(t, s)
-	j.Input.Mix.Style = core.AutoFilm
-	j.Input.Mix.Music = ""
-	j.Input.Mix.KeepOriginalAudio = true
-	j.Input.Prompt = "先给饮品特写"
-	j.Input.Assets = []string{"v", "p"}
+	j := claimMix(t, s, core.JobInput{
+		Kind: "mix", Model: core.MixModelID, Prompt: "先给饮品特写", Assets: []string{"v", "p"},
+		Duration: 30, Ratio: "9:16", Resolution: "720p", Voice: "女声",
+		Mix: &core.MixInput{Style: core.AutoFilm, Narration: true, TTSModel: "tts", Captions: true, KeepOriginalAudio: true, MusicVolume: 0.3},
+	})
 	r.cut = map[string]mixplan.Piece{}
 	r.voice = 8
 	r.produced = 9
@@ -143,8 +142,9 @@ func TestMixSettlementDoesNotRoundTwice(t *testing.T) {
 		s := store.NewMemory()
 		j := mixJob(t, s)
 		j.Input.Duration = 60
-		p := Mix{Store: s}
-		if err := p.recordLength(t.Context(), j, seconds); err != nil {
+		if err := s.Atomic(t.Context(), func(tx store.Transaction) error {
+			return recordLength(tx, j, seconds)
+		}); err != nil {
 			t.Fatal(err)
 		}
 		row, _ := s.Get(t.Context(), "job_billing", j.ID)

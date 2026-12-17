@@ -68,6 +68,8 @@ Page({
         trim: !!mix?.trim,
         captionStyle: mix?.captionStyle || "classic",
         musicId: mix?.music || "",
+        musicIssue: mix?.music ? "正在核对配乐" : "",
+        musicLabel: mixState.musicLabel,
         // A job without music kept 0: its volume starts at the default again.
         musicVolume: mix?.music || auto ? Math.round((mix?.musicVolume ?? 0.2) * 100) : 20,
         ttsModel: mix?.ttsModel || "",
@@ -200,7 +202,7 @@ Page({
     this.setData({ voiceIndex: i, selectedVoice: this.data.voices[i] || "" });
   },
   chooseMusic() {
-    this.setData({ musicId: "", musicLabel: "不使用背景音乐", musicVolume: this.data.auto ? 0 : this.data.musicVolume });
+    this.setData({ musicId: "", musicIssue: "", musicLabel: mixState.musicLabel, musicVolume: this.data.auto ? 0 : this.data.musicVolume });
   },
   async add() {
     if (!this.closed()) await addAssets(this);

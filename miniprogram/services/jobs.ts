@@ -1,69 +1,70 @@
 import { request } from "./request";
 import { sessionToken, sessionUserId } from "./session";
 import { uid } from "./ids";
-import type { Job, Input } from "./types";
+import type { Job, Input, PendingJob } from "./types";
 import { confirmBudget } from "./business";
 import type { BudgetDetails } from "./business";
 import { track } from "./analytics";
 import { AuthCancelledError, RequestError } from "./errors";
 
-type Pending = { fingerprint: string; key: string; input?: Input; sent?: number };
-const pendingFor = (key: string): Pending | undefined => wx.getStorageSync(key);
+const pendingFor = (key: string): PendingJob | undefined => wx.getStorageSync(key);
 const priceChanged = (e: unknown) => e instanceof RequestError && e.status === 409 && e.message.includes("积分价格");
 
-// A lost response keeps only the key, never the price approval. Read again
-// on completion so another film submitted meanwhile keeps its own key.
-async function submitFilm(input: Input, details?: BudgetDetails) {
-  const approved = await confirmBudget(input, false, details);
-  if (details?.active && !details.active()) throw new AuthCancelledError();
-  const storage = "films-" + sessionUserId();
-  const id = JSON.stringify(input);
-  const keys = wx.getStorageSync(storage) || {};
-  const key = keys[id] || uid();
-  wx.setStorageSync(storage, { ...keys, [id]: key });
-  const job = await request<Job>("/jobs", "POST", approved, key, true, sessionToken());
-  const current = wx.getStorageSync(storage);
-  if (current?.[id] === key) {
-    delete current[id];
-    wx.setStorageSync(storage, current);
-  }
-  track("generate_submit", "create", job.id);
-  return job;
-}
+// A lost response keeps the job key. Requote each film and chat draft,
+// including retries after edits. Never reuse a different draft's approval.
+const sending = new Set<string>();
+
 // quietPerToken: a 按量 chat turn whose price the page already shows sends
 // without the confirm dialog; details join that dialog (confirmBudget).
 export async function submitInput(input: Input, channel: string, quietPerToken = false, details?: BudgetDetails) {
-  if (input.mix?.style === "auto") return submitFilm(input, details);
+  const chat = input.kind === "chat";
+  const film = input.mix?.style === "auto";
+  const owner = sessionUserId(), fingerprint = JSON.stringify(input);
+  const prior = "pending-" + channel;
+  const base = prior + ":" + owner + ":" + input.model;
+  const project = input.sessionId ? base + ":" + input.sessionId : base;
   const edit = channel === "remake" && input.mode === "video_edit" && input.sourceId;
-  const scope = edit ? "remake-edit:" + edit : details?.remakeTask ? "remake-ref:" + details.remakeTask : channel;
-  const fingerprint = JSON.stringify(input);
-  const storage = "pending-" + scope;
-  let pending = pendingFor(storage);
-  // An older build used one key for all remakes.
-  const legacy = scope !== channel && wx.getStorageSync("pending-remake");
-  if (!pending && legacy?.fingerprint === fingerprint) pending = legacy;
-  if (!pending || pending.fingerprint !== fingerprint) {
-    pending = { fingerprint, key: uid() };
-  }
-  // Reconfirm remakes without changing their retry keys.
-  const recheck = channel === "remake";
-  if (!pending.input || recheck) {
-    pending.input = await confirmBudget(input, quietPerToken, details);
-    if (details?.active && !details.active()) throw new AuthCancelledError();
-    wx.setStorageSync(storage, pending);
-    if (legacy?.key === pending.key) wx.removeStorageSync("pending-remake");
-  }
-  if (details?.active && !details.active()) throw new AuthCancelledError();
-  let j: Job;
+  const storage = film ? "films-" + owner : chat ? "pending-turns:" + project
+    : edit ? "pending-remake-edit:" + edit : details?.remakeTask ? "pending-remake-ref:" + details.remakeTask : prior;
+  const many = chat || film;
+  const lock = storage + fingerprint;
+  if (sending.has(lock)) throw new Error("相同请求正在提交，请稍候");
+  sending.add(lock);
   try {
-    j = await request<Job>("/jobs", "POST", pending.input, pending.key, true, recheck ? sessionToken() : undefined);
-  } catch (e) {
-    if (priceChanged(e)) wx.removeStorageSync(storage);
-    throw e;
+    // Old versions stored one request per channel, model or project.
+    const candidates = film ? [] : chat ? [project, base, prior] : [storage, prior];
+    const source = candidates.find(k => pendingFor(k)?.fingerprint === fingerprint);
+    const pending = source ? pendingFor(source) : undefined;
+    const recheck = many || channel === "remake";
+    const approved = !recheck && pending?.input ? pending.input : await confirmBudget(input, quietPerToken, details);
+    if ((many && owner && owner !== sessionUserId()) || (details?.active && !details.active())) throw new AuthCancelledError();
+
+    const keys = (many && wx.getStorageSync(storage)) || {};
+    const key = keys[fingerprint] || pending?.key || uid();
+    if (many) wx.setStorageSync(storage, { ...keys, [fingerprint]: key });
+    else if (source !== storage) wx.setStorageSync(storage, { fingerprint, key, input: approved });
+    if (source && source !== storage && pendingFor(source)?.key === key) wx.removeStorageSync(source);
+
+    let job: Job;
+    try {
+      job = await request<Job>("/jobs", "POST", approved, key, true, recheck ? sessionToken() : undefined);
+    } catch (e) {
+      if (!many && priceChanged(e) && pendingFor(storage)?.key === key) wx.removeStorageSync(storage);
+      throw e;
+    }
+    try {
+      const current = wx.getStorageSync(storage);
+      if (many && current?.[fingerprint] === key) {
+        delete current[fingerprint];
+        if (Object.keys(current).length) wx.setStorageSync(storage, current);
+        else wx.removeStorageSync(storage);
+      } else if (current?.key === key) wx.removeStorageSync(storage);
+      track("generate_submit", "create", job.id);
+    } catch { /* Already accepted. */ }
+    return job;
+  } finally {
+    sending.delete(lock);
   }
-  wx.removeStorageSync(storage);
-  track("generate_submit", "create", j.id);
-  return j;
 }
 
 // submitBatch: count versions of one input (AI混剪 批量多版本), their price

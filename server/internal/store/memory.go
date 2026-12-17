@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -33,6 +34,24 @@ func normalized(ns string, data []byte) ([]byte, error) {
 func copyRecord(r core.Record) core.Record { r.Data = append(json.RawMessage{}, r.Data...); return r }
 func copyJob(j core.Job) core.Job {
 	j.Input.Assets = append([]string{}, j.Input.Assets...)
+	if j.Input.Mix != nil {
+		mix := *j.Input.Mix
+		if mix.Sound != nil {
+			sound := *mix.Sound
+			sound.Voices = slices.Clone(sound.Voices)
+			mix.Sound = &sound
+		}
+		if mix.Subtitles != nil {
+			sub := *mix.Subtitles
+			sub.Times = slices.Clone(sub.Times)
+			mix.Subtitles = &sub
+		}
+		if mix.RemoveSubtitles != nil {
+			box := *mix.RemoveSubtitles
+			mix.RemoveSubtitles = &box
+		}
+		j.Input.Mix = &mix
+	}
 	if j.Input.ExpectedCostUnits != nil {
 		v := *j.Input.ExpectedCostUnits
 		j.Input.ExpectedCostUnits = &v

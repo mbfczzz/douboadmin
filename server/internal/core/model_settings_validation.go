@@ -19,6 +19,10 @@ func validSelection[T comparable](chosen, allowed []T) bool {
 }
 func validRate(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && n <= 1e9 }
 
+// MaxConfigVideoSeconds limits new choices. Saved models and historical
+// jobs keep the previous runtime range up to MaxVideoSeconds.
+const MaxConfigVideoSeconds = 60
+
 func (s ModelSettings) Validate(m Model) error {
 	if len([]rune(s.Description)) > 500 || s.EstSeconds < 0 || s.EstSeconds > 86400 || len(s.Badges) > 4 {
 		return fmt.Errorf("描述、预计耗时或标签数量无效")
@@ -69,7 +73,15 @@ func (s ModelSettings) Validate(m Model) error {
 		return fmt.Errorf("生成方式不在上游支持范围内，请重新同步模型")
 	}
 	if !validModelParameterOptions(s, m.Kind) {
-		return fmt.Errorf("请选择界面提供的参数选项，视频时长为 1–%d 秒，选项不能重复", MaxVideoSeconds)
+		return fmt.Errorf("请选择界面提供的参数选项，新增视频时长为 1–%d 秒，选项不能重复", MaxConfigVideoSeconds)
+	}
+	if m.Kind == "video" {
+		current := parameterSelection(m.Durations, m.Settings.Durations)
+		for _, n := range parameterSelection(m.Durations, s.Durations) {
+			if n > MaxConfigVideoSeconds && !slices.Contains(current, n) {
+				return fmt.Errorf("新增视频时长最长为 %d 秒", MaxConfigVideoSeconds)
+			}
+		}
 	}
 	if s.MaxRefImages < 0 || s.MaxRefImages > 20 || s.MaxRefImageSizeMB < 0 || s.MaxRefImageSizeMB > 50 || !validRate(s.MaxRefImageSizeMB) {
 		return fmt.Errorf("参考图数量或大小限制无效")

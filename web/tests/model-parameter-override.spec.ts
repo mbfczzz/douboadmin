@@ -3,6 +3,38 @@ import { modelPage, openModels } from "./model-tab-fixture";
 import { confirmSubmission } from "./helpers";
 import type { Model, Row } from "../src/api";
 
+test("60 seconds is selectable without losing existing longer durations", async ({ page }) => {
+  const row = modelPage("video").items[0] as Row<Model>;
+  row.data = {
+    ...row.data,
+    resolutions: ["720p"],
+    durations: [5, 75],
+    settings: { durations: [5, 90] },
+  };
+  await openModels(page, route =>
+    route.fulfill({ json: { ...modelPage("video"), items: [row] } }),
+  );
+  await page.route(`**/api/admin/models/${row.id}`, route => {
+    row.data = route.request().postDataJSON().data;
+    row.version++;
+    return route.fulfill({ json: row });
+  });
+  await page.getByRole("button", { name: "生成能力", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: /^生成能力 ·/ });
+  await expect(dialog.getByRole("button", { name: "75s", exact: true })).toHaveCount(0);
+  const legacy = dialog.getByRole("button", { name: "90s", exact: true });
+  await legacy.click();
+  await expect(legacy).toHaveAttribute("aria-pressed", "false");
+  await legacy.click();
+  await dialog.getByRole("button", { name: "全选时长" }).click();
+  await expect(dialog.getByRole("button", { name: "90s", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "60s", exact: true }).click();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await confirmSubmission(page);
+  await expect(dialog).toHaveCount(0);
+  expect(row.data.settings?.durations?.slice(-2)).toEqual([60, 90]);
+});
+
 for (const kind of ["image", "video"]) {
   test(`${kind}: upstream restrictions do not disable configured parameter options`, async ({
     page,
@@ -74,7 +106,9 @@ for (const kind of ["image", "video"]) {
         dialog
           .getByRole("group", { name: "支持时长", exact: true })
           .locator(".config-chips button"),
-      ).toHaveCount(48); // every second to 30, then every 5 to 120
+      ).toHaveCount(36); // every second to 30, then every 5 to 60
+      await expect(dialog.getByRole("button", { name: "60s", exact: true })).toBeEnabled();
+      await expect(dialog.getByRole("button", { name: "65s", exact: true })).toHaveCount(0);
       await dialog
         .getByRole("button", { name: "全选时长", exact: true })
         .click();
@@ -93,7 +127,7 @@ for (const kind of ["image", "video"]) {
       expect(row.data.settings?.resolutions).toContain("768p");
     expect(row.data.settings?.ratios).toContain("21:9");
     if (kind === "video")
-      // 全选: every length to 30 s (and those the relay lists), not every 5 s to 120.
+      // 全选: every length to 30 s plus the relay's offered lengths.
       expect(row.data.settings?.durations).toEqual(
         Array.from({ length: 30 }, (_, i) => i + 1),
       );

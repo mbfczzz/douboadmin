@@ -33,6 +33,38 @@ type Film struct {
 	Mood   string
 }
 
+const maxFilmScenes = 24
+
+func validLine(text string, seconds float64) bool {
+	n := chars(text)
+	return n > 0 && utf8.RuneCountInString(text) <= 24 && !strings.ContainsAny(text, "\r\n") &&
+		float64(n) <= math.Ceil(5*seconds)
+}
+
+func overlaps(scenes []Scene, clip int, start, end float64) bool {
+	for _, s := range scenes {
+		if s.Clip == clip && s.End > start && s.Start < end {
+			return true
+		}
+	}
+	return false
+}
+
+// Validate saved plans before starting narration, even on a worker restart.
+func (f Film) Valid(assets, limit int) bool {
+	if len(f.Scenes) == 0 || len(f.Scenes) > maxFilmScenes || f.Duration() > float64(limit) {
+		return false
+	}
+	for i, s := range f.Scenes {
+		if s.Clip < 0 || s.Clip >= assets || s.Score < 4 || s.Score > 10 ||
+			s.Start < 0 || s.Seconds < 1 || s.Seconds > s.End-s.Start+0.001 ||
+			!validLine(s.Text, s.Seconds) || overlaps(f.Scenes[:i], s.Clip, s.Start, s.End) {
+			return false
+		}
+	}
+	return true
+}
+
 // Sequence respects the director's order. Never fill unused time from an
 // unselected source or let a long low-quality video displace a short one.
 func Sequence(clips []Clip, choices []Selection, limit float64) Film {
@@ -56,22 +88,15 @@ func Sequence(clips []Clip, choices []Selection, limit float64) Film {
 		// inward once so fractional offsets never accumulate across cuts.
 		start = math.Ceil(start*1000-1e-8) / 1000
 		end = math.Floor(end*1000+1e-8) / 1000
-		for _, prev := range film.Scenes {
-			if prev.Clip == k && prev.End > start && prev.Start < end {
-				// Different descriptions of overlapping footage cannot both claim it.
-				start = end
-			}
-		}
 		d := Round(math.Min(limit, math.Min(end-start, c.Seconds)))
 		text := strings.TrimSpace(c.Text)
-		if d < 1 || text == "" || chars(text) == 0 || utf8.RuneCountInString(text) > 24 ||
-			strings.ContainsAny(text, "\r\n") || float64(chars(text)) > math.Ceil(5*d) {
+		if d < 1 || !validLine(text, d) || overlaps(film.Scenes, k, start, end) {
 			continue
 		}
 		seen[Pick{k, s}] = true
 		film.Scenes = append(film.Scenes, Scene{Clip: k, Start: start, End: end, Seconds: d, Text: text, Score: c.Score})
 		limit = Round(limit - d)
-		if limit < 1 || len(film.Scenes) >= 24 {
+		if limit < 1 || len(film.Scenes) >= maxFilmScenes {
 			break
 		}
 	}

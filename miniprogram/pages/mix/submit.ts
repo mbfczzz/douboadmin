@@ -41,6 +41,7 @@ export function mixInput(d: typeof mixState): Input {
 export async function startMix(page: Page) {
   const d = page.data;
   if (d.busy || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
+  if (d.musicIssue) return error(new Error(d.musicIssue));
   if (d.auto && !d.config?.autoFilm) return error(new Error("一键成片暂不可用，请切换手动混剪"));
   const missing = !d.config?.enabled
     ? d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")
@@ -66,7 +67,8 @@ export async function startMix(page: Page) {
       && JSON.stringify(mixInput(d)) === JSON.stringify(input);
     const jobs = count > 1 ? await submitBatch(input, count, "mix")
       : [await submitInput(input, "mix", false, d.auto ? { rows: [], notes: [], active } : undefined)];
-    if (!page.visible || page.destroyed) wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
+    if (!page.visible || page.destroyed || (input.mix?.style === "auto" && !active()))
+      wx.showToast({ title: "混剪任务已加入队列", icon: "none" });
     else if (count > 1) openPage(page, { url: "/pages/tasks/index" });
     else openTask(jobs[0].id, page);
   } catch (e) {

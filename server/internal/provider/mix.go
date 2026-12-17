@@ -67,6 +67,7 @@ type Mix struct {
 	Voices      func(context.Context, string) ([]string, bool)
 	RiskyScript func(context.Context, string, string) bool
 	MusicDir    string
+	filmLease   *core.Job
 }
 
 // Narration is the 配音 turn of a mix: the script read by its tts model.
@@ -81,7 +82,12 @@ func Narration(j core.Job) core.Job {
 	return tts
 }
 
-func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
+// A value receiver keeps the lease local to this call. Concurrent workers
+// still share the renderer, storage, clients and slot semaphore.
+func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
+	if j.Input.Mix != nil && j.Input.Mix.Style == core.AutoFilm {
+		p.filmLease = &j
+	}
 	if core.JobExpired(j, time.Now()) {
 		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
 	}
@@ -121,6 +127,11 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	var film mixplan.Film
 	if j.Input.Mix.Style == core.AutoFilm {
+		if e.Phase == "rendering" {
+			if ref, err := p.recoverFilm(ctx, j, row, e); err != nil || ref != "" {
+				return ref, err
+			}
+		}
 		film, err = p.prepareFilm(ctx, j, &row, &e)
 		if err != nil {
 			return "", err
@@ -133,7 +144,9 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	voice := ""
 	if j.Input.Mix.Narration { // read before a slot is taken: waiting for it holds none
-		_ = p.Store.Progress(ctx, j, 5, "正在配音…")
+		if err := p.Store.Progress(ctx, j, 5, "正在配音…"); err != nil && j.Input.Mix.Style == core.AutoFilm {
+			return "", ErrPending
+		}
 		ref, err := p.Narrate(ctx, Narration(j))
 		if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.narrationSending(ctx, j) {
 			return "", ErrPending // another version of the batch is sending it
@@ -143,6 +156,9 @@ func (p *Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 		}
 		if err != nil {
 			return "", p.narrationFailed(ctx, j, &row, e, err)
+		}
+		if j.Input.Mix.Style == core.AutoFilm && strings.TrimSpace(ref) == "" {
+			return "", p.fail(ctx, &row, e, 0, "未收到配音文件，请重试", "")
 		}
 		voice = ref
 	}
@@ -185,13 +201,24 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	defer os.RemoveAll(dir)
 	job := mixrender.Job{Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Dir: dir}
 	job.Width, job.Height = core.MixSize(j.Input.Resolution, j.Input.Ratio)
-	assets, clips := []media.MixAsset{}, []mixplan.Clip{}
+	// Keep original indexes even when the director skips an upload. A retry
+	// only depends on the files that appear in its saved timeline.
+	assets := make([]media.MixAsset, len(j.Input.Assets))
+	clips := make([]mixplan.Clip, len(assets))
+	selected := make([]bool, len(assets))
+	for _, scene := range film.Scenes {
+		selected[scene.Clip] = true
+	}
 	for i, id := range j.Input.Assets {
+		if mix.Style == core.AutoFilm && !selected[i] {
+			continue
+		}
 		a, err := p.Media.MixAsset(ctx, j.UserID, id, "image", "video")
 		if err != nil {
 			return "", p.fail(ctx, row, e, 5103, "素材已删除或无法读取，请重新上传后再试", err.Error())
 		}
-		assets, clips = append(assets, a), append(clips, mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds, Shots: shots[i], Words: words[i], Used: p.used(ctx, j, a.ID)})
+		assets[i] = a
+		clips[i] = mixplan.Clip{Path: fmt.Sprint(i), Image: a.Image, Seconds: a.Seconds, Shots: shots[i], Words: words[i], Used: p.used(ctx, j, a.ID)}
 	}
 	if id := mix.MusicAsset(); id != "" {
 		path, err := p.fetch(ctx, j, id, dir, "audio")
@@ -224,8 +251,10 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	run, cancel := context.WithTimeout(ctx, renderLimit+focusTime) // FFmpeg's own limit is in cut
 	defer cancel()
 	out := filepath.Join(dir, "mix.mp4")
-	focus := map[string][2]float64{} // 主体裁切: decided once, kept with the result
-	_ = json.Unmarshal(e.MixFocus, &focus)
+	var focus map[string][2]float64 // 主体裁切: decided once, kept with the result
+	if json.Unmarshal(e.MixFocus, &focus) != nil || focus == nil {
+		focus = make(map[string][2]float64)
+	}
 	seconds, err := p.cut(run, j, job, assets, pieces, newFocuser(focus), out)
 	e.MixFocus = core.Data(focus)
 	var input *mixrender.InputError
@@ -244,21 +273,19 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 }
 
 func (p *Mix) saveRendered(ctx context.Context, j core.Job, row *core.Record, e Execution, out string, seconds, cover float64, assets []media.MixAsset, pieces []mixplan.Piece) (string, error) {
-	if err := p.recordLength(ctx, j, seconds); err != nil {
-		return "", ErrRetryLater
+	if err := p.Store.Progress(ctx, j, 95, "正在保存…"); err != nil && j.Input.Mix.Style == core.AutoFilm {
+		return "", ErrPending
 	}
-	_ = p.Store.Progress(ctx, j, 95, "正在保存…")
 	result, err := p.Media.SaveMix(ctx, j, out, cover)
 	if err != nil {
 		p.note(ctx, row, e, "结果保存失败，将重新剪辑："+err.Error())
 		return "", ErrRetryLater
 	}
+	if err := p.completeMix(ctx, j, *row, e, result, seconds); err != nil {
+		return "", ErrPending
+	}
 	if len(pieces) > 0 {
 		p.remember(ctx, j, assets, pieces) // 跨任务去重: the next mix shows other parts
-	}
-	e.Phase, e.Note, e.Result = "succeeded", "", result
-	if p.checkpoint(ctx, row, e) != nil {
-		return "", ErrPending
 	}
 	return result, nil
 }

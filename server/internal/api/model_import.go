@@ -5,8 +5,25 @@ import (
 	"doubo/server/internal/core"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 )
+
+// Import only supported durations. Restoring a deleted row may retain
+// previously active long options, but cannot add new ones from the relay.
+func prepareImportedModel(m *core.Model, previous core.Model) {
+	m.Published = m.Supported()
+	if m.Kind != "video" || len(m.Durations) == 0 {
+		return
+	}
+	legacy := previous.Effective().Durations
+	m.Durations = slices.DeleteFunc(m.Durations, func(n int) bool {
+		return n > core.MaxConfigVideoSeconds && !slices.Contains(legacy, n)
+	})
+	if len(m.Durations) == 0 && len(m.Settings.Durations) == 0 {
+		m.Published = false
+	}
+}
 
 func (a *Server) importModel(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -28,12 +45,12 @@ func (a *Server) importModel(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		version := int64(0)
+		var prev core.Model
 		if row, e := a.Store.Get(ctx, "models", m.ID); e == nil {
 			if in.Version != nil && *in.Version != row.Version {
 				dbError(w, core.ErrConflict)
 				return
 			}
-			var prev core.Model
 			if json.Unmarshal(row.Data, &prev) != nil {
 				fail(w, 500, "模型数据无效")
 				return
@@ -51,7 +68,7 @@ func (a *Server) importModel(w http.ResponseWriter, r *http.Request) {
 			dbError(w, core.ErrConflict)
 			return
 		}
-		m.Published = m.Supported()
+		prepareImportedModel(&m, prev)
 		row, e := a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, version)
 		if e != nil {
 			dbError(w, e)

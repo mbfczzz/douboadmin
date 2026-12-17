@@ -1,5 +1,4 @@
 import {
-  request,
   error,
   upload,
   cancelled,
@@ -8,6 +7,7 @@ import {
 } from "../../utils/api";
 import type { Row, Asset } from "../../services/types";
 import { chooseSource, pickWorks } from "../../utils/work-picker";
+import { sourceFile } from "./source";
 
 import type { MixEditor as Editor } from "../../services/page-contracts";
 
@@ -70,6 +70,7 @@ export async function uploadMusic(page: Editor) {
     if (revision === page.assetRevision)
       page.setData({
         musicId: "asset:" + row.id,
+        musicIssue: "",
         musicLabel: row.data.name,
         musicVolume: page.data.musicVolume || 20,
       });
@@ -82,20 +83,17 @@ export async function uploadMusic(page: Editor) {
 
 export async function restoreMusic(page: Editor, revision: number) {
   const id = page.data.musicId;
-  if (!id) {
-    page.setData({ musicLabel: "不使用背景音乐" });
-    return;
-  }
-  if (!id.startsWith("asset:")) {
-    page.setData({ musicLabel: "请重新上传音乐文件" });
-    return;
-  }
+  if (!id) return;
+  page.setData({ musicIssue: "正在核对配乐" });
+  let name;
   try {
-    const row = await request<Row<Asset>>("/assets/" + id.slice(6));
-    if (page.revision === revision && page.data.musicId === id)
-      page.setData({ musicLabel: row.data.name });
-  } catch {
-    if (page.revision === revision && page.data.musicId === id)
-      page.setData({ musicLabel: "音乐未能恢复，请重新选择" });
+    if (id.startsWith("asset:")) {
+      const { data } = await sourceFile(id.slice(6));
+      if (!data.type || data.type.startsWith("audio/")) name = data.name || "背景音乐";
+    }
+  } catch { /* Keep the ID for a later retry. */ }
+  if (page.revision === revision && page.data.musicId === id) {
+    const musicIssue = name ? "" : "音乐未能恢复，请重新选择";
+    page.setData({ musicLabel: name || musicIssue, musicIssue });
   }
 }

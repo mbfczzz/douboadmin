@@ -15,7 +15,7 @@
   <picker range="{{musicNames}}" bindchange="chooseMusic">
     <view class="mix-music">
       <view class="mix-music-icon"><image class="gl gl-20" src="/assets/glyphs/music.png" /></view>
-      <view class="mix-music-copy"><text>背景音乐</text><text class="biz-small">{{auto&&config.autoMusic&&!musicId&&musicVolume?'自动匹配':musicLabel}}</text></view>
+      <view class="mix-music-copy"><text>背景音乐</text><text class="biz-small">{{auto&&config.autoMusic&&!musicId&&musicVolume?'自动匹配':musicIssue||musicLabel}}</text></view>
       <t-icon name="chevron-right" size="18" />
     </view>
   </picker>

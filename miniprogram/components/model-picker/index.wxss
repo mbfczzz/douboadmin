@@ -68,6 +68,33 @@
   max-height: 62vh;
   overscroll-behavior: contain;
 }
+.mp-tabs {
+  display: flex;
+  margin-bottom: 8px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--ui-field);
+}
+.mp-tab {
+  flex: 1;
+  text-align: center;
+  line-height: 40px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--ui-muted);
+}
+.mp-tabs .active {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+  font-weight: 600;
+}
+.mp-info {
+  font-size: 12px;
+  color: var(--ui-brand);
+}
+.mp-grouped {
+  max-height: min(53vh, calc(100vh - 180px - env(safe-area-inset-bottom)));
+}
 .mp-option {
   display: flex;
   align-items: center;

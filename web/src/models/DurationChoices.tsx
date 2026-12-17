@@ -1,14 +1,14 @@
 import { Chips, Section } from "./fields";
 import type { SettingsProps } from "./settings";
-import { durationChoices, maxVideoSeconds } from "./parameter-options";
+import { durationChoices, maxConfigVideoSeconds } from "./parameter-options";
 
-export default function DurationChoices({ model, onChange }: SettingsProps) {
+export default function DurationChoices({ model, onChange, savedDurations }: SettingsProps & { savedDurations?: number[] }) {
   const selected = model.settings.durations || model.durations;
-  const options = durationChoices(model.durations, selected);
+  const options = durationChoices(model.durations, savedDurations);
   return (
     <Section
       label="支持时长"
-      hint={`1–30 秒每秒一档，30 秒以上每 5 秒一档，最长 ${maxVideoSeconds} 秒（中转站列出的其他时长也会显示）；至少选择一种，只选模型实际支持的，由中转站校验。「全选」只选 30 秒以内和中转站列出的时长。`}
+      hint={`新增时长最长 ${maxConfigVideoSeconds} 秒。1–30 秒每秒一档，之后每 5 秒一档。至少选择一种模型支持的时长。「全选」勾选 30 秒以内和中转站列出的可选时长，保留原有超过 ${maxConfigVideoSeconds} 秒的选项。`}
     >
       <Chips
         minimum={1}
@@ -21,12 +21,11 @@ export default function DurationChoices({ model, onChange }: SettingsProps) {
       <button
         type="button"
         className="config-ghost"
-        // Every length to 30 s and those the relay lists: not every 5 s to
-        // 120 (most models make none of them).
+        // Keep historical selections when selecting all current choices.
         onClick={() =>
           onChange({
             durations: options.filter(
-              (n) => n <= 30 || model.durations.includes(n),
+              (n) => n <= 30 || (n > maxConfigVideoSeconds ? selected : model.durations).includes(n),
             ),
           })
         }

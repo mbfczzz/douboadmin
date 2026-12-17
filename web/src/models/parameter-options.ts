@@ -1,12 +1,12 @@
-// Video lengths offered (server core.MaxVideoSeconds): every second to 30,
-// then every 5 to 120; a length the relay lists for the model shows too.
+// Keep existing settings readable, but limit new choices to 60 seconds.
 export const maxVideoSeconds = 120;
+export const maxConfigVideoSeconds = 60;
 export const videoDurations = [
   ...Array.from({ length: 30 }, (_, i) => i + 1),
-  ...Array.from({ length: 18 }, (_, i) => 35 + i * 5),
+  ...Array.from({ length: (maxConfigVideoSeconds - 30) / 5 }, (_, i) => 35 + i * 5),
 ];
-export const durationChoices = (...lists: number[][]) =>
-  [...new Set([...videoDurations, ...lists.flat()])]
+export const durationChoices = (upstream: number[] = [], selected: number[] = []) =>
+  [...new Set([...videoDurations, ...upstream.filter(n => n <= maxConfigVideoSeconds), ...selected])]
     .filter((n) => Number.isInteger(n) && n >= 1 && n <= maxVideoSeconds)
     .sort((a, b) => a - b);
 export const videoResolutions = ["480p", "720p", "768p", "1080p", "2k", "4k"];

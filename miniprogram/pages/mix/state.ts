@@ -65,6 +65,7 @@ export const mixState = {
   modelIndex: 0,
   musicNames: ["不使用背景音乐"],
   musicId: "",
+  musicIssue: "",
   musicLabel: "不使用背景音乐",
   loading: true,
   loadError: "",

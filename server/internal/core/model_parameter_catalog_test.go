@@ -11,7 +11,7 @@ func TestFixedParameterCatalogAllowsRequestedOptionsAndFiltersLegacyValues(t *te
 	for n := 1; n <= 30; n++ {
 		s.Durations = append(s.Durations, n)
 	}
-	s.Durations = append(s.Durations, 45, MaxVideoSeconds) // longer lengths a model may make
+	s.Durations = append(s.Durations, 45, 60)
 	if err := s.Validate(video); err != nil {
 		t.Fatal(err)
 	}
@@ -37,6 +37,23 @@ func TestFixedParameterCatalogAllowsRequestedOptionsAndFiltersLegacyValues(t *te
 	}
 	if !ParameterValuesAllowed("video", "768p", "21:9", "", 30) || !ParameterValuesAllowed("video", "720p", "16:9", "", 45) || ParameterValuesAllowed("video", "720p", "16:9", "", MaxVideoSeconds+1) || ParameterValuesAllowed("image", "auto", "1:1", "low", 0) {
 		t.Fatal("request validation differs from catalog")
+	}
+}
+
+func TestVideoSettingsLimitOnlyNewDurations(t *testing.T) {
+	m := Model{Kind: "video", Durations: []int{5, 75}, Settings: ModelSettings{Durations: []int{5, 90}}}
+	for _, durations := range [][]int{{5, 60}, {5, 60, 90}} {
+		if err := (ModelSettings{Durations: durations}).Validate(m); err != nil {
+			t.Fatal(durations, err)
+		}
+	}
+	for _, durations := range [][]int{{61}, {75}, {90, 120}, nil} {
+		if err := (ModelSettings{Durations: durations}).Validate(m); err == nil {
+			t.Fatalf("unexpectedly enabled a new duration over 60s: %v", durations)
+		}
+	}
+	if !reflect.DeepEqual(m.Effective().Durations, []int{5, 90}) {
+		t.Fatal("existing model durations changed")
 	}
 }
 

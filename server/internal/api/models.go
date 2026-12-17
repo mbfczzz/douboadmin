@@ -171,7 +171,7 @@ func (a *Server) syncModels(w http.ResponseWriter, r *http.Request) {
 			dbError(w, e)
 			return
 		}
-		m.Published = m.Supported()
+		prepareImportedModel(&m, core.Model{})
 		if _, e = a.Store.Put(ctx, "models", core.Record{ID: m.ID, Data: core.Data(m)}, 0); e != nil {
 			conflicts++
 			continue

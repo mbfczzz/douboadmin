@@ -64,3 +64,45 @@ func TestAutoFilmUsesMixPriceAndRequiresCapability(t *testing.T) {
 		t.Fatal("accepted another account's file")
 	}
 }
+
+func TestAutoFilmFailedJobRetryReplaysOnlyOneHold(t *testing.T) {
+	a, user := mixFixture(t, true)
+	ctx := t.Context()
+	a.Vision = &vision.Client{BaseURL: "https://unused.invalid", Key: "test", Model: "vision"}
+	a.ChatReady = true
+	a.Ask = func(context.Context, string, string) (string, error) {
+		t.Fatal("retry must not run the model in the API")
+		return "", nil
+	}
+	input := mixInput(func(in *core.JobInput) {
+		in.Mix.Style = core.AutoFilm
+		in.Prompt = "先给商品特写"
+	})
+	units := int64(3000)
+	input.ExpectedCostUnits = &units
+	w := call(a, "POST", "/api/jobs", user, "initial-film", input)
+	if w.Code != 202 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	failed, err := a.Store.Claim(ctx)
+	if err != nil || a.Store.Finish(ctx, failed, "", "混剪失败") != nil {
+		t.Fatal("claim/finish", err)
+	}
+	path := "/api/jobs/" + failed.ID + "/retry"
+	var retryID string
+	for i, price := range []int64{3000, 3500, 3000} {
+		w = call(a, "POST", path, user, "retry-film", map[string]int64{"expectedCostUnits": price})
+		var job core.Job
+		if w.Code != []int{202, 200, 200}[i] || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Input.ParentID != failed.ID ||
+			job.Input.Mix.Style != core.AutoFilm || job.Input.Prompt != input.Prompt || job.CostUnits != 3000 ||
+			i > 0 && job.ID != retryID {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		retryID = job.ID
+	}
+	row, err := a.Store.Get(ctx, "wallets", "user-a")
+	var wallet core.Wallet
+	if err != nil || json.Unmarshal(row.Data, &wallet) != nil || wallet.Held != 3000 || wallet.Available != 97000 {
+		t.Fatal(err, wallet)
+	}
+}

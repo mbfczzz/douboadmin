@@ -73,7 +73,7 @@ test("确认生成 uses the model picked on the plan card, among those that take
   assert.equal(planInput(plan, models, materials, "s").model, "v-a");
 });
 
-test("文案提取 and AI写剧本 read with the chosen chat model; one that cannot take the file gives way", async () => {
+test("文案提取 and AI写剧本 read with the chosen chat model; a stale choice must not submit another model", async () => {
   const h = harness(), sent = [];
   h.api.request = async (path) => (path === "/config" ? { models: [chat("flash", ["image"], "deepseek:deepseek-flash"), chat("seer", ["image", "video"]), chat("text", [])] } : { status: "succeeded", result: "文字" });
   h.service("jobs").submitInput = async (input) => { sent.push(input); return { id: "j", status: "succeeded", result: "文字" }; };
@@ -82,7 +82,8 @@ test("文案提取 and AI写剧本 read with the chosen chat model; one that can
   const models = (await loadConfig()).models;
   assert.equal(ids(chatChoices(models, "image")), "flash,seer", "the usual one first");
   await askChat("读图", { assets: ["a"], needs: "image", model: "seer" });
-  await askChat("读视频", { assets: ["v"], needs: "video", model: "text" });
+  await assert.rejects(askChat("读视频", { assets: ["v"], needs: "video", model: "text" }), /重新选择/);
+  await askChat("读视频", { assets: ["v"], needs: "video", model: "flash" });
   await writeScript("写剧本", () => true, "text");
   assert.deepEqual(sent.map((i) => i.model), ["seer", "flash", "text"]);
   await settle();

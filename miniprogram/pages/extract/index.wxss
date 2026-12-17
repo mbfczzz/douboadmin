@@ -5,6 +5,9 @@
   font-size: 15px;
   font-weight: 600;
 }
+.read-model > text {
+  flex-shrink: 0;
+}
 .read-model {
   display: flex;
   align-items: center;

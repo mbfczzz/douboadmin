@@ -142,6 +142,17 @@ export function rebaseDraft(
         key === "priceMatrix" || key === "pricePerRequestByResolution"
           ? mergePriceChanges(base.settings[key], value, latest.settings[key])
           : value;
+  if (latest.kind === "video" && !same(base.settings.durations, edited.settings.durations)) {
+    // Replay only the toggles. A concurrent removal of a legacy tier is final.
+    const before = base.settings.durations || [];
+    const chosen = edited.settings.durations || [];
+    const merged = new Set(latest.settings.durations);
+    for (const n of before) if (!chosen.includes(n)) merged.delete(n);
+    for (const n of chosen) if (!before.includes(n)) merged.add(n);
+    // Empty means "use upstream defaults". Don't enable those by accident
+    // if the two editors removed opposite choices.
+    out.settings.durations = merged.size ? [...merged].sort((a, b) => a - b) : latest.settings.durations;
+  }
   return out;
 }
 

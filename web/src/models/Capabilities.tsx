@@ -106,7 +106,7 @@ function ReferenceLimits({
   );
 }
 
-export default function Capabilities({ model: m, onChange }: SettingsProps) {
+export default function Capabilities({ model: m, onChange, savedDurations }: SettingsProps & { savedDurations?: number[] }) {
   const e = effectiveModel(m),
     s = m.settings,
     image = m.kind === "image",
@@ -253,7 +253,7 @@ export default function Capabilities({ model: m, onChange }: SettingsProps) {
           />
         </Section>
       )}
-      {video && <DurationChoices model={m} onChange={onChange} />}
+      {video && <DurationChoices model={m} onChange={onChange} savedDurations={savedDurations} />}
       <Section
         label="支持清晰度"
         hint={image ? "可自由配置，由中转站校验；全部取消后，小程序隐藏清晰度选择，默认使用最高可用档位。" : "可自由配置，由中转站校验；全部取消后，小程序隐藏清晰度选择，生成使用默认档位。"}

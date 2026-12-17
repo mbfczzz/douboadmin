@@ -1,0 +1,54 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/media"
+	"doubo/server/internal/store"
+	"encoding/json"
+	"errors"
+)
+
+// A worker may lose the storage acknowledgement, or stop between SaveMix
+// and the final transaction. Only reuse the original job's own MP4.
+func (p *Mix) recoverFilm(ctx context.Context, j core.Job, row core.Record, e Execution) (string, error) {
+	id := media.ResultID(j.ID)
+	saved, err := p.Store.Get(ctx, "assets", id)
+	if errors.Is(err, core.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", ErrRetryLater
+	}
+	var file media.Asset
+	if saved.Owner != j.UserID || json.Unmarshal(saved.Data, &file) != nil ||
+		file.Key != "results/"+j.UserID+"/"+id+".mp4" || file.Type != "video/mp4" ||
+		file.Size <= 0 || file.SecCheck == "risky" {
+		return "", p.fail(ctx, &row, e, 0, "成片文件无法核对，请重新制作", "")
+	}
+	if file.Duration <= 0 {
+		return "", nil // legacy asset without a duration: measure during render
+	}
+	ref := "asset:" + id
+	if err := p.completeMix(ctx, j, row, e, ref, file.Duration); err != nil {
+		return "", ErrPending
+	}
+	return ref, nil
+}
+
+// Even a delayed failure must not overwrite the new worker's progress.
+func (p *Mix) saveFilmState(ctx context.Context, j core.Job, row *core.Record, e Execution) error {
+	var updated core.Record
+	err := p.Store.Atomic(ctx, func(tx store.Transaction) error {
+		if err := tx.ProgressJob(j, 0); err != nil {
+			return err
+		}
+		var err error
+		updated, err = tx.Put("executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
+		return err
+	})
+	if err == nil {
+		*row = updated
+	}
+	return err
+}

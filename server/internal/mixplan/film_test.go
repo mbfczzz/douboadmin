@@ -79,6 +79,7 @@ func TestFilmPartialTranscriptCannotHideLinesOrDistortCuts(t *testing.T) {
 // source shot, with the same total and no negative or overlapping captions.
 func TestFilmTimelineBounds(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 31))
+	rejected, voiced := 0, 0
 	for trial := 0; trial < 10000; trial++ {
 		clips := make([]Clip, 1+rng.IntN(10))
 		var cuts []Selection
@@ -100,12 +101,62 @@ func TestFilmTimelineBounds(t *testing.T) {
 			Length(pieces, 0) != f.Duration() || f.Duration() > limit {
 			t.Fatalf("trial %d plan=%+v pieces=%+v", trial, f, pieces)
 		}
+		if voice > 0 {
+			pieces = f.FitRead(pieces, caps, voice)
+			if len(pieces) == 0 {
+				if canPlaceLines(f, caps, voice) {
+					t.Fatalf("rejected a feasible edit: trial %d, %+v, %+v", trial, f, caps)
+				}
+				rejected++
+				continue
+			}
+			if len(pieces) != len(f.Scenes) {
+				t.Fatal("lost shots", trial)
+			}
+			length := Length(pieces, 0)
+			if length > f.Duration() || length < math.Min(f.Duration(), Round(voice)) {
+				t.Fatal(trial, length, voice)
+			}
+		}
+		at := 0.0
 		for i, p := range pieces {
 			s := f.Scenes[i]
+			if voice > 0 {
+				voiced++
+				if caps[i].Out <= at || caps[i].In >= Round(at+p.Seconds()) {
+					t.Fatalf("trial %d line %d outside picture at %v: %+v", trial, i, at, caps[i])
+				}
+			}
+			at = Round(at + p.Seconds())
 			if p.In < s.Start || p.Out > s.End+0.001 || p.In >= p.Out || caps[i].Out > f.Duration() ||
 				caps[i].In >= caps[i].Out || i > 0 && caps[i-1].Out > caps[i].In {
 				t.Fatalf("trial %d scene=%+v piece=%+v captions=%+v", trial, s, p, caps)
 			}
 		}
 	}
+	t.Logf("voiced cuts checked: %d, plans stopped before rendering: %d", voiced, rejected)
+}
+
+// Independent forward pass in milliseconds over every reachable cut time.
+// A rejection is justified only if the interval becomes empty.
+func canPlaceLines(f Film, caps []Caption, voice float64) bool {
+	ms := func(v float64) int { return int(math.Round(v * 1000)) }
+	lo, hi := 0, 0
+	for i, s := range f.Scenes {
+		lo += 800
+		hi += ms(s.End - s.Start)
+		if i+1 < len(caps) {
+			current, next := caps[i], caps[i+1]
+			margin := min(250, ms(current.Out-current.In)/2, ms(next.Out-next.In)/2)
+			lo = max(lo, ms(current.In)+margin)
+			hi = min(hi, ms(next.Out)-margin)
+		} else {
+			lo = max(lo, ms(min(voice, f.Duration())))
+			hi = min(hi, ms(f.Duration()))
+		}
+		if lo > hi {
+			return false
+		}
+	}
+	return true
 }

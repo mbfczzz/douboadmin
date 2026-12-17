@@ -112,3 +112,45 @@ test("a plan change, leaving the page, or options disappearing close the picker"
     assert.deepEqual(p.events, []);
   }
 });
+
+test("chat tabs show only the selected family and emit the concrete model ID", () => {
+  const list = [
+    { id: "lite", group: "豆包", label: "豆包 Seed 2.1 Lite", sees: true },
+    { id: "flash", group: "DeepSeek", label: "DeepSeek Flash", sees: true },
+    { id: "pro", group: "DeepSeek", label: "DeepSeek Pro", sees: false },
+    { id: "seed", group: "豆包", label: "豆包 Seed" },
+    { id: "other", group: "其他", label: "第三款" },
+  ];
+  const p = picker("chat", list, "flash");
+  p.data.prices = { pro: "每轮最多约 0.45 积分" };
+  spec.lifetimes.attached.call(p);
+  const rows = () => flat(tree(base, p.data)).filter(n => n.attr?.["data-id"]);
+  const select = group => p.filter({ currentTarget: { dataset: { group } } });
+  assert.equal(p.data.open, true);
+  assert.deepEqual(rows().map(n => n.attr["data-id"]), ["flash", "pro"]);
+  assert.ok(flat(rows()[1]).includes(p.data.prices.pro));
+  assert.ok(flat(rows()[1]).includes("仅文字"));
+  assert.ok(rows()[0].attr.ariaChecked);
+  select("其他");
+  assert.deepEqual(rows().map(n => n.attr["data-id"]), ["other"]);
+  select("豆包");
+  assert.deepEqual(rows().map(n => n.attr["data-id"]), ["lite", "seed"]);
+  assert.equal(p.events.length, 0);
+  p.pick(tap("seed"));
+  assert.deepEqual(p.events, [["change", "seed"], ["close", undefined]]);
+  p.show();
+  assert.equal(p.data.group, "DeepSeek");
+  p.pick(tap("lite"));
+  assert.equal(p.events.filter(e => e[0] === "change").length, 1);
+});
+
+test("a single provider or one choice per provider needs no tabs", () => {
+  for (const second of ["DeepSeek","豆包"]) {
+    const p = picker("both", [{ ...models[0],group:"DeepSeek" },{ ...models[1],group:second }]);
+    p.show();
+    assert.equal(p.data.groups.length, 0);
+    assert.equal(flat(tree(base,p.data)).filter(n => n.attr?.["data-id"]).length, 2);
+    p.pick(tap("two"));
+    assert.deepEqual(p.events, [["change", "two"]]);
+  }
+});

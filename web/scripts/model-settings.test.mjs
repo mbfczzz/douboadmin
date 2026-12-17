@@ -60,6 +60,14 @@ test("legacy video durations are distinct and sorted like the mini program slide
   assert.deepEqual(modelDraft(m).settings.durations, [1, 15, 30, 45]);
 });
 
+test("adding 60s during a conflict cannot reintroduce a retired 90s choice", () => {
+  const draft = durations => modelDraft({ ...model, kind: "video", settings: { durations } });
+  const merged = rebaseDraft(draft([5, 90]), draft([5, 60, 90]), draft([5, 10]));
+  assert.deepEqual(merged.settings.durations, [5, 10, 60]);
+  const opposite = rebaseDraft(draft([5, 90]), draft([90]), draft([5]));
+  assert.deepEqual(opposite.settings.durations, [5]);
+});
+
 test("conflict rebase preserves independently edited pricing cells", () => {
   const base = modelDraft(model),
     edited = structuredClone(base),
@@ -136,11 +144,12 @@ test("the fixed 火山方舟 rows are marked official and say sync leaves them a
   assert.match(modelSource({ key: "doubao-seedream-5-5" }), /中转站模型目录/);
 });
 
-test("a length the relay lists off the grid (47 s) is offered, up to 120 s", async () => {
-  const { durationChoices, maxVideoSeconds } = await import(optionsURL);
-  const choices = durationChoices([47, 4, 121], [45]);
-  assert.equal(maxVideoSeconds, 120);
-  assert.ok(choices.includes(47) && choices.includes(45) && choices.includes(120));
+test("new video duration choices stop at 60; existing longer selections survive", async () => {
+  const { durationChoices } = await import(optionsURL);
+  const choices = durationChoices([47, 4, 61, 90, 121], [45]);
+  assert.equal(choices.at(-1), 60);
+  assert.ok(choices.includes(47) && choices.includes(45));
+  assert.deepEqual(durationChoices([], [90, 120]).slice(-3), [60, 90, 120]);
   assert.ok(!choices.includes(121) && !choices.includes(0));
   assert.deepEqual(choices, [...choices].sort((a, b) => a - b));
 });

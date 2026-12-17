@@ -41,6 +41,11 @@ func Find() Tools {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// A truncated static build can still be executable and pass LookPath.
+	version, err := exec.CommandContext(ctx, probe, "-version").Output()
+	if err != nil || !bytes.HasPrefix(version, []byte("ffprobe version ")) {
+		t.Missing = append(t.Missing, "ffprobe 无法运行")
+	}
 	list := func(kind string) string {
 		out, _ := exec.CommandContext(ctx, ff, "-hide_banner", kind).Output()
 		return string(out)

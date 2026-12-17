@@ -5,30 +5,19 @@ import { request } from "../../services/request";
 import { points } from "../../services/business";
 import { hasSession, sessionToken } from "../../utils/api";
 import type { Config } from "../../services/types";
-import { CHAT_CHOICE, DEFAULT_CHAT, preferredChat } from "../../services/chat-model";
+import type { ChatPricePage as Page } from "../../services/page-contracts";
+import { CHAT_CHOICE, chatItems, preferredChat } from "../../services/chat-model";
 
 // Which chat model the Agent talks to (DeepSeek / 豆包 / relay chat models),
 // remembered across visits, and what one turn costs on it.
-// sees: reads pictures; rec: the recommended default; desc: one line for the picker.
+// sees: reads pictures; rec: the recommended default; description: picker text.
 // watches: no chat model takes videos itself any more; the server has 视频理解 watch each video once.
 // limit: the most characters one message may have (模型管理 → 提示词字数上限).
-export type ChatModel = { id: string; name: string; sees: boolean; watches: boolean; key?: string; icon: string; desc: string; rec: boolean; limit: number };
+export type ChatModel = ReturnType<typeof chatItems>[number];
 
-export const chatModels = (config: Config): ChatModel[] =>
-  config.models
-    .filter((m) => m.kind === "chat")
-    .map((m) => ({ id: m.id, name: m.name, key: m.key, icon: m.icon || "", desc: m.settings?.description || "", rec: m.key === DEFAULT_CHAT, limit: m.settings?.maxPromptChars || 500, sees: (m.referenceTypes || []).includes("image"), watches: (m.referenceTypes || []).includes("video") }));
+export const chatModels = (config: Config) => chatItems(config.models.filter(m => m.kind === "chat"));
 
 type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
-type Page = {
-  data: { models: ChatModel[]; model: string; modelPrices: Record<string, string>; session?: { id: string } | null;
-    attached: { id: string }[]; prompt: string; priceHint: string };
-  destroyed: boolean;
-  chatCeiling?: number;
-  quoteRun?: number;
-  priceTimer?: number;
-  setData(data: Record<string, unknown>): void;
-};
 
 // Quote the real attachment IDs and character count without transmitting
 // draft text. Only the explicit send action submits the user's words.
@@ -49,18 +38,28 @@ export async function refreshChatPrice(this: Page, delay = 0) {
   const run = this.quoteRun = (this.quoteRun || 0) + 1;
   const { model } = this.data;
   if (!hasSession() || !model || this.destroyed) return;
-  if (delay) {
+  if (delay && !this.data.modelsOpen) {
     if (this.data.priceHint !== "核价中…") this.setData({ priceHint: "核价中…" });
     this.priceTimer = setTimeout(() => void refreshChatPrice.call(this), delay);
     return;
   }
   const owner = sessionToken(), project = this.data.session?.id;
   const active = () => !this.destroyed && run === this.quoteRun && this.data.model === model && owner === sessionToken() && this.data.session?.id === project;
+  const showPrice = (id: string, text: string) => {
+    if (text && active() && this.data.modelsOpen) this.setData({ modelPrices: { ...this.data.modelPrices, [id]: text } });
+  };
+  if (this.data.modelsOpen) {
+    this.setData({ modelPrices: {} });
+    for (const m of this.data.models) {
+      if (m.id !== model) void estimate(this, m.id).then(({ text }) => showPrice(m.id, text)).catch(() => undefined);
+    }
+  }
   try {
     const quote = await estimate(this, model);
     if (!active()) return;
     this.chatCeiling = quote.units;
     patch(this, { priceHint: quote.text });
+    showPrice(model, quote.text);
   } catch {
     if (!active()) return;
     this.chatCeiling = 0;
@@ -89,25 +88,20 @@ export const agentModels = {
   },
   // The picker sheet: each model with what one turn can cost on it.
   openModels(this: Page) {
-    if (this.data.models.length < 2) return;
-    this.setData({ modelsOpen: true, modelPrices: {} });
-    const owner = sessionToken(), run = this.quoteRun;
-    for (const m of this.data.models) {
-      if (owner) void estimate(this,m.id).then(({text}) => {
-        if (!this.destroyed && run === this.quoteRun && owner === sessionToken() && text) this.setData({ modelPrices: { ...this.data.modelPrices, [m.id]: text } });
-      }).catch(() => undefined);
-    }
+    if (this.data.busy || this.data.models.length < 2) return;
+    this.setData({ modelsOpen: true });
+    void refreshChatPrice.call(this);
   },
   closeModels(this: Page) {
     this.setData({ modelsOpen: false });
   },
-  async pickModel(this: Page, e: WechatMiniprogram.TouchEvent) {
-    const model = e.currentTarget.dataset.id as string;
+  async pickModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
+    const model = e.detail.id;
     this.setData({ modelsOpen: false });
-    if (model === this.data.model) return;
-    wx.setStorageSync(CHAT_CHOICE, model);
     const current = this.data.models.find((m) => m.id === model);
-    this.setData({ model, current, priceHint: "", sees: !!current?.sees, limit: current?.limit || 500 });
+    if (!current || this.data.busy || model === this.data.model) return;
+    wx.setStorageSync(CHAT_CHOICE, model);
+    this.setData({ model, current, priceHint: "", sees: current.sees, limit: current.limit });
     this.chatCeiling = 0;
     await refreshChatPrice.call(this);
   },

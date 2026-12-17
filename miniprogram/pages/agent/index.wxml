@@ -172,9 +172,9 @@
     </view>
   </view>
   <view wx:if="{{current||priceHint}}" class="agent-bar">
-    <view wx:if="{{current}}" class="model-pill {{models.length>1?'':'solo'}}" bindtap="openModels" hover-class="{{models.length>1?'icon-pressed':''}}" aria-role="button" aria-label="{{'对话模型：'+current.name+(models.length>1?'，点按切换':'')}}">
-      <view class="model-dot"><image wx:if="{{current.icon}}" class="model-dot-img" src="{{current.icon}}" mode="aspectFit" /><t-icon wx:else name="chat" size="12" /></view>
-      <text class="model-name">{{current.name}}</text>
+    <view wx:if="{{current}}" class="model-pill {{models.length>1?'':'solo'}}" bindtap="openModels" hover-class="{{models.length>1?'icon-pressed':''}}" aria-role="button" aria-label="{{'对话模型：'+current.label+(models.length>1?'，点按切换':'')}}">
+      <view class="model-dot"><image wx:if="{{current.iconURL}}" class="model-dot-img" src="{{current.iconURL}}" mode="aspectFit" /><t-icon wx:else name="chat" size="12" /></view>
+      <text class="model-name">{{current.label}}</text>
       <text wx:if="{{current.sees}}" class="model-tag">识图</text>
       <t-icon wx:if="{{models.length>1}}" name="chevron-down" size="14" />
     </view>

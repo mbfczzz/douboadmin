@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
 	"doubo/server/internal/mixrender"
+	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,10 +17,28 @@ import (
 	"time"
 )
 
+// Set the usage and success together only after storage accepted the video.
+// ProgressJob locks the running job and checks the active worker lease.
+func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Execution, result string, seconds float64) error {
+	return p.Store.Atomic(ctx, func(tx store.Transaction) error {
+		if j.Input.Mix.Style == core.AutoFilm {
+			if err := tx.ProgressJob(j, 99); err != nil {
+				return err
+			}
+		}
+		if err := recordLength(tx, j, seconds); err != nil {
+			return err
+		}
+		e.Phase, e.Note, e.Result = "succeeded", "", result
+		_, err := tx.Put("executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
+		return err
+	})
+}
+
 // recordLength prices the cut on its real length: shorter materials than
 // the target cost less (at most the hold). Free or settled jobs are left alone.
-func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) error {
-	row, err := p.Store.Get(ctx, "job_billing", j.ID)
+func recordLength(tx store.Transaction, j core.Job, seconds float64) error {
+	row, err := tx.Get("job_billing", j.ID)
 	if errors.Is(err, core.ErrNotFound) || seconds <= 0 || j.Input.Duration <= 0 {
 		return nil
 	}
@@ -27,7 +46,7 @@ func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) err
 	if err == nil {
 		err = json.Unmarshal(row.Data, &bill)
 	}
-	if err != nil || bill.State != "reserved" || bill.UsedUnits != nil {
+	if err != nil || bill.State != "reserved" || bill.UsedUnits != nil && j.Input.Mix.Style != core.AutoFilm {
 		return err
 	}
 	// Whole seconds and hundredths of a point. A float ratio can turn
@@ -37,7 +56,7 @@ func (p *Mix) recordLength(ctx context.Context, j core.Job, seconds float64) err
 	used := (bill.Units*elapsed + target - 1) / target
 	bill.UsedUnits = &used
 	row.Data = core.Data(bill)
-	_, err = p.Store.Put(ctx, "job_billing", row, row.Version)
+	_, err = tx.Put("job_billing", row, row.Version)
 	return err
 }
 
@@ -85,6 +104,9 @@ func (p *Mix) fail(ctx context.Context, row *core.Record, e Execution, code int,
 }
 
 func (p *Mix) checkpoint(ctx context.Context, row *core.Record, e Execution) error {
+	if p.filmLease != nil {
+		return p.saveFilmState(ctx, *p.filmLease, row, e)
+	}
 	v, err := p.Store.Put(ctx, "executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
 	if err == nil {
 		*row = v

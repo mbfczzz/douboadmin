@@ -1,19 +1,12 @@
 import { error } from "../../utils/api";
 import { assetKey, writeScript } from "../../services/ai-script";
-import type { ScriptAsset } from "../../services/ai-script";
+import type { VisibleEditor as Page } from "./editor-types";
 import { reviewOf } from "../../utils/plan-review";
-import type { creationData } from "./state";
 import { ask } from "../../services/dialog";
 import { whenShown } from "../../utils/when-shown";
 
 // Ordinary creation only. Preserve the user's references and the undo draft.
 // A paid answer is never dropped unseen: a prompt changed meanwhile asks first.
-type Page = {
-  data: { feature?: string; prompt: string; kind: string; duration: number; maxPromptChars: number; optimizing: boolean; busy: boolean; scriptBusy?: boolean; promptBefore: string; promptAfter: string; scriptModel?: string; assets: ScriptAsset[] };
-  destroyed: boolean;
-  visible?: boolean;
-  setData(data: Record<string, unknown>): void;
-};
 
 const RULES = `改写为可直接生成的提示词，保留原意、事实、限制、台词和全部 @图片1、@视频1、@音频1 等引用，不增删、改号或改变用途，编辑原片仍写编辑。只写能确认的细节，不编造外观、品牌、功效或价格。
 视频不写「0–3秒」这类时间段。连续动作写一段，多事件按「镜头1、镜头2」写，每镜一种运镜、一个主动作和可见结果。图片写单幅构图、材质、光线和原有文字。
@@ -52,7 +45,7 @@ export function restorePlanSource(draft: { sessionId?: string; original?: Record
 }
 
 export const optimizeHandlers = {
-  inspectDraft(this: {data: typeof creationData; setData(data: Record<string, unknown>): void}) {
+  inspectDraft(this: Page) {
     const { prompt, assets, original } = this.data;
     this.setData({ review: reviewOf(prompt, assets, original) });
   },

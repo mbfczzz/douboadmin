@@ -16,6 +16,9 @@ import (
 // non-image, a video job's non-MP4 such as an iPhone .mov or an audio track).
 var ErrResultType = errors.New("生成结果类型无效")
 
+// ResultID is the durable asset key for a job's primary output.
+func ResultID(jobID string) string { return core.Digest(jobID + ":result")[:32] }
+
 func (s *Service) SaveLocal(ctx context.Context, j core.Job, path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -32,7 +35,7 @@ func (s *Service) SaveLocal(ctx context.Context, j core.Job, path string) (strin
 	return s.storeResult(ctx, j, file, info.Size())
 }
 func (s *Service) storeResult(ctx context.Context, j core.Job, file io.ReadSeeker, size int64) (string, error) {
-	id := core.Digest(j.ID + ":result")[:32]
+	id := ResultID(j.ID)
 	if _, err := s.Store.Get(ctx, "assets", id); err == nil {
 		return "asset:" + id, nil
 	}

@@ -7,6 +7,9 @@
   gap: 12px;
   margin-bottom: 12px;
 }
+.script-model > text {
+  flex-shrink: 0;
+}
 .script-model {
   display: flex;
   align-items: center;

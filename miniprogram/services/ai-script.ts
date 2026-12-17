@@ -1,6 +1,7 @@
 import { request } from "./request";
 import { submitInput } from "./jobs";
 import type { Job, Model } from "./types";
+import type { ChatOptions } from "./page-contracts";
 import { chatModel, preferredChat } from "./chat-model";
 import { loadConfig } from "../utils/config-cache";
 
@@ -23,7 +24,11 @@ export function chatChoices(models: Model[], needs: "image" | "video" | "" = "")
   return first ? [first, ...list.filter((m) => m !== first)] : [];
 }
 
-async function waitFor(job: Job, alive: () => boolean, slow: string) {
+async function runChat(model: string, prompt: string, assets: string[], purpose: string, channel: string,
+  slow: string, alive = () => true) {
+  if (!alive()) return "";
+  const input = { kind: "chat", model, prompt, resolution: "", ratio: "", duration: 0, assets, ...(purpose ? { purpose } : {}) };
+  let job = await submitInput(input, channel, false, { rows: [], notes: [], active: alive });
   const started = Date.now();
   while (job.status === "queued" || job.status === "running") {
     if (Date.now() - started > GIVE_UP_MS) throw new Error(slow);
@@ -35,14 +40,15 @@ async function waitFor(job: Job, alive: () => boolean, slow: string) {
   return job.result.trim();
 }
 
-// model: the one picked on the page; one that cannot take this file gives way to the usual.
-export async function askChat(instruction: string, opts: { assets?: string[]; needs?: "image" | "video"; channel?: string; alive?: () => boolean; model?: string } = {}) {
+// An explicit selection must match the file at submission time.
+export async function askChat(instruction: string, opts: ChatOptions = {}) {
   const list = chatChoices((await loadConfig()).models, opts.needs || "");
-  const model = list.find((m) => m.id === opts.model) || list[0];
+  const model = opts.model ? list.find(m => m.id === opts.model) : list[0];
+  if (opts.model && !model) throw new Error("所选模型不可用，请重新选择");
   if (!model) throw new Error(opts.needs === "video" ? "暂无能看视频的对话模型" : "暂无能识别图片的对话模型");
   const purpose = opts.needs ? "extract-" + opts.needs : "";
-  const job = await submitInput({ kind: "chat", model: model.id, prompt: instruction, resolution: "", ratio: "", duration: 0, assets: opts.assets || [], ...(purpose ? { purpose } : {}) }, opts.channel || "ask");
-  return waitFor(job, opts.alive || (() => true), "识别时间较长，已停止等待；稍后完成仍会计费，请勿重复提交");
+  return runChat(model.id, instruction, opts.assets || [], purpose, opts.channel || "ask",
+    "识别时间较长，已停止等待；稍后完成仍会计费，请勿重复提交", opts.alive);
 }
 
 export type ScriptAsset = { id: string; isImage?: boolean; isVideo?: boolean };
@@ -82,7 +88,6 @@ export async function writeScript(instruction: string, alive: () => boolean = ()
   const { ids, note } = scriptMedia(model, extra);
   const prompt = note + instruction;
   if (Array.from(prompt).length > (model.settings?.maxPromptChars || 20000)) throw new Error("提示词太长，无法优化，请先精简");
-  const input = { kind: "chat", model: model.id, prompt, resolution: "", ratio: "", duration: 0, assets: ids, ...(extra.purpose ? { purpose: extra.purpose } : {}) };
-  const job = await submitInput(input, extra.channel || "script");
-  return waitFor(job, alive, "生成时间较长，已停止等待；稍后完成仍会计费，请勿重复提交");
+  return runChat(model.id, prompt, ids, extra.purpose || "", extra.channel || "script",
+    "生成时间较长，已停止等待；稍后完成仍会计费，请勿重复提交", alive);
 }

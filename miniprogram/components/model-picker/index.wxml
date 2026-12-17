@@ -1,4 +1,4 @@
-<view wx:if="{{current&&variant!=='sheet'&&variant!=='options'}}" class="mp-row" bindtap="show" hover-class="{{models.length>1&&!disabled?'mp-pressed':''}}" aria-role="button" aria-disabled="{{disabled||models.length<2}}" aria-label="{{'模型：'+current.label+(models.length>1?'，点按更换':'')}}">
+<view wx:if="{{current&&variant!=='sheet'&&variant!=='options'&&variant!=='chat'}}" class="mp-row" bindtap="show" hover-class="{{models.length>1&&!disabled?'mp-pressed':''}}" aria-role="button" aria-disabled="{{disabled||models.length<2}}" aria-label="{{'模型：'+current.label+(models.length>1?'，点按更换':'')}}">
   <image wx:if="{{current.iconURL}}" class="mp-logo" src="{{current.iconURL}}" mode="aspectFit" />
   <t-icon wx:else name="app" size="18" />
   <text class="mp-name">{{current.label}}</text>
@@ -13,18 +13,24 @@
         <view class="mp-close-icon"><t-icon name="close" size="17" /></view>
       </view>
     </view>
-    <scroll-view scroll-y class="mp-list" scroll-into-view="{{open?'option-'+activeIndex:''}}" aria-role="radiogroup" aria-label="{{title}}">
-      <view wx:for="{{models}}" wx:key="id" id="option-{{index}}" class="mp-option {{item.id===current.id?'on':''}}"
+    <view wx:if="{{groups.length}}" class="mp-tabs">
+      <view wx:for="{{groups}}" wx:key="*this" class="mp-tab {{item===group?'active':''}}" data-group="{{item}}" bindtap="filter" aria-role="button" aria-label="{{item+(item===group?'，当前分组':'')}}">{{item}}</view>
+    </view>
+    <scroll-view scroll-y class="mp-list {{groups.length?'mp-grouped':''}}" scroll-into-view="{{open&&(!group||group===current.group)?'option-'+activeIndex:''}}" aria-role="radiogroup" aria-label="{{title}}">
+      <view wx:for="{{models}}" wx:key="id" wx:if="{{!group||item.group===group}}" id="option-{{index}}" class="mp-option {{item.id===current.id?'on':''}}"
         data-id="{{item.id}}" bindtap="pick" hover-class="mp-highlight" hover-stay-time="80"
-        aria-role="radio" aria-checked="{{item.id===current.id}}" aria-label="{{item.label+(item.description?'，'+item.description:'')+(item.id===current.id?'，已选中':'')}}">
+        aria-role="radio" aria-checked="{{item.id===current.id}}" aria-label="{{item.label+(item.group?(item.sees?'，能看图':'，仅文字'):'')+(prices[item.id]?'，'+prices[item.id]:'')+(item.description?'，'+item.description:'')+(item.id===current.id?'，已选中':'')}}">
         <image wx:if="{{item.iconURL}}" class="mp-icon" src="{{item.iconURL}}" mode="aspectFit" />
         <view wx:elif="{{item.iconName||variant!=='options'}}" class="mp-icon mp-fallback"><t-icon name="{{item.iconName||'app'}}" size="21" /></view>
         <view class="mp-copy">
           <text class="mp-option-name">{{item.label}}</text>
+          <text wx:if="{{item.group}}" class="mp-info">{{item.rec?'推荐 · ':''}}{{item.sees?'能看图':'仅文字'}}{{item.watches?' · 能看视频':''}}</text>
           <text wx:if="{{item.description}}" class="mp-desc">{{item.description}}</text>
+          <text wx:if="{{prices[item.id]}}" class="mp-info">{{prices[item.id]}}</text>
         </view>
         <view class="mp-check"><t-icon wx:if="{{item.id===current.id}}" name="check" size="15" /></view>
       </view>
     </scroll-view>
+    <view wx:if="{{variant==='chat'}}" class="mp-desc">按实际用量结算，多余积分自动退回。切换后从下一条消息生效。</view>
   </view>
 </t-popup>
