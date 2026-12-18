@@ -22,8 +22,8 @@ export async function generate(page: Editor) {
     error(new Error(data.restoreError));
     return;
   }
-  const model = selectedModel(page);
-  if (!model || data.parameterError) {
+  const previous = selectedModel(page);
+  if (!previous || data.parameterError) {
     error(new Error(data.parameterError || "请先选择可用模型"));
     return;
   }
@@ -34,7 +34,7 @@ export async function generate(page: Editor) {
     error(new Error("请先添加一段 MP4 原视频"));
     return;
   }
-  const problem = referenceError(model, checked, true) || featureProblem(data);
+  const problem = referenceError(previous, checked, true) || featureProblem(data);
   if (problem) {
     error(new Error(problem));
     return;
@@ -54,6 +54,13 @@ export async function generate(page: Editor) {
       await asking;
       if (page.destroyed) return;
     }
+    if (data.manualEdit || data.agentReference || data.feature === "remake") {
+      await page.loadModels();
+      if (page.destroyed || !page.visible) return;
+    }
+    const model = selectedModel(page);
+    if (page.data.modelError || !model || model.id !== previous.id)
+      throw new Error("可用模型已变化，请重新选择并确认");
     const input = creationInput(page.data, model);
     // What will be made, confirmed with the points (the references as the editor numbers them).
     const details = generationDetails(input, page.data.availableModels, page.data.assets);

@@ -1,3 +1,4 @@
+import { isEditor } from "./creation/models";
 import { request } from "./request";
 import { loadConfig } from "../utils/config-cache";
 import type { Model, Row, Asset } from "./types";
@@ -28,8 +29,8 @@ export function lengthProblem(seconds: number, model: Model, models: Model[]) {
 // The longest original any offered video model takes (0: none takes video).
 export async function longestReference() {
   const config = await loadConfig();
-  const models = config.models.filter(m => takesVideo(m) && (m.settings?.remakeReferenceEnabled !== false ||
-    config.remakeVideoEdit && m.settings.remakeVideoEditEnabled && !m.key?.startsWith("arkvideo:")));
+  const models = config.models.filter(m => takesVideo(m) &&
+    (isEditor(m) ? config.remakeVideoEdit : m.settings?.remakeReferenceEnabled !== false));
   return models.reduce((n, m) => Math.max(n, clipSeconds(m)), 0);
 }
 

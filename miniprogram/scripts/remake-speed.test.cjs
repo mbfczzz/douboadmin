@@ -44,6 +44,7 @@ test("same prompt inputs share a preview across models; submit checks again", as
 test("switch to reference immediately while editor capabilities are still pending", async () => {
   const { task, h, models } = await prepare();
   let finish;
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = () =>
     new Promise((resolve) => {
@@ -63,6 +64,7 @@ test("switch to reference immediately while editor capabilities are still pendin
 test("switching back to editing reuses the draft and the selected subtitle setting", async () => {
   const { task, h, models, videos } = await prepare();
   let reads = 0;
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => ({ seconds: 10, models: { video: 2 } });
   h.service("hot-import").remakeBrief = async (...args) => {
@@ -107,6 +109,7 @@ async function slowEditors() {
   const response = new Promise((done) => {
     release = done;
   });
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = () => {
     reads++;

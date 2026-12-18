@@ -3,7 +3,7 @@ import { materialFor } from "../../utils/agent-plan";
 import { modelChoices, modelSettings } from "../../services/creation/models";
 import { referenceError } from "../../services/creation/references";
 import { RequestError } from "../../services/errors";
-import { planPrompt, sentMaterials, nearestResolution } from "./plan";
+import { modePrompt, sentMaterials, nearestResolution } from "./plan";
 import type { EditOptions } from "../../services/hot-import";
 import type { Model, Row, Asset, Input, Plan } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
@@ -73,7 +73,7 @@ export function editInput(plan: Plan, model: ModelChoice, assets: Row<Asset>[], 
 
 function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], session: string, edit: Edit): { input?: Input; problem: string } {
   const { source, options } = edit;
-  const sent = sentMaterials(plan.editPrompt || planPrompt(plan), assets);
+  const sent = sentMaterials(modePrompt(plan, "edit"), assets);
   const kind = (a: Row<Asset>, t: string) => a.data.type.startsWith(t + "/");
   const videos = sent.assets.filter((a) => kind(a, "video")), images = sent.assets.filter((a) => kind(a, "image"));
   const used = [source, ...images];
@@ -110,19 +110,12 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
 // the server turned down for this plan (their reason kept by the page).
 export function editModels(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit, refused: string[] = []) {
   if (!edit) return [];
-  return modelChoices(models, "video", "video_edit").filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit));
+  return modelChoices(models, "video", "video_edit").filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit))
+    .map(m => ({ ...m, description: ["支持编辑模式：在原片上修改", m.description ?? m.settings?.description].filter(Boolean).join(" · ") }));
 }
 
 // Why no model can make the edit: as the first model the server listed says it.
 export function noEditWhy(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit) {
   const listed = edit ? modelChoices(models, "video", "video_edit").find((m) => m.id in edit.options.models) : undefined;
   return listed && edit ? editProblem(plan, listed, assets, edit) : "";
-}
-
-// 确认生成's list with edit mode: the models that can edit first (tagged),
-// then the rest, which make it from the original as a reference.
-export function withEditModels<T extends Model>(fits: T[], editable: T[]) {
-  const ids = new Set(editable.map((m) => m.id));
-  const tag = (m: T) => ({ ...m, description: ["支持编辑模式：在原片上修改", (m as { description?: string }).description ?? m.settings?.description].filter(Boolean).join(" · ") });
-  return [...editable.map(tag), ...fits.filter((m) => !ids.has(m.id))] as T[];
 }

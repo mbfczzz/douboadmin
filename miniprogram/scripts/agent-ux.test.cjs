@@ -106,7 +106,7 @@ test("switching models immediately removes stale points and discards out-of-orde
   const {p,h}=await fixture();
   const waits=[];
   h.api.request=async(_,__,input)=>new Promise(done=>waits.push({input,finish:units=>done({units,billingEnabled:true})}));
-  p.setData({planPrice:{id:message.id,text:"1 积分",spec:"旧参数"}});
+  p.setData({planModels:[model("low"),model("high")],planPrice:{id:message.id,text:"1 积分",spec:"旧参数"}});
   p.choosePlanModel({detail:{id:"high"}});
   assert.equal(p.data.planPrice.pending,true);
   assert.ok(!p.data.planPrice.text && !p.data.planPrice.spec);

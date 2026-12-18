@@ -23,6 +23,7 @@ export const modes = {
       kind,
       manualEdit,
       sessionId: "",
+      agentReference: false,
       maxPromptChars: defaultPromptChars(kind),
       showModels: false,
       resolution: "",
@@ -48,7 +49,7 @@ export async function editors(models: Model[], assets: Data["assets"]) {
   const images = assets.filter((a) => a.data.type.startsWith("image/"));
   const result = [];
   for (const m of modelChoices(models, "video", "video_edit")) {
-    if (!m.settings?.remakeVideoEditEnabled || !referenceSettings(m).allowVideo) continue;
+    if (!referenceSettings(m).allowVideo) continue;
     if (assets.length && referenceError(m, assets)) continue;
     const allowed = options?.resolutions?.[m.id];
     const resolutions = allowed

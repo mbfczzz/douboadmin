@@ -65,6 +65,7 @@ Page({
         ? subtitleText(draft.prompt || "", false) : draft.prompt;
       this.setData({
         manualEdit: draft.mode === "video_edit",
+        agentReference: !!draft.sessionId && draft.mode === "omni_ref",
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),
         ...restorePlanSource(draft.feature === "remake" && draft.mode === "video_edit" ? {} : draft),
@@ -130,10 +131,11 @@ Page({
     const listed = this.data.availableModels as ModelChoice[];
     const cold = !listed.length && !this.data.resolutionChosen && !this.data.qualityChosen;
     const switched = listed.length > 0 && !listed.some((m) => m.kind === this.data.kind);
+    const feature = this.data.agentReference && this.data.sessionId ? "remake" : this.data.feature;
     const known = !this.data.manualEdit && (cold || switched) && peekConfig(10 * 60 * 1000);
     const pick = (list: ModelChoice[]) => list.find((m) => m.id === this.data.model) || featureModel(list, this.data.feature) || list[0];
     if (known) {
-      const first = modelChoices(known.models, this.data.kind, this.data.feature);
+      const first = modelChoices(known.models, this.data.kind, feature);
       const m = pick(first);
       if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
       this.setData(scriptOptions(known.models));
@@ -148,7 +150,7 @@ Page({
       const c = await loadConfig(true);
       if (version !== this.modelVersion) return;
       this.setData(scriptOptions(c.models));
-      const available = this.data.manualEdit ? await editors(c.models, this.data.assets) : modelChoices(c.models, this.data.kind, this.data.feature);
+      const available = this.data.manualEdit ? await editors(c.models, this.data.assets) : modelChoices(c.models, this.data.kind, feature);
       if (version !== this.modelVersion) return;
       if (available.length) {
         const m = pick(available);

@@ -43,6 +43,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		memory = projectMemory(ctx, s, j, names)
 	}
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
+	retry := memory.FaceRetryAdvice(j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	current := core.SingleTurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
@@ -57,6 +58,9 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	}
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
 		reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
+		if retry {
+			return faceRetryTip(reply)
+		}
 		if memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have)) || core.AgentEditing(question) {
 			return recommendEdit(reply, editors)
 		}
@@ -65,10 +69,24 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	reply = memory.RestorePlan(reply, j.Input, question)
 	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
 	reply = memory.CheckPlanSources(reply, j.Input, have, current)
+	if retry {
+		return faceRetryTip(reply)
+	}
 	if core.AgentEditing(question) && strings.Contains(reply, `"editMode":true`) {
 		return recommendEdit(reply, editors)
 	}
 	return reply
+}
+
+func faceRetryTip(reply string) string {
+	if strings.TrimSpace(reply) == "" || strings.Contains(planBlock.ReplaceAllString(reply, ""), "编辑模式") {
+		return reply
+	}
+	const tip = "可以引用原视频和清晰的正脸照，在方案卡选择「编辑模式」重试。确认人物和图片一一对应后，再点「确认生成」。"
+	if planBlock.MatchString(reply) {
+		return tip + "\n\n" + reply
+	}
+	return strings.TrimSpace(reply) + "\n\n" + tip
 }
 
 // nameAttachments tells a relay chat model the project names of what this

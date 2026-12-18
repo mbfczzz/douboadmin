@@ -9,6 +9,15 @@ import { numbered } from "../../utils/plan-review";
 
 export { planPrompt };
 
+// Change only the source directive, never a spoken line or a shot label.
+export function modePrompt(plan: Plan, mode?: string) {
+  const edit = mode === "edit";
+  if (edit && plan.editPrompt) return plan.editPrompt;
+  if (!edit && mode !== "ref") return planPrompt(plan);
+  const source = /^((?:【画面文字限制】[^\n]*\n)?\s*)(?:编辑|参考)(?=\s*[@＠]?视频\s*\d+)/;
+  return planPrompt(plan, !edit).replace(source, edit ? "$1编辑" : "$1参考");
+}
+
 // Only the materials the prompt mentions are sent, and a model numbers its
 // references by what it receives. So the mentions are renumbered to match
 // (the project's 图片2 alone becomes @图片1), and a mention of a material the
@@ -63,10 +72,17 @@ function planProblem(plan: Plan, model: ModelChoice, sent: { assets: Row<Asset>[
   return referenceError(model, sent.assets, true) || settingsFor(plan, model, sent.assets).parameterError;
 }
 
+export const usesVideo = (plan: Plan, used: Row<Asset>[]) =>
+  plan.kind === "video" && used.some(a => a.data.type.startsWith("video/"));
+
+function candidates(plan: Plan, models: Model[], used: Row<Asset>[]) {
+  return modelChoices(models, plan.kind, usesVideo(plan, used) ? "remake" : "");
+}
+
 // The models that can make the plan: the 确认生成 choices, the best first.
 export function planModels(plan: Plan, models: Model[], assets: Row<Asset>[]) {
   const sent = sentMaterials(planPrompt(plan), assets);
-  const fits = modelChoices(models, plan.kind).filter((m) => !planProblem(plan, m, sent));
+  const fits = candidates(plan, models, sent.assets).filter((m) => !planProblem(plan, m, sent));
   return fits.map((m, i) => ({ m, i, score: planFit(plan, m, sent.assets) }))
     .sort((a, b) => b.score - a.score || a.i - b.i).map(({ m }) => m);
 }
@@ -105,7 +121,7 @@ export function planInput(plan: Plan, models: Model[], assets: Row<Asset>[], ses
   const model = fits.find((m) => m.id === chosen) || fits[0];
   // Why none: as the model taking the longest reference video says it, a
   // video named as the project names it (the plan may send only 视频2).
-  const all = modelChoices(models, plan.kind).sort((a, b) => videoLimit(b) - videoLimit(a));
+  const all = candidates(plan, models, used).sort((a, b) => videoLimit(b) - videoLimit(a));
   if (!model) {
     if (!all.length) throw new Error("暂无可用的生成模型");
     const limit = videoLimit(all[0]), long = used.find((a) => a.data.type.startsWith("video/") && limit && (a.data.duration || 0) > limit);

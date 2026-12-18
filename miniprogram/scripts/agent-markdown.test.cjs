@@ -35,7 +35,7 @@ test("去编辑页精调 carries a plan's materials; a plain reply is never take
   const materials = materialLabels([{ id: "p1", isImage: true, data: { type: "image/png" } }, { id: "p2", isImage: true, data: { type: "image/png" } }, { id: "v1", isImage: false, data: { type: "video/mp4" } }]);
   const plan = { kind: "video", title: "t", duration: 10, ratio: "9:16", prompt: "开场@图片2", shots: [{ time: "0-3秒", scene: "推门", asset: "视频1", line: "" }] };
   page.history = [{ id: "c1", status: "succeeded", input: { kind: "chat", prompt: "分析", assets: ["p1"] } }];
-  page.setData({ planModel: "omni", materials, messages: [{ id: "c1a", role: "assistant", text: "好的，我会确保成片没有字幕" }, { id: "c2a", role: "assistant", plan, latest: true }] });
+  page.setData({ planModes: { c2a: "ref" }, planModel: "omni", materials, messages: [{ id: "c1a", role: "assistant", text: "好的，我会确保成片没有字幕" }, { id: "c2a", role: "assistant", plan, latest: true }] });
   h.wx.removeStorageSync("edit-draft");
   page.use({ currentTarget: { dataset: { index: 0 } } });
   assert.equal(h.wx.getStorageSync("edit-draft"), undefined, "a plain reply became a prompt");

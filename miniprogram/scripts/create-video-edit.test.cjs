@@ -52,3 +52,27 @@ test("creation only offers enabled editors and sends the original first at its r
   page.mode({ currentTarget: { dataset: { kind: "video" } } });
   assert.equal(page.data.manualEdit, false);
 });
+
+test("fine tuning blocks a model moved to editing before confirmation", async () => {
+  const h = harness(), page = h.page("create");
+  const model = { id:"ref", name:"参考", kind:"video", modes:["omni_ref"], referenceTypes:["video"],
+    durations:[10], resolutions:["720p"], ratios:["9:16"] };
+  let changed = false, sent = false, reads = 0;
+  h.service("../utils/config-cache").loadConfig = async () => {
+    reads++;
+    return {models:[{...model, settings:{remakeVideoEditEnabled:changed}}]};
+  };
+  page.setData({agentReference:true,sessionId:"s",kind:"video",prompt:"参考@视频1",assets:[
+    {id:"v",isVideo:true,data:{type:"video/mp4",size:1024,duration:9}}
+  ]});
+  page.visible = true;
+  await page.loadModels();
+  assert.equal(page.data.model,"ref");
+  changed = true;
+  h.api.submitInput = async () => { sent = true; };
+  await page.generate();
+  assert.equal(reads,2);
+  assert.equal(sent,false);
+  assert.equal(page.data.availableModels.length,0);
+  page.onUnload();
+});

@@ -21,7 +21,7 @@ export interface VisibleEditor {
   destroyed: boolean;
   setData(value: Record<string, unknown>): void;
 }
-export type SubmitEditor = VisibleEditor & ReferenceEditor;
+export type SubmitEditor = VisibleEditor & ReferenceEditor & { loadModels(): Promise<void> };
 export interface EstimateTicket {
   key: string;
   at: number;

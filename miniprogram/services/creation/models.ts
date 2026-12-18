@@ -4,12 +4,16 @@ import { referenceSettings, creationMode } from "./references";
 
 import type { ModelChoice } from "../../pages/create/editor-types";
 
+// A dual-enabled model belongs to the edit list, even if this clip is too long.
+export const isEditor = (m: Model) => !!m.settings?.remakeVideoEditEnabled && !m.key?.startsWith("arkvideo:");
+
 export function modelChoices(models: Model[], kind: string, feature = ""): ModelChoice[] {
   return models
     .filter((model) =>
       model.kind === kind &&
       (kind !== "video" || feature === "video_edit" || model.modes?.length !== 1 || model.modes[0] !== "video_edit") &&
-      (feature !== "remake" || model.settings?.remakeReferenceEnabled !== false && referenceSettings(model).allowVideo) &&
+      (feature !== "video_edit" || isEditor(model)) &&
+      (feature !== "remake" || !isEditor(model) && model.settings?.remakeReferenceEnabled !== false && referenceSettings(model).allowVideo) &&
       (kind === "chat" || !/^(ark|deepseek):/.test(model.key || "")),
     )
     .map((model) => ({

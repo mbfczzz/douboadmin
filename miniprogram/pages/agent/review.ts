@@ -1,13 +1,18 @@
 import { error, openPage } from "../../utils/api";
 import { reviewOf } from "../../utils/plan-review";
 import type { Asset, ChatMessage, Row } from "../../services/types";
-import { planPrompt, projectNames, sentMaterials } from "./plan";
+import { modePrompt, projectNames, sentMaterials, usesVideo } from "./plan";
+import { autoEditPlan } from "./plan-pick";
 
 export type PlanPage = {
   quoted?: { id: string; model: string; mode: string };
-  data: { session: { id: string } | null; planModel: string; manualPlan?: string; editOff?: string; materials: Row<Asset>[]; messages: ChatMessage[] };
+  data: { session: { id: string } | null; planModel: string; planModels: { id: string }[]; planModes: Record<string, string>; modeText: Record<string, string>; materials: Row<Asset>[]; messages: ChatMessage[] };
   setData(data: Record<string, unknown>): void;
 };
+
+export function modeOf(page: PlanPage, message: ChatMessage) {
+  return page.data.planModes[message.id] || (message.plan && autoEditPlan(message.plan, message.prompt || "", page.data.materials) ? "ask" : "");
+}
 
 function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {
   const { id, index } = e.currentTarget.dataset;
@@ -15,17 +20,16 @@ function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {
   const message = id ? messages.find((m) => m.id === id) : messages[Number(index)];
   const plan = message?.plan;
   if (!message || !plan) return;
-  const q = page.quoted;
-  const edit = message.latest && (!!message.id && page.data.manualPlan === message.id ||
-    q && q.id === message.id && q.model === planModel && q.mode === "video_edit");
-  const sent = sentMaterials(edit && plan.editPrompt || planPrompt(plan), materials);
+  const mode = modeOf(page, message);
+  const edit = mode === "edit";
+  const sent = sentMaterials(modePrompt(plan, mode), materials);
   if (sent.missing.length) {
     error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
     return;
   }
   const names = projectNames(materials), original: Record<string, string> = {};
   for (const file of sent.assets) original[file.id] = names[file.id];
-  return { plan, sent, original, edit, sessionId: session?.id, model: message.latest ? planModel : "" };
+  return { plan, sent, original, edit, mode, sessionId: session?.id, model: message.latest ? planModel : "" };
 }
 
 export const planHandlers = {
@@ -35,11 +39,11 @@ export const planHandlers = {
   },
   use(this: PlanPage, e: WechatMiniprogram.TouchEvent) {
     const data = selected(this,e);
-    if (!data) return;
+    if (!data || data.mode === "ask") return;
     const { plan, sent, original, sessionId, model } = data;
     wx.setStorageSync("edit-draft", {
       kind: plan.kind, sessionId, model, original,
-      ...(data.edit ? { mode: "video_edit" } : {}),
+      ...(data.edit ? { mode: "video_edit" } : usesVideo(plan, sent.assets) ? { mode: "omni_ref" } : {}),
       prompt: sent.prompt, ratio: plan.ratio, resolution: plan.resolution || "",
       duration: plan.kind === "image" ? 0 : plan.duration,
       assets: sent.assets.map((a) => a.id),

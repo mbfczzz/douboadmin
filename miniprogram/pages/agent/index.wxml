@@ -125,7 +125,7 @@
               <view class="plan-cover">
                 <image wx:if="{{thumbs[item.plan.lead]||art[session.data.skill]}}" class="plan-cover-photo" src="{{thumbs[item.plan.lead]||art[session.data.skill]}}" mode="aspectFill" />
                 <view class="plan-cover-shade" />
-                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{item.plan.meta}}</text></view>
+                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{planModes[item.id]==='ref'?'视频 · 参考模式':planModes[item.id]==='ask'?'视频':planModes[item.id]==='edit'?'视频 · 编辑模式':item.plan.meta}}</text></view>
                 <text class="plan-version {{item.latest?'':'earlier'}}">方案 #{{item.version}}{{item.latest?'':' · 旧方案'}}</text>
                 <text class="plan-title">{{item.plan.title}}</text>
               </view>
@@ -134,14 +134,21 @@
                 <view class="shot-copy"><view><text wx:if="{{!refs.marks}}" selectable>{{shot.scene}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(shot.scene,thumbs)}}" /></view><text wx:if="{{shot.line}}" class="shot-line">“{{shot.line}}”</text></view>
                 <view wx:if="{{shot.asset}}" class="shot-asset"><image wx:if="{{thumbs[shot.asset]}}" class="shot-thumb" src="{{thumbs[shot.asset]}}" mode="aspectFill" /><text>{{shot.asset}}</text></view>
               </view>
-              <view wx:if="{{!item.plan.shots.length}}" class="plan-prompt"><text wx:if="{{!refs.marks}}" selectable>{{item.plan.prompt}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(item.plan.prompt,thumbs)}}" /></view>
+              <view wx:if="{{!item.plan.shots.length}}" class="plan-prompt"><text wx:if="{{!refs.marks}}" selectable>{{modeText[item.id]||item.plan.prompt}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(modeText[item.id]||item.plan.prompt,thumbs)}}" /></view>
               <view class="review-row">
                 <view class="ref-check-link" data-id="{{item.id}}" bindtap="inspectPlan" aria-role="button">提示词与素材{{item.latest&&planPrice.id===item.id&&planPrice.count?' · '+planPrice.count:''}}<t-icon name="chevron-right" size="15" /></view>
                 <view wx:if="{{!item.latest}}" class="ref-check-link" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button">收起</view>
               </view>
-              <view wx:if="{{item.latest&&item.plan.kind==='video'}}" class="review-row">
+              <view wx:if="{{planModes[item.id]}}" class="mode-choice">
+                <text wx:if="{{planModes[item.id]==='ask'}}">请选择生成方式</text>
+                <view class="mode-options">
+                  <button class="mode-btn {{planModes[item.id]==='ref'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="ref" bindtap="selectMode">参考模式<text>参考素材重新生成</text></button>
+                  <button class="mode-btn {{planModes[item.id]==='edit'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="edit" bindtap="selectMode">编辑模式<text>在原视频上修改</text></button>
+                </view>
+              </view>
+              <view wx:elif="{{item.latest&&item.plan.kind==='video'&&planPrice.id===item.id}}" class="review-row">
                 <text class="ref-check-link">仅用编辑模式</text>
-                <switch class="edit-switch" color="#00c8dc" checked="{{manualPlan===item.id}}" disabled="{{generating}}" aria-label="仅用编辑模式" bindchange="toggleManual" />
+                <switch class="edit-switch" color="#00c8dc" disabled="{{generating}}" aria-label="仅用编辑模式" data-id="{{item.id}}" data-mode="edit" bindchange="selectMode" />
               </view>
               <view wx:if="{{item.latest&&planModels.length}}" class="plan-model">
                 <model-picker variant="trigger" models="{{planModels}}" value="{{planModel}}" disabled="{{generating}}" bind:open="openPlanPicker" />
@@ -149,9 +156,9 @@
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.spec}}" class="plan-spec">{{asks.spec(planPrice.spec)}}</text>
               <view wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.failed}}" class="history-retry" bindtap="retryQuote" aria-role="button">报价暂不可用，点此重试</view>
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.note}}" class="plan-note">{{planPrice.note}}</text>
-              <view class="plan-actions">
+              <view wx:if="{{planModes[item.id]!=='ask'}}" class="plan-actions">
                 <view class="plan-edit" data-id="{{item.id}}" bindtap="use" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/edit.png" /><text>去编辑页精调</text></view>
-                <button class="plan-go" disabled="{{generating||item.latest&&(planPrice.pending||manualPlan===item.id&&!planModels.length)}}" data-id="{{item.id}}" bindtap="generatePlan">{{generating?'提交中…':item.latest&&planPrice.pending?'核价中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
+                <button class="plan-go" disabled="{{generating||item.latest&&(planPrice.pending||planModes[item.id]&&!planModels.length)}}" data-id="{{item.id}}" bindtap="generatePlan">{{generating?'提交中…':item.latest&&planPrice.pending?'核价中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
               </view>
             </view>
             <view wx:if="{{!item.streaming}}" class="reply-actions">

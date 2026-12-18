@@ -8,7 +8,7 @@ async function prepare({ agent = false, fresh = true, hidden = false, storage = 
   const task = h.page("task-detail");
   const models = [
     { id: "video", name: "视频", kind: "video", referenceTypes: ["image", "video"],
-      modes: ["omni_ref"], ratios: ["9:16"], durations: [5, 10], resolutions: ["720p"], settings: { remakeVideoEditEnabled: true } }, // 视频编辑 on in the admin, as the server requires
+      modes: ["omni_ref"], ratios: ["9:16"], durations: [5, 10], resolutions: ["720p"] },
     { id: "chat", name: "DeepSeek", kind: "chat" },
   ];
   h.service("../utils/config-cache").loadConfig = async () => ({ models });
@@ -52,4 +52,9 @@ function chooseSpec(task, key, index) {
   return task.changeRemakeSpec({ detail: { id: task.data.specMenu.items[index].id } });
 }
 
-module.exports = { prepare, tick, chooseSpec };
+function splitModels(models) {
+  models.push({ ...models[0], id: "reference", settings: { remakeReferenceEnabled: true } });
+  models[0].settings = { remakeVideoEditEnabled: true, remakeReferenceEnabled: true };
+}
+
+module.exports = { prepare, tick, chooseSpec, splitModels };

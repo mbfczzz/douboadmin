@@ -66,3 +66,31 @@ func TestAnalyzeThenReplaceRecommendation(t *testing.T) {
 		}
 	}
 }
+
+func TestFaceRetryReminderOutsidePlan(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	_, _ = s.Put(ctx, "assets", core.Record{ID: "v", Owner: "u", Data: core.Data(map[string]string{"type": "video/mp4"})}, 0)
+	session := core.AgentSession{Skill: "general", Assets: []string{"v"}}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(session)}, 0)
+	in := core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "参考模式只换了衣服，脸没换成功", AgentTurn: &core.AgentTurn{Editors: []string{"editor"}, EditVideos: []string{"视频1"}}}
+	j := core.NewJob("u", core.NewID(), in)
+	system, _ := sessionSystem(ctx, s, j, session)
+	if !strings.Contains(system, "【本轮仅回复文字】") || !strings.Contains(system, "「编辑模式」重试") {
+		t.Fatal(system)
+	}
+	answer := "可以先检查人物与参考图的对应关系。"
+	got := markedPlan(ctx, s, j, answer)
+	if !strings.HasPrefix(got, answer) || strings.Count(got, "编辑模式") != 1 || strings.Contains(got, "```plan") {
+		t.Fatal(got)
+	}
+	if again := markedPlan(ctx, s, j, got); again != got {
+		t.Fatal(again)
+	}
+	plan := "```plan\n" + `{"kind":"video","prompt":"原提示词"}` + "\n```"
+	if got := markedPlan(ctx, s, j, plan); strings.Contains(got, "```plan") || !strings.Contains(got, "编辑模式") {
+		t.Fatal(got)
+	}
+	if !strings.HasSuffix(faceRetryTip(plan), plan) {
+		t.Fatal("changed JSON")
+	}
+}

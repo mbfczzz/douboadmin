@@ -82,25 +82,25 @@ test("确认生成 uses the best fit; the last pick only when it fits as well, t
   };
   page.setData({ session: { id: "s1", version: 1, data: { title: "口播", skill: "general", assets: [] }, assets: [] }, materials: materials(8) });
   h.wx.setStorageSync("model-pick:agent-video", "sd25"); // picked for an earlier 30-second plan
-  page.setData({ messages: [{ id: "a", role: "assistant", plan: plan(10), latest: true }] });
+  page.setData({ messages: [{ id: "a", role: "assistant", prompt: "使用参考模式", plan: plan(10), latest: true }] });
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd20", "a 10-second plan is not sent to the 30-second model last picked");
   h.wx.setStorageSync("model-pick:agent-video", "sd20fast"); // as good for 10 s at 720p
-  page.setData({ messages: [{ id: "b", role: "assistant", plan: plan(10), latest: true }] });
+  page.setData({ messages: [{ id: "b", role: "assistant", prompt: "使用参考模式", plan: plan(10), latest: true }] });
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd20fast", "among equals, the one last picked");
   page.choosePlanModel({ detail: { id: "sd25" } }); // picked on this plan's card
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd25");
-  page.setData({ messages: [{ id: "c", role: "assistant", plan: plan(30), latest: true }] });
+  page.setData({ messages: [{ id: "c", role: "assistant", prompt: "使用参考模式", plan: plan(30), latest: true }] });
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd25", "a 30-second plan: the 30-second model");
-  page.setData({ messages: [{ id: "d", role: "assistant", plan: plan(12), latest: true }] });
+  page.setData({ messages: [{ id: "d", role: "assistant", prompt: "使用参考模式", plan: plan(12), latest: true }] });
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd20", "the card's pick stayed with its own plan");
   assert.deepEqual(quoted, ["sd20", "sd20fast", "sd25", "sd25", "sd20"]);
   // No model takes a 33.8-second video: the card says why, nothing is quoted.
-  page.setData({ materials: materials(33.8), messages: [{ id: "e", role: "assistant", plan: plan(30), latest: true }] });
+  page.setData({ materials: materials(33.8), messages: [{ id: "e", role: "assistant", prompt: "使用参考模式", plan: plan(30), latest: true }] });
   await page.priceLatest();
   assert.match(page.data.planPrice.note, /^暂无能生成这版方案的模型：视频1 时长 33\.8 秒，sd25 最长只能参考 30 秒/);
   assert.equal(page.data.planPrice.spec, "");
@@ -193,11 +193,11 @@ async function agentPage() {
 
 test("a model picked on a plan's card stays with that plan, even after a newer plan", async () => {
   const { page, t } = await agentPage();
-  page.setData({ messages: [{ id: "b", role: "assistant", plan: plan(10), latest: true }] });
+  page.setData({ messages: [{ id: "b", role: "assistant", prompt: "使用参考模式", plan: plan(10), latest: true }] });
   await page.priceLatest();
   page.choosePlanModel({ detail: { id: "sd20fast" } });
   await page.priceLatest();
-  page.setData({ messages: [{ id: "b", role: "assistant", plan: plan(10), latest: false }, { id: "c", role: "assistant", plan: plan(30), latest: true }], expanded: { b: true } });
+  page.setData({ messages: [{ id: "b", role: "assistant", prompt: "使用参考模式", plan: plan(10), latest: false }, { id: "c", role: "assistant", prompt: "使用参考模式", plan: plan(30), latest: true }], expanded: { b: true } });
   await page.priceLatest();
   assert.equal(page.data.planModel, "sd25", "the 30-second plan: the 30-second model");
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });
@@ -208,7 +208,7 @@ test("a model picked on a plan's card stays with that plan, even after a newer p
 test("a quote answering late never overwrites the newer one on the card", async () => {
   const { page, t } = await agentPage();
   t.hold = true;
-  page.setData({ messages: [{ id: "b", role: "assistant", plan: plan(10), latest: true }] });
+  page.setData({ messages: [{ id: "b", role: "assistant", prompt: "使用参考模式", plan: plan(10), latest: true }] });
   const older = page.priceLatest(); // sd20
   await new Promise((r) => setTimeout(r, 0));
   page.choosePlanModel({ detail: { id: "sd25" } });
@@ -238,7 +238,7 @@ test("a plan that cannot be made says why, whole, in a dialog on 确认生成", 
   const { h, page, t } = await agentPage();
   const asked = [];
   h.wx.showModal = async (o) => (asked.push(o), { confirm: true });
-  page.setData({ materials: materials(33.8), messages: [{ id: "x", role: "assistant", plan: plan(30), latest: true }] });
+  page.setData({ materials: materials(33.8), messages: [{ id: "x", role: "assistant", prompt: "使用参考模式", plan: plan(30), latest: true }] });
   await page.priceLatest();
   assert.match(page.data.planPrice.note, /视频1 时长 33\.8 秒/);
   await page.generatePlan({ currentTarget: { dataset: { index: 0 } } });

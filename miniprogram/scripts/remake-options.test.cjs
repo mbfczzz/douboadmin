@@ -15,6 +15,7 @@ const tap = key => ({ currentTarget: { dataset: { key } } });
 
 test("the remake picker opens outside the content and highlights the selected method", async () => {
   const { task, models, h } = await prepare();
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => ({ seconds: 10, models: { video: 2 } });
   h.service("hot-import").remakeBrief = async (...args) => ({ prompt: "编辑视频1", edit: args[6] });

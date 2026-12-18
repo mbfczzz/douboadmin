@@ -55,6 +55,7 @@ test("Agent full width and short image references bind to the right file in both
   task.entry = { project: "a", video: { label: "视频3" }, pictures: pics,
     note: "把＠视频３中的主角换成＠图１３，手提包换成@图片 14", link: "" };
   task.data.assets = [pics[1], pics[0]];
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => ({ seconds: 10, models: { video: 2 } });
   h.service("hot-import").remakeBrief = async (...args) => ({ prompt: "原稿", edit: args[6] });

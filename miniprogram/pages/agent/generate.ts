@@ -3,38 +3,39 @@ import { points } from "../../services/business";
 import { ask } from "../../services/dialog";
 import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
-import { planDetails } from "./plan";
+import { planDetails, modePrompt } from "./plan";
 import { sessionToken } from "../../services/session";
 import { pickerItems, saveModel } from "../../utils/model-pick";
+import { modeOf } from "./review";
 import type { PlanPage } from "./review";
 import { patch } from "./patch";
 import type { ChatMessage, Model, Input, Row, Asset } from "../../services/types";
-import { loadEdit, editSource } from "./edit-mode";
+import { loadEdit } from "./edit-mode";
 import type { EditLook } from "./edit-mode";
-import { autoEditPlan, manualPlan, pickPlanModel, pickedInput, editNote } from "./plan-pick";
+import { autoEditPlan, pickPlanModel, pickedInput, editNote } from "./plan-pick";
 import { RequestError } from "../../services/errors";
 
-// 确认生成 on the newest plan (pickPlanModel: the card's pick, the best fit,
-// 编辑模式 models first for an edit plan); the price confirmed once (the
-// usual dialog), then the generation joins the conversation as its own card.
 function choose(page: Page, message: ChatMessage, models: Model[], look: EditLook) {
   const picked = page.picked?.plan === message.id ? page.picked.model : "";
-  return pickPlanModel(message.plan!, models, page.data.materials, picked, look.edit, page.refused?.[message.id], page.data.manualPlan === message.id);
+  return pickPlanModel(message.plan!, models, page.data.materials, picked, look.edit, page.refused?.[message.id], page.data.planModes[message.id] === "edit");
 }
 
 function activePlan(page: Page, message: ChatMessage) {
-  if (!message.latest || !message.plan || page.data.manualPlan !== message.id) return message;
-  return { ...message, plan: manualPlan(message.plan, page.data.materials) };
+  const mode = page.data.planModes[message.id];
+  if (!message.plan || !mode || mode === "ask") return message;
+  if (mode === "ref") {
+    const prompt = modePrompt(message.plan, mode);
+    return { ...message, plan: { ...message.plan, prompt, shots: [] } };
+  }
+  return { ...message, plan: autoEditPlan(message.plan, "", page.data.materials, true) || message.plan };
 }
 
-// Only an edit plan waits for its edit options (an await of anything else
-// would still yield): other plans go on exactly as before.
-const editing = (message: ChatMessage, materials: Row<Asset>[]) => !!editSource(message.plan!, materials);
 type Page = PlanPage & {
   data: { generating: boolean; expanded: Record<string, boolean> };
   destroyed: boolean;
   visible?: boolean;
   visit: number;
+  priceLatest(refresh?: boolean): Promise<void>;
   priceRun?: number;
   priceKey?: string;
   picked?: { plan: string; model: string }; // the model picked on a plan's card, for that plan only
@@ -46,14 +47,19 @@ type Page = PlanPage & {
 type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 
 export const generateHandlers = {
-  toggleManual(this: Page & { priceLatest(): Promise<void> }, e?: WechatMiniprogram.CustomEvent<{value:boolean}>) {
-    const latest = this.data.messages.find(m => m.latest);
-    if (this.data.generating || latest?.plan?.kind !== "video") return;
+  selectMode(this: Page, e: WechatMiniprogram.TouchEvent) {
+    const { id, mode } = e.currentTarget.dataset;
+    const msg = this.data.messages.find(m => m.id === id);
+    if (this.data.generating || msg?.plan?.kind !== "video" || !["ref","edit"].includes(mode) || this.data.planModes[id] === mode) return;
+    this.setData({
+      planModes: { ...this.data.planModes, [id]: mode },
+      ...(!msg.plan.shots.length ? { modeText: { ...this.data.modeText, [id]: modePrompt(msg.plan, mode) } } : {}),
+    });
+    if (!msg.latest) return;
     this.priceKey = "";
     this.quoted = undefined;
     this.picked = undefined;
-    const on = e?.detail.value ?? (this.data.manualPlan !== latest.id);
-    this.setData({ manualPlan: on ? latest.id : "", editOff: on ? "" : latest.id, planModel: "", planModels: [] });
+    this.setData({ planModel: "", planModels: [] });
     return this.priceLatest();
   },
   // The newest plan's points, shown on its 确认生成 before the tap; quoted
@@ -61,16 +67,21 @@ export const generateHandlers = {
   async priceLatest(this: Page, refresh = false) {
     const { messages, session } = this.data;
     const latest = messages.find((m) => m.latest);
-    const candidate = latest?.plan && latest.id !== this.data.editOff && latest.id !== this.data.manualPlan &&
-      this.picked?.plan !== latest.id && autoEditPlan(latest.plan, latest.prompt || "", this.data.materials);
-    const message = latest && (candidate ? { ...latest, plan: candidate } : activePlan(this, latest));
-    if (!message?.plan || !session) {
-      this.priceKey = undefined;
-      this.setData({ planPrice: { id: "", text: "" }, planModels: [], planModel: "" });
+    const message = latest && activePlan(this, latest);
+    const mode = message && modeOf(this, message);
+    if (!message?.plan || !session || mode === "ask") {
+      this.priceRun = (this.priceRun || 0) + 1;
+      this.priceKey = "";
+      this.quoted = undefined;
+      const id = message?.id || "";
+      this.setData({
+        ...(mode === "ask" ? { planModes: { ...this.data.planModes, [id]: mode } } : {}),
+        planPrice: { id, text: "" }, planModels: [], planModel: "",
+      });
       return;
     }
     const materials = this.data.materials;
-    const prefix = JSON.stringify([session.id, this.data.editOff, message.id, message.plan, materials.map(m => m.id)]);
+    const prefix = JSON.stringify([session.id, mode, message.id, message.plan, materials.map(m => m.id)]);
     const key = prefix + this.data.planModel;
     const same = this.priceKey === key;
     if (same && !refresh) return;
@@ -82,9 +93,8 @@ export const generateHandlers = {
     let text = "", note = "", spec = "", failed = false, count = 0;
     try {
       const config = await loadConfig();
-      const look: EditLook = editing(message, materials) ? await loadEdit(message.plan, materials) : {};
+      const look: EditLook = mode === "edit" ? await loadEdit(message.plan, materials) : {};
       if (!active() || this.priceKey !== key) return;
-      if (candidate && look.edit) this.setData({ manualPlan: message.id });
       const choice = choose(this, message, config.models, look);
       const { fits, model: chosen } = choice;
       const model = chosen?.id || "";
@@ -103,10 +113,9 @@ export const generateHandlers = {
         count = input.assets.length;
         const details = planDetails(message.plan, input, config.models, materials);
         spec = details.spec;
-        note = [details.changes, editNote(message.plan, input, choice, config.models, materials, look.edit, this.refused?.[message.id])].filter(Boolean).join("；");
+        note = [details.changes, editNote(message.plan, input)].filter(Boolean).join("；");
         const q = await request<Quote>("/jobs/quote", "POST", input).catch((e) => {
-          // An edit the server turns down (its checks are fuller): that model
-          // makes this plan from the references instead, and the card says why.
+          // A rejected editor may only be replaced by another editor.
           if (active() && input!.mode === "video_edit" && e instanceof RequestError && e.status >= 400 && e.status < 500) {
             this.refused = { ...this.refused, [message.id]: { ...this.refused?.[message.id], [input!.model]: e.message } };
             return undefined;
@@ -114,7 +123,7 @@ export const generateHandlers = {
           throw e;
         });
         if (!q) {
-          if (active()) { this.priceKey = ""; void (this as unknown as { priceLatest(r: boolean): Promise<void> }).priceLatest(true); }
+          if (active()) { this.priceKey = ""; void this.priceLatest(true); }
           return;
         }
         if (!active()) return;
@@ -132,7 +141,7 @@ export const generateHandlers = {
       patch(this, { planPrice: { id: message.id, text, note, spec, count, ...(failed ? { failed } : {}) } });
     }
   },
-  retryQuote(this: Page & { priceLatest(): Promise<void> }) {
+  retryQuote(this: Page) {
     this.priceKey = "";
     return this.priceLatest();
   },
@@ -143,6 +152,8 @@ export const generateHandlers = {
     const session = this.data.session;
     // The newest plan, or an earlier one the user opened to use instead.
     if (!message?.plan || !(message.latest || this.data.expanded[message.id]) || !session || this.data.generating) return;
+    const mode = modeOf(this, message);
+    if (mode === "ask") return;
     const visit = this.visit, owner = sessionToken(), model = this.data.planModel;
     const materials = this.data.materials.slice();
     const plan = message.plan;
@@ -152,8 +163,8 @@ export const generateHandlers = {
       this.data.messages.some((m) => m.id === message.id && JSON.stringify(m.plan) === JSON.stringify(original?.plan));
     this.setData({ generating: true });
     try {
-      const config = await loadConfig();
-      const look: EditLook = editing(message, materials) ? await loadEdit(plan, materials) : {};
+      const config = await loadConfig(plan.kind === "video");
+      const look: EditLook = mode === "edit" ? await loadEdit(plan, materials) : {};
       if (!active()) return;
       const choice = choose(this, message, config.models, look);
       let input: Input;
@@ -161,8 +172,12 @@ export const generateHandlers = {
         if (look.failed) throw new Error("编辑能力暂时无法读取，请稍后再试"); // never quietly made another way
         input = pickedInput(plan, config.models, materials, session.id, choice, look.edit);
       } catch (why) {
-        // It cannot be made as it is (the card says so too): said whole, not in a toast.
-        if (active()) await ask({ title: "暂时不能生成", content: (why as Error).message, confirmText: "知道了", showCancel: false });
+        if (!active()) return;
+        if (message.latest && !choice.fits.length && !look.failed) {
+          this.quoted = undefined;
+          this.setData({ planModels: [], planModel: "", planPrice: { id: message.id, note: (why as Error).message } });
+        }
+        await ask({ title: "暂时不能生成", content: (why as Error).message, confirmText: "知道了", showCancel: false });
         return;
       }
       // What will be made (model, length, references, limits, changes from
@@ -172,12 +187,12 @@ export const generateHandlers = {
       const q = this.quoted;
       if (q?.id === message.id && (q.model !== input.model || q.mode !== (input.mode || ""))) {
         this.priceKey = "";
-        void (this as unknown as { priceLatest(r: boolean): Promise<void> }).priceLatest(true);
+        void this.priceLatest(true);
         await ask({ title: "生成方式有变化", content: "可用的模型或生成方式刚刚有变化，已重新核价，请看过价格后再确认生成。", confirmText: "知道了", showCancel: false });
         return;
       }
       const details = planDetails(plan, input, config.models, materials);
-      const why = editNote(plan, input, choice, config.models, materials, look.edit, this.refused?.[message.id]);
+      const why = editNote(plan, input);
       const job = await submitInput(input, "agent-gen", false, { ...details, notes: why ? [why, ...details.notes] : details.notes, active });
       if (!sameProject()) return;
       rememberRows([job]);
@@ -197,14 +212,17 @@ export const generateHandlers = {
   choosePlanModel(this: Page, e: WechatMiniprogram.CustomEvent<{ id: string }>) {
     if (this.data.generating) return;
     const latest = this.data.messages.find((m) => m.latest);
-    if (latest?.plan && this.data.manualPlan !== latest.id) saveModel("agent-" + latest.plan.kind, e.detail.id);
-    if (latest) this.picked = { plan: latest.id, model: e.detail.id };
+    if (!latest || modeOf(this, latest) === "ask" || !this.data.planModels.some(m => m.id === e.detail.id)) return;
+    if (latest.plan && this.data.planModes[latest.id] !== "edit") saveModel("agent-" + latest.plan.kind, e.detail.id);
+    this.picked = { plan: latest.id, model: e.detail.id };
     this.setData({ planModel: e.detail.id });
-    void (this as unknown as { priceLatest(): Promise<void> }).priceLatest();
+    void this.priceLatest();
   },
   // An earlier plan opens to its full card (and can be used), or folds back.
   togglePlan(this: Page, e: WechatMiniprogram.TouchEvent) {
     const id = e.currentTarget.dataset.id as string;
+    const msg = this.data.messages.find(m => m.id === id);
+    if (msg && modeOf(this, msg) === "ask") this.setData({ planModes: { ...this.data.planModes, [id]: "ask" } });
     this.setData({ expanded: { ...this.data.expanded, [id]: !this.data.expanded[id] } });
   },
   openGen(this: Page, e: WechatMiniprogram.TouchEvent) {

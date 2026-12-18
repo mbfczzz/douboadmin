@@ -5,7 +5,7 @@ const { prepare, chooseSpec, tick } = require("./remake-fixture.cjs");
 async function setup() {
   const f = await prepare();
   const { h, models, task } = f;
-  const make = (id, extra) => ({ ...models[0], id, name: id, ...extra });
+  const make = (id, extra) => ({ ...models[0], id, name: id, settings: { remakeVideoEditEnabled: true, remakeReferenceEnabled: true }, ...extra });
   models.push(make("editor"), make("editor2"), make("no-image", { referenceTypes: ["video"] }),
     make("wrong-length", { durations: [5] }), make("official", { key: "arkvideo:test" }));
   const options = {
@@ -34,6 +34,7 @@ test("a reference-only selection can enter editing and each method remembers its
   await method(false);
   assert.equal(task.data.remakeModel, "video");
   const originals = ids();
+  assert.ok(!originals.includes("editor") && !originals.includes("editor2"));
   await method(true);
   assert.deepEqual(ids(), ["editor", "editor2", "no-image"]);
   assert.equal(task.data.remakeModel, "editor");
@@ -188,6 +189,7 @@ test("legacy remake drafts and upload limits respect the flags without hiding re
 
 test("first open with a transient catalog failure waits for retry or an explicit reference choice", async () => {
   const { task, h, models, videos } = await prepare();
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => { throw Error("network"); };
   await task.loadRemakeModels();
@@ -198,4 +200,18 @@ test("first open with a transient catalog failure waits for retry or an explicit
   await chooseSpec(task, "method", 1);
   await task.generateRemake();
   assert.equal(videos[0].mode, "omni_ref");
+});
+
+test("confirmation checks a refreshed catalog for a reference moved to editing", async () => {
+  const { task, models, h, videos, method, ids } = await setup();
+  await method(false);
+  assert.equal(task.data.remakeModel, "video");
+  h.service("../utils/config-cache").loadConfig = async force => ({
+    models: force ? models.map(m => m.id === "video" ? { ...m, settings: { remakeVideoEditEnabled:true } } : m) : models,
+    remakeVideoEdit: true,
+  });
+  await task.generateRemake();
+  assert.equal(videos.length, 0);
+  assert.ok(!ids().includes("video"));
+  assert.ok(task.data.draftError);
 });

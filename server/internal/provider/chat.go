@@ -218,6 +218,9 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	}
 	editors, editable := turnEdit(j)
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"])
+	if memory.FaceRetryAdvice(j.Input.Prompt, editors, editable, counts["video"]) {
+		system += "\n用户反馈换脸效果不符合预期。先回应具体问题，不臆测失败原因。可建议在引用原视频和清晰人物图的方案卡选择「编辑模式」重试，不承诺一定成功，不代替用户选择或提交。"
+	}
 	if !core.AgentEditing(question) {
 		system += core.AgentResponseGuide(pinned, j.Input.Prompt)
 	}

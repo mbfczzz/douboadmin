@@ -29,8 +29,7 @@ const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
 const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
 export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "video_edit" : "remake")
-  .filter(m => (!edit || m.settings?.remakeVideoEditEnabled === true) && // as the server: on only when set
-    !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
+  .filter(m => !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
 
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
   chosen: string, wasEditing: boolean, prefs: Settings, options?: EditOptions) {
@@ -49,7 +48,7 @@ export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pic
     if (!config.remakeVideoEdit || !options || seconds <= 0) return false;
     const res = options.resolutions?.[m.id];
     const mb = options.imageSizeMB?.[m.id];
-    return !m.key?.startsWith("arkvideo:") && (options.models[m.id] ?? -1) >= pictures.length &&
+    return (options.models[m.id] ?? -1) >= pictures.length &&
       m.durations?.includes(seconds) && (!res || m.resolutions.some(r => res.includes(r))) &&
       (!mb || !references.some(a => a.data.size > mb * 1024 * 1024));
   });

@@ -228,11 +228,12 @@ export const remakeHandlers = {
     let reread = false;
     this.setData({ busy: true });
     try {
-      const config = await loadConfig();
+      const config = await loadConfig(true);
       if (!active()) return;
       const choices = choicesFor(this, job, config);
       if (!choices.model || this.data.remakeModel && this.data.remakeModel !== choices.model.id) {
-        this.setData({ draftError: "所选模型已不可用，请重新核对" });
+        this.remakeConfig = config;
+        this.setData({ remakeModels: [], draftError: "所选模型已不可用，请重新核对" });
         return;
       }
       const plan = planFor(this, job, choices);

@@ -70,7 +70,7 @@ export const historyHandlers = {
       this.failed = false;
       this.priceRun = (this.priceRun || 0) + 1;
       this.priceKey = "";
-      this.setData({ planPrice: {id:"",text:""}, planModels: [], planModel: "", manualPlan: "", editOff: "", historyError: "", review: null, loadingOlder: false });
+      this.setData({ planPrice: {id:"",text:""}, planModels: [], planModel: "", planModes: {}, modeText: {}, historyError: "", review: null, loadingOlder: false });
       this.stopStream();
       this.partials = {};
       this.history = [];

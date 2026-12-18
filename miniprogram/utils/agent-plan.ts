@@ -67,7 +67,7 @@ export const counted = (m: string[]) => !m[1] && !!m[4];
 
 // Older plans may leave shots, lines or material references out of the prompt.
 // Add just the missing details so a shot's shorthand cannot restate a complete scene.
-export function planPrompt(plan: Plan): string {
+export function planPrompt(plan: Plan, reference = false): string {
   if (plan.kind === "image" || !plan.shots.length) return plan.prompt;
   const timed = new Set(ranges(plan.prompt).map((pair) => pair.join("-")));
   // Current plans put timing in the preview only. Repeating the shot's
@@ -77,7 +77,7 @@ export function planPrompt(plan: Plan): string {
   // A prompt shorter than its shots is only a summary: the shots go along
   // (as 镜头1…, never with seconds).
   // An edit or one continuous take is never split into shots (core/agent_scenes.go).
-  const whole = edit || /一镜到底|不切镜|连续长镜头/.test(plan.prompt);
+  const whole = (edit && !reference) || /一镜到底|不切镜|连续长镜头/.test(plan.prompt);
   const summary = !whole && !timed.size && Array.from(plan.prompt).length < plan.shots.reduce((n, s) => n + Array.from(s.scene || "").length, 0);
   // A prompt without 镜头1… has no shot to point at: a missing material comes with its scene.
   const numbered = /镜头\s*[一二三四五六七八九十\d]+/.test(plan.prompt);
@@ -91,7 +91,7 @@ export function planPrompt(plan: Plan): string {
     const missingLine = line && !plan.prompt.includes(line);
     if (covered && !missingAsset && !missingLine) return [];
     const unplaced = missingAsset && ordered && !numbered && !whole;
-    const visual = (covered && (time || ordered) && !unplaced ? "" : scene) + (asset && (!covered || missingAsset) ? `（用@${asset}）` : "");
+    const visual = (covered && (time || ordered) && !unplaced ? "" : scene) + (asset && (!edit || named.has(asset)) && (!covered || missingAsset) ? `（用@${asset}）` : "");
     const detail = [visual, missingLine ? `台词：“${line}”` : ""].filter(Boolean).join("，");
     // 镜头N where the prompt or the added list has shots to count; a lone
     // material for a plain paragraph comes with its scene instead.

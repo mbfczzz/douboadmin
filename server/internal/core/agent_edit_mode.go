@@ -21,6 +21,10 @@ const editMark = "（编辑原片）"
 // how many videos the project has.
 func (m AgentMemory) EditTurn(question, text string, editors, videos []string, count int) string {
 	question = strings.ReplaceAll(question, editMark, "") // typed by a user, it means nothing
+	if m.FaceRetryAdvice(text, editors, videos, count) && !AgentTextOnly(question) && !wantsCard(requestLead(text)) &&
+		!containsAny(strings.ReplaceAll(text, "换成功", ""), "重来", "重做", "再试", "重试", "再来", "重写", "重新生成", "重新做", "换成", "替换为", "出方案") && !explicitVideoEdit(text) {
+		return "只分析：" + text
+	}
 	if len(editors) == 0 || len(videos) == 0 || excludesVideoEdit(text) || containsAny(m.Brief, "参考复刻", "参考模式") {
 		return question
 	}

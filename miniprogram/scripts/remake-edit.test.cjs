@@ -5,6 +5,7 @@ const { prepare, tick, chooseSpec } = require("./remake-fixture.cjs");
 async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }) {
   const f = await prepare({ agent });
   const { task, models, h } = f;
+  require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async id => {
     assert.equal(id, "task");
