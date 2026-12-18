@@ -23,6 +23,7 @@ export type RemakePage = {
   editors?: EditOptions;
   editing?: boolean;
   loadingEditors?: Promise<EditOptions | undefined>;
+  editorSource?: string;
   editorReadAt?: number;
   modelLoad?: number;
   remakeConfig?: Config;

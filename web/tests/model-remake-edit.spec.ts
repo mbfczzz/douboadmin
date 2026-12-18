@@ -31,7 +31,7 @@ for (const width of [1440, 390]) {
       await expect(reference).toBeChecked({ checked: enabled });
       await reference.setChecked(!enabled);
       if (enabled) {
-        await expect(dialog).toContainText("小程序默认使用参考复刻");
+        await expect(dialog).toContainText("小程序优先推荐可用的视频编辑模型");
         await page.screenshot({ path: `../.runtime/remake-edit-admin-${width}.png`, animations: "disabled" });
       }
       await dialog.getByRole("button", { name: "保存", exact: true }).click();

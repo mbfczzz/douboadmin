@@ -20,7 +20,7 @@ async function setup() {
   await task.loadRemakeModels();
   const ids = () => Array.from(task.data.remakeModels, m => m.id);
   const pick = id => task.chooseRemakeModel({ detail: { id } });
-  const method = edit => chooseSpec(task, "method", edit ? 1 : 0);
+  const method = edit => chooseSpec(task, "method", edit ? 0 : 1);
   const pictures = async (...sizes) => {
     task.data.assets = sizes.map((size, i) => ({ id: "pic"+i, isImage: true, data: { type: "image/jpeg", size } }));
     await task.refreshRemake();
@@ -30,6 +30,8 @@ async function setup() {
 
 test("a reference-only selection can enter editing and each method remembers its own model", async () => {
   const { task, h, videos, ids, method, pick } = await setup();
+  assert.equal(task.data.remakeModel, "editor");
+  await method(false);
   assert.equal(task.data.remakeModel, "video");
   const originals = ids();
   await method(true);
@@ -51,6 +53,7 @@ test("a reference-only selection can enter editing and each method remembers its
 
 test("a replacement filters editors by type, count and file size without falling back to reference generation", async () => {
   const { task, videos, ids, method, pictures } = await setup();
+  await method(false);
   await pictures(20);
   assert.equal(task.draftPlan.mode, "omni_ref");
   assert.ok(!ids().includes("no-image"));
@@ -110,6 +113,7 @@ test("a revoked editor is cleared on quote rejection and retry only refreshes th
 
 test("each mode can use a separate list, including edit-only and disabled entries", async () => {
   const { task, models, ids, method, videos, options, h } = await setup();
+  await method(false);
   const reference = models[0], editor = models.find(m => m.id === "editor");
   for (const m of models) m.settings = {
     remakeReferenceEnabled: m === reference,
@@ -132,8 +136,9 @@ test("each mode can use a separate list, including edit-only and disabled entrie
   assert.equal(videos[1].mode, "omni_ref");
 });
 
-test("reference stays selected when empty and editing is never queried until selected", async () => {
+test("explicit reference stays selected when empty and skips editor queries", async () => {
   const { task, models, ids, method, videos, h, options } = await setup();
+  await method(false);
   let reads = 0;
   h.service("hot-import").editOptions = async () => { reads++; return options; };
   for (const m of models) m.settings = { ...m.settings, remakeReferenceEnabled: false }; // 视频编辑 stays as configured
@@ -150,7 +155,8 @@ test("reference stays selected when empty and editing is never queried until sel
 });
 
 test("the selected reference cannot silently change between reviewing and submitting", async () => {
-  const { task, models, videos, ids } = await setup();
+  const { task, models, videos, ids, method } = await setup();
+  await method(false);
   task.editRemakePrompt({ detail: { value: "保留手写内容" } });
   models[0].settings = { remakeReferenceEnabled: false };
   await task.generateRemake();
@@ -178,4 +184,18 @@ test("legacy remake drafts and upload limits respect the flags without hiding re
   assert.equal(await longestReference(), 15);
   catalog[1].settings.remakeVideoEditEnabled = false;
   assert.equal(await longestReference(), 10);
+});
+
+test("first open with a transient catalog failure waits for retry or an explicit reference choice", async () => {
+  const { task, h, models, videos } = await prepare();
+  h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
+  h.service("hot-import").editOptions = async () => { throw Error("network"); };
+  await task.loadRemakeModels();
+  assert.equal(task.data.remakeSpecs[0].value, "video_edit");
+  assert.match(task.data.draftError, /重试/);
+  await task.generateRemake();
+  assert.equal(videos.length, 0);
+  await chooseSpec(task, "method", 1);
+  await task.generateRemake();
+  assert.equal(videos[0].mode, "omni_ref");
 });

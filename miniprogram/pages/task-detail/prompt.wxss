@@ -135,3 +135,10 @@ button.remake-go[disabled] {
 }
 
 .subtitle-switch { transform: scale(.75); transform-origin: right center; }
+
+.remake-draft .draft-wait {
+  min-height: 172px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

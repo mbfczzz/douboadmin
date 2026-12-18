@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { prepare, tick, chooseSpec } = require("./remake-fixture.cjs");
 
-async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }, edit = true) {
+async function setup(agent = false, options = { seconds: 10, models: { video: 2 } }) {
   const f = await prepare({ agent });
   const { task, models, h } = f;
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
@@ -26,19 +26,20 @@ async function setup(agent = false, options = { seconds: 10, models: { video: 2 
   await task.loadRemakeModels();
   const spec = key => task.data.remakeSpecs.find(s => s.key === key);
   const select = (key, index) => chooseSpec(task, key, index);
-  assert.equal(spec("method").text, "参考复刻");
-  assert.equal(requests.length, 0);
-  if (edit) await select("method", 1);
+  assert.deepEqual(Array.from(spec("method").values), ["video_edit", "omni_ref"]);
   return { ...f, requests, spec, select };
 }
 
 for (const agent of [false, true]) {
-  test((agent ? "Agent" : "standalone") + " stays in reference mode with replacements until the user chooses to edit", async () => {
-    const { task, videos, requests, open, spec } = await setup(agent, undefined, false);
+  test((agent ? "Agent" : "standalone") + " prefers editing and respects a switch to reference on return", async () => {
+    const { task, videos, requests, open, spec, select } = await setup(agent);
+    assert.equal(spec("method").value, "video_edit");
+    assert.equal(requests.length, 1);
+    await select("method", 1);
     await open();
     assert.equal(spec("method").value, "omni_ref");
     await task.generateRemake();
-    assert.equal(requests.length, 0);
+    assert.equal(requests.length, 1);
     assert.equal(videos.length, 1);
     assert.equal(videos[0].mode, "omni_ref");
     assert.equal(videos[0].feature, "remake");
@@ -72,7 +73,7 @@ for (const agent of [false, true]) {
 
 test("switching back restores normal reference mode, duration and muted input", async () => {
   const { spec, select, videos, task } = await setup();
-  await select("method", 0);
+  await select("method", 1);
   assert.equal(spec("method").text, "参考复刻");
   assert.match(task.data.remakePrompt, /^参考@视频1/);
   await select("duration", 0);
@@ -81,19 +82,18 @@ test("switching back restores normal reference mode, duration and muted input", 
   assert.equal(videos[0].mode, "omni_ref");
   assert.equal(videos[0].sourceId, undefined);
   assert.deepEqual(Array.from(videos[0].assets), ["clip", "cup", "face"]);
-  await select("method", 1);
-  assert.equal(spec("duration").text, "10秒");
   await select("method", 0);
+  assert.equal(spec("duration").text, "10秒");
+  await select("method", 1);
   assert.equal(spec("duration").text, "5秒");
 });
 
-test("no replacement defaults to reference but permits an explicit timed edit", async () => {
-  const { task, videos, select, spec } = await setup(false, undefined, false);
+test("no replacement also prefers editing for a timed instruction", async () => {
+  const { task, videos, spec } = await setup();
   task.data.swaps = [];
   task.data.assets = [];
   await task.refreshRemake();
-  assert.equal(spec("method").text, "参考复刻");
-  await select("method", 1);
+  assert.equal(spec("method").text, "视频编辑");
   task.editRemakePrompt({ detail: { value: "第3秒到第6秒把天空改成蓝色" } });
   await task.generateRemake();
   assert.equal(videos[0].mode, "video_edit");
@@ -103,11 +103,13 @@ test("no replacement defaults to reference but permits an explicit timed edit", 
 test("no editing on unsupported cards, disallowed picture counts or unpriced lengths", async () => {
   for (const options of [{ seconds: 10, models: {} }, { seconds: 10, models: { video: 1 } }, { seconds: 9, models: { video: 2 } }]) {
     const { task, spec, videos, select } = await setup(false, options);
+    assert.equal(spec("method").text, "参考复刻");
+    await select("method", 0);
     assert.equal(spec("method").text, "视频编辑");
     assert.ok(task.data.draftError);
     await task.generateRemake();
     assert.equal(videos.length, 0);
-    await select("method", 0);
+    await select("method", 1);
     await task.generateRemake();
     assert.equal(videos[0].mode, "omni_ref");
   }
@@ -181,7 +183,7 @@ test("a failed edit brief leaves the reference selector accessible", async () =>
   await task.refreshRemake(true);
   assert.ok(task.data.draftError);
   assert.ok(spec("method"));
-  await select("method", 0);
+  await select("method", 1);
   assert.equal(task.data.draftError, "");
   assert.match(task.data.remakePrompt, /^参考/);
 });
@@ -189,7 +191,7 @@ test("a failed edit brief leaves the reference selector accessible", async () =>
 test("changing the selected method after a stale confirmation cannot affect a different original", async () => {
   const { task, select, dialogs } = await setup();
   task.editRemakePrompt({ detail: { value: "只改最后一秒" } });
-  const pending = select("method", 0);
+  const pending = select("method", 1);
   await tick();
   task.setData({ job: { ...task.data.job, resultAssetId: "new-source" } });
   dialogs[0].resolve(true);
@@ -235,7 +237,7 @@ test("adding too many replacements to an active edit requires an explicit switch
   assert.equal(videos.length, 0);
   assert.ok(task.data.draftError);
   assert.equal(spec("method").text, "视频编辑");
-  await select("method", 0);
+  await select("method", 1);
   await task.generateRemake();
   assert.equal(videos[0].mode, "omni_ref");
 });
@@ -258,14 +260,14 @@ test("a temporary capability outage can be retried without losing the hand-edite
 });
 
 test("dedicated edit card takes the source without appearing in normal creation", async () => {
-  const { task, models, h, select, open, videos } = await setup(false, { seconds: 10, models: { dedicated: 2 } }, false);
+  const { task, models, h, select, open, videos } = await setup(false, { seconds: 10, models: { dedicated: 2 } });
   const card = { ...models[0], id: "dedicated", modes: ["video_edit"], ratios: ["adaptive"] };
   models.push(card);
   const { modelChoices } = h.service("creation/models");
   assert.equal(modelChoices(models, "video").some(m => m.id === card.id), false);
   assert.equal(modelChoices(models, "video", "remake").some(m => m.id === card.id), false);
   await task.loadRemakeModels();
-  await select("method", 1);
+  await select("method", 0);
   assert.equal(task.data.remakeModel, card.id);
   await open();
   await task.generateRemake();

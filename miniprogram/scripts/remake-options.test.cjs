@@ -17,6 +17,7 @@ test("the remake picker opens outside the content and highlights the selected me
   const { task, models, h } = await prepare();
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => ({ seconds: 10, models: { video: 2 } });
+  h.service("hot-import").remakeBrief = async (...args) => ({ prompt: "编辑视频1", edit: args[6] });
   await task.loadRemakeModels();
   task.setData({ loading: false });
   const root = tree(page, task.data);
@@ -38,12 +39,13 @@ test("the remake picker opens outside the content and highlights the selected me
   assert.equal(child.data.open, true);
   const nodes = flat(tree(picker, child.data));
   assert.equal(nodes.filter(n => n.attr?.ariaChecked).length, 1);
-  assert.equal(nodes.find(n => n.attr?.ariaChecked).attr["data-id"], "omni_ref");
+  assert.equal(nodes.find(n => n.attr?.ariaChecked).attr["data-id"], "video_edit");
+  assert.deepEqual(Array.from(task.data.specMenu.items, item => item.id), ["video_edit", "omni_ref"]);
   assert.ok(nodes.includes("参考复刻") && nodes.includes("视频编辑"));
   assert.ok(nodes.some(n => n.attr?.name === "movie-clapper"));
   assert.ok(!nodes.some(n => n.attr?.bindtap === "show"));
   child.hide();
-  assert.equal(task.draftPlan.mode, "omni_ref");
+  assert.equal(task.draftPlan.mode, "video_edit");
 });
 
 test("fixed specs do not open and an outdated or repeated choice is ignored", async () => {

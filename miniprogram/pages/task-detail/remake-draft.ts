@@ -21,11 +21,11 @@ export function referenceBrief(text: string) {
   return text.replace(/^(\s*(?:【画面文字限制】[^\n]*\n\s*)?)编辑\s*[@＠]\s*视频\s*[1１](?![\d０-９])/, "$1参考@视频1");
 }
 
-export function setDraft(page: DraftPage, value: string) {
+export function setDraft(page: DraftPage, value: string, patch: Record<string, unknown> = {}) {
   if (!page.dirtyDraft && !page.draftPlan?.edit) value = referenceBrief(value);
   if (!page.dirtyDraft && value && page.data.removeCaptions) value = subtitleText(value, true);
   const remakeCount = Array.from(value).length;
-  page.setData({ ...(value ? {removeCaptions: removing(value)} : {}), remakePrompt: value, remakeCount, draftFolded: remakeCount > 90 && !page.dirtyDraft });
+  page.setData({ ...patch, ...(value ? {removeCaptions: removing(value)} : {}), remakePrompt: value, remakeCount, draftFolded: remakeCount > 90 && !page.dirtyDraft });
 }
 
 export async function allowDraftChange(page: DraftPage) {

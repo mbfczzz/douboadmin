@@ -6,7 +6,7 @@ type Spec = ReturnType<typeof remakeSpecs>[number];
 type Option = { id: string; label: string; iconName?: string; description?: string };
 export const specState = {
   remakeSpecs: [] as Spec[],
-  specMenu: { title: "", value: "", items: [] as Option[] },
+  specMenu: { key: "", title: "", value: "", items: [] as Option[] },
 };
 
 function option(id: string, label: string): Option {
@@ -19,19 +19,19 @@ export const specHandlers = {
   openRemakeSpec(this: Page, e: WechatMiniprogram.TouchEvent) {
     const d = this.data;
     const spec = d.remakeSpecs.find(s => s.key === e.currentTarget.dataset.key);
-    if (!spec || spec.values.length < 2 || remakeBusy(d) || d.draftLoading) return;
+    if (!spec || spec.values.length < 2 || remakeBusy(d)) return;
     const current = currentRemake(this, true);
     const model = d.remakeModel, draft = this.draftPlan?.key;
     // A refreshed list can put another control at the same position.
     const active = () => {
       const now = this.data;
-      if (!current() || remakeBusy(now) || now.draftLoading ||
-          model !== now.remakeModel || draft !== this.draftPlan?.key) return;
+      if (!current() || remakeBusy(now) ||
+          spec.key !== "method" && (model !== now.remakeModel || draft !== this.draftPlan?.key)) return;
       return now.remakeSpecs.find(s => s.key === spec.key && s.value === spec.value);
     };
     this.activeSpec = active;
     const items = spec.values.map((v, i) => option(String(v), spec.labels[i]));
-    this.setData({ specMenu: { title: spec.label, value: String(spec.value), items } }, () => {
+    this.setData({ specMenu: { key: spec.key, title: spec.label, value: String(spec.value), items } }, () => {
       if (this.activeSpec === active && active()) this.selectComponent("#remake-options")?.show();
     });
   },

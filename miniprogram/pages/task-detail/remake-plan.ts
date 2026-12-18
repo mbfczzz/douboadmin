@@ -91,9 +91,9 @@ export type RemakePlan = ReturnType<typeof prepareRemake>;
 export const canEdit = (config?: Config) => !!config?.remakeVideoEdit && remakeModels(config, true).length > 0;
 
 export function methodSpec(edit: boolean, editable = true) {
-  const labels = editable || edit ? ["参考复刻", "视频编辑"] : ["参考复刻"];
-  const index = edit ? 1 : 0;
-  const values = editable || edit ? ["omni_ref", "video_edit"] : ["omni_ref"];
+  const labels = editable || edit ? ["视频编辑", "参考复刻"] : ["参考复刻"];
+  const index = editable && !edit ? 1 : 0;
+  const values = editable || edit ? ["video_edit", "omni_ref"] : ["omni_ref"];
   return { key: "method", label: "复刻方式", values, labels, index, text: labels[index], value: values[index], suffix: "" };
 }
 

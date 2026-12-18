@@ -1,3 +1,4 @@
+import { clearPreviews, preview } from "./remake-preview";
 import { openPage, openTask, error, submitInput, RequestError } from "../../utils/api";
 import type { Job, Config } from "../../utils/api";
 import { loadConfig } from "../../utils/config-cache";
@@ -33,6 +34,7 @@ function planFor(page: Page, job: Job, choices: ReturnType<typeof choicesFor>) {
 
 export const remakeHandlers = {
   resetRemake(this: Page) {
+    clearPreviews(this);
     this.remakeVisit++;
     this.entry = undefined;
     this.setData({ removeCaptions: false, candidateCount: 0, swapUrls: {}, remakeSpecs: [], remakeModels: [], remakeModel: "" });
@@ -65,9 +67,12 @@ export const remakeHandlers = {
     try {
       const config = await loadConfig(retry);
       if (!current()) return;
-      if (retry || !config.remakeVideoEdit) this.editors = undefined;
+      if (retry || !config.remakeVideoEdit) {
+        this.editors = undefined;
+        this.loadingEditors = undefined;
+      }
       this.remakeConfig = config;
-      if (!this.data.swapLoaded && !this.editing) {
+      if (!this.data.swapLoaded && !this.editing && !canEdit(config)) {
         const list = remakeModels(config);
         this.setData({ remakeModels: pickerItems(list), remakeModel: savedModel("remake", list)?.id || "" });
       }
@@ -90,80 +95,105 @@ export const remakeHandlers = {
   // The breakdown and models load independently. Same input on a repeated
   // onShow (album, model picker, task switch) keeps the user's exact text.
   async refreshRemake(this: Page, force = false, returning = false, reviewed = "") {
+    if (force) clearPreviews(this);
     const job = ready(this);
     if (!job || !this.remakeConfig || this.destroyed) return;
     const rev = this.draftLoad = (this.draftLoad || 0) + 1;
     const current = currentRemake(this);
     const active = () => current() && this.draftLoad === rev;
-    const editing = this.prefs?.method === "video_edit";
     const editable = canEdit(this.remakeConfig);
+    const initial = editable && !this.prefs?.method && !this.dirtyDraft;
+    const editing = initial || this.prefs?.method === "video_edit";
     let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, editable)];
     try {
-      // Reference remakes never need to wait for the native editing catalog.
+      const source = job.id + ":" + job.resultAssetId;
+      if (this.editorSource !== source) {
+        this.editorSource = source;
+        this.loadingEditors = undefined;
+        this.editors = undefined;
+        this.sourceShape = undefined;
+      }
       if (editing && this.remakeConfig.remakeVideoEdit &&
           (!this.editors || Date.now() - (this.editorReadAt || 0) >= 60000)) {
         this.setData({ draftLoading: true, remakeSpecs: fallback, remakeModels: [] });
         // Show the original's rejection (400). Login, rate and network errors can be retried.
-        const read = this.loadingEditors || editOptions(job.id).catch((e) => {
-          if (!current()) return;
-          this.editError = e instanceof RequestError && e.status === 400 ? e.message : undefined;
-          return undefined;
-        });
+        const read = this.loadingEditors || editOptions(job.id);
         this.loadingEditors = read;
-        const options = await read;
-        if (this.loadingEditors === read) this.loadingEditors = undefined;
+        let options, reason;
+        try {
+          options = await read;
+        } catch (e) {
+          if (e instanceof RequestError && e.status === 400) reason = e.message;
+        }
+        // A choice can change during the read. Only the original owns the
+        // capability result, and only the latest selection can paint it.
+        if (this.loadingEditors === read && current()) {
+          this.loadingEditors = undefined;
+          this.editors = options;
+          this.editError = reason;
+          this.editorReadAt = Date.now();
+        }
         if (!active()) return;
-        this.editors = options;
-        this.editorReadAt = Date.now();
-        if (options) this.editError = undefined;
       }
-      const choices = choicesFor(this, job, this.remakeConfig);
+      // Pin the first choice; never downgrade a reviewed edit.
+      if (initial) this.prefs = { ...this.prefs, method: "video_edit" };
+      let choices = choicesFor(this, job, this.remakeConfig);
+      if (initial && !choices.model && (this.editors || this.editError)) {
+        this.prefs = { ...this.prefs, method: "omni_ref" };
+        choices = choicesFor(this, job, this.remakeConfig);
+      }
       const { edit, list, model } = choices;
+      fallback = [methodSpec(edit, editable)];
       this.editing = edit;
       const labels: Record<string, string> = {};
       choices.pictures.forEach((id, i) => (labels[id] = "图片" + (i + 1)));
-      this.setData({ remakeModels: pickerItems(list), remakeModel: model?.id || "", remakeLabels: labels });
+      const selection = { remakeModels: pickerItems(list), remakeModel: model?.id || "", remakeLabels: labels };
       if (!model) {
         const draftError = !edit ? "暂无适合当前素材的参考复刻模型，请调整素材或切换为视频编辑"
           : this.remakeConfig.remakeVideoEdit && !this.editors ? (this.editError ? this.editError + "（也可切换为参考复刻）" : "暂时无法核实视频编辑能力，请重试或切换为参考复刻")
           : "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻";
-        this.setData({ draftLoading: false, remakeSpecs: fallback, draftError });
+        this.setData({ ...selection, draftLoading: false, remakeSpecs: fallback, draftError });
         return;
       }
       const plan = planFor(this, job, choices);
-      fallback = remakeSpecs(plan, undefined, editable);
-      this.setData({ remakeSpecs: fallback, remakeLimit: plan.limit });
+      const specs = () => remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape, editable);
+      fallback = specs();
+      const view = { ...selection, remakeSpecs: fallback, remakeLimit: plan.limit };
       const resume = this.dirtyDraft && reviewed === model.id && this.draftPlan?.binding === plan.binding;
       if (returning && this.dirtyDraft && !resume && this.draftPlan?.key !== plan.key) {
-        this.setData({ draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请核对模型和参数" });
+        this.setData({ ...view, draftLoading: false, draftError: "模型设置已变化，已保留手写稿，请核对模型和参数" });
         return;
       }
       if (resume || !force && this.draftPlan?.key === plan.key && (this.dirtyDraft || this.data.remakePrompt && !this.data.draftError)) {
         this.draftPlan = plan;
-        this.setData({ draftLoading: false, draftError: this.reloadBreakdown ? this.data.draftError : "" });
+        this.setData({ ...view, draftLoading: false, draftError: this.reloadBreakdown ? this.data.draftError : "" });
         return;
       }
+      if (this.draftPlan && this.draftPlan.pictures.join(",") !== plan.pictures.join(",")) clearPreviews(this);
       this.dirtyDraft = false;
       guardDraft(false);
       this.draftPlan = plan;
-      this.setData({ draftLoading: true, draftError: "", unboundNote: false });
-      setDraft(this, "");
       const note = remakeNote(this.entry, plan.pictures);
       if (note.missing) {
-        this.setData({ draftLoading: false, draftError: "补充要求中的" + note.missing + "未关联，请选择对应素材", unboundNote: true });
+        setDraft(this, "", { ...view, draftLoading: false, draftError: "补充要求中的" + note.missing + "未关联，请选择对应素材", unboundNote: true });
         return;
       }
-      const brief = await plan.brief();
+      const entry = preview(this, plan);
+      const cached = entry.value;
+      if (!cached) setDraft(this, "", { ...view, draftLoading: true, draftError: "", unboundNote: false });
+      const brief = cached || await entry.pending!;
       if (!active()) return;
-      if (!brief?.prompt?.trim()) throw new Error("复刻提示词为空，请重试");
       this.reloadBreakdown = false;
       if (brief.width && brief.height) this.sourceShape = { width: brief.width, height: brief.height };
-      this.setData({ draftLoading: false, remakeSpecs: remakeSpecs(plan, this.prefs?.ratio ? undefined : this.sourceShape || this.shape, editable) });
-      setDraft(this, note.text ? brief.prompt + "\n用户补充要求（优先）：" + note.text : brief.prompt);
+      setDraft(this, note.text ? brief.prompt + "\n用户补充要求（优先）：" + note.text : brief.prompt, {
+        ...(cached ? view : {}), draftLoading: false, draftError: "", unboundNote: false,
+        remakeSpecs: specs(),
+      });
     } catch (e) {
       if (!active()) return;
       if (!this.dirtyDraft) this.draftPlan = undefined;
       this.reloadBreakdown = e instanceof RequestError && e.status === 409;
+      if (this.reloadBreakdown) clearPreviews(this);
       this.setData({ draftLoading: false, unboundNote: false, draftError: (e as Error).message || "提示词准备失败",
         remakeSpecs: fallback });
     }
@@ -254,6 +284,7 @@ export const remakeHandlers = {
         this.setData({ remakeModels: [], draftError: "复刻模型已变化，请重新核对" });
       }
       if (reading && active() && e instanceof RequestError && e.status === 409) {
+        clearPreviews(this);
         this.reloadBreakdown = true;
         reread = !this.dirtyDraft;
         this.setData({ draftError: "原视频拆解已变化，请重新核对替换主体" });
