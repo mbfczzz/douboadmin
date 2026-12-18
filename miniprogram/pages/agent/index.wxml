@@ -143,10 +143,6 @@
                 <text class="ref-check-link">仅用编辑模式</text>
                 <switch class="edit-switch" color="#00c8dc" checked="{{manualPlan===item.id}}" disabled="{{generating}}" aria-label="仅用编辑模式" bindchange="toggleManual" />
               </view>
-              <view wx:if="{{item.latest&&item.plan.kind==='video'}}" class="review-row">
-                <text class="ref-check-link">要移除字幕吗？</text>
-                <switch class="edit-switch" color="#00c8dc" checked="{{removeCaptions}}" disabled="{{generating}}" aria-label="移除字幕" bindchange="toggleSubtitles" />
-              </view>
               <view wx:if="{{item.latest&&planModels.length}}" class="plan-model">
                 <model-picker variant="trigger" models="{{planModels}}" value="{{planModel}}" disabled="{{generating}}" bind:open="openPlanPicker" />
               </view>

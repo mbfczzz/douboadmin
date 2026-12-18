@@ -22,8 +22,3 @@ export function subtitleText(text: string, remove: boolean) {
   }).join("");
   return remove ? base + (base ? "\n" : "") + removeLine : base;
 }
-
-export type SubtitlePick = { id: string; remove: boolean };
-export function reviewedText(text: string, id: string, pick?: SubtitlePick) {
-  return pick && pick.id === id ? subtitleText(text, pick.remove) : text;
-}

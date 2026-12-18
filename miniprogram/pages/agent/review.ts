@@ -1,13 +1,11 @@
 import { error, openPage } from "../../utils/api";
 import { reviewOf } from "../../utils/plan-review";
-import { reviewedText } from "../../services/video-subtitles";
-import type { SubtitlePick } from "../../services/video-subtitles";
 import type { Asset, ChatMessage, Row } from "../../services/types";
 import { planPrompt, projectNames, sentMaterials } from "./plan";
 
 export type PlanPage = {
   quoted?: { id: string; model: string; mode: string };
-  data: { session: { id: string } | null; planModel: string; manualPlan?: string; subtitlePick?: SubtitlePick; materials: Row<Asset>[]; messages: ChatMessage[] };
+  data: { session: { id: string } | null; planModel: string; manualPlan?: string; editOff?: string; materials: Row<Asset>[]; messages: ChatMessage[] };
   setData(data: Record<string, unknown>): void;
 };
 
@@ -18,7 +16,6 @@ function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {
   const plan = message?.plan;
   if (!message || !plan) return;
   const sent = sentMaterials(planPrompt(plan), materials);
-  sent.prompt = reviewedText(sent.prompt, message.id, page.data.subtitlePick);
   if (sent.missing.length) {
     error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
     return;

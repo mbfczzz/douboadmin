@@ -67,6 +67,6 @@ func unmarked(question string) string { return strings.ReplaceAll(question, edit
 // AgentEditGuide tells the model to write an edit and recommend the mode
 // and its models in its reply (确认生成 picks one of them first).
 func AgentEditGuide(editors []string) string {
-	return "\n【本轮编辑模式】用户要替换原片里的主体或画面元素。要求先分析时，先结合画面指出替换对象和镜头，再推荐编辑模式。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。方案用“编辑”加实际 @视频编号开头，并把这个视频填入 editVideo，写清要换的对象和对应图片，其余保持原片。未指定时保留原字幕，不主动写去字幕指令，方案卡会询问用户。正文里用一句话告诉用户：推荐使用编辑模式，可选模型（" +
+	return "\n【本轮编辑模式】用户要替换原片里的主体或画面元素。要求先分析时，先结合画面指出替换对象和镜头，再推荐编辑模式。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。方案用“编辑”加实际 @视频编号开头，并把这个视频填入 editVideo，写清要换的对象和对应图片，其余保持原片。未指定时保留原字幕，不主动询问或写去字幕指令。正文里用一句话告诉用户：推荐使用编辑模式，可选模型（" +
 		strings.Join(editors, "、") + "）。尽量保留未要求修改的动作、机位和节奏，不承诺一定成功。"
 }

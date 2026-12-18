@@ -230,9 +230,6 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if session.Skills != nil && !plain {
 		system += core.AgentNextText
 	}
-	if answer := memory.SubtitleReply(j.Input.Prompt); answer != j.Input.Prompt {
-		system += "\n本轮用户确认：" + answer + "。按上一版视频方案只调整字幕要求，输出完整方案。"
-	}
 	if core.AgentEditing(question) {
 		system += core.AgentEditGuide(editors)
 	} else if core.AgentRemakeEdit(question, counts["video"] > 0) {

@@ -92,20 +92,6 @@ func PrepareVideoPrompt(in *JobInput) {
 	in.Prompt = videoPrompt(in.Prompt, "")
 }
 
-// Only resolve short replies when a video plan is active.
-func (m AgentMemory) SubtitleReply(q string) string {
-	if m.Active().Kind != "video" {
-		return q
-	}
-	switch strings.Trim(strings.TrimSpace(q), "。！!") {
-	case "移除", "去掉", "去除":
-		return "移除字幕"
-	case "不移除", "不用移除", "不要移除", "不去掉", "保留字幕", "不移除字幕":
-		return "保留字幕"
-	}
-	return q
-}
-
 // Generated edit plans occasionally copy the previous automatic removal rule.
 // Keep spoken lines intact and remove only standalone subtitle instructions.
 var (

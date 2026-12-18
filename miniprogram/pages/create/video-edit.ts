@@ -1,4 +1,3 @@
-import { subtitleText } from "../../services/video-subtitles";
 import { request } from "../../utils/api";
 import { modelChoices, defaultPromptChars } from "../../services/creation/models";
 import { referenceSettings, referenceError } from "../../services/creation/references";
@@ -14,12 +13,6 @@ type ModePage = {
 };
 
 export const modes = {
-  toggleCaptions(this: ModePage, e: WechatMiniprogram.CustomEvent<{ value: boolean }>) {
-    const d = this.data;
-    if (d.busy || d.optimizing || d.scriptBusy || !d.prompt.trim()) return;
-    const prompt = subtitleText(d.prompt, e.detail.value);
-    this.setData({ prompt, removeCaptions: e.detail.value, hasPrompt: !!prompt.trim() });
-  },
   mode(this: ModePage, e: WechatMiniprogram.TouchEvent) {
     const d = this.data;
     if (d.uploading || d.restoring || d.busy || d.optimizing) return;
@@ -29,9 +22,6 @@ export const modes = {
     this.setData({
       kind,
       manualEdit,
-      ...(kind === "image" && d.removeCaptions
-        ? { removeCaptions: false, prompt: subtitleText(d.prompt, false) }
-        : {}),
       sessionId: "",
       maxPromptChars: defaultPromptChars(kind),
       showModels: false,

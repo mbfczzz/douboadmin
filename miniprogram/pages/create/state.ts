@@ -3,7 +3,6 @@ import type { ModelChoice } from "./editor-types";
 
 export const creationData = {
   manualEdit: false,
-  removeCaptions: false,
   maxPromptChars: 20000,
   maxReferences: 0,
   // 录音 (a reference audio): open, and its longest and shortest, seconds;

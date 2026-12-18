@@ -132,12 +132,3 @@
   font-weight: 400;
   color: var(--ui-link);
 }
-
-.caption-choice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--ui-muted);
-  font-size: 13px;
-}
-.caption-choice switch { transform: scale(.75); transform-origin: right center; }

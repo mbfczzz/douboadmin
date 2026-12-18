@@ -101,25 +101,6 @@ func TestOptionalRemovalKeepsReviewedText(t *testing.T) {
 	}
 }
 
-func TestSubtitleAnswersOnlyFollowVideo(t *testing.T) {
-	m := AgentMemory{Draft: MemoryWork{Kind: "video", JobID: "v", Edit: "视频1", EditMode: true}}
-	for _, tc := range []struct {
-		answer string
-		choice int
-	}{{"移除", -1}, {"不移除", 1}, {"移除字幕", -1}, {"不要移除字幕", 1}} {
-		if !m.follows(tc.answer) {
-			t.Fatal(tc)
-		}
-		m.updateRules(tc.answer)
-		if m.Subtitle != tc.choice {
-			t.Fatal(tc, m.Subtitle)
-		}
-	}
-	if (AgentMemory{}).SubtitleReply("移除") != "移除" {
-		t.Fatal("unrelated removal")
-	}
-}
-
 func TestAgentDoesNotInventSubtitleRemoval(t *testing.T) {
 	for _, q := range []string{"编辑视频1", "不要移除字幕"} {
 		got := agentSubtitleText("编辑视频1。移除原片叠加字幕，保留原声。她说“不要字幕”。", q)
@@ -138,5 +119,23 @@ func TestSubtitleOptOutHandlesAdjacentRulesAndQuotedSpeech(t *testing.T) {
 	}
 	if subtitlePreference("不要去掉原视频已有的字幕") != 1 {
 		t.Fatal("keep incorrectly parsed")
+	}
+}
+
+func TestShortRemovalDoesNotImplySubtitles(t *testing.T) {
+	m := AgentMemory{Draft: MemoryWork{Kind: "video", JobID: "v"}}
+	for _, text := range []string{"移除", "不移除", "去掉"} {
+		m.updateRules(text)
+		if m.Subtitle != 0 {
+			t.Fatal(text)
+		}
+	}
+	m.updateRules("移除字幕")
+	if m.Subtitle != -1 {
+		t.Fatal("explicit request ignored")
+	}
+	m.updateRules("不移除字幕")
+	if m.Subtitle != 1 {
+		t.Fatal("explicit correction ignored")
 	}
 }

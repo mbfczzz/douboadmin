@@ -33,13 +33,8 @@ test("completed task edits open a new draft, leaving the original and quoted spe
   h.api.request = async () => ({ models: [] });
   page.onShow();
   assert.equal(page.data.manualEdit, true);
-  assert.equal(page.data.removeCaptions, false);
+  assert.equal(page.toggleCaptions, undefined);
   assert.doesNotMatch(page.data.prompt, /移除|不要出现字幕/);
-  const before = page.data.prompt;
-  page.toggleCaptions(toggle(true));
-  assert.match(page.data.prompt, /不出现字幕/);
-  page.toggleCaptions(toggle(false));
-  assert.equal(page.data.prompt, before);
   assert.equal(task.data.job.input.prompt, prompt);
 });
 

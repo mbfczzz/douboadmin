@@ -77,7 +77,8 @@ test("an edit plan goes to the model that can edit the original, as video_edit",
   page.setData({ messages: [{ id: "a", role: "assistant", plan: plan(), latest: true }] });
   await page.priceLatest();
   assert.equal(page.data.planModel, "editor", "the editing model, though another comes first in the admin's order");
-  assert.deepEqual([...page.data.planModels.map((m) => m.id)], ["editor", "plain"]);
+  assert.equal(page.data.manualPlan, "a");
+  assert.deepEqual([...page.data.planModels.map((m) => m.id)], ["editor"]);
   assert.match(page.data.planModels[0].description, /^支持编辑模式：在原片上修改 · 后台的说明$/, "the admin's description kept");
   const sent = quoted.at(-1);
   assert.deepEqual({ mode: sent.mode, ratio: sent.ratio, duration: sent.duration, assets: [...sent.assets], sessionId: sent.sessionId },
@@ -92,6 +93,8 @@ test("an edit plan goes to the model that can edit the original, as video_edit",
   await page.generatePlan({ currentTarget: { dataset: { id: "a" } } });
   assert.equal(submitted.at(-1)?.mode, "video_edit");
   // Picked another model on the card: made from the references, and said so.
+  await page.toggleManual({detail:{value:false}});
+  assert.deepEqual(Array.from(page.data.planModels,m=>m.id),["editor","plain"]);
   const before = quoted.length;
   page.choosePlanModel({ detail: { id: "plain" } }); // quotes again by itself
   for (let n = 0; quoted.length === before && n < 50; n++) await new Promise((r) => setTimeout(r, 5));
@@ -110,12 +113,12 @@ test("an edit plan goes to the model that can edit the original, as video_edit",
 });
 
 test("an older server or a reshoot plan is made as before", async () => {
-  for (const [edit, p, id] of [[null, plan(), "old"], [options, plan({ editVideo: undefined, prompt: "参考@视频1，把女主换成@图片1" }), "reshoot"]]) {
+  for (const [edit, p, id] of [[null, plan(), "old"], [options, plan({ editVideo: undefined, faceSwap:false, prompt: "参考@视频1，把女主换成@图片1" }), "reshoot"]]) {
     materials = footage(id);
     const { h, quoted } = await setup(edit);
     const page = h.page("agent");
     page.setData({ session: { id: "s1", version: 1, data: { title: "换人", skill: "general", assets: [] }, assets: [] }, materials });
-    page.setData({ messages: [{ id: "a", role: "assistant", plan: p, latest: true }] });
+    page.setData({ messages: [{ id: "a", role: "assistant", plan: p, prompt: edit ? "请按参考复刻重拍" : "换脸", latest: true }] });
     await page.priceLatest();
     assert.equal(page.data.planModel, "plain");
     assert.notEqual(quoted.at(-1).mode, "video_edit");
@@ -134,7 +137,7 @@ test("the confirm dialog says the frame follows the original", () => {
 test("manual mode limits a regular video plan to editors, automatic selection still works",async()=>{
   const {h,quoted,submitted}=await setup();
   const page=h.page("agent");
-  page.setData({session:{id:"session"},materials,messages:[{id:"reply",latest:true,plan:plan({editVideo:undefined})}]});
+  page.setData({session:{id:"session"},materials,messages:[{id:"reply",latest:true,plan:plan({title:"街景",editVideo:undefined,faceSwap:false,prompt:"参考@视频1，拍摄街景"})}]});
   await page.priceLatest();
   await page.toggleManual();
   assert.deepEqual(Array.from(page.data.planModels,m=>m.id),["editor"]);
@@ -159,37 +162,11 @@ test("manual edit never submits an ordinary model when the source is unsupported
   assert.match(page.data.planPrice.note,/暂无可用的编辑模型/);
 });
 
-test("Agent subtitle choice applies to quote, review and submission for one plan",async()=>{
- const {h,quoted,submitted}=await setup();
- const page=h.page("agent");
- const msg={id:"sub",plan:plan(),latest:true,role:"assistant"};
- page.setData({session:{id:"s"},materials,messages:[msg]});
- await page.priceLatest();
- const before=quoted.at(-1).prompt;
- assert.equal(page.data.removeCaptions,false);
- await page.toggleSubtitles({detail:{value:true}});
- assert.match(quoted.at(-1).prompt,/不出现字幕/);
- await page.toggleSubtitles({detail:{value:false}});
- assert.equal(quoted.at(-1).prompt,before);
- await page.toggleSubtitles({detail:{value:true}});
- page.load=async()=>{};
- page.poll=()=>{};
- h.api.submitInput=async input=>{submitted.push(input);return {id:"j",input}};
- await page.generatePlan({currentTarget:{dataset:{id:"sub"}}});
- assert.equal(submitted.at(-1).prompt,quoted.at(-1).prompt);
- assert.equal(submitted.at(-1).mode,"video_edit");
- page.setData({messages:[{...msg,id:"next"}]});
- await page.priceLatest();
- assert.equal(page.data.removeCaptions,false);
- assert.equal(quoted.at(-1).prompt,before);
-});
-
-test("fine-tuning uses the quoted mode, project and reviewed subtitle choice", async () => {
+test("fine-tuning uses the automatically selected edit mode and project", async () => {
   const { h, quoted } = await setup();
   const agent = h.page("agent");
   agent.setData({ session: { id: "project" }, materials, messages: [{id:"fine",latest:true,plan:plan()}] });
   await agent.priceLatest();
-  await agent.toggleSubtitles({detail:{value:true}});
   const tap = {currentTarget:{dataset:{id:"fine"}}};
   agent.use(tap);
   const draft = h.storage.get("edit-draft");
@@ -200,9 +177,40 @@ test("fine-tuning uses the quoted mode, project and reviewed subtitle choice", a
   editor.loadModels = async () => {};
   editor.onShow();
   assert.equal(editor.data.manualEdit,true);
-  assert.equal(editor.data.removeCaptions,true);
+  assert.equal(editor.data.removeCaptions,undefined);
   const input = h.service("../pages/create/input").creationInput(editor.data,models[1]);
   assert.equal(input.sessionId,"project");
   assert.equal(input.feature,undefined);
   assert.deepEqual(Array.from(input.assets),["src","girl"]);
+});
+
+test("remake, video edits and replacements open editors only for the referenced MP4", async () => {
+  const {h,quoted}=await setup();
+  const page=h.page("agent");
+  const files = [...Array.from({length:7},(_,i)=>footage("unused"+i)[1]),...materials];
+  const ordinary = plan({editVideo:undefined,faceSwap:false,title:"穿搭",prompt:"参考@视频8，女生走下台阶"});
+  page.setData({session:{id:"project"},materials:files});
+  for (const prompt of ["复刻这条视频","帮我编辑视频","换脸","把人物替换为图片1"]) {
+    page.setData({messages:[{id:prompt,prompt,latest:true,plan:ordinary}]});
+    await page.priceLatest();
+    assert.equal(page.data.manualPlan,prompt);
+    assert.deepEqual(Array.from(page.data.planModels,m=>m.id),["editor"]);
+    assert.equal(quoted.at(-1).mode,"video_edit");
+    assert.deepEqual(Array.from(quoted.at(-1).assets),["src"]);
+    await page.toggleManual({detail:{value:false}});
+    await page.priceLatest(true);
+    assert.equal(page.data.manualPlan,"");
+    assert.ok(page.data.planModels.some(m=>m.id==="plain"));
+  }
+  page.onUnload();
+});
+
+test("a project video alone, conflicting media or explicit reference do not opt in",()=>{
+  const {autoEditPlan}=harness().service("../pages/agent/plan-pick");
+  const raw={kind:"video",title:"穿搭",prompt:"参考@视频1",shots:[]};
+  for(const [request,prompt] of [
+    ["只做参考复刻",raw.prompt],["不要编辑原片，重拍",raw.prompt],["不要换脸",raw.prompt],
+    ["给视频配音",raw.prompt],["换脸","只用@图片1"],["编辑视频","编辑@视频1和@视频2"],
+    ["换脸","编辑@视频1和@音频1"],["换脸","编辑@视频9"]
+  ]) assert.equal(autoEditPlan({...raw,prompt},request,[...materials,footage("two")[1],{id:"a",data:{type:"audio/mpeg"}}]),undefined,request);
 });

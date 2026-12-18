@@ -67,10 +67,14 @@ test("the server cannot say: the card asks to retry, 确认生成 never makes it
   page.onUnload();
 });
 
-test("an edit the server refuses falls back with its reason", async () => {
+test("a rejected auto edit waits for an explicit switch before reference generation", async () => {
   const { page, quoted } = await open(footage("v-refuse"), () => options(), (q) => (q.mode === "video_edit" ? "视频编辑提示词最多 20 字，请精简后再试" : ""));
   page.setData({ messages: [{ id: "a", role: "assistant", plan: plan(), latest: true }] });
   await page.priceLatest();
+  await settle(page, quoted, 2);
+  assert.equal(page.data.manualPlan,"a");
+  assert.ok(quoted.every(q=>q.mode==="video_edit"));
+  await page.toggleManual({detail:{value:false}});
   await settle(page, quoted, 3);
   assert.deepEqual(quoted.map((q) => q.mode), ["video_edit", "video_edit", "omni_ref"], "each editing model tried once, then the references");
   assert.equal(page.data.planPrice.note, "视频编辑提示词最多 20 字，将参考原片重新生成，人脸替换可能不成功（成片可能仍是原片人物）");
@@ -104,7 +108,7 @@ test("what can edit changes before 确认生成: priced again, not sent", async 
     h.wx.showModal = (o) => (asked.push(o.title), o.success?.({ confirm: true }));
     await page.generatePlan({ currentTarget: { dataset: { id: "a" } } });
     assert.equal(sent.length, 0);
-    assert.deepEqual(asked, ["生成方式有变化"]);
+    assert.deepEqual(asked, ["暂时不能生成"]);
   } finally {
     Date.now = realNow;
   }
@@ -121,19 +125,4 @@ test("one request per video at a time; the card says what it edits", async () =>
   const view = splitReply(reply).plan;
   assert.equal(view.meta, "视频 · 编辑视频1");
   assert.equal(view.asks.includes("改成横屏") || view.asks.some((a) => /秒/.test(a)), false);
-});
-
-test("turning removal off rechecks an editor that rejected only the longer prompt", async () => {
-  const { page, quoted } = await open(footage("switch-length"), () => options({models:{editor:2}}),
-    input => input.prompt.includes("不出现字幕") ? "编辑提示词过长" : "");
-  page.setData({messages:[{id:"toggle",latest:true,plan:plan()}]});
-  await page.toggleManual();
-  await page.toggleSubtitles({detail:{value:true}});
-  for(let i=0;i<60 && page.data.planPrice.pending;i++) await new Promise(r=>setTimeout(r,5));
-  assert.equal(page.data.planModels.length,0);
-  await page.toggleSubtitles({detail:{value:false}});
-  assert.equal(page.data.planModel,"editor");
-  assert.equal(quoted.at(-1).mode,"video_edit");
-  assert.doesNotMatch(quoted.at(-1).prompt,/不出现字幕/);
-  page.onUnload();
 });

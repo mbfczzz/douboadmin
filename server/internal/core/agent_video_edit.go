@@ -75,7 +75,7 @@ func declinesRemake(question string) bool {
 // An ordinary revision of a reference remake must not turn it into an edit.
 // Keep this decision identical in the provider instructions and plan validation.
 func (m AgentMemory) VideoQuestion(pinned []string, text string) string {
-	q := AgentSkillQuestion(pinned, m.SubtitleReply(text))
+	q := AgentSkillQuestion(pinned, text)
 	w := m.Active()
 	if q != text || w.Kind != "video" || w.Edit != "" || m.WithoutVideo || len(m.ofKind("视频")) != 1 {
 		return q

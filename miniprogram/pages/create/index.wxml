@@ -114,10 +114,6 @@
       </view>
     </scroll-view>
   </view>
-  <view wx:if="{{kind==='video'&&!featureScript}}" class="caption-choice">
-    <text>移除字幕</text>
-    <switch color="#00c8dc" checked="{{removeCaptions}}" disabled="{{busy||optimizing||scriptBusy||!hasPrompt}}" bindchange="toggleCaptions" aria-label="移除字幕" />
-  </view>
   <view class="creation-hint">
     <view wx:if="{{sessionId&&assets.length}}" class="ref-check-link" bindtap="inspectDraft" aria-role="button">素材对应与用途<t-icon name="chevron-right" size="15" /></view>
     <view wx:elif="{{refs.list(prompt,assets).length}}" class="mentioned">

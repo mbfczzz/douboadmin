@@ -38,7 +38,7 @@ func (m AgentMemory) empty() bool {
 }
 
 func (m AgentMemory) follows(q string) bool {
-	if m.Active().Kind == "video" && (m.SubtitleReply(q) != q || q == "保留字幕") {
+	if m.Active().Kind == "video" && (q == "不移除字幕" || q == "保留字幕") {
 		return true
 	}
 	return !freshBrief(instructions(q)) && (memoryFollow.MatchString(q) || directionRevision.MatchString(q) || wantsNewConcept(q) ||
@@ -46,7 +46,7 @@ func (m AgentMemory) follows(q string) bool {
 }
 
 func (m *AgentMemory) updateRules(q string) {
-	if choice := subtitlePreference(instructions(m.SubtitleReply(q))); choice != 0 {
+	if choice := subtitlePreference(instructions(q)); choice != 0 {
 		m.Subtitle = choice
 	}
 	m.materialRules(q)

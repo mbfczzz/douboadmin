@@ -64,7 +64,6 @@ Page({
       const prompt = draft.kind === "video" && draft.feature === "remake" && !removing(draft.prompt || "")
         ? subtitleText(draft.prompt || "", false) : draft.prompt;
       this.setData({
-        removeCaptions: removing(prompt || ""),
         manualEdit: draft.mode === "video_edit",
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),
@@ -175,7 +174,6 @@ Page({
   input(e: WechatMiniprogram.Input) {
     this.setData({
       prompt: e.detail.value,
-      removeCaptions: removing(e.detail.value),
       hasPrompt: !!e.detail.value.trim(),
       ...(!e.detail.value.trim() ? { sessionId: "" } : {}),
     });

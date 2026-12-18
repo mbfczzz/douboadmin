@@ -13,6 +13,21 @@ export function manualPlan<T extends Plan>(plan: T, materials: Row<Asset>[]): T 
   return { ...plan, editVideo: projectNames(materials)[video[0].id] };
 }
 
+// Only a video actually referenced by the plan counts. Other files in the
+// same project must not turn an ordinary generation into an edit.
+export function autoEditPlan<T extends Plan>(plan:T, request:string, materials:Row<Asset>[]) {
+  if (plan.kind !== "video" || /参考复刻|参考模式|重拍|重新拍|重新生成|只用文字分镜|(?:不想|不要|不用|无需|别|不)(?:编辑|复刻|换脸|换人|替换|更换)/.test(request)) return;
+  const intent = /复刻|同款|编辑.{0,8}(?:视频|原片)|视频编辑|换脸|换人|替换|更换|换成|换为|换掉/;
+  if (!plan.editVideo && !plan.faceSwap && !intent.test(request) && !intent.test(plan.title || "")) return;
+  const sent = sentMaterials(planPrompt(plan),materials);
+  const videos = sent.assets.filter(a=>a.data.type.startsWith("video/"));
+  if (sent.missing.length || videos.length !== 1 || videos[0].data.type !== "video/mp4" ||
+      sent.assets.some(a=>a.data.type.startsWith("audio/"))) return;
+  const name = projectNames(materials)[videos[0].id];
+  if (plan.editVideo && plan.editVideo !== name) return;
+  return {...plan, editVideo:name};
+}
+
 // 确认生成's model: the one picked on the plan's card, else the one fitting
 // the plan best (planFit), the one last picked for this kind when it fits as
 // well. 编辑模式 (an edit plan whose video a model can edit): those models
