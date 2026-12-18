@@ -33,6 +33,10 @@ type facePlan struct {
 // PrepareAgentVideoPlan binds a remake to its source and validates face
 // replacements before the reply is saved and shown as a generation card.
 func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
+	return (AgentMemory{}).PrepareVideoPlan(reply, question, have, attached...)
+}
+
+func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
 	if AgentTextOnly(question) {
 		// A misplaced plan fence would otherwise turn the draft under review
 		// into a billable generation button. Keep its prompt as ordinary text.
@@ -100,6 +104,8 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			return issue
 		}
 		reference := remake && AgentReferenceRemake(question)
+		// Write the reference draft separately without disabling the native edit option.
+		preferRef := face && AgentEditing(question) && m.PreferReference(question)
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
 		if edit && storyboardOnly(question) {
 			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
@@ -111,6 +117,9 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			}
 			var issue string
 			binding, issue = facePlanBinding(plan, ref, have, retry && !remake)
+			if issue == "" && edit {
+				issue = checkMotionBindings(question, plan, ref)
+			}
 			if issue != "" {
 				return issue
 			}
@@ -128,15 +137,15 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			plan.EditVideo = "@" + source
 			if binding != "" {
 				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles)
-				prompt = strings.TrimSpace(strings.ReplaceAll(prompt, binding, ""))
-				prompt = instructions.cleanReferencePrompt(prompt)
-				rules := FullTimeline + instructions.IdentityRule() + instructions.HairRule() + instructions.OutfitRule() + "沿用原片的" + ShotOrder + "。"
-				prompt = strings.ReplaceAll(prompt, rules, "")
-				binding += rules
+				prompt = instructions.cleanReferencePrompt(stripGeneratedRules(prompt, binding))
+				binding = instructions.referenceBinding(ref, prompt)
 			}
-			prompt = videoSourcePrompt(source, prompt, binding, reference)
+			prompt = videoSourcePrompt(source, prompt, binding, reference || preferRef)
 		} else if face {
 			prompt = binding + "\n" + prompt
+		}
+		if len([]rune(prompt)) > MaxPlanPromptChars {
+			return "方案加入素材绑定后过长，请让我精简分镜后再生成。"
 		}
 		if noSubtitles {
 			prompt = noSubtitlePrefix + "\n" + prompt

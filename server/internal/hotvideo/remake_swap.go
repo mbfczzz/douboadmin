@@ -107,7 +107,7 @@ func personRules(b *vision.Breakdown, swaps []Swap) string {
 	for _, s := range swaps {
 		if kindOf(b, s.Name) == "person" {
 			e := core.EditInstructions{Wardrobe: strings.Join(wardrobeRefs(b, swaps), "、")}
-			return e.IdentityRule() + e.OutfitRule()
+			return core.ReferenceSource + e.IdentityRule() + e.OutfitRule()
 		}
 	}
 	return ""

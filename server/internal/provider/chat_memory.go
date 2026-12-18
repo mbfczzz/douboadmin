@@ -17,7 +17,7 @@ const memoryTable = "agent_memories"
 
 // Rebuild from original jobs to recover short reference labels and
 // analysis-only exclusions. Never downgrade a newer cache.
-const memorySchema = 3
+const memorySchema = 4
 
 type projectCheckpoint struct {
 	State struct {

@@ -7,11 +7,11 @@ import (
 
 // FullTimeline is deliberately independent of the sampled shots. A breakdown
 // can miss appearances, particularly near the end of a clip.
-const FullTimeline = "从首帧到末帧逐帧追踪指定主体，所有时间点只要出镜就必须替换，不能只替换某个镜头或前几秒。切镜、转身、遮挡解除或离场再入镜后仍沿用同一对应关系。"
+const FullTimeline = "从首帧到末帧每次出镜都逐帧替换，切镜、转身、遮挡解除或重新入镜后也不得还原。"
 
-const PersonIdentity = "每个被替换角色必须且只能使用各自绑定图片中的人物，任何一帧都不得出现该角色在原片中的原貌，禁止串脸。"
-const PictureBody = "整个人按对应参考图替换，脸型五官、肤色、身形轮廓及头身比例均以图中可见特征为准，不沿用原片身材。"
-const PictureOutfit = "服装采用各自人物图中的穿着，全程不得出现被替换角色的原片服装。整套衣服的款式、颜色、材质、鞋履与配饰以图中可见细节为准。"
+const PersonIdentity = "各角色只用指定图中的人物，禁止串脸或变回原人。"
+const PictureBody = "肤色、身形和头身比例以图中可见特征为准。"
+const PictureOutfit = "服装采用各自人物图中的穿着，全程不得出现被替换角色的原片服装。款式、颜色、材质及配饰按图中可见细节还原。"
 const ShortTimeline = "从首帧到末帧每次出镜逐帧替换，重入不还原。"
 const ShotOrder = "镜头顺序、运镜、构图与节奏"
 

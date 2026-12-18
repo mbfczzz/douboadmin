@@ -61,7 +61,7 @@ func onlyAdvice(q string) bool {
 
 func excludesVideoEdit(q string) bool {
 	return storyboardOnly(q) || declinesRemake(q) || reportedFaceMiss(q) || declinedEdit.MatchString(q) ||
-		containsAny(q, "参考复刻", "参考模式", "重新拍", "重拍", "重新生成", "重新做", "重做", "不要编辑", "不用编辑", "不编辑", "一张海报", "生成图片", "做一张", "生成一张", "只要图片", "视频封面", "做海报", "生成海报") ||
+		containsAny(q, "参考复刻", "参考模式", "重新拍", "重拍", "重新生成", "重新做", "重做", "不要编辑", "不用编辑", "不编辑", "不要用编辑", "不想用编辑", "别用编辑", "不使用编辑", "一张海报", "生成图片", "做一张", "生成一张", "只要图片", "视频封面", "做海报", "生成海报") ||
 		audioTerm.MatchString(keepSound.ReplaceAllString(q, ""))
 }
 

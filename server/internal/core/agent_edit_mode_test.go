@@ -19,7 +19,7 @@ func TestAgentEditTurn(t *testing.T) {
 	}
 	for _, q := range []string{
 		"参考复刻，把女主换成我", "把女主换成我，只用文字分镜", "不要编辑原片，把女主换成我重拍", "写一段口播文案", "只换衣服，不换人",
-		"别编辑原片，把女主换成我", "无需编辑原片，把女主换成我", "不要在原片上改，把女主换成我", "把背景音乐换成@音频1",
+		"不要用编辑模式，把女主换成我", "别编辑原片，把女主换成我", "无需编辑原片，把女主换成我", "不要在原片上改，把女主换成我", "把背景音乐换成@音频1",
 		"把视频里的女主换成@图片1，背景音乐换成@音频1", "按原片重新生成，把女主换成@图片1", "不编辑，把女主换成我",
 	} {
 		if turn(AgentMemory{}, q, editors, one, 1) {
@@ -51,9 +51,7 @@ func TestAgentEditTurn(t *testing.T) {
 	}
 }
 
-// An edit turn's plan keeps its source as editVideo, says editMode and
-// starts with 编辑@视频1 (not a reference remake); the user's own words still
-// decide subtitles; a model's own editMode never survives an ordinary turn.
+// A full replacement keeps both drafts and the user's subtitle choice.
 func TestAnEditTurnPlanEditsTheOriginal(t *testing.T) {
 	ask := "复刻这个视频，把女主换成@图片1，字幕不要"
 	q := AgentMemory{}.EditTurn(ask, ask, []string{"sd"}, []string{"视频1"}, 1)
@@ -62,7 +60,7 @@ func TestAnEditTurnPlanEditsTheOriginal(t *testing.T) {
 	have := map[string]bool{"视频1": true, "图片1": true}
 	out := PrepareAgentVideoPlan(reply, q, have)
 	if !strings.Contains(out, `"editVideo":"@视频1"`) || !strings.Contains(out, `"editMode":true`) || !strings.Contains(out, `编辑@视频1`) ||
-		strings.Contains(out, "参考@视频1") || strings.Contains(out, "可能仍带有原人物") || !strings.Contains(out, noSubtitlePrefix) {
+		!strings.Contains(out, "参考@视频1") || !strings.Contains(out, ReferenceSource) || strings.Contains(out, "可能仍带有原人物") || !strings.Contains(out, noSubtitlePrefix) {
 		t.Fatal(out)
 	}
 	plain := PrepareAgentVideoPlan(reply, ask, have)
@@ -86,5 +84,19 @@ func TestMemoryRemembersAnEditPlan(t *testing.T) {
 	}
 	if w := planWork(plan(`,"editVideo":"@视频1"`)); w.EditMode {
 		t.Fatal("an edit plan from before 编辑模式", w)
+	}
+}
+
+func TestReplacementModeAdvice(t *testing.T) {
+	m := AgentMemory{Draft: MemoryWork{JobID: "prev", Kind: "video", Prompt: "参考@视频1。" + PictureBody}}
+	for _, q := range []string{"把@视频4中的人物替换为@图片5", "帮我换脸换装", "把女生换成@图片1", "脸和衣服都按照这张图", "不要只换脸，整个人换掉", "整个人按图片来", "用图片1换人", "再调整到12秒", "替换人物【女主】，换成 @图片5 中的人物"} {
+		if !m.PreferReference(q) {
+			t.Error("expected reference", q)
+		}
+	}
+	for _, q := range []string{"只换脸，衣服不变", "只换衣服", "替换人脸", "替换人物的发型", "更换人物衣服", "替换女主的外套", "编辑模式把女主换成图片1", "换背景", "把杯子换成水壶", "不换人，只改鞋子", "给她换脸，保留原片服装"} {
+		if m.PreferReference(q) {
+			t.Error("expected edit", q)
+		}
 	}
 }

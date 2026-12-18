@@ -95,3 +95,35 @@ func TestReferenceLengthsSayAudioNeedsOthers(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestReferenceAdviceChecksModeAndOriginal(t *testing.T) {
+	on, off := true, false
+	m := core.Model{Kind: "video", Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image", "video"}}
+	fits := func(q string) bool {
+		return canReferencePerson([]core.Model{m}, []float64{10, 46}, (core.AgentMemory{}).AdviceOriginal(q, "", 2))
+	}
+	if !fits("@视频1") || fits("@视频2") {
+		t.Fatal("wrong source length")
+	}
+	m.Settings.RemakeVideoEdit = &on
+	if fits("@视频1") {
+		t.Fatal("dual model in reference advice")
+	}
+	m.Settings.RemakeVideoEdit = nil
+	m.Settings.RemakeReference = &off
+	if fits("@视频1") {
+		t.Fatal("disabled reference")
+	}
+}
+
+func TestReferenceAdviceNeedsAnUnambiguousOriginal(t *testing.T) {
+	models := []core.Model{{Kind: "video", Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image", "video"}}}
+	for _, q := range []string{"脸没换", "@视频1 和 @视频2", "视频2的脸没换", "@视频3"} {
+		if canReferencePerson(models, []float64{10, 46}, (core.AgentMemory{}).AdviceOriginal(q, "", 2)) {
+			t.Fatalf("incorrect suggestion for %s", q)
+		}
+	}
+	if canReferencePerson(models, []float64{1}, "视频1") {
+		t.Fatal("too short")
+	}
+}

@@ -23,3 +23,32 @@ func TestFaceRetryAdvice(t *testing.T) {
 		t.Error("wrong original")
 	}
 }
+
+func TestRetryUsesSubmittedModeNotDraft(t *testing.T) {
+	var m AgentMemory
+	tip := func(q string) string { return m.FaceRetryTip(q, []string{"editor"}, []string{"视频1"}, 1) }
+	m.Draft = MemoryWork{Kind: "video", JobID: "p", EditMode: true, Edit: "视频1"}
+	if tip("脸没换") != RetryEdit {
+		t.Fatal("draft is not a submission")
+	}
+	for _, mode := range []string{VideoEdit, "omni_ref"} {
+		m.Observe(Job{ID: "j", Input: JobInput{Kind: "video", Mode: mode, Prompt: "参考@视频1。禁止串脸。", Assets: []string{"v"}}}, map[string]string{"v": "视频1"})
+		if (tip("脸没换") == RetryReference) != (mode == VideoEdit) {
+			t.Fatal(mode, tip("脸没换"))
+		}
+	}
+	if tip("编辑模式也换脸失败了") != RetryReference || tip("换脸失败了，只要原因") != "" || tip("参考模式脸没换，改用编辑模式") != "" {
+		t.Fatal("explicit feedback")
+	}
+}
+
+func TestAdviceOriginalUsesContextOnlyWhenNeeded(t *testing.T) {
+	m := AgentMemory{Confirmed: MemoryWork{JobID: "old", Kind: "video", Prompt: "编辑@视频2。禁止串脸。", SubmittedMode: VideoEdit}}
+	if m.AdviceOriginal("刚才那条脸没换", "", 2) != "视频2" || m.AdviceOriginal("换成视频1", "", 2) != "视频1" {
+		t.Fatal("wrong original")
+	}
+	reply := "```plan\n" + `{"prompt":"参考@视频1","editVideo":"@视频1"}` + "\n```"
+	if m.AdviceOriginal("给个方案", reply, 2) != "视频1" || m.AdviceOriginal("用@视频2", reply, 2) != "" {
+		t.Fatal("conflicting source")
+	}
+}

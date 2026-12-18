@@ -7,12 +7,17 @@ import (
 	"testing"
 )
 
-// With models able to edit the project's video (the turn's Editors), a
-// request to replace someone is told to the chat model as 编辑模式, naming
-// the models, and its plan keeps the video as editVideo; without them the
-// same request stays a reference remake.
-func TestAReplacementGoesToEditModeWhenAModelCanEdit(t *testing.T) {
+func addReferenceModel(t *testing.T, s store.Store) {
+	t.Helper()
+	model := core.Model{ID: "ref", Name: "参考视频", Key: "ref", Kind: "video", Available: true, Published: true, Modes: []string{"omni_ref"}, ReferenceTypes: []string{"image", "video"}}
+	if _, err := s.Put(t.Context(), "models", core.Record{ID: "ref", Data: core.Data(model)}, 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestWholePersonRecommendsReferenceAndKeepsEditing(t *testing.T) {
 	s, ctx := store.NewMemory(), t.Context()
+	addReferenceModel(t, s)
 	for id, kind := range map[string]string{"p1": "image/jpeg", "v1": "video/mp4"} {
 		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": kind})}, 0)
 	}
@@ -23,17 +28,19 @@ func TestAReplacementGoesToEditModeWhenAModelCanEdit(t *testing.T) {
 		in := core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "复刻这条视频，把女主换成图片1的人", AgentTurn: &core.AgentTurn{Editors: editors, EditVideos: map[bool][]string{true: {"视频1"}}[editors != nil]}}
 		j := core.NewJob("u", core.NewID(), in)
 		system, _ := sessionSystem(ctx, s, j, session)
-		marked := markedPlan(ctx, s, j, plan)
+		marked := markedPlan(ctx, s, j, "这次采用编辑模式。\n"+plan)
 		if editors != nil {
-			if !strings.Contains(system, "【本轮编辑模式】") || !strings.Contains(system, "Seedance 编辑") || strings.Contains(system, "【本轮参考复刻】") {
-				t.Fatal("edit mode not told", system)
+			if !strings.Contains(system, "【本轮整人替换】") || strings.Contains(system, "正文推荐编辑模式") || strings.Contains(system, "【本轮参考复刻】") {
+				t.Fatal("missing whole person guide", system)
 			}
-			if !strings.Contains(marked, `"editVideo":"@视频1"`) || !strings.Contains(marked, `编辑@视频1`) {
+			if !strings.Contains(marked, `"editVideo":"@视频1"`) || !strings.Contains(marked, `"editPrompt":"编辑@视频1`) ||
+				!strings.Contains(marked, `"prompt":"参考@视频1`) || !strings.Contains(marked, core.ReferenceSource) ||
+				!strings.Contains(marked, `"editMode":true`) || strings.Count(marked, core.ReferenceTip) != 1 || strings.Contains(marked, "这次采用编辑模式") {
 				t.Fatal(marked)
 			}
 			continue
 		}
-		if strings.Contains(system, "【本轮编辑模式】") || !strings.Contains(system, "【本轮参考复刻】") || strings.Contains(marked, `"editVideo"`) {
+		if strings.Contains(system, "【本轮编辑模式】") || !strings.Contains(system, "【本轮参考复刻】") || strings.Contains(marked, `"editVideo"`) || strings.Contains(marked, "这次采用编辑模式") {
 			t.Fatal("no model can edit: a reference remake as before", marked)
 		}
 	}
@@ -52,15 +59,17 @@ func TestAnalyzeThenReplaceRecommendation(t *testing.T) {
 		recommend, card bool
 	}{
 		{"先分析这段视频，然后把杯子换成@图片1的水壶", true, true},
+		{"只改背景，把背景换成@图片1里的海边", true, true},
 		{"分析一下这个视频，能不能把杯子换成@图片1？", true, false},
 		{"只分析这个视频，先别生成", false, false},
+		{"把杯子换成@图片1的水壶，不要推荐模型", false, true},
 	} {
 		in := core.JobInput{Kind: "chat", SessionID: "proj", Prompt: tc.ask, AgentTurn: &core.AgentTurn{Editors: []string{"HappyWan 编辑"}, EditVideos: []string{"视频1"}}}
 		j := core.NewJob("u", core.NewID(), in)
 		system, _ := sessionSystem(ctx, s, j, session)
 		got := markedPlan(ctx, s, j, plan)
 		if strings.Contains(system, "【本轮编辑模式】") != tc.card || strings.Contains(system, "【本轮仅回复文字】") == tc.card ||
-			strings.Contains(got, "建议使用编辑模式，可选模型有HappyWan 编辑") != tc.recommend ||
+			strings.Contains(got, "建议使用编辑模式") != tc.recommend ||
 			strings.Contains(got, "```plan") != tc.card || strings.Contains(got, `"editMode":true`) != tc.card {
 			t.Errorf("%s: %s, edit guide %t", tc.ask, got, strings.Contains(system, "【本轮编辑模式】"))
 		}
@@ -90,7 +99,82 @@ func TestFaceRetryReminderOutsidePlan(t *testing.T) {
 	if got := markedPlan(ctx, s, j, plan); strings.Contains(got, "```plan") || !strings.Contains(got, "编辑模式") {
 		t.Fatal(got)
 	}
-	if !strings.HasSuffix(faceRetryTip(plan), plan) {
+	if !strings.HasSuffix(faceRetryTip(plan, core.RetryEdit), plan) {
 		t.Fatal("changed JSON")
+	}
+}
+
+func TestModeAdviceDoesNotChangeBindings(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	addReferenceModel(t, s)
+	for id, kind := range map[string]string{"p": "image/jpeg", "v": "video/mp4"} {
+		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": kind})}, 0)
+	}
+	session := core.AgentSession{Skill: "general", Assets: []string{"p", "v"}}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(session)}, 0)
+	plan := "```plan\n" + `{"kind":"video","prompt":"编辑@视频1。女主转身。","editVideo":"@视频1","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}` + "\n```"
+	for _, tc := range []struct {
+		q   string
+		ref bool
+	}{
+		{"帮我换脸换装，按@图片1来", true},
+		{"替换视频里的女主，只换脸", false},
+		{"请用编辑模式把女主换成@图片1", false},
+	} {
+		j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: tc.q, AgentTurn: &core.AgentTurn{Editors: []string{"HappyWan"}, EditVideos: []string{"视频1"}}})
+		got := markedPlan(ctx, s, j, plan)
+		if strings.Contains(got, core.ReferenceTip) != tc.ref || strings.Contains(got, "建议使用编辑模式") == tc.ref ||
+			!strings.Contains(got, `"editVideo":"@视频1"`) || !strings.Contains(got, `"editMode":true`) ||
+			!strings.Contains(got, `"editPrompt":"编辑@视频1`) || !strings.Contains(got, "@图片1") || !strings.Contains(got, "女主转身") {
+			t.Error(tc.q, got)
+		}
+	}
+}
+
+func TestModeRecommendationPreservesContent(t *testing.T) {
+	plan := "```plan\n" + `{"prompt":"台词：建议使用编辑模式。"}` + "\n```"
+	for _, tc := range []struct {
+		lead string
+		ref  bool
+		tip  string
+	}{
+		{"建议使用编辑模式，可选模型有旧模型。", true, core.ReferenceTip},
+		{"这次采用参考模式。", false, core.EditTip},
+	} {
+		got := recommendMode(tc.lead+"\n"+plan, []string{"候选"}, tc.ref)
+		if got != tc.tip+"\n\n"+plan || recommendMode(got, []string{"候选"}, tc.ref) != got {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestReferenceRequestAndUnavailableReference(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	addReferenceModel(t, s)
+	session := core.AgentSession{Skill: "general", Assets: []string{"portrait", "short", "long"}}
+	for id, duration := range map[string]int{"portrait": 0, "short": 10, "long": 31} {
+		kind := "video/mp4"
+		if id == "portrait" {
+			kind = "image/jpeg"
+		}
+		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]any{"type": kind, "duration": duration})}, 0)
+	}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(session)}, 0)
+	for _, tc := range []struct{ source, request, want, not string }{
+		{"视频1", "用参考模式把女主换成@图片1", `"prompt":"参考@视频1`, "这次采用编辑模式"},
+		{"视频2", "把女主换成@图片1", core.EditTip, core.ReferenceTip},
+		{"视频1", "把女主换成@图片1", core.ReferenceTip, core.EditTip},
+	} {
+		in := core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "@" + tc.source + "，" + tc.request, AgentTurn: &core.AgentTurn{Editors: []string{"候选编辑模型"}, EditVideos: []string{"视频1", "视频2"}}}
+		j := core.NewJob("u", core.NewID(), in)
+		plan := "这次采用编辑模式。\n```plan\n" + `{"kind":"video","prompt":"编辑@` + tc.source + `。女主转身。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}` + "\n```"
+		got := markedPlan(ctx, s, j, plan)
+		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) || strings.Contains(got, "候选编辑模型") {
+			t.Fatal(tc.request, got)
+		}
+		system, _ := sessionSystem(ctx, s, j, session)
+		if strings.Contains(system, "【本轮整人替换】") != (tc.want == core.ReferenceTip) {
+			t.Fatal(tc.request, "unexpected guide")
+		}
 	}
 }

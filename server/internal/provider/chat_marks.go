@@ -4,6 +4,8 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -43,7 +45,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		memory = projectMemory(ctx, s, j, names)
 	}
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
-	retry := memory.FaceRetryAdvice(j.Input.Prompt, editors, editable, videosIn(have))
+	retry := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	current := core.SingleTurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
@@ -56,33 +58,56 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 			}
 		}
 	}
+	advice := memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have))
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
-		reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
-		if retry {
-			return faceRetryTip(reply)
+		reply = memory.PrepareVideoPlan(reply, question, have, attached...)
+	} else {
+		reply = memory.RestorePlan(reply, j.Input, question)
+		reply = memory.PrepareVideoPlan(reply, question, have, attached...)
+		reply = memory.CheckPlanSources(reply, j.Input, have, current)
+		advice = core.AgentEditing(question) && strings.Contains(reply, `"editMode":true`)
+		if planBlock.MatchString(reply) && (!advice || core.SkipModeAdvice(j.Input.Prompt)) {
+			reply = cleanModeIntro(reply)
 		}
-		if memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have)) || core.AgentEditing(question) {
-			return recommendEdit(reply, editors)
-		}
+	}
+	if core.SkipModeAdvice(j.Input.Prompt) || retry == "" && !advice {
 		return reply
 	}
-	reply = memory.RestorePlan(reply, j.Input, question)
-	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
-	reply = memory.CheckPlanSources(reply, j.Input, have, current)
-	if retry {
-		return faceRetryTip(reply)
+	source := memory.AdviceOriginal(j.Input.Prompt, reply, len(files.seconds))
+	if source == "" || !slices.Contains(editable, source) {
+		return reply
 	}
-	if core.AgentEditing(question) && strings.Contains(reply, `"editMode":true`) {
-		return recommendEdit(reply, editors)
+	prefer := memory.PreferReference(j.Input.Prompt)
+	if retry == core.RetryReference || retry == "" && prefer {
+		if !canReferencePerson(videoModels(ctx, s), files.seconds, source) {
+			if retry != "" {
+				if cleaned := cleanModeIntro(reply); cleaned != "" {
+					return cleaned
+				}
+				return "当前未确认有匹配的参考模型。可以先核对人物与参考图的对应关系，或补充清晰的正脸照。"
+			}
+			return recommendMode(reply, editors, false)
+		}
 	}
-	return reply
+	if retry != "" {
+		return faceRetryTip(reply, retry)
+	}
+	return recommendMode(reply, editors, prefer)
 }
 
-func faceRetryTip(reply string) string {
-	if strings.TrimSpace(reply) == "" || strings.Contains(planBlock.ReplaceAllString(reply, ""), "编辑模式") {
+func faceRetryTip(reply, tip string) string {
+	original := reply
+	reply = cleanModeIntro(reply)
+	mode := "编辑模式"
+	if tip == core.RetryReference {
+		mode = "参考模式"
+	}
+	if strings.TrimSpace(original) == "" {
+		return original
+	}
+	if strings.Contains(planBlock.ReplaceAllString(reply, ""), mode) {
 		return reply
 	}
-	const tip = "可以引用原视频和清晰的正脸照，在方案卡选择「编辑模式」重试。确认人物和图片一一对应后，再点「确认生成」。"
 	if planBlock.MatchString(reply) {
 		return tip + "\n\n" + reply
 	}
@@ -155,11 +180,29 @@ func videosIn(have map[string]bool) int {
 	return n
 }
 
+// Replace only a leading mode recommendation, never quoted dialogue or JSON.
+var modeIntro = regexp.MustCompile(`^\s*(?:这次|本次|本轮|这版|我)?(?:建议|推荐|优先|采用|使用|选择)(?:优先)?(?:使用|用|选择|采用)?[「“]?(?:编辑|参考)模式[」”]?(?:，可选模型有[^。\n]*)?[。！\n]`)
+
+func cleanModeIntro(reply string) string {
+	return strings.TrimSpace(modeIntro.ReplaceAllString(reply, ""))
+}
+
 // The model may return a plan alone. Keep the recommendation outside its
 // JSON so it never becomes part of the generation prompt.
-func recommendEdit(reply string, editors []string) string {
-	if len(editors) == 0 || strings.TrimSpace(reply) == "" || strings.Contains(planBlock.ReplaceAllString(reply, ""), "编辑模式") {
+func recommendMode(reply string, editors []string, preferRef bool) string {
+	if len(editors) == 0 || strings.TrimSpace(reply) == "" {
 		return reply
 	}
-	return "建议使用编辑模式，可选模型有" + strings.Join(editors, "、") + "。具体可用模型以确认生成时为准。\n\n" + reply
+	reply = cleanModeIntro(reply)
+	prose := planBlock.ReplaceAllString(reply, "")
+	if preferRef {
+		if strings.Contains(prose, "参考模式") {
+			return reply
+		}
+		return core.ReferenceTip + "\n\n" + reply
+	}
+	if strings.Contains(prose, "编辑模式") {
+		return reply
+	}
+	return core.EditTip + "\n\n" + reply
 }

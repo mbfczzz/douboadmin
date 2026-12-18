@@ -6,7 +6,7 @@ import (
 	"unicode"
 )
 
-const videoPerson = `(?:女主角?|男主角?|主人公|主角|人物|出镜人|演员|模特|角色|(?:里|中|内)(?:面)?的?人)`
+const videoPerson = `(?:女主角?|男主角?|女生|男生|主人公|主角|人物|出镜人|演员|模特|角色|(?:里|中|内)(?:面)?的?人)`
 
 var (
 	wholeFromPicture = regexp.MustCompile(`(?:整个人(?:物)?|整个角色|全身)(?:都|全部|完全|必须)*(?:按|按照|根据|跟随|参考|以|换成|替换为|替换成)(?:我上传的|上传的|这张|对应的|参考)*[@＠]?(?:图片|图像|照片|图[0-9一二三])`)
@@ -36,12 +36,12 @@ func AgentFaceIntent(question string, hasVideo bool) bool {
 		if !video {
 			continue
 		}
-		if personAsSubject.MatchString(clause) || wholeFromPicture.MatchString(clause) && !containsAny(clause, "不要", "不用", "别", "不需要", "无需", "不让") {
+		if containsAny(clause, "换脸换装", "换脸换衣", "换脸并换装", "换装换脸") || personAsSubject.MatchString(clause) || wholeFromPicture.MatchString(clause) && !containsAny(clause, "不要", "不用", "别", "不需要", "无需", "不让") {
 			return true
 		}
 		for _, hit := range personAsObject.FindAllStringIndex(clause, -1) {
 			tail := strings.TrimPrefix(strings.TrimPrefix(clause[hit[1]:], "身上"), "的")
-			if !startsWithAny(tail, "衣服", "服装", "穿搭", "造型", "发型", "妆容", "妆造", "声音", "动作", "表情", "台词", "站位", "姿势") {
+			if !startsWithAny(tail, "衣服", "服装", "穿搭", "外套", "上衣", "裤子", "裙子", "鞋子", "配饰", "背景", "造型", "发型", "妆容", "妆造", "声音", "动作", "表情", "台词", "站位", "姿势") {
 				return true
 			}
 		}

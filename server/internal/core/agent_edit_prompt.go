@@ -19,7 +19,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
 	e.FaceOnly = !whole && containsAny(question, "只换脸", "仅换脸", "只替换脸", "只替换面部")
-	if whole {
+	if whole || (!e.FaceOnly && AgentFaceIntent(question, true)) {
 		plan.EditNotes = withoutOldAppearance(plan.EditNotes)
 	}
 	e.KeepHair = keepSourceHair(question, plan.EditNotes)
@@ -95,6 +95,9 @@ func keepSourceHair(question, notes string) bool {
 		if containsAny(text, "不要只换脸", "不只换脸", "不要保留原发型", "不保留原发型", "不要保留发型", "不保留发型") {
 			return false
 		}
+		if containsAny(text, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
+			return true
+		}
 		if containsAny(text, "只换脸", "仅换脸", "只替换脸", "只替换面部", "保留原发型", "保留原片发型", "保留发型", "发型不变", "不换发型", "不要换发型", "发型保持不变") {
 			return true
 		}
@@ -128,18 +131,16 @@ func (e EditInstructions) cleanReferencePrompt(text string) string {
 	return quotedOrClause.ReplaceAllStringFunc(text, func(part string) string {
 		clause := strings.Trim(strings.TrimSpace(part), "，。；")
 		switch clause {
+		case "保留原片发型和衣服", "保留原发型和服装", "保留原发型和衣服", "保留原片发型和服装":
+			return ""
 		case "只换脸", "仅换脸", "保留原片身形", "保留原片身材", "保持原有景别与头身比例":
 			if !e.FaceOnly {
 				return ""
 			}
 		case "保留原发型", "保留原片发型", "保留原片发型与发际线", "发型不变":
-			if !e.KeepHair {
-				return ""
-			}
+			return ""
 		case "保留原片服装和换装时点", "保留原片服装", "保留原衣", "保留原衣服", "衣服不变", "服装不变", "穿着保持原样":
-			if !e.KeepOutfit || e.Wardrobe != "" {
-				return ""
-			}
+			return ""
 		}
 		return part
 	})
@@ -157,6 +158,9 @@ func withoutOldAppearance(notes string) string {
 }
 
 func outfitPreference(s string) int {
+	if containsAny(s, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
+		return 1
+	}
 	if containsAny(s, "不换衣服", "不换服装", "不要换衣服", "不要换服装") {
 		return 1
 	}

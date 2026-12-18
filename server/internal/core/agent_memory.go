@@ -29,7 +29,8 @@ type MemoryWork struct {
 	JobID, Title, Kind, Prompt, Ratio, Resolution string
 	Duration                                      int
 	Edit                                          string
-	EditMode                                      bool // made in 编辑模式: its follow-ups stay in it
+	EditMode                                      bool   // draft offers native editing
+	SubmittedMode                                 string // only a generation job establishes the actual choice
 }
 
 func planWork(j Job) MemoryWork {
@@ -96,7 +97,7 @@ func confirmedWork(j Job, names map[string]string) (MemoryWork, map[string]strin
 	if !valid {
 		return MemoryWork{}, nil
 	}
-	w := MemoryWork{JobID: j.ID, Kind: in.Kind, Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration}
+	w := MemoryWork{JobID: j.ID, Kind: in.Kind, SubmittedMode: NormalizeGenerationMode(in.Mode), Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration}
 	if v := videoMentions(prompt); len(v) == 1 && containsAny(prompt, "编辑@视频", "编辑 @视频") {
 		w.Edit = v[0]
 	}

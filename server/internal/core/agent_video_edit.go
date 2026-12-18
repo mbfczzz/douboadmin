@@ -64,8 +64,10 @@ func explicitVideoEdit(question string) bool {
 
 // Both paths validate the source, but only an edit needs editVideo.
 func AgentReferenceRemake(question string) bool {
-	return !explicitVideoEdit(question) && !declinesRemake(question) &&
-		containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍")
+	if explicitVideoEdit(question) || declinesRemake(question) || containsAny(question, "不要参考模式", "不用参考模式", "不要用参考模式", "不使用参考模式", "别用参考模式") {
+		return false
+	}
+	return containsAny(question, "复刻", "同款", "翻拍", "照这个视频", "照这个拍", "用参考模式", "选择参考模式", "按参考模式", "换成参考模式", "改成参考模式", "切到参考模式")
 }
 
 func declinesRemake(question string) bool {

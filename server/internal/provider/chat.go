@@ -62,8 +62,8 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 				session.Summary = ""
 			}
 		}
-		system = projectInstructions(j, session.AgentSession, files, memory, turns)
 		models := videoModels(ctx, s)
+		system = projectInstructions(j, session.AgentSession, files, memory, turns, models)
 		system += videoLengths(models) + referenceLengths(models)
 		keep = 4000 // the last plan must reach the model whole
 	}
@@ -139,7 +139,7 @@ func attachedNote(j core.Job, names map[string]string) string {
 // sessionSystem is the project's system prompt, and its materials' names.
 func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
 	files := projectMaterials(ctx, s, j, session)
-	return projectInstructions(j, session, files, core.AgentMemory{}, history), files.names
+	return projectInstructions(j, session, files, core.AgentMemory{}, history, videoModels(ctx, s)), files.names
 }
 
 type projectFiles struct {
@@ -186,7 +186,7 @@ func projectMaterials(ctx context.Context, s store.Store, j core.Job, session co
 	return projectFiles{counts, names, seconds, audio}
 }
 
-func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job) string {
+func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
 	session = session.ForTurn(j.Input)
 	counts, names := files.counts, files.names
 	skill, ok := core.AgentSkillByID(session.Skill)
@@ -218,15 +218,27 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	}
 	editors, editable := turnEdit(j)
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"])
-	if memory.FaceRetryAdvice(j.Input.Prompt, editors, editable, counts["video"]) {
-		system += "\n用户反馈换脸效果不符合预期。先回应具体问题，不臆测失败原因。可建议在引用原视频和清晰人物图的方案卡选择「编辑模式」重试，不承诺一定成功，不代替用户选择或提交。"
+	system += "\n回答时区分用户说法和已核实的结果。无法查看成片或调用记录时，不声称看过，不断言失败原因。不保证换脸成功或哪个模式一定更好。模型可用性、费用以当前方案卡为准，不虚构模型、价格或执行状态。"
+	if counts["video"] > 0 && (len(editable) == 0 || len(editors) == 0) {
+		system += "\n本轮未确认有可编辑的原片和模型，不要宣称可以直接编辑、推荐具体编辑模型或断定平台不支持。"
+	}
+	source := memory.AdviceOriginal(j.Input.Prompt, "", len(files.seconds))
+	canRef := canReferencePerson(models, files.seconds, source)
+	if core.SkipModeAdvice(j.Input.Prompt) {
+		system += "\n仅回答用户指定的问题，不附加模式建议。"
+	} else if tip := memory.FaceRetryTip(j.Input.Prompt, editors, editable, counts["video"]); tip != "" && (tip != core.RetryReference || canRef) {
+		system += "\n用户反馈换脸效果不符合预期，先回应具体问题。系统会根据模型可用性决定是否附上以下建议，正文不要重复或反向推荐：" + tip
 	}
 	if !core.AgentEditing(question) {
 		system += core.AgentResponseGuide(pinned, j.Input.Prompt)
 	}
 	if core.AgentTextOnly(question) {
 		if memory.EditAdvice(j.Input.Prompt, editors, editable, counts["video"]) {
-			system += "\n结合视频回答替换可行性，并推荐编辑模式（" + strings.Join(editors, "、") + "），仅给建议，不承诺一定成功。"
+			if memory.PreferReference(j.Input.Prompt) {
+				system += "\n结合视频说明整人替换时人物一致性与保留原片的取舍。系统另附模式建议，不承诺一定成功。"
+			} else {
+				system += "\n结合视频回答替换可行性，说明在原片上局部修改的利弊，仅给建议，不承诺一定成功。"
+			}
 		}
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
@@ -234,7 +246,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentNextText
 	}
 	if core.AgentEditing(question) {
-		system += core.AgentEditGuide(editors)
+		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))
 	} else if core.AgentRemakeEdit(question, counts["video"] > 0) {
 		if core.AgentReferenceRemake(question) {
 			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，按目标时长写完整分镜。逐镜写清场景、动作、运镜和原台词。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"

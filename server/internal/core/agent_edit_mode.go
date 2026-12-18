@@ -5,15 +5,11 @@ import (
 	"strings"
 )
 
-// 编辑模式: when a video of the project can be edited natively (the turn's
-// editors and the project names of those videos) and the user asks to
-// replace someone in it, the Agent edits the original instead of generating
-// again from it: the people's movements, camera and rhythm stay, only the
-// named change is made. Both the instructions (provider/chat.go) and the
-// plan check read the same marked question, so they never disagree.
+// Mark an eligible source for the two-mode card. The user chooses the
+// generation mode. The recommendation must not remove either option.
 const editMark = "（编辑原片）"
 
-// EditTurn marks the question of a turn that goes to 编辑模式: a request to
+// EditTurn marks a turn eligible for 编辑模式: a request to
 // replace someone (or something, by a picture) in one editable video, or a
 // follow-up of a plan made in 编辑模式. A reshoot, a reference remake (asked
 // now or as the project's brief), a text-only storyboard, "no edit", a
@@ -21,7 +17,7 @@ const editMark = "（编辑原片）"
 // how many videos the project has.
 func (m AgentMemory) EditTurn(question, text string, editors, videos []string, count int) string {
 	question = strings.ReplaceAll(question, editMark, "") // typed by a user, it means nothing
-	if m.FaceRetryAdvice(text, editors, videos, count) && !AgentTextOnly(question) && !wantsCard(requestLead(text)) &&
+	if (m.FaceRetryTip(text, editors, videos, count) != "" || faceMissFeedback.MatchString(instructions(text))) && !AgentTextOnly(question) && !wantsCard(requestLead(text)) &&
 		!containsAny(strings.ReplaceAll(text, "换成功", ""), "重来", "重做", "再试", "重试", "再来", "重写", "重新生成", "重新做", "换成", "替换为", "出方案") && !explicitVideoEdit(text) {
 		return "只分析：" + text
 	}
@@ -62,15 +58,54 @@ func (m AgentMemory) EditTurn(question, text string, editors, videos []string, c
 	return unmarked(question) + editMark
 }
 
-// AgentEditing: the turn was marked for 编辑模式.
+// AgentEditing means the card may offer editing, independent of the recommendation.
 func AgentEditing(question string) bool { return strings.Contains(question, editMark) }
 
 // unmarked is the question as the user asked it (for reading their words).
 func unmarked(question string) string { return strings.ReplaceAll(question, editMark, "") }
 
-// AgentEditGuide tells the model to write an edit and recommend the mode
-// and its models in its reply (确认生成 picks one of them first).
-func AgentEditGuide(editors []string) string {
-	return "\n【本轮编辑模式】用户要替换原片里的主体或画面元素。要求先分析时，先结合画面指出替换对象和镜头，再推荐编辑模式。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。方案用“编辑”加实际 @视频编号开头，并把这个视频填入 editVideo，换人时用 faceReplacement.faces 逐一绑定角色与图片，不复述原人物长相，不把发型和脸型锁回原片。默认服装也跟随人物图，用户明确只换脸、保留原衣或指定其他服装时按用户要求。另用 editNotes 字符串仅写用户明确指定且仍有效的额外修改（如保留原发型、调整背景或静音），无则留空，不复述换人、分镜和字幕限制。服装和商品替换在 prompt 中单独写明对应图片。未指定时保留原字幕，不主动询问或写去字幕指令。正文里用一句话告诉用户：推荐使用编辑模式，可选模型（" +
-		strings.Join(editors, "、") + "）。尽量保留未要求修改的动作、机位和节奏，不承诺一定成功。"
+// PreferReference recommends a mode without changing the card's capabilities.
+func (m AgentMemory) PreferReference(text string) bool {
+	q := strings.Join(strings.Fields(instructions(unmarked(text))), "")
+	if containsAny(q, "只用参考模式", "使用参考模式", "用参考复刻", "不要编辑模式", "不用编辑模式") {
+		return true
+	}
+	if explicitVideoEdit(q) || containsAny(q, "编辑模式", "不要参考模式", "不用参考模式", "仅编辑", "局部修改", "局部替换", "不换人", "保留原人物", "保留原脸", "不换脸") {
+		return false
+	}
+	q = negatedFaceOnly.ReplaceAllString(q, "整人替换")
+	if containsAny(q, "只换脸", "仅换脸", "只替换脸", "只替换面部", "只换衣", "只换装", "仅换装", "只替换背景", "只换背景") || outfitPreference(q) > 0 {
+		return false
+	}
+	if containsAny(q, "整个人", "整人替换", "全身替换", "人物替换") ||
+		containsAny(q, "换脸", "人脸", "五官", "脸和", "脸、") && containsAny(q, "换装", "衣服", "穿搭", "穿着", "服装", "身形") {
+		return true
+	}
+	if containsAny(q, "只改", "仅改", "只替换局部") {
+		return false
+	}
+	if AgentFaceIntent(q, true) || (containsAny(q, "换人") && !containsAny(q, "换人物", "换人脸")) {
+		return true
+	}
+	if visualChange.MatchString(q) || !m.follows(q) {
+		return false
+	}
+	w := m.Active()
+	return w.Kind == "video" && containsAny(w.Prompt, PictureBody, "整个人按", "整人替换") && !containsAny(m.Brief, "编辑模式", "只换脸")
+}
+
+const ReferenceSource = "指定角色只参考原片动作和走位，不融合原脸。保留其他人物与场景。"
+const ReferenceTip = "如果方案卡有可用的参考模型，整人替换建议优先尝试参考模式。人物和穿着按图片生成，动作和场景参考原视频，镜头细节可能有变化。"
+const EditTip = "如果希望尽量保留原片的动作和镜头，建议使用编辑模式。可用模型以方案卡为准。"
+
+func SkipModeAdvice(text string) bool {
+	return containsAny(instructions(text), "不要推荐", "别推荐", "不用推荐", "无需推荐", "不需要推荐", "不要建议", "别建议", "只要原因", "只说原因", "只告诉我原因", "只给提示词", "只输出提示词", "只要提示词")
+}
+
+func AgentEditGuide(preferRef bool) string {
+	mode := "【本轮编辑模式】以“编辑”加实际 @视频编号开头。优先按用户指定的范围在原片上修改。"
+	if preferRef {
+		mode = "【本轮整人替换】优先按参考模式写方案，保留编辑原片的选项。prompt 用“参考”加实际 @视频编号开头，按原片镜头顺序写分镜、动作、场景和台词。原视频不提供被替换角色的长相、身形和服装，所有镜头中该人物只以绑定图片为准。"
+	}
+	return "\n" + mode + "系统会单独展示模式建议。正文不要重复推荐、罗列模型、宣称已选定模式或已提交。要求先分析时，先结合画面指出替换对象和镜头。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。两种方式都把原视频编号填入 editVideo，换人时用 faceReplacement.videoMode=motion 和 faces 逐一绑定角色与图片，不复述原人物长相，不把发型和脸型锁回原片。默认服装也跟随人物图，用户明确只换脸、保留原衣或指定其他服装时按用户要求。另用 editNotes 字符串仅写用户明确指定且仍有效的额外修改（如保留原发型、调整背景或静音），无则留空，不复述换人、分镜和字幕限制。服装和商品替换在 prompt 中单独写明对应图片。未指定时保留原字幕，不主动询问或写去字幕指令。尽量保留未要求修改的动作、机位和节奏，不承诺一定成功。"
 }
