@@ -1,3 +1,5 @@
+import { resolvePrompt, withoutPrior } from "./context-refs";
+import type { SourceContext } from "./context-refs";
 import { normalizeRefs } from "../../utils/agent-plan";
 import { error } from "../../utils/api";
 import { caretAfter } from "../../utils/prompt-delta";
@@ -11,7 +13,7 @@ export type Composer = MentionHost & {
   refreshChatPrice?(delay: number): Promise<void>;
 };
 
-// The picker uses this draft's attachments, keeping their project labels.
+// The picker uses this draft's attachments, numbered within this message.
 type Page = Composer & {
   data: { attached: Labelled[] };
   openSkills(): boolean;
@@ -33,6 +35,19 @@ export function currentMentions({ prompt, attached, materials }: { prompt: strin
     }
   }
   return true;
+}
+
+export function sendText(data: Omit<SourceContext,"attached"|"materials"> & {attached: Labelled[];materials:Labelled[]}, old?:Input) {
+  if(!currentMentions({...data,prompt:withoutPrior(data.prompt)},old))return;
+  if(!data.prompt.trim()){
+    const seen=data.attached.filter(m=>!m.isAudio);
+    if(seen.length)return seen.some(m=>!m.isImage)?"分析这个视频":"分析这张图片";
+    error(new Error(data.attached.length?"说说这段音频怎么用，例如做背景音乐或口播":"请输入要发送的内容"));
+    return;
+  }
+  const {prompt,issue}=resolvePrompt(data);
+  if(issue){error(new Error(issue));return}
+  return prompt;
 }
 
 // Only one newly inserted marker counts. Pasted links, replacements and

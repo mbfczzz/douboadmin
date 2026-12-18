@@ -15,16 +15,16 @@ function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {
   const message = id ? messages.find((m) => m.id === id) : messages[Number(index)];
   const plan = message?.plan;
   if (!message || !plan) return;
-  const sent = sentMaterials(planPrompt(plan), materials);
+  const q = page.quoted;
+  const edit = message.latest && (!!message.id && page.data.manualPlan === message.id ||
+    q && q.id === message.id && q.model === planModel && q.mode === "video_edit");
+  const sent = sentMaterials(edit && plan.editPrompt || planPrompt(plan), materials);
   if (sent.missing.length) {
     error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
     return;
   }
   const names = projectNames(materials), original: Record<string, string> = {};
   for (const file of sent.assets) original[file.id] = names[file.id];
-  const q = page.quoted;
-  const edit = message.latest && (!!message.id && page.data.manualPlan === message.id ||
-    q && q.id === message.id && q.model === planModel && q.mode === "video_edit");
   return { plan, sent, original, edit, sessionId: session?.id, model: message.latest ? planModel : "" };
 }
 

@@ -3,6 +3,7 @@ import { isNavigating } from "../../utils/navigation";
 import { choose } from "../../services/choice";
 import { passRemake } from "../../services/remake-entry";
 import { douyinLink, ownWords, readLink } from "./link";
+import { withoutPrior } from "./context-refs";
 import { currentMentions } from "./mention";
 
 type Page = Parameters<typeof readLink>[0] & {
@@ -40,7 +41,7 @@ export async function importDraftLink(page: Page) {
 // commands. A quoted draft or an analysis request must remain in chat.
 export function wantsRemake(page: Page) {
   const { pinnedOn, editing, prompt, attached } = page.data;
-  if (editing || /只检查|只诊断|分析|反推|提示词|为什么|怎么|如何|能不能|可以吗|不(?:要|用)?复刻|拆解|发布文案|写.{0,5}标题/.test(prompt)) return false;
+  if (editing || withoutPrior(prompt) !== prompt || /只检查|只诊断|分析|反推|提示词|为什么|怎么|如何|能不能|可以吗|不(?:要|用)?复刻|拆解|发布文案|写.{0,5}标题/.test(prompt)) return false;
   if (!pinnedOn.remake && Object.keys(pinnedOn).length) return false;
   const source = attached.some((a) => a.isVideo) || douyinLink(prompt) || /[@＠]视频\d+/.test(prompt);
   if (pinnedOn.remake && source) return true;

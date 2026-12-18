@@ -19,10 +19,12 @@ import { chatModel } from "../../services/chat-model";
 import { streamHandlers } from "./stream";
 import { sessionHandlers, projectView } from "./session";
 import { remember } from "./remember";
-import { materialHandlers, draftFor } from "./materials";
+import { materialHandlers } from "./materials";
+import { draftFor } from "./draft-labels";
+import { sameSources } from "./context-refs";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
-import { mentionHandlers, currentMentions } from "./mention";
+import { mentionHandlers, sendText } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
 import { skillHandlers, skillState, syncLegacySkills } from "./skills";
@@ -234,18 +236,15 @@ Page({
     if (chosen && chosen !== this.data.model) return error(new Error("模型已切换，请重新发送"));
     const draft = this.data.prompt;
     const previous = this.data.editing ? this.history.find((j: Job) => j.id === this.data.editing && j.input.sessionId === project) : undefined;
-    if (!currentMentions(this.data, previous?.input)) return;
+    const submitted = sendText(this.data, previous?.input);
     const attached = this.data.attached as Labelled[];
-    // Attachments alone ask for an analysis of them; audio alone (the Agent
-    // does not hear it) needs a word on how to use it.
-    const seen = attached.filter((m) => !m.isAudio);
-    if (!this.data.prompt.trim() && attached.length && !seen.length) return error(new Error("说说这段音频怎么用，例如做背景音乐或口播"));
-    const submitted = draft.trim() ? draft : seen.length ? (seen.some((m) => !m.isImage) ? "分析这个视频" : "分析这张图片") : "";
-    if (!submitted) return error(new Error("请输入要发送的内容"));
+    if (!submitted) return;
+    const unchanged = sameSources(this.data, submitted);
     if (Array.from(submitted).length > this.data.limit) return error(new Error("超出字数限制，请精简描述"));
     const inProject = () => !this.destroyed && this.data.session?.id === project;
     const active = () => inProject() && (!chosen || chosen === this.data.model) && attached.length === this.data.attached.length &&
-      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label);
+      unchanged(this.data) &&
+      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label && m.projectLabel === this.data.attached[i].projectLabel);
     this.setData({ busy: true });
     try {
       const model = await chatModel(chosen);

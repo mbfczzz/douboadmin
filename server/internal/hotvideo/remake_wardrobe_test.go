@@ -25,7 +25,7 @@ func TestRemakeSeparatesPersonFromGarmentAndProps(t *testing.T) {
 	}
 	swaps = append(swaps, Swap{Name: "深灰毛呢大衣", Picture: 4})
 	got := RemakePrompt(b, Original{Duration: 4}, 4, 20000, 4, swaps)
-	if !strings.Contains(got, "衣着以@图片4中的商品为准") || !strings.Contains(got, "商品严格匹配@图片2") {
+	if !strings.Contains(got, "衣着以@图片4中的商品为准") || !strings.Contains(got, "商品严格匹配各自参考图") {
 		t.Fatal(got)
 	}
 	b.Shots = nil

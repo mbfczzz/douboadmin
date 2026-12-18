@@ -205,6 +205,40 @@ test("remake, video edits and replacements open editors only for the referenced 
   page.onUnload();
 });
 
+test("a referenced MP4 plus a picture selects editing without keywords and respects opt-out", async () => {
+  const { h, quoted, submitted } = await setup();
+  const page = h.page("agent");
+  const files = [footage("old")[1], { ...materials[0], id: "oldpic" }, ...materials];
+  const ask = "做一条穿搭短片";
+  const card = prompt => plan({ title: "穿搭", editVideo: undefined, faceSwap: false, prompt });
+  const show = async (id, prompt, request = ask) => {
+    page.setData({ messages: [{ id, prompt: request, latest: true, plan: card(prompt) }] });
+    await page.priceLatest();
+  };
+  page.setData({ session: { id: "s" }, materials: files });
+  await show("single", "参考@视频2");
+  assert.notEqual(quoted.at(-1).mode, "video_edit");
+  const both = "按@视频2的动作，服装参考@图片2";
+  await show("both", both);
+  assert.equal(page.data.manualPlan, "both");
+  assert.deepEqual(Array.from(page.data.planModels, m => m.id), ["editor"]);
+  assert.equal(quoted.at(-1).mode, "video_edit");
+  assert.deepEqual(Array.from(quoted.at(-1).assets), ["src", "girl"]);
+  page.load = async () => {};
+  page.poll = () => {};
+  h.api.submitInput = async input => { submitted.push(input); return { id: "j", input }; };
+  await page.generatePlan({ currentTarget: { dataset: { id: "both" } } });
+  assert.equal(submitted[0].mode, "video_edit");
+  assert.deepEqual(Array.from(submitted[0].assets), ["src", "girl"]);
+  await page.toggleManual({ detail: { value: false } });
+  await page.priceLatest(true);
+  assert.equal(page.data.manualPlan, "");
+  assert.equal(quoted.at(-1).mode, "omni_ref");
+  await show("reference", both, "只做参考复刻");
+  assert.equal(quoted.at(-1).mode, "omni_ref");
+  page.onUnload();
+});
+
 test("a project video alone, conflicting media or explicit reference do not opt in",()=>{
   const {autoEditPlan}=harness().service("../pages/agent/plan-pick");
   const raw={kind:"video",title:"穿搭",prompt:"参考@视频1",shots:[]};
@@ -213,4 +247,44 @@ test("a project video alone, conflicting media or explicit reference do not opt 
     ["给视频配音",raw.prompt],["换脸","只用@图片1"],["编辑视频","编辑@视频1和@视频2"],
     ["换脸","编辑@视频1和@音频1"],["换脸","编辑@视频9"]
   ]) assert.equal(autoEditPlan({...raw,prompt},request,[...materials,footage("two")[1],{id:"a",data:{type:"audio/mpeg"}}]),undefined,request);
+});
+
+test("two face bindings use the reviewed full-length edit without retelling the shots", async () => {
+  materials.push({ id: "boy", data: { type: "image/jpeg", size: 900, url: "/boy.jpg" } });
+  materials[1].data.duration = 12.63;
+  const { h, quoted, submitted } = await setup({ ...options, seconds: 13, promptLimits: { editor: 150 } }, models.map(m => ({ ...m, durations: [13] })));
+  const { splitReply } = h.service("../utils/agent-plan");
+  const editPrompt = "编辑@视频1。将男生替换为@图片2中的人物；将女生替换为@图片1中的人物。从首帧到末帧逐帧替换。";
+  const proposal = plan({ editPrompt, editMode: true, editVideo: "@视频1",
+    prompt: "参考@视频1，男生@图片2与女生@图片1转身。",
+    faceReplacement: { faces: [{ role: "男生", image: "@图片2" }, { role: "女生", image: "@图片1" }] },
+    shots: [{ time: "0–7秒", scene: "两人走进咖啡馆" }] });
+  const parsed = splitReply("```plan\n" + JSON.stringify(proposal) + "\n```").plan;
+  const page = h.page("agent");
+  page.setData({ session: { id: "s1", version: 1, data: { skill: "general", assets: [] }, assets: [] }, materials,
+    messages: [{ id: "a", role: "assistant", plan: parsed, latest: true }] });
+  await page.priceLatest();
+  const event = { currentTarget: { dataset: { id: "a" } } };
+  assert.equal(quoted.at(-1)?.prompt, editPrompt, JSON.stringify(page.data.planPrice));
+  assert.deepEqual([...quoted.at(-1).assets], ["src", "girl", "boy"]);
+  page.inspectPlan(event);
+  assert.equal(page.data.review.prompt, editPrompt);
+  page.use(event);
+  assert.equal(h.wx.getStorageSync("edit-draft").prompt, editPrompt);
+  page.load = async () => {};
+  page.poll = () => {};
+  h.api.submitInput = async (input) => (submitted.push(input), { id: "job", input });
+  await page.generatePlan(event);
+  assert.equal(submitted.at(-1)?.prompt, editPrompt);
+  assert.equal(submitted.at(-1)?.duration, 13);
+  await page.toggleManual({ detail: { value: false } });
+  page.choosePlanModel({ detail: { id: "plain" } });
+  for (let i = 0; i < 50 && page.quoted?.mode !== "omni_ref"; i++) await new Promise(r => setTimeout(r, 5));
+  assert.equal(quoted.at(-1)?.mode, "omni_ref");
+  assert.match(quoted.at(-1).prompt, /转身/);
+  page.inspectPlan(event);
+  assert.equal(page.data.review.prompt, quoted.at(-1).prompt);
+  await page.toggleManual({ detail: { value: true } });
+  assert.equal(quoted.at(-1).prompt, editPrompt);
+  page.onUnload();
 });

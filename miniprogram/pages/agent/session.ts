@@ -136,7 +136,7 @@ export const sessionHandlers = {
     // A draft (its attachments, an edit) stays only within its own project.
     const same = previous?.id === detail.id;
     if (!same) this.chatCeiling = 0;
-    const draft = same ? draftFor(this.data.materials, data.materials, this.data.attached, this.data.prompt)
+    const draft = same ? draftFor(this.data.attached, data.materials, this.data.attached, this.data.prompt)
       : resumeDraft(this, detail.id, data.materials);
     const delta = patch(this, { session: detail, ...skillHints(this.data.skills, detail), ...data, ...draft });
     if (!same || delta.attached || "prompt" in delta) void this.refreshChatPrice?.(150);

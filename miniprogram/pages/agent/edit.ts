@@ -1,6 +1,7 @@
 import type { Job } from "../../services/types";
 import { error } from "../../utils/api";
-import { dropDraft } from "./materials";
+import { reopenPrompt } from "./draft-labels";
+import { dropDraft, draftFor } from "./materials";
 import { snapshot, finishEdit } from "./drafts";
 
 // 编辑: a sent question comes back into the input box (with its
@@ -45,7 +46,9 @@ export const editHandlers = {
     const assets = job.input.assets || [];
     // Its pictures and videos come back too, in the order it sent them.
     const attached = assets.map((a) => this.data.materials.find((m) => m.id === a)).filter((m) => m !== undefined);
-    this.setData({ prompt: job.input.prompt, attached, editing: id, undoQuick: false, mentionOpen: false });
+    const prompt = reopenPrompt(job.input.prompt, attached);
+    const draft = draftFor(attached, this.data.materials, attached, prompt);
+    this.setData({ prompt, ...draft, editing: id, undoQuick: false, mentionOpen: false });
     void this.refreshChatPrice?.(150);
     if (attached.length < assets.length) error(new Error(`有 ${assets.length - attached.length} 个附件已从项目移除，需要的话请重新上传`));
   },

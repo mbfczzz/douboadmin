@@ -69,6 +69,10 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 	title, text, _ := strings.Cut(j.Input.Prompt, "\n")
 	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration)}
 	prompt := hotvideo.RemakePrompt(breakdown, original, v.Seconds, v.Limit, v.Images, v.Swaps)
+	if prompt == "" {
+		fail(w, 400, "无法完整保留全片替换要求，请检查人物与图片的对应关系或选择字数上限更高的模型")
+		return
+	}
 	width, height := a.remakeShape(r.Context(), j.Result)
 	reply(w, 200, map[string]any{"prompt": prompt, "width": width, "height": height})
 }

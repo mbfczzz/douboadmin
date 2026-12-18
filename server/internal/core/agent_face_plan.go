@@ -16,6 +16,7 @@ type faceReplacement struct {
 }
 
 type facePlan struct {
+	EditNotes       string          `json:"editNotes"`
 	Kind            string          `json:"kind"`
 	Prompt          string          `json:"prompt"`
 	EditVideo       string          `json:"editVideo"`
@@ -123,6 +124,9 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 				return issue
 			}
 			plan.EditVideo = "@" + source
+			if binding != "" {
+				prompt = strings.TrimSpace(strings.ReplaceAll(prompt, binding, ""))
+			}
 			prompt = videoSourcePrompt(source, prompt, binding, reference)
 		} else if face {
 			prompt = binding + "\n" + prompt
@@ -136,6 +140,17 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
 		fields["prompt"], _ = json.Marshal(prompt)
+		delete(fields, "editPrompt")
+		delete(fields, "editNotes")
+		if edit && face {
+			compact, err := agentIdentityEdit(plan, ref, unmarked(question), noSubtitles)
+			if err != nil {
+				return err.Error()
+			}
+			if compact != "" {
+				fields["editPrompt"] = Data(compact)
+			}
+		}
 		delete(fields, "editMode") // only the server says a plan is in 编辑模式
 		if reference {
 			delete(fields, "editVideo")

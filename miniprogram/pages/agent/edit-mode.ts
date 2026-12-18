@@ -73,7 +73,7 @@ export function editInput(plan: Plan, model: ModelChoice, assets: Row<Asset>[], 
 
 function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], session: string, edit: Edit): { input?: Input; problem: string } {
   const { source, options } = edit;
-  const sent = sentMaterials(planPrompt(plan), assets);
+  const sent = sentMaterials(plan.editPrompt || planPrompt(plan), assets);
   const kind = (a: Row<Asset>, t: string) => a.data.type.startsWith(t + "/");
   const videos = sent.assets.filter((a) => kind(a, "video")), images = sent.assets.filter((a) => kind(a, "image"));
   const used = [source, ...images];
@@ -94,7 +94,8 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
   const resolution = resolutions.find((r) => r.toLowerCase() === want.toLowerCase()) || nearestResolution(resolutions, want) || resolutions[0] || "";
   const s = modelSettings({ ...model, resolutions }, { model: model.id, resolutionChosen: true, resolution, ratio: "", duration: options.seconds, assets: used });
   if (s.parameterError) return fail(s.parameterError);
-  const limit = Math.min(options.promptLimits?.[model.id] || 20000, s.maxPromptChars || 20000) - 140; // the server's no-subtitle line is 132
+  // The server already included the subtitle choice in editPrompt.
+  const limit = Math.min(options.promptLimits?.[model.id] || 20000, s.maxPromptChars || 20000) - (plan.editPrompt ? 0 : 140);
   if (Array.from(sent.prompt).length > limit) return fail(`方案超过编辑模式的 ${limit} 字上限`);
   return {
     problem: "",

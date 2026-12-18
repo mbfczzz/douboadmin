@@ -133,7 +133,11 @@ function parsePlan(body: string): PlanView | undefined {
   const edits = kind === "video" && v.editMode === true ? assetName(v.editVideo) : "";
   if (edits.startsWith("视频")) plan.editVideo = edits;
   const faces = (v.faceReplacement as { faces?: unknown } | undefined)?.faces;
-  if (plan.editVideo && Array.isArray(faces) && faces.length) plan.faceSwap = true;
+  if (kind === "video" && Array.isArray(faces) && faces.length) {
+    if (plan.editVideo) plan.faceSwap = true;
+    if (typeof v.editPrompt === "string" && v.editPrompt.length <= 20000)
+      plan.editPrompt = normalizeRefs(v.editPrompt.trim());
+  }
   return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), asks: planAsks(plan) };
 }
 

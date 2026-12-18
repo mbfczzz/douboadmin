@@ -103,7 +103,7 @@ test("removing or replacing a material keeps the draft's @ right and closes a st
   assert.equal(page.data.prompt, "@图片2 配@");
   assert.equal(page.data.mentionOpen, false, "the list was for the old text");
 
-  // 替换 an attachment from an earlier message: the new file is the next number, and the @ follows it.
+  // 替换 an attachment from an earlier message: the project appends the new file but its draft slot stays the same.
   h.wx.showActionSheet = (o) => o.success({ tapIndex: 1 });
   h.wx.chooseMedia = async () => ({ tempFiles: [{ tempFilePath: "n.jpg", size: 1 }] });
   h.api.upload = async () => ({ id: "n1", data: { type: "image/jpeg", url: "/m/n1.jpg" } });
@@ -111,7 +111,8 @@ test("removing or replacing a material keeps the draft's @ right and closes a st
   page.attachAction({ currentTarget: { dataset: { id: "p1" } } });
   for (let i = 0; i < 10; i++) await new Promise(setImmediate);
   assert.deepEqual(plain(page.data.materials.map((m) => m.label)), ["图片1", "图片2", "图片3"]);
-  assert.equal(page.data.prompt, "把@图片3 换成夜景，@图片10 不动");
+  assert.equal(page.data.prompt, "把@图片1 换成夜景，@图片10 不动");
+  assert.equal(page.data.attached[0].projectLabel,"图片3");
   page.onUnload();
 });
 

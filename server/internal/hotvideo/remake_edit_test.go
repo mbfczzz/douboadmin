@@ -108,7 +108,30 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 func TestEditIdentityAcrossShots(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "穿搭女生", Kind: "person"}}, Shots: []vision.Shot{{Start: 1, End: 3.5, Scene: "【穿搭女生】转身", Speech: "不要复制台词"}, {Start: 4, End: 6, Scene: "路人"}}}
 	text, err := EditPrompt(b, 1, 1000, []Swap{{Name: "穿搭女生", Picture: 1}})
-	if err != nil || strings.Contains(text, "字幕") || !strings.Contains(text, "1–3.5秒") || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
+	if err != nil || strings.Contains(text, "字幕") || strings.Contains(text, "1–3.5秒") || strings.Count(text, core.FullTimeline) != 1 || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
 		t.Fatal(text, err)
+	}
+}
+
+func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
+	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "卷发女生", Kind: "person"}, {Name: "男生", Kind: "person"}}}
+	for i := 0; i <= 12; i += 2 {
+		b.Shots = append(b.Shots, vision.Shot{Start: float64(i), End: float64(i + 1), Scene: "【卷发女生】与【男生】同框"})
+	}
+	swaps := []Swap{{Name: "卷发女生", Picture: 2}, {Name: "男生", Picture: 1}, {Name: "男生", Picture: 1}}
+	got, err := EditPrompt(b, 2, 1000, swaps)
+	if err != nil || strings.Count(got, core.FullTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
+		t.Fatal(got, err)
+	}
+	regular := RemakePrompt(b, Original{Duration: 13}, 13, 2000, 2, swaps)
+	if strings.Count(regular, "男生替换为@图片1") != 1 || strings.Count(regular, core.FullTimeline) != 1 {
+		t.Fatal(regular)
+	}
+	if short := RemakePrompt(b, Original{Duration: 13}, 13, 50, 2, swaps); short != "" {
+		t.Fatal(short)
+	}
+	swaps[2].Picture = 2
+	if _, err = EditPrompt(b, 2, 1000, swaps); err == nil {
+		t.Fatal("conflicting bindings")
 	}
 }

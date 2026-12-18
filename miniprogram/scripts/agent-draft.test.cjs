@@ -75,7 +75,7 @@ test("quick × on several attachments saves one change after another, none comin
   }
   await Promise.all(taps);
   assert.deepEqual(puts.map((p) => p.assets), [["a", "c", "d"], ["a", "d"]]);
-  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["d", "图片2"]]);
+  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["d", "图片1"]]);
   page.onUnload();
 });
 

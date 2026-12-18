@@ -5,7 +5,7 @@ import (
 	"doubo/server/internal/vision"
 	"fmt"
 	"regexp"
-	"slices"
+
 	"sort"
 	"strings"
 )
@@ -33,19 +33,29 @@ type Original struct {
 }
 
 func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) string {
-	lock, tail := lockRules(b, images, swaps)
+	swaps, err := uniqueSwaps(swaps)
+	if err != nil {
+		return ""
+	}
+	lock := ""
+	if images > 0 || len(swaps) > 0 {
+		lock = core.FullTimeline
+	}
 	// Prioritize the subject bindings and reserve space for the full timeline.
 	head := remakeHead(b, seconds, images, swaps) + lock + core.RemakeCleanFrame
 	if b == nil || len(b.Shots) == 0 { // no breakdown: the video itself, and what its caption says
+		if limit > 0 && runes(head) > limit && len(swaps) > 0 {
+			head = strings.TrimSuffix(compactSwapHead(b, seconds, swaps), "\n分镜：")
+		}
+		if limit > 0 && runes(head) > limit && lock != "" {
+			return ""
+		}
 		head += "画面内容、人物动作和场景以@视频1为准，按它的镜头顺序复刻。"
 		if title := strings.TrimSpace(o.Title); title != "" && title != UploadTitle {
 			head += "视频主题：" + title
 		}
 		if text := cut(strings.TrimSpace(o.Text), 300); text != "" {
 			head += "\n原视频文案：" + text
-		}
-		if tail != "" {
-			head += "\n" + tail
 		}
 		return cut(head, limit)
 	}
@@ -59,22 +69,14 @@ func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, s
 	list := beats(b.Shots, o.Duration, seconds, swapper(b, swaps))
 	if limit > 0 && len(swaps) > 0 {
 		minimum := runes(renderBeats("", list, 4, 4))
-		if runes(head)+minimum+1+runes(tail) > limit {
+		if runes(head)+minimum > limit {
 			head = compactSwapHead(b, seconds, swaps)
-			if runes(head)+minimum+1+runes(tail) > limit {
-				tail = ""
-			}
 		}
 	}
-	if tail == "" {
-		return fitBeats(head, list, limit)
+	if limit > 0 && runes(head) > limit && lock != "" {
+		return ""
 	}
-	// The binding once more after the shots, where the model reads last.
-	room := limit
-	if limit > 0 { // the shots shrink first; a limit too small even for the opening keeps the opening
-		room = max(limit-runes(tail)-1, runes(head))
-	}
-	return cut(fitBeats(head, list, room)+"\n"+tail, limit)
+	return fitBeats(head, list, limit)
 }
 
 // Without swaps the remake copies the original. With them @视频1 lends only
@@ -94,23 +96,22 @@ func remakeHead(b *vision.Breakdown, seconds, images int, swaps []Swap) string {
 	}
 	only := "只提供长相和外观，不作为开场画面，画面里不要出现图片中的背景、姿势和构图；从第一秒起就是@视频1的场景。"
 	if len(swaps) == 0 {
-		return reference + "把@视频1中的商品或人物换成" + strings.Join(pictures, "、") + "中的商品或人物，外观以图片为准，不要沿用@视频1中原来的样子。" + strings.Join(pictures, "、") + only
+		return reference + "把@视频1中的商品或人物换成" + strings.Join(pictures, "、") + "中的商品或人物，外观以图片为准，不要沿用@视频1中原来的样子。图片" + only
 	}
 	// The swap leads, and says who the new person is (the picture's look);
 	// the original is named only, never described (its hair and clothes
 	// in the text draw it again).
 	cast := make([]string, len(swaps))
-	used := []string{}
 	for i, s := range swaps {
 		cast[i] = "把@视频1中的" + s.Name + "整个换成" + pictureOf(b, s)
 		if look := strings.TrimSpace(s.Look); look != "" {
 			cast[i] += "（" + strings.TrimRight(look, "。.") + "）"
 		}
-		if ref := fmt.Sprintf("@图片%d", s.Picture); !slices.Contains(used, ref) {
-			used = append(used, ref)
-		}
 	}
-	return "替换：" + strings.Join(cast, "；") + "。" + reference + strings.Join(used, "、") + only +
+	if clothing := wardrobeRefs(b, swaps); len(clothing) > 0 {
+		only += "衣着以" + strings.Join(clothing, "、") + "为准。"
+	}
+	return "替换：" + strings.Join(cast, "；") + "。" + reference + "参考图" + only +
 		"被替换的人物和商品一律以图片为准，不要沿用@视频1中原来的长相、发型和样子；没有替换的保持@视频1的样子。"
 }
 

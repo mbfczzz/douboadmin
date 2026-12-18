@@ -1,4 +1,5 @@
-import { normalizeRefs } from "../../utils/agent-plan";
+import { draftFor, materialLabels } from "./draft-labels";
+export { draftFor, materialLabels } from "./draft-labels";
 import { chooseReferenceFiles, chooseReferenceFile, upload, cancelled, error } from "../../utils/api";
 import { pickAudio, listen } from "./audio";
 import type { AudioLimit } from "./audio";
@@ -8,7 +9,6 @@ import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
 import { MAX_MATERIALS, MAX_ATTACHED } from "./constants";
 import { remember } from "./remember";
-import { collect } from "../../utils/compat";
 import { playVideo } from "../../utils/play-video";
 import { saveVideo } from "../../utils/save-video";
 
@@ -17,7 +17,7 @@ import { saveVideo } from "../../utils/save-video";
 // per type (图片3, 视频1, 音频1), so plans can still say @图片3 and generate with it.
 type Material = ReturnType<typeof editorAsset>;
 // fresh: uploaded for the message being written (not yet named by any plan);
-export type Labelled = Material & { label: string; fresh?: boolean };
+export type Labelled = Material & { label: string; projectLabel?: string; fresh?: boolean };
 type Page = {
   data: {
     session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean;
@@ -32,12 +32,6 @@ type Page = {
   load?(force?: boolean): Promise<void>;
 };
 
-export function materialLabels(materials: Material[]): Labelled[] {
-  const counts = { 图片: 0, 视频: 0, 音频: 0 };
-  const word = (m: Material) => (m.isImage ? "图片" : m.isAudio ? "音频" : "视频");
-  return materials.map((m) => ({ ...m, label: word(m) + ++counts[word(m)] }));
-}
-
 // Labels, a label -> picture map the plan cards read (videos: cover), and an
 // id -> file map the sent messages show their attachments from.
 export function materialData(list: Material[]) {
@@ -50,25 +44,6 @@ export function materialData(list: Material[]) {
     files[m.id] = { label: m.label, thumb, video: !m.isImage && !m.isAudio, audio: !!m.isAudio };
   }
   return { materials, thumbs, files };
-}
-
-// Project numbers may shift on refresh or conflict. Resolve each old name
-// exactly once by file ID, including swaps where both labels change.
-type Ref = Pick<Labelled, "id" | "label" | "fresh">;
-export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = "", swap?: [string, string]) {
-  const byID = new Map(after.map((m) => [m.id, m]));
-  const attached = collect(files, (a) => {
-    const file = byID.get(a.id);
-    return file ? [{ ...file, fresh: a.fresh }] : [];
-  });
-  const prompt = normalizeRefs(text).replace(/@((?:图片|视频|音频)\d+)/g, (token, label: string) => {
-    const old = before.find((m) => m.label === label);
-    if (!old) return token;
-    const file = byID.get(swap && old.id === swap[0] ? swap[1] : old.id);
-    return file ? "@" + file.label : "";
-  });
-  const same = files.every((f, i) => f.id === attached[i]?.id && f.label === attached[i].label);
-  return same && prompt === text ? { attached } : { attached, prompt, mentionOpen: false, undoQuick: false };
 }
 
 // Serialize draft changes. While saving, the composer may switch to an edit.
@@ -88,7 +63,7 @@ async function save(page: Page, s: SessionDetail, change: (m: Material[]) => Mat
     }
     if (page.destroyed || page.data.session?.id !== s.id) return; // switched project meanwhile
     const data = materialData(list);
-    const draft = draftFor(page.data.materials, data.materials, edit(page.data.attached), page.data.prompt, swap);
+    const draft = draftFor(page.data.attached, data.materials, edit(page.data.attached), page.data.prompt, swap);
     const session = { ...row, assets: list };
     page.setData({ session, ...page.syncedSkill?.(session), ...data, ...draft });
     void page.refreshChatPrice?.(150);
@@ -139,7 +114,7 @@ export const materialHandlers = {
     const gone = this.data.attached.find((m) => m.id === id);
     const attached = this.data.attached.filter((m) => m.id !== id);
     if (!gone) return;
-    const draft = draftFor([gone], attached, attached, this.data.prompt);
+    const draft = draftFor(this.data.attached, this.data.materials, attached, this.data.prompt);
     this.setData({ ...draft, mentionOpen: false, undoQuick: false });
     const session = this.data.session;
     void this.refreshChatPrice?.(150);
@@ -227,7 +202,7 @@ export async function join(page: Page, works: Material[], files: { path: string 
   if (page.destroyed) return;
   if (page.data.session?.id !== session.id) return error(new Error("已切换项目，刚才的素材没有加入，请重新添加"));
   if (added.length) {
-    // Reuse the original ID and label. Removing a reused work must never
+    // Reuse the original ID. Removing a reused work must never
     // remove the project material or renumber earlier plans.
     const known = new Map(page.data.materials.map((m) => [m.id, m]));
     const unique = new Map(added.map((m) => [m.id, m]));
@@ -237,7 +212,7 @@ export async function join(page: Page, works: Material[], files: { path: string 
     const attach = (a: Labelled[]) => [...a, ...incoming.map((m) => known.get(m.id) || { ...m, label: "", fresh: true })];
     if (fresh.length) await save(page, session, (m) => [...m, ...fresh], attach);
     else {
-      page.setData({ attached: attach(page.data.attached) });
+      page.setData(draftFor(page.data.attached, page.data.materials, attach(page.data.attached), page.data.prompt));
       void page.refreshChatPrice?.(150);
     }
   }

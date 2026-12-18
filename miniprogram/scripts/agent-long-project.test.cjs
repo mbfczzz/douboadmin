@@ -27,9 +27,10 @@ test("60 consecutive one-picture messages retain the correct project IDs and nev
     p.input({ detail: { value: "@", cursor: 1 } });
     assert.deepEqual(ids(p.data.mentionItems), [id]);
     p.pickMention(tap({ id }));
-    assert.equal(p.data.prompt.trim(), "@图片" + n);
+    assert.equal(p.data.prompt.trim(), "@图片1");
     await p.send();
     assert.equal(posts.length, n);
+    assert.equal(posts[n - 1].prompt.trim(), "@图片" + n);
     assert.deepEqual(Array.from(posts[n - 1].assets), [id]);
     assert.equal(p.data.attached.length, 0);
     const input = planInput({ ...plan, prompt: posts[n - 1].prompt.trim() }, [model("v")], p.data.materials, "A");
@@ -57,7 +58,9 @@ test("project picture 45 keeps its identity across draft restore, renumbering, r
   const restored = restart(h);
   restored.refreshChatPrice = () => {};
   await restored.showSession("A");
-  assert.equal(restored.data.prompt, "主角@图片44，背景@图片45");
+  assert.equal(restored.data.prompt, "主角@图片1，背景@图片2");
+  const {projectPrompt}=h.service("../pages/agent/draft-labels");
+  assert.equal(projectPrompt(restored.data.prompt,restored.data.attached),"主角@图片44，背景@图片45");
   assert.deepEqual(ids(restored.data.attached), ["photo-45", "photo-46"]);
   restored.onUnload();
   p.visible = true;

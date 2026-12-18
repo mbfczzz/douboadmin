@@ -1,3 +1,4 @@
+import { resolvePrompt } from "./context-refs";
 import { loadConfig } from "../../utils/config-cache";
 import { audioLimit } from "./audio";
 import { patch } from "./patch";
@@ -22,8 +23,8 @@ type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 // Quote the real attachment IDs and character count without transmitting
 // draft text. Only the explicit send action submits the user's words.
 async function estimate(page: Page, model: string) {
-  const { session, prompt, attached } = page.data;
-  const typed = Array.from(prompt).length;
+  const { session, attached } = page.data;
+  const typed = Array.from(resolvePrompt(page.data).prompt).length;
   const length = typed || (attached.length ? 6 : 1);
   const input = { kind: "chat", model, prompt: "字".repeat(length), resolution: "", ratio: "", duration: 0,
     assets: attached.map((a) => a.id), purpose: "agent", sessionId: session?.id };

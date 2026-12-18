@@ -90,7 +90,8 @@ test("a concurrent change in material order during model lookup keeps the remapp
   await sending;
   p.onUnload();
   assert.equal(posted.length,0);
-  assert.equal(p.data.prompt,"用@图片1做主角");
+  assert.equal(p.data.prompt,"用@图片2做主角");
+  assert.equal(p.data.attached[1].projectLabel,"图片1");
 });
 
 test("double tapping send during a pending deletion sends only once",async()=>{
@@ -111,7 +112,7 @@ test("a rejected deletion leaves the draft recoverable without sending or gettin
   await Promise.all([p.detach(tap({id:"a"})),p.send()]);
   assert.equal(posted.length,0);
   assert.equal(p.saving,undefined);
-  assert.equal(p.data.prompt,"用@图片2做主角");
+  assert.equal(p.data.prompt,"用@图片1做主角");
   await p.send();
   p.onUnload();
   assert.equal(posted.length,1);
@@ -154,7 +155,8 @@ test("an attachment reorder during the real quote path cannot create a chat job"
   await sending;
   p.onUnload();
   assert.deepEqual(paths,["/jobs/quote"]);
-  assert.equal(p.data.prompt,"用@图片1做主角");
+  assert.equal(p.data.prompt,"用@图片2做主角");
+  assert.equal(p.data.attached[1].projectLabel,"图片1");
   assert.equal(h.storage.has("pending-agent"),false);
 });
 

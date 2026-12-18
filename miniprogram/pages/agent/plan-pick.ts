@@ -18,11 +18,12 @@ export function manualPlan<T extends Plan>(plan: T, materials: Row<Asset>[]): T 
 export function autoEditPlan<T extends Plan>(plan:T, request:string, materials:Row<Asset>[]) {
   if (plan.kind !== "video" || /参考复刻|参考模式|重拍|重新拍|重新生成|只用文字分镜|(?:不想|不要|不用|无需|别|不)(?:编辑|复刻|换脸|换人|替换|更换)/.test(request)) return;
   const intent = /复刻|同款|编辑.{0,8}(?:视频|原片)|视频编辑|换脸|换人|替换|更换|换成|换为|换掉/;
-  if (!plan.editVideo && !plan.faceSwap && !intent.test(request) && !intent.test(plan.title || "")) return;
-  const sent = sentMaterials(planPrompt(plan),materials);
-  const videos = sent.assets.filter(a=>a.data.type.startsWith("video/"));
+  const sent = sentMaterials(planPrompt(plan), materials);
+  const videos = sent.assets.filter(a => a.data.type.startsWith("video/"));
   if (sent.missing.length || videos.length !== 1 || videos[0].data.type !== "video/mp4" ||
-      sent.assets.some(a=>a.data.type.startsWith("audio/"))) return;
+      sent.assets.some(a => a.data.type.startsWith("audio/"))) return;
+  const hasImage = sent.assets.some(a => a.data.type.startsWith("image/"));
+  if (!hasImage && !plan.editVideo && !plan.faceSwap && !intent.test(request) && !intent.test(plan.title || "")) return;
   const name = projectNames(materials)[videos[0].id];
   if (plan.editVideo && plan.editVideo !== name) return;
   return {...plan, editVideo:name};

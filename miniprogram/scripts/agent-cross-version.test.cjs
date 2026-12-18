@@ -18,9 +18,11 @@ test("a project refresh rebinds text and thumbnails by ID, including reversed or
   page.setData({ session: session(1, files), materials, attached, prompt: "＠图片1 与 @图片12，参考@视频1", mentionOpen: true });
   api.sessionDetail = async () => session(2, [files[12], files[4], files[0]]);
   await page.showSession("s");
-  assert.equal(page.data.prompt, "@图片2 与 @图片1，参考@视频1");
+  assert.equal(page.data.prompt, "@图片1 与 @图片2，参考@视频1");
+  const { projectPrompt } = h.service("../pages/agent/draft-labels");
+  assert.equal(projectPrompt(page.data.prompt,page.data.attached),"@图片2 与 @图片1，参考@视频1");
   assert.equal(page.data.mentionOpen, false);
-  assert.deepEqual(Array.from(page.data.attached, (a) => a.id + ":" + a.label), ["p1:图片2", "p12:图片1", "vid:视频1"]);
+  assert.deepEqual(Array.from(page.data.attached, (a) => a.id + ":" + a.label), ["p1:图片1", "p12:图片2", "vid:视频1"]);
   api.sessionDetail = async () => session(3, [files[12], files[4]]);
   await page.showSession("s");
   assert.equal(page.data.prompt, " 与 @图片1，参考@视频1");
