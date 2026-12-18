@@ -120,7 +120,7 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 	swaps := []Swap{{Name: "卷发女生", Picture: 2}, {Name: "男生", Picture: 1}, {Name: "男生", Picture: 1}}
 	got, err := EditPrompt(b, 2, 1000, swaps)
-	if err != nil || strings.Count(got, core.FullTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
+	if err != nil || !strings.Contains(got, core.PictureOutfit) || !strings.Contains(got, core.PersonIdentity) || strings.Count(got, core.FullTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
 		t.Fatal(got, err)
 	}
 	regular := RemakePrompt(b, Original{Duration: 13}, 13, 2000, 2, swaps)
@@ -129,6 +129,17 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 	if short := RemakePrompt(b, Original{Duration: 13}, 13, 50, 2, swaps); short != "" {
 		t.Fatal(short)
+	}
+	shortEdit, err := EditPrompt(b, 2, 125, swaps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{shortEdit, RemakePrompt(b, Original{Duration: 13}, 13, 260, 2, swaps)} {
+		for _, want := range []string{"@图片1", "@图片2", "身形", "服装", "发型", core.ShortTimeline} {
+			if !strings.Contains(text, want) {
+				t.Fatal(want, text)
+			}
+		}
 	}
 	swaps[2].Picture = 2
 	if _, err = EditPrompt(b, 2, 1000, swaps); err == nil {

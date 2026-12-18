@@ -19,6 +19,10 @@ func TestAgentFaceIntentOnFirstRequest(t *testing.T) {
 		{"复刻这个视频，但不要替换视频中的人物", true, false},
 		{"保留人物不变，替换女主的发型", true, false},
 		{"换一个构图", true, false},
+		{"整个人都按 @图片1 来", true, true},
+		{"不要整个人都按图片来", true, false},
+		{"整个人的动作参考图片", true, false},
+		{"整个人都根据参考图片来", false, false},
 		{"写个剧本，女主换成老师", false, false},
 	} {
 		if got := AgentFaceIntent(tc.question, tc.video); got != tc.want {

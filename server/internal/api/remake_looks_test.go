@@ -35,7 +35,7 @@ func TestRemakePromptDescribesTheSwappedPerson(t *testing.T) {
 	defer model.Close()
 	a.Vision = &vision.Client{BaseURL: model.URL, Key: "k", Model: "m"}
 	_, _ = a.Store.Put(ctx, "users", core.Record{ID: "user-a", Data: core.Data(map[string]any{"disabled": false})}, 0)
-	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "face", Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/face.png", "type": "image/png", "size": 1024})}, 0)
+	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "face", Owner: "user-a", Data: core.Data(map[string]any{"key": "uploads/face.png", "looks": map[string]string{"person": "旧版只描述人脸"}, "type": "image/png", "size": 1024})}, 0)
 	_, _ = a.Store.Put(ctx, "assets", core.Record{ID: "theirs", Owner: "user-b", Data: core.Data(map[string]any{"key": "uploads/b.png", "type": "image/png", "size": 1024})}, 0)
 	old := hotvideo.BreakdownRecord{VideoID: "7301", Model: "m", Status: "done", Result: &vision.Breakdown{
 		Subjects: []vision.Subject{{Name: "女主", Kind: "person", Look: "黑色长直发、灰色蕾丝领大衣"}},
@@ -60,7 +60,7 @@ func TestRemakePromptDescribesTheSwappedPerson(t *testing.T) {
 	if !strings.Contains(got, "仅将@视频1中的女主替换为@图片1中的人物") || !strings.Contains(got, "@图片1中的人物（圆脸，黑色长波浪卷发，下巴有一颗小痣）") || strings.Contains(got, "蕾丝领") || strings.Contains(got, "。，") {
 		t.Fatal(got)
 	}
-	if q, _ := asked.Load().(string); !strings.Contains(q, "https://fixture.test/original") || !strings.Contains(q, "视频里的脸必须和图片完全一样") {
+	if q, _ := asked.Load().(string); !strings.Contains(q, "https://fixture.test/original") || !strings.Contains(q, "视频里的脸必须和图片完全一样") || !strings.Contains(q, "身形比例、整套服装") {
 		t.Fatal("the picture was not asked about as a face:", q)
 	}
 	if read([]string{"face"}); calls.Load() != 1 {

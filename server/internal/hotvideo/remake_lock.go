@@ -3,6 +3,7 @@ package hotvideo
 import (
 	"doubo/server/internal/vision"
 	"regexp"
+	"strings"
 )
 
 // Only a separately identified garment may dress a person. Handheld
@@ -19,6 +20,10 @@ func wardrobeRefs(b *vision.Breakdown, swaps []Swap) []string {
 	return refs
 }
 
+func HasWardrobe(b *vision.Breakdown, swaps []Swap) bool {
+	return len(wardrobeRefs(b, swaps)) > 0
+}
+
 func kindOf(b *vision.Breakdown, name string) string {
 	if b != nil {
 		for _, s := range b.Subjects {
@@ -32,3 +37,34 @@ func kindOf(b *vision.Breakdown, name string) string {
 
 // SubjectKind is the breakdown's kind of a subject (person, product, other).
 func SubjectKind(b *vision.Breakdown, name string) string { return kindOf(b, name) }
+
+// Replace only garments worn by a bound character. A garment on display,
+// a different person's outfit and spoken lines must keep their own wording.
+func dressReplaced(b *vision.Breakdown, swaps []Swap, put func(string) string) func(string) string {
+	if b == nil {
+		return put
+	}
+	var people, clothes []string
+	for _, s := range swaps {
+		if kindOf(b, s.Name) == "person" {
+			people = append(people, regexp.QuoteMeta(pictureOf(b, s)))
+		}
+	}
+	if len(people) == 0 {
+		return put
+	}
+	selected := map[string]bool{}
+	for _, s := range swaps {
+		selected[s.Name] = true
+	}
+	for _, s := range b.Subjects {
+		if !selected[s.Name] && s.Kind == "product" && garment.MatchString(s.Name) {
+			clothes = append(clothes, regexp.QuoteMeta(s.Name))
+		}
+	}
+	if len(clothes) == 0 {
+		return put
+	}
+	worn := regexp.MustCompile("((?:" + strings.Join(people, "|") + ")(?:身穿|穿着|穿上|穿|换上|换成|的)(?:了)?)(?:第[一二三四五六七八九十百0-9]+[套件款身])?(?:" + strings.Join(clothes, "|") + ")")
+	return func(line string) string { return worn.ReplaceAllString(put(line), "${1}对应参考图中的服装") }
+}

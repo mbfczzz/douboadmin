@@ -89,7 +89,7 @@ func remakeHead(b *vision.Breakdown, seconds, images int, swaps []Swap) string {
 	if len(swaps) == 0 && images == 0 {
 		return fmt.Sprintf("参考@视频1的画面结构、镜头运动和节奏，复刻一条 %d 秒的同款视频。", seconds)
 	}
-	reference := fmt.Sprintf("以@视频1为动作、运镜、节奏和场景参考，生成一条 %d 秒的视频。", seconds)
+	reference := fmt.Sprintf("参考@视频1的镜头顺序、运镜、构图与节奏，生成一条 %d 秒的视频。", seconds)
 	pictures := make([]string, images)
 	for i := range pictures {
 		pictures[i] = fmt.Sprintf("@图片%d", i+1)
@@ -108,9 +108,7 @@ func remakeHead(b *vision.Breakdown, seconds, images int, swaps []Swap) string {
 			cast[i] += "（" + strings.TrimRight(look, "。.") + "）"
 		}
 	}
-	if clothing := wardrobeRefs(b, swaps); len(clothing) > 0 {
-		only += "衣着以" + strings.Join(clothing, "、") + "为准。"
-	}
+	only += personRules(b, swaps)
 	return "替换：" + strings.Join(cast, "；") + "。" + reference + "参考图" + only +
 		"被替换的人物和商品一律以图片为准，不要沿用@视频1中原来的长相、发型和样子；没有替换的保持@视频1的样子。"
 }
@@ -172,9 +170,9 @@ func swapper(b *vision.Breakdown, swaps []Swap) func(string) string {
 		}
 	}
 	if b != nil && usesMarks(b.Shots) {
-		return oneItem(strings.NewReplacer(append(marked, "【", "", "】", "")...).Replace)
+		return dressReplaced(b, swaps, oneItem(strings.NewReplacer(append(marked, "【", "", "】", "")...).Replace))
 	}
-	return oneItem(strings.NewReplacer(plain...).Replace)
+	return dressReplaced(b, swaps, oneItem(strings.NewReplacer(plain...).Replace))
 }
 
 // ordinal is "第三套" right before a picture's product: the original showed

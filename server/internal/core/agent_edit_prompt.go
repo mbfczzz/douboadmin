@@ -1,13 +1,14 @@
 package core
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
 
 // Only the server constructs this alternate prompt. Ordinary reference
 // generation still has the full plan, including dialogue and shot order.
-func agentIdentityEdit(plan facePlan, ref faceReplacement, question string, noSubs bool) (string, error) {
+func agentIdentityInstructions(plan facePlan, ref faceReplacement, question string, noSubs bool) EditInstructions {
 	e := EditInstructions{Source: plan.EditVideo, Person: true}
 	images := []string{}
 	for _, face := range ref.Faces {
@@ -15,7 +16,14 @@ func agentIdentityEdit(plan facePlan, ref faceReplacement, question string, noSu
 		images = append(images, name)
 		e.Changes = append(e.Changes, "将"+strings.TrimSpace(face.Role)+"替换为@"+name+"中的人物")
 	}
+	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
+	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
+	e.FaceOnly = !whole && containsAny(question, "只换脸", "仅换脸", "只替换脸", "只替换面部")
+	if whole {
+		plan.EditNotes = withoutOldAppearance(plan.EditNotes)
+	}
 	e.KeepHair = keepSourceHair(question, plan.EditNotes)
+	e.KeepOutfit = keepSourceOutfit(question, plan.EditNotes)
 	// Don't copy an appearance description or a scene-by-scene reconstruction.
 	// Keep separate product/wardrobe bindings and explicit additional directions.
 	var extras []string
@@ -52,7 +60,7 @@ func agentIdentityEdit(plan facePlan, ref faceReplacement, question string, noSu
 		if strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0 || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
 			continue
 		}
-		if containsAny(line, "发型", "发际线") {
+		if containsAny(line, "发型", "发际线") || outfitPreference(line) != 0 {
 			continue
 		}
 		add(line)
@@ -63,6 +71,10 @@ func agentIdentityEdit(plan facePlan, ref faceReplacement, question string, noSu
 	if noSubs {
 		e.Extra += "\n" + removeCaptionLine
 	}
+	return e
+}
+
+func (e EditInstructions) renderAgent(plan facePlan) (string, error) {
 	compact, err := e.Prompt(MaxPlanPromptChars)
 	if err != nil {
 		return "", err
@@ -106,4 +118,63 @@ func withoutFaceAssignments(line string, images []string) string {
 		kept = append(kept, part)
 	}
 	return strings.Join(kept, "，")
+}
+
+var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)(?:只换脸|仅换脸|只替换脸|只替换面部)`)
+
+// Only remove standalone directions. Never rewrite dialogue, other roles,
+// or clauses assigning an actual image.
+func (e EditInstructions) cleanReferencePrompt(text string) string {
+	return quotedOrClause.ReplaceAllStringFunc(text, func(part string) string {
+		clause := strings.Trim(strings.TrimSpace(part), "，。；")
+		switch clause {
+		case "只换脸", "仅换脸", "保留原片身形", "保留原片身材", "保持原有景别与头身比例":
+			if !e.FaceOnly {
+				return ""
+			}
+		case "保留原发型", "保留原片发型", "保留原片发型与发际线", "发型不变":
+			if !e.KeepHair {
+				return ""
+			}
+		case "保留原片服装和换装时点", "保留原片服装", "保留原衣", "保留原衣服", "衣服不变", "服装不变", "穿着保持原样":
+			if !e.KeepOutfit || e.Wardrobe != "" {
+				return ""
+			}
+		}
+		return part
+	})
+}
+
+func withoutOldAppearance(notes string) string {
+	parts := strings.FieldsFunc(notes, func(r rune) bool { return strings.ContainsRune("，。；;\n", r) })
+	kept := parts[:0]
+	for _, part := range parts {
+		if !containsAny(part, "发型", "身形", "身材", "头身比例", "服装", "衣服", "穿着", "只换脸", "仅换脸") {
+			kept = append(kept, part)
+		}
+	}
+	return strings.Join(kept, "。")
+}
+
+func outfitPreference(s string) int {
+	if containsAny(s, "不换衣服", "不换服装", "不要换衣服", "不要换服装") {
+		return 1
+	}
+	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
+		return -1
+	}
+	if containsAny(s, "只换脸", "仅换脸", "只替换脸", "只替换面部", "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
+		return 1
+	}
+	return 0
+}
+
+func keepSourceOutfit(question, notes string) bool {
+	if pref := outfitPreference(question); pref != 0 {
+		return pref > 0
+	}
+	if containsAny(question, "换人", "替换人物", "换掉人物", "整个人", "全身替换", "替换女主", "替换男主") {
+		return false
+	}
+	return outfitPreference(notes) > 0
 }

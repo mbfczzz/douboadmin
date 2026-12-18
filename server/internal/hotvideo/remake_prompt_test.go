@@ -37,14 +37,14 @@ func TestRemakePromptPutsThePicturesIntoTheShots(t *testing.T) {
 	b.Shots[0].Scene = "投影幕布前。"
 	got := RemakePrompt(b, Original{Title: "祝福", Duration: 9}, 9, 20000, 2,
 		[]Swap{{Name: "女生", Picture: 2}, {Name: "眼镜女生", Picture: 1, Look: "圆脸，黑色长波浪卷发，下巴有一颗小痣。"}})
-	if !strings.HasPrefix(got, "参考@视频1，生成一条 9 秒的视频：保持原视频的画面比例、机位与运镜、构图、动作顺序与速度。保留原视频的场景与环境（投影幕布前、夜晚户外、餐厅）") {
+	if !strings.HasPrefix(got, "参考@视频1，生成一条 9 秒的视频：保持原视频的画面比例、机位、镜头顺序、运镜、构图与节奏。保留原视频的场景与环境（投影幕布前、夜晚户外、餐厅）") {
 		t.Fatal(got)
 	}
 	for _, want := range []string{
 		"仅将@视频1中的女生替换为@图片2中的人物，将@视频1中的眼镜女生替换为@图片1中的人物（圆脸，黑色长波浪卷发，下巴有一颗小痣）；其他人物、商品和场景保持@视频1的样子。",
 		"人物脸部必须和各自参考图完全一样", "不把两张脸融合，不美颜、不磨皮、不瘦脸、不改脸型",
 		"近景、远景、侧脸、低头、转身和快速运动时都保持各自身份", "从首帧到末帧",
-		"服装采用各自人物图中的穿着，全程同一套", "不保留图片里的背景、姿势和手势，也不作为开场画面。",
+		"服装采用各自人物图中的穿着，全程不得出现被替换角色的原片服装", "不保留图片里的背景、姿势和手势，也不作为开场画面。",
 		"替换后的人物接替对应角色的全部动作",
 		"手中的物品作为独立真实道具保留", "双脚准确接触地面", "无白边、光晕或生硬抠图感",
 		"画面质感与@视频1一致（影视混剪，暖色调），",
@@ -80,7 +80,7 @@ func TestRemakePromptWithoutSwaps(t *testing.T) {
 	if !strings.Contains(got, "仅将@视频1中的口红替换为@图片1中的商品") || !strings.Contains(got, "商品严格匹配各自参考图") || strings.Contains(got, "脸部必须和") {
 		t.Fatal(got)
 	}
-	if got := RemakePrompt(b, Original{Duration: 9}, 9, 300, 1, []Swap{{Name: "口红", Picture: 1}}); runes(got) > 300 || !strings.HasPrefix(got, "参考@视频1，生成一条 9 秒的视频") || !strings.Contains(got, "6–9秒：餐厅，女生拿起@图片1中的商品") {
+	if got := RemakePrompt(b, Original{Duration: 9}, 9, 300, 1, []Swap{{Name: "口红", Picture: 1}}); runes(got) > 300 || !strings.HasPrefix(got, "参考@视频1的镜头顺序、运镜、构图与节奏复刻9秒") || !strings.Contains(got, "6–9秒：餐厅，女生拿起@图片1中的商品") {
 		t.Fatal(got)
 	}
 }
@@ -229,7 +229,7 @@ func TestRemakePromptBindsTheSwapsToEveryShot(t *testing.T) {
 	for _, want := range []string{
 		"卷发女生替换为@图片1中的人物", "黑发女生替换为@图片2中的人物", "禁止串脸",
 		"通勤穿搭套装替换为@图片3中的商品", "商品严格匹配各自参考图",
-		"衣着以@图片3中的商品为准，人物图只负责身份和发型",
+		"衣着以@图片3中的商品为准，不沿用原片服装",
 		"展示@图片3中的商品\n2–15秒：",
 	} {
 		if !strings.Contains(got, want) {
@@ -245,8 +245,8 @@ func TestRemakePromptBindsTheSwapsToEveryShot(t *testing.T) {
 		!strings.Contains(short, "从首帧到末帧") || !strings.Contains(short, "2–15秒：") {
 		t.Fatal(runes(short), short)
 	}
-	// An independently listed outfit that was not selected stays unchanged.
-	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 1, swaps[:1]); !strings.Contains(got, "穿着保持原样") || strings.Contains(got, "商品严格匹配") {
+	// An unselected original outfit must not override a character replacement.
+	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 1, swaps[:1]); !strings.Contains(got, "不得出现被替换角色的原片服装") || strings.Contains(got, "商品严格匹配") {
 		t.Fatal(got)
 	}
 	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 0, nil); strings.Contains(got, "严格匹配") || strings.Contains(got, "全片要求") {

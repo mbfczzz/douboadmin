@@ -115,6 +115,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			}
 		}
 		prompt, noSubtitles := strings.CutPrefix(full, noSubtitlePrefix+"\n")
+		var instructions EditInstructions
 		if edit {
 			if strings.TrimSpace(prompt) == "" {
 				return "这版还缺少要修改的内容，请让我按原片重写编辑方案。"
@@ -125,7 +126,12 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 			}
 			plan.EditVideo = "@" + source
 			if binding != "" {
+				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles)
 				prompt = strings.TrimSpace(strings.ReplaceAll(prompt, binding, ""))
+				prompt = instructions.cleanReferencePrompt(prompt)
+				rules := FullTimeline + instructions.IdentityRule() + instructions.HairRule() + instructions.OutfitRule() + "沿用原片的" + ShotOrder + "。"
+				prompt = strings.ReplaceAll(prompt, rules, "")
+				binding += rules
 			}
 			prompt = videoSourcePrompt(source, prompt, binding, reference)
 		} else if face {
@@ -143,7 +149,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		delete(fields, "editPrompt")
 		delete(fields, "editNotes")
 		if edit && face {
-			compact, err := agentIdentityEdit(plan, ref, unmarked(question), noSubtitles)
+			compact, err := instructions.renderAgent(plan)
 			if err != nil {
 				return err.Error()
 			}

@@ -13,7 +13,7 @@ import (
 )
 
 // swapLooks fills each swap's Look with its picture's description (a
-// person's face and hair, a product's look), so the description says who
+// person's visible appearance, a product's look), so the description says who
 // the new person is. pictures are the user's asset ids in @图片 order. Each
 // picture is read once by the vision model and kept on the asset; one that
 // cannot be read (no vision model, a slow or failed call) goes without.
@@ -23,6 +23,10 @@ func (a *Server) swapLooks(ctx context.Context, user string, b *vision.Breakdown
 	}
 	read, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	personKind := vision.WholePerson
+	if hotvideo.HasWardrobe(b, swaps) {
+		personKind = "person"
+	}
 	var wg sync.WaitGroup
 	for i := range swaps {
 		if swaps[i].Picture < 1 || swaps[i].Picture > len(pictures) {
@@ -30,7 +34,7 @@ func (a *Server) swapLooks(ctx context.Context, user string, b *vision.Breakdown
 		}
 		kind := "product"
 		if hotvideo.SubjectKind(b, swaps[i].Name) == "person" {
-			kind = "person"
+			kind = personKind
 		}
 		wg.Add(1)
 		go func(s *hotvideo.Swap, id string) {

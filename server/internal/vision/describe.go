@@ -18,14 +18,20 @@ import (
 // background), a product's look.
 const describePerson = "这张图片中人物的脸将替换进一段视频，视频里的脸必须和图片完全一样。用一句话描述这张脸，让视频模型画出同一个人：脸型与下颌线、眉形、眼型（单双眼皮）、鼻子、嘴唇、肤色、年龄感、发型与发色，以及痣、斑点、酒窝、眼镜、耳饰等明显特征和它们的位置。不描述衣服、姿势、背景和表情，不写真实姓名，不超过 80 字，只输出描述本身。"
 
+// Use a separate asset cache key so old face-only descriptions are never
+// reused for a full replacement. A separate garment still uses describePerson.
+const WholePerson = "whole_person"
+
+const describeWholePerson = "整个人将替换进视频，视频里的脸必须和图片完全一样。用一句话描述同一个人的脸型、五官、肤色、发型发色、身形比例、整套服装的款式颜色和材质、鞋履与配饰。只写图中清晰可见的特征，不推测画外身体或衣物，不写姓名、姿势、表情或背景。限95字，只输出描述。"
+
 const describeProduct = "这张图片中的商品将替换进一段视频。只用一句话描述它的外观：品类、颜色、材质、形状、图案和上面的文字。不描述背景，不超过 60 字，只输出描述本身。"
 
-// Describe returns the picture's look for a remake: kind "person" gives a
-// face, anything else a product's look. The fallback model reads when this
-// one cannot be used.
+// Describe reads the selected person, face or product for a remake.
 func (c *Client) Describe(ctx context.Context, imageURL, kind string) (string, error) {
 	ask := describeProduct
-	if kind == "person" {
+	if kind == WholePerson {
+		ask = describeWholePerson
+	} else if kind == "person" {
 		ask = describePerson
 	}
 	text, err := c.Picture(ctx, imageURL, ask, 300)
