@@ -56,6 +56,7 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "原视频的拆解已更新，请重新选择要替换的人物或商品")
 		return
 	}
+	a.swapLooks(r.Context(), identity(r).ID, breakdown, v.Pictures, v.Swaps, v.Edit)
 	if v.Edit {
 		prompt, err := hotvideo.EditPrompt(breakdown, v.Images, v.Limit, v.Swaps)
 		if err != nil {
@@ -65,7 +66,6 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		reply(w, 200, map[string]any{"prompt": prompt, "edit": true})
 		return
 	}
-	a.swapLooks(r.Context(), identity(r).ID, breakdown, v.Pictures, v.Swaps)
 	title, text, _ := strings.Cut(j.Input.Prompt, "\n")
 	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration)}
 	prompt := hotvideo.RemakePrompt(breakdown, original, v.Seconds, v.Limit, v.Images, v.Swaps)

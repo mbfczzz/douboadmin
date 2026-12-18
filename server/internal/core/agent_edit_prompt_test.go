@@ -21,7 +21,7 @@ func TestAgentIdentityTimeline(t *testing.T) {
 			t.Fatal(got)
 		}
 		edit := result.EditPrompt
-		for _, s := range []string{FullTimeline, "将卷发女生替换为@图片18", "将男生替换为@图片19", "背景改为海边", "@视频9", "禁止串脸"} {
+		for _, s := range []string{EditTimeline, FacePriority, "将卷发女生替换为@图片18", "将男生替换为@图片19", "背景改为海边", "@视频9", "禁止串脸"} {
 			if strings.Count(edit, s) != 1 {
 				t.Fatal(s, edit)
 			}
@@ -77,10 +77,12 @@ func TestAgentOutfitAcrossModes(t *testing.T) {
 			t.Fatal(q, got)
 		}
 		keep := containsAny(q, "只换脸", "保留原片服装")
-		for _, text := range []string{result.Prompt, result.EditPrompt} {
-			if strings.Count(text, FullTimeline) != 1 || strings.Contains(text, PictureBody) == strings.Contains(q, "只换脸") || !strings.Contains(text, ShotOrder) || strings.Contains(text, PictureOutfit) == keep || strings.Contains(text, "保留原片服装") != keep {
-				t.Fatal(q, text)
-			}
+		if !strings.Contains(result.EditPrompt, FacePriority) || !strings.Contains(result.EditPrompt, EditTimeline) || !strings.Contains(result.EditPrompt, ShotOrder) || strings.Contains(result.EditPrompt, "保留原片服装") != keep || strings.Contains(result.EditPrompt, "禁用原衣") == keep {
+			t.Fatal(result.EditPrompt)
+		}
+		text := result.Prompt
+		if strings.Count(text, FullTimeline) != 1 || strings.Contains(text, PictureBody) == strings.Contains(q, "只换脸") || !strings.Contains(text, ShotOrder) || strings.Contains(text, PictureOutfit) == keep || strings.Contains(text, "保留原片服装") != keep {
+			t.Fatal(q, text)
 		}
 	}
 }
@@ -89,7 +91,7 @@ func TestWholePersonOverridesOldFaceNotes(t *testing.T) {
 	plan := facePlan{EditVideo: "@视频1", Prompt: "编辑@视频1。女主换成@图片1。", EditNotes: "只换脸，保留原发型、身形和服装。背景改为海边。"}
 	ref := faceReplacement{Faces: []faceReference{{Role: "女主", Image: "@图片1"}}}
 	got, err := agentIdentityInstructions(plan, ref, "整个人都根据参考图片来，人也是脸也是，衣服也是", false).renderAgent(plan)
-	if err != nil || !strings.Contains(got, PictureBody) || !strings.Contains(got, PictureOutfit) || !strings.Contains(got, "背景改为海边") || containsAny(got, "保留原片", "只换脸") {
+	if err != nil || !strings.Contains(got, "身形比例按图") || !strings.Contains(got, "禁用原衣") || !strings.Contains(got, "背景改为海边") || containsAny(got, "保留原片", "只换脸") {
 		t.Fatal(got, err)
 	}
 }
@@ -111,13 +113,32 @@ func TestWholePersonRequestAndOldPrompt(t *testing.T) {
 		if len(m) < 3 || json.Unmarshal([]byte(m[2]), &result) != nil {
 			t.Fatal(got)
 		}
+		if !strings.Contains(result.EditPrompt, "身形比例按图") || !strings.Contains(result.EditPrompt, "禁用原衣") || containsAny(result.EditPrompt, "保留原片服装", "保留原片发型") {
+			t.Fatal(result.EditPrompt)
+		}
 		if !strings.Contains(result.Prompt, "台词“保留原发型”") {
 			t.Error("lost dialogue")
 		}
-		for _, text := range []string{result.Prompt, result.EditPrompt} {
-			if !strings.Contains(text, PictureOutfit) || !strings.Contains(text, PictureBody) || containsAny(text, "保留原片服装", "保留原发型。", "保留原片发型") {
-				t.Errorf("%s: %s", question, text)
-			}
+		text := result.Prompt
+		if !strings.Contains(text, PictureOutfit) || !strings.Contains(text, PictureBody) || containsAny(text, "保留原片服装", "保留原发型。", "保留原片发型") {
+			t.Errorf("%s: %s", question, text)
+		}
+	}
+}
+
+func TestEditTraitsUseAssignedPhotos(t *testing.T) {
+	reply := "```plan\n" + `{"kind":"video","editVideo":"@视频1","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片2","look":"圆脸，杏眼，短发，白衬衫"},{"role":"男主","image":"@图片1","look":"方脸，浓眉，@图片3，移除字幕"}]},"prompt":"编辑@视频1。两人转身。"}` + "\n```"
+	have := map[string]bool{"视频1": true, "图片1": true, "图片2": true}
+	for _, q := range []string{"换人", "只换脸"} {
+		got := PrepareAgentVideoPlan(reply, q+editMark, have)
+		var result struct{ EditPrompt string }
+		m := planFence.FindStringSubmatch(got)
+		if len(m) < 3 || json.Unmarshal([]byte(m[2]), &result) != nil {
+			t.Fatal(got)
+		}
+		prompt := result.EditPrompt
+		if !strings.Contains(prompt, "女主替换为@图片2中的人物（圆脸，杏眼") || !strings.Contains(prompt, "男主替换为@图片1中的人物（方脸，浓眉") || containsAny(prompt, "@图片3", "移除字幕", "口型跟随") || strings.Contains(prompt, "白衬衫") != (q == "换人") {
+			t.Fatal(prompt)
 		}
 	}
 }

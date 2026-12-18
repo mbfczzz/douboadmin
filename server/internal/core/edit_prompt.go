@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -20,6 +19,7 @@ type EditInstructions struct {
 	Source               string
 	Changes              []string
 	Person, Product      bool
+	looks                map[int]string
 	Wardrobe             string
 	KeepHair, KeepOutfit bool
 	FaceOnly             bool
@@ -27,20 +27,16 @@ type EditInstructions struct {
 }
 
 func (e EditInstructions) Prompt(limit int) (string, error) {
-	head := "编辑" + e.Source + "。"
-	if len(e.Changes) > 0 {
-		head += strings.Join(e.Changes, "；") + "。"
-	}
+	head := e.header(0)
 	scope, detail, short := "", "", ""
 	if len(e.Changes) > 0 {
 		scope = FullTimeline
 		short = ShortTimeline
 		detail = "仅改变指定区域，未出镜时不添加主体，不带入参考图背景或姿势。"
 	}
-	identity := ""
 	if e.Person {
-		identity = e.IdentityRule() + e.HairRule() + e.OutfitRule()
-		detail += identity + "锁定眉眼、鼻梁和唇形，侧脸轮廓、低头和快速运动时保持身份稳定，视线、表情与口型跟随原片，面部光影与颈部自然衔接。"
+		scope = FacePriority + EditTimeline
+		detail = e.appearance() + "不带入图片背景或姿势。"
 		switch {
 		case e.FaceOnly:
 			short += "仅换图中脸。"
@@ -63,12 +59,21 @@ func (e EditInstructions) Prompt(limit int) (string, error) {
 	if e.Product {
 		detail += "商品轮廓、材质和标识与对应图片一致，透视、握持位置和接触阴影自然。"
 	}
-	end := "沿用原片的" + ShotOrder + "，保留未指定修改的动作与原声。" + RemakeCleanFrame
-	for _, body := range []string{scope + detail + end, scope + identity + end, short + "保留其余画面和原声。" + RemakeCleanFrame, short + "保留原声。"} {
-		text := head + body + e.Extra
-		if utf8.RuneCountInString(text) <= limit {
-			return text, nil
+	end := "沿用原片的" + ShotOrder + "，保留其余动作与原声。" + RemakeCleanFrame
+	// Keep each assignment and user requirement intact. Fit appearance hints
+	// into the space left by the most detailed template the model accepts.
+	bodies := []string{scope + detail + end}
+	if e.Person {
+		bodies = append(bodies, "优先匹配参考图五官，禁止串脸。"+short+end)
+	}
+	bodies = append(bodies, short+"保留其余画面和原声。"+RemakeCleanFrame, short+"保留原声。")
+	for _, body := range bodies {
+		size := utf8.RuneCountInString(head + body + e.Extra)
+		if size > limit {
+			continue
 		}
+		room := min(limit-size, max(220-size, 24*len(e.looks)))
+		return e.header(room) + body + e.Extra, nil
 	}
 	return "", fmt.Errorf("模型字数限制不足以保留全部替换关系，请更换模型或减少替换主体")
 }

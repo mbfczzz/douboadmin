@@ -8,6 +8,7 @@ import (
 type faceReference struct {
 	Role  string `json:"role"`
 	Image string `json:"image"`
+	Look  string `json:"look,omitempty"`
 }
 
 type faceReplacement struct {

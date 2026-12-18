@@ -17,11 +17,15 @@ import (
 // the new person is. pictures are the user's asset ids in @图片 order. Each
 // picture is read once by the vision model and kept on the asset; one that
 // cannot be read (no vision model, a slow or failed call) goes without.
-func (a *Server) swapLooks(ctx context.Context, user string, b *vision.Breakdown, pictures []string, swaps []hotvideo.Swap) {
+func (a *Server) swapLooks(ctx context.Context, user string, b *vision.Breakdown, pictures []string, swaps []hotvideo.Swap, edit bool) {
 	if !a.Vision.Ready() || a.Media == nil || len(pictures) == 0 {
 		return
 	}
-	read, cancel := context.WithTimeout(ctx, 25*time.Second)
+	timeout := 25 * time.Second
+	if edit {
+		timeout = 8 * time.Second
+	} // Leave time for the client's 20s request deadline.
+	read, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	personKind := vision.WholePerson
 	if hotvideo.HasWardrobe(b, swaps) {
@@ -35,6 +39,8 @@ func (a *Server) swapLooks(ctx context.Context, user string, b *vision.Breakdown
 		kind := "product"
 		if hotvideo.SubjectKind(b, swaps[i].Name) == "person" {
 			kind = personKind
+		} else if edit {
+			continue
 		}
 		wg.Add(1)
 		go func(s *hotvideo.Swap, id string) {

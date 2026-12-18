@@ -14,7 +14,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	for _, face := range ref.Faces {
 		name := strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 		images = append(images, name)
-		e.Changes = append(e.Changes, "将"+strings.TrimSpace(face.Role)+"替换为@"+name+"中的人物")
+		e.AddPerson("将"+strings.TrimSpace(face.Role)+"替换为@"+name+"中的人物", face.Look)
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")

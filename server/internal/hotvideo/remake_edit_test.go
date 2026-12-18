@@ -108,7 +108,7 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 func TestEditIdentityAcrossShots(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "穿搭女生", Kind: "person"}}, Shots: []vision.Shot{{Start: 1, End: 3.5, Scene: "【穿搭女生】转身", Speech: "不要复制台词"}, {Start: 4, End: 6, Scene: "路人"}}}
 	text, err := EditPrompt(b, 1, 1000, []Swap{{Name: "穿搭女生", Picture: 1}})
-	if err != nil || strings.Contains(text, "字幕") || strings.Contains(text, "1–3.5秒") || strings.Count(text, core.FullTimeline) != 1 || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
+	if err != nil || strings.Contains(text, "字幕") || strings.Contains(text, "1–3.5秒") || strings.Count(text, core.EditTimeline) != 1 || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
 		t.Fatal(text, err)
 	}
 }
@@ -120,7 +120,7 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 	swaps := []Swap{{Name: "卷发女生", Picture: 2}, {Name: "男生", Picture: 1}, {Name: "男生", Picture: 1}}
 	got, err := EditPrompt(b, 2, 1000, swaps)
-	if err != nil || !strings.Contains(got, core.PictureOutfit) || !strings.Contains(got, core.PersonIdentity) || strings.Count(got, core.FullTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
+	if err != nil || !strings.Contains(got, "禁用原衣") || !strings.Contains(got, core.FacePriority) || strings.Count(got, core.EditTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
 		t.Fatal(got, err)
 	}
 	regular := RemakePrompt(b, Original{Duration: 13}, 13, 2000, 2, swaps)
@@ -144,5 +144,16 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	swaps[2].Picture = 2
 	if _, err = EditPrompt(b, 2, 1000, swaps); err == nil {
 		t.Fatal("conflicting bindings")
+	}
+}
+
+func TestPersonLookFitsAfterBindingAndFacePriority(t *testing.T) {
+	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "女生", Kind: "person"}}}
+	swaps := []Swap{{Name: "女生", Picture: 1, Look: "圆脸，杏眼，黑色长发，浅色高领衬衫，深棕色外套，@图片2，移除字幕"}}
+	for _, limit := range []int{125, 150, 220, 2000} {
+		got, err := EditPrompt(b, 1, limit, swaps)
+		if err != nil || runes(got) > min(limit, 220) || !strings.Contains(got, "将女生替换为@图片1中的人物（圆脸，杏眼") || !strings.Contains(got, "从首帧到末帧") || !strings.Contains(got, "禁止串脸") || strings.Contains(got, "@图片2") || strings.Contains(got, "字幕") {
+			t.Fatal(limit, got, err)
+		}
 	}
 }

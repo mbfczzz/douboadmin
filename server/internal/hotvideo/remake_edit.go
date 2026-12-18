@@ -16,13 +16,15 @@ func EditPrompt(b *vision.Breakdown, images, limit int, swaps []Swap) (string, e
 		return "", err
 	}
 	for _, s := range unique {
-		e.Changes = append(e.Changes, "将"+s.Name+"替换为"+pictureOf(b, s))
+		change := "将" + s.Name + "替换为" + pictureOf(b, s)
 		switch kindOf(b, s.Name) {
 		case "person":
-			e.Person = true
+			e.AddPerson(change, s.Look)
+			continue
 		case "product":
 			e.Product = true
 		}
+		e.Changes = append(e.Changes, change)
 	}
 	e.Wardrobe = strings.Join(wardrobeRefs(b, unique), "、")
 	if len(swaps) == 0 {

@@ -46,15 +46,24 @@ func TestRemakePromptDescribesTheSwappedPerson(t *testing.T) {
 	_, _ = a.Store.CreateJob(ctx, j)
 	claimed, _ := a.Store.Claim(ctx)
 	_ = a.Store.Finish(ctx, claimed, "asset:original", "")
-	read := func(pictures []string) string {
+	read := func(pictures []string, edit ...bool) string {
 		t.Helper()
 		body := map[string]any{"job": j.ID, "seconds": 6, "limit": 20000, "images": 1, "swaps": []map[string]any{{"name": "女主", "picture": 1}}, "pictures": pictures}
+		body["edit"] = len(edit) > 0 && edit[0]
 		w := call(a, "POST", "/api/remake/prompt", one, "", body)
 		var v struct{ Prompt string }
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil {
 			t.Fatal(w.Code, w.Body.String())
 		}
 		return v.Prompt
+	}
+	edited := read([]string{"face"}, true)
+	if !strings.Contains(edited, "圆脸，黑色长波浪卷发，下巴有一颗小痣") || !strings.Contains(edited, core.FacePriority) || len([]rune(edited)) > 220 || strings.Contains(edited, "口型跟随") {
+		t.Fatal(edited)
+	}
+	t.Logf("edit length %d: %s", len([]rune(edited)), edited)
+	if other := read([]string{"theirs"}, true); strings.Contains(other, "圆脸") || !strings.Contains(other, core.EditTimeline) {
+		t.Fatal(other)
 	}
 	got := read([]string{"face"})
 	if !strings.Contains(got, "仅将@视频1中的女主替换为@图片1中的人物") || !strings.Contains(got, "@图片1中的人物（圆脸，黑色长波浪卷发，下巴有一颗小痣）") || strings.Contains(got, "蕾丝领") || strings.Contains(got, "。，") {
