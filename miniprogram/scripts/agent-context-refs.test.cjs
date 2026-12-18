@@ -32,7 +32,7 @@ async function context() {
 
 test("current numbers, previous ordinal and earlier video resolve to different project IDs", async () => {
   const { p, sent } = await context();
-  p.setData({ prompt: "编辑刚才的视频，主角用@图片1，包用上一轮第二张图，参考上次的@图片1" });
+  p.setData({ prompt: "编辑刚才的视频，主角用@图片4，包用上一轮第二张图，参考上次的@图片2" });
   await p.send();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].prompt, "编辑@视频2，主角用@图片4，包用@图片3，参考@图片2");
@@ -43,8 +43,8 @@ test("current numbers, previous ordinal and earlier video resolve to different p
 test("same-turn ordinals, history and instructions are not confused", async () => {
   const { p, resolve, old } = await context();
   const run = (prompt) => resolve({ ...p.data, prompt });
-  assert.equal(run("用第一张图，配上视频1").prompt, "用@图片4，配上视频3");
-  assert.equal(run("用上一轮图片1，配@视频1").prompt, "用@图片2，配@视频3");
+  assert.equal(run("用第一张图，配上视频3").prompt, "用@图片4，配上视频3");
+  assert.equal(run("用上一轮图片2，配@视频3").prompt, "用@图片2，配@视频3");
   p.setData({
     messages: [
       old,
@@ -53,6 +53,8 @@ test("same-turn ordinals, history and instructions are not confused", async () =
   });
   assert.equal(run("沿用上一版的视频和上一版的图").prompt, "沿用@视频1和@图片3");
   assert.equal(run("上次的第二张照片").prompt, "@图片3");
+  assert.ok(run("上一轮的@图片1").issue);
+  assert.equal(run("上一轮的@图片2").prompt, "@图片2");
   assert.equal(run("用第2张图片").issue.includes("第2张图片"), true);
   p.onUnload();
 });
@@ -91,7 +93,7 @@ test("removing a current image keeps the prior reference and renumbers ordinals"
     { id: "bag", label: "图片2" },
   ];
   const after = draftFor(before, p.data.materials, [before[1]], "用上一轮@图片1与第二张图");
-  assert.equal(after.prompt, "用上一轮@图片1与@图片1");
+  assert.equal(after.prompt, "用上一轮@图片1与@图片3");
   p.onUnload();
 });
 
@@ -105,7 +107,7 @@ test("just uploaded prefers the draft; previous turn still resolves the previous
 
 test("changed history during model lookup never sends the newly resolved source", async () => {
   const { p, h, sent } = await context();
-  p.setData({ prompt: "用@图片1替换刚才的视频里的人" });
+  p.setData({ prompt: "用@图片4替换刚才的视频里的人" });
   let finish;
   h.service("chat-model").chatModel = () =>
     new Promise((resolve) => {
@@ -139,7 +141,7 @@ test("a quoted line and an ordinal are not rewritten as the wrong file on detach
   ];
   const text = "她说“第二张图和图片2”，用第二张图";
   const next = draftFor(before, p.data.materials, [before[1]], text);
-  assert.equal(next.prompt, "她说“第二张图和图片2”，用@图片1");
+  assert.equal(next.prompt, "她说“第二张图和图片2”，用@图片3");
   p.onUnload();
 });
 
@@ -166,7 +168,7 @@ test("duration after a prior video is not a source number", async () => {
 
 test("a different file with the same project number cannot be sent during a refresh", async () => {
   const { p, h, sent } = await context();
-  p.setData({ prompt: "沿用上一轮的视频，人物用@图片1" });
+  p.setData({ prompt: "沿用上一轮的视频，人物用@图片4" });
   let finish;
   h.service("chat-model").chatModel = () =>
     new Promise((done) => {

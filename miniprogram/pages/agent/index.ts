@@ -244,7 +244,7 @@ Page({
     const inProject = () => !this.destroyed && this.data.session?.id === project;
     const active = () => inProject() && (!chosen || chosen === this.data.model) && attached.length === this.data.attached.length &&
       unchanged(this.data) &&
-      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label && m.projectLabel === this.data.attached[i].projectLabel);
+      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label);
     this.setData({ busy: true });
     try {
       const model = await chatModel(chosen);

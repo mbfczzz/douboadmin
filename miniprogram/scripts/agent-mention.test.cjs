@@ -123,7 +123,7 @@ test("removing a picture uploaded for the draft moves the later @ up a number", 
   page.setData({ session: { id: "s1", version: 1, data: { title: "店", skill: "store", assets: ["a", "b", "c", "v1"] }, assets: [] }, materials: labelled });
   page.setData({ attached: labelled.slice(1, 3).map((m) => ({ ...m, fresh: true })), prompt: "@图片3 换成@图片2 的背景，配@图片10 和@视频1" });
   await page.detach({ currentTarget: { dataset: { id: "b" } } });
-  assert.equal(page.data.prompt, "@图片1 换成 的背景，配@图片10 和@视频1"); // Only one picture remains in this message.
-  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["c", "图片1"]]);
+  assert.equal(page.data.prompt, "@图片2 换成 的背景，配@图片10 和@视频1"); // Only one picture remains in this message.
+  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["c", "图片2"]]);
   page.onUnload();
 });

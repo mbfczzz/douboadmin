@@ -1,8 +1,8 @@
 import type { ChatMessage } from "../../services/types";
 import { mention, normalizeRefs, planPrompt } from "../../utils/agent-plan";
-import { projectPrompt, prior, ordinal, orderOf, kindOfTerm, spoken } from "./draft-labels";
+import { prior, recentUpload, ordinal, orderOf, kindOfTerm, spoken } from "./draft-labels";
 
-type File = { id: string; label?: string; projectLabel?: string };
+type File = { id: string; label?: string };
 export type SourceContext = {
   prompt: string;
   attached: File[];
@@ -15,8 +15,7 @@ export function withoutPrior(text: string) {
   return text.replace(prior, "");
 }
 
-// A new upload can have the same local number as a previous file. Resolve
-// the older turn by its saved IDs before translating the current attachments.
+// Resolve previous turns by their saved IDs and current project labels.
 function previous(d: SourceContext, kind: string, term: string) {
   const byPlan = term.startsWith("上一版");
   const lastTurn = /^(?:上一次|上一轮|上轮|上一条)/.test(term);
@@ -57,7 +56,7 @@ export function resolvePrompt(d: SourceContext) {
   let issue = "";
   const mixed = withoutPrior(d.prompt) !== d.prompt;
   const local = (text: string) => {
-    const mapped = projectPrompt(text, d.attached);
+    const mapped = d.attached.length ? normalizeRefs(text) : text;
     return mixed
       ? mapped.replace(
           /这(?:次|轮)?(?:上传的|的)?(?:张(?:图片|照片|图)|段(?:视频|音频)|图片|视频|音频)(?![0-9])/g,
@@ -79,27 +78,20 @@ export function resolvePrompt(d: SourceContext) {
     const number = orderOf(term) || Number(digits);
     const current = d.attached.filter((f) => f.label?.startsWith(kind));
     // “刚才上传” can refer to files still in the composer, unlike “上一轮”.
-    const recentUpload = /^刚才(?:我)?上传/.test(term);
     const names =
-      !current.length || (old && !recentUpload)
+      !current.length || (old && !recentUpload.test(term))
         ? previous(d, kind, term)
-        : current.map((f) => f.projectLabel || f.label);
+        : current.map((f) => f.label);
     if (!old && !names.length) return term;
     if (term.includes("两")) {
       if (names.length === 2 && names.every(Boolean)) return names.map((n) => "@" + n).join("和");
       issue = "请指明要用的两份素材";
       return term;
     }
-    const explicit = digits && names.find((label) => label === kind + number);
-    if (explicit && names[number - 1] && explicit !== names[number - 1]) {
-      issue = "历史编号与上传顺序不一致，请说明第几张图或第几段视频";
-      return term;
-    }
-    const name = number
-      ? names[number - 1] || explicit
-      : names.length === 1 && !digits
-        ? names[0]
-        : undefined;
+    // An explicit project number is never an attachment position.
+    const name = digits
+      ? names.find((label) => label === kind + number)
+      : number ? names[number - 1] : names.length === 1 ? names[0] : undefined;
     if (!name) issue = "无法确定“" + term + "”指的是哪个文件，请明确编号或重新添加素材";
     return name ? "@" + name : term;
   };

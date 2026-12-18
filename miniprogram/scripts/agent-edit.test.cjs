@@ -48,8 +48,8 @@ test("编辑 brings a sent question back; sending asks again and revises it", as
   page.history = [{ id: "c1", status: "succeeded", result: "旧回答", input: { kind: "chat", prompt: "分析这张图片", assets: ["p2", "v1"], sessionId: "s1" } }];
   page.editMessage({ currentTarget: { dataset: { id: "c1u" } } });
   assert.equal(page.data.prompt, "分析这张图片");
-  // An old question reopens with message-local labels.
-  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["p2", "图片1"], ["v1", "视频1"]]);
+  // An old question reopens with project labels.
+  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, m.label])), [["p2", "图片2"], ["v1", "视频1"]]);
   assert.equal(page.data.editing, "c1");
   page.setData({ prompt: "分析这张图片的配色" });
   await page.send();
@@ -121,7 +121,7 @@ test("a project reload keeps the draft's attachments and which ones are fresh; a
   };
   page.setData({ session: { id: "s1", version: 1, data: { assets: ["p1", "p2"] }, assets: [] }, attached: [{ id: "p2", fresh: true }, { id: "p1" }], editing: "c9" });
   await page.showSession("s1");
-  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, !!m.fresh, m.label])), [["p2", true, "图片1"], ["p1", false, "图片2"]]);
+  assert.deepEqual(plain(page.data.attached.map((m) => [m.id, !!m.fresh, m.label])), [["p2", true, "图片2"], ["p1", false, "图片1"]]);
   assert.equal(page.data.editing, "c9");
   await page.showSession("s2");
   assert.equal(page.data.attached.length, 0);

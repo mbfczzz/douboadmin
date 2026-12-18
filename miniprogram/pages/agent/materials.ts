@@ -17,7 +17,7 @@ import { saveVideo } from "../../utils/save-video";
 // per type (图片3, 视频1, 音频1), so plans can still say @图片3 and generate with it.
 type Material = ReturnType<typeof editorAsset>;
 // fresh: uploaded for the message being written (not yet named by any plan);
-export type Labelled = Material & { label: string; projectLabel?: string; fresh?: boolean };
+export type Labelled = Material & { label: string; fresh?: boolean };
 type Page = {
   data: {
     session: SessionDetail | null; materials: Labelled[]; attached: Labelled[]; uploading: boolean;

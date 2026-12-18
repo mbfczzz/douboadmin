@@ -13,7 +13,7 @@ export type Composer = MentionHost & {
   refreshChatPrice?(delay: number): Promise<void>;
 };
 
-// The picker uses this draft's attachments, numbered within this message.
+// The picker uses this draft's attachments, with the project labels.
 type Page = Composer & {
   data: { attached: Labelled[] };
   openSkills(): boolean;

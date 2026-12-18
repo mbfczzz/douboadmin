@@ -11,6 +11,7 @@ export function materialLabels<T extends { isImage: boolean; isAudio?: boolean }
 }
 
 const order = "第[一二三四五六七八九1-9](?:张(?:图片|照片|图)?|(?:段|个|条)(?:视频|音频))";
+export const recentUpload = /^刚才(?:我)?上传/;
 export const ordinal = new RegExp("(" + order + ")", "g");
 export const prior = new RegExp(
   "(项目(?:图片|视频|音频)\\d+|(?:上一次|上一轮|上轮|上一条|上一版|上次|刚才|之前|上一?(?=[张段条个]))(?:我)?(?:上传|发来|发送|发|用过|用|选|分析|提到)?的?(?:那?[张个段条]|这?两[张段条个])?\\s*(?:" +
@@ -44,40 +45,42 @@ function translate(text: string, names: Map<string, string>) {
   });
 }
 
-export function projectPrompt(text: string, files: { label?: string; projectLabel?: string }[]) {
-  const names = new Map<string, string>();
-  for (const f of files) {
-    if (f.label && f.projectLabel && f.label !== f.projectLabel) names.set(f.label, f.projectLabel);
-  }
-  return translate(text, names);
-}
-
-// The draft numbers its own files in attachment order. History and generation
-// plans continue to use project numbers, including after another device syncs.
+// Keep the project label on each attachment. Rebind older drafts and
+// concurrent project changes by file ID, never by attachment position.
 export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = "", swap?: [string, string]) {
   const byID = new Map(after.map((m) => [m.id, m]));
-  const rows = collect(files, (a) => {
+  const attached = collect(files, (a) => {
     const file = byID.get(a.id);
     return file ? [{ ...file, fresh: a.fresh }] : [];
   });
-  const attached = materialLabels(rows.map((m) => ({ ...m, projectLabel: m.projectLabel || m.label })));
   const names = new Map<string, string>();
   for (const old of before) {
     const id = swap && old.id === swap[0] ? swap[1] : old.id;
     const next = attached.find((m) => m.id === id);
     if (old.label) names.set(old.label, next?.label || "");
   }
-  const local = (part: string) =>
-    part
-      .split(ordinal)
-      .map((term, k) => {
-        if (!(k % 2)) return translate(term, names);
-        const label = kindOfTerm(term) + orderOf(term);
-        const next = names.get(label);
-        if (next === undefined || next === label) return term;
-        return next ? "@" + next : "";
-      })
-      .join("");
+  // Both “第二张图” and “刚才上传的第二张图” follow the same file.
+  const rebind = (term: string, rest = "") => {
+    const kind = kindOfTerm(term);
+    const index = orderOf(term) - 1;
+    if (index >= 0) {
+      const nth = (items: Ref[]) => items.filter(m => m.label.startsWith(kind))[index]?.label;
+      const label = nth(before);
+      if (!label) return term;
+      const next = names.get(label);
+      if (!next) return "";
+      return nth(attached) === next ? term : "@" + next;
+    }
+    const digits = term.match(/[0-9０-９]+$/)?.[0];
+    if (!digits || (!/[@＠]/.test(term) && /^\s*(?:秒|分钟)/.test(rest))) return term;
+    const label = normalizeRefs("@" + kind + digits).slice(1);
+    const next = names.get(label);
+    if (next === undefined || next === label) return term;
+    return next ? "@" + next : "";
+  };
+  const local = (part: string) => part.split(ordinal)
+    .map((term, k) => k % 2 ? rebind(term) : translate(term, names))
+    .join("");
   const prompt = text
     .split(spoken)
     .map((phrase, i) =>
@@ -85,7 +88,10 @@ export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = 
         ? phrase
         : phrase
             .split(prior)
-            .map((part, k) => (k % 2 ? part : local(part)))
+            .map((part, k, parts) => {
+              if (!(k % 2)) return local(part);
+              return recentUpload.test(part) ? rebind(part, parts[k + 1]) : part;
+            })
             .join(""),
     )
     .join("");
@@ -94,7 +100,7 @@ export function draftFor(before: Ref[], after: Labelled[], files: Ref[], text = 
 }
 
 // An old turn may also name a project file it never attached. Mark those
-// references before giving the actual attachments their new local numbers.
+// references so the composer can distinguish historical files.
 export function reopenPrompt(text: string, attached: Ref[]) {
   if (!attached.length) return text;
   return text

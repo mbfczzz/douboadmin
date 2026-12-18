@@ -27,7 +27,7 @@ export interface ChatPricePage {
     model: string;
     modelPrices: Record<string, string>;
     session?: { id: string } | null;
-    attached: { id: string; label?: string; projectLabel?: string }[];
+    attached: { id: string; label?: string }[];
     prompt: string;
     priceHint: string;
     busy: boolean;

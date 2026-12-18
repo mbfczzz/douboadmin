@@ -2,7 +2,7 @@ import type { Asset, Row } from "../services/types";
 
 type File = Row<Asset> & { label?: string; isImage: boolean; isVideo?: boolean; isAudio?: boolean };
 
-// Creator numbers the submitted files; Agent numbers the current message.
+// Creator numbers the submitted files; Agent keeps project numbers.
 function mentionables({attached, assets}: MentionHost["data"]) {
   const files = attached || assets || [];
   // Older drafts can carry a project label without the newer type flags.

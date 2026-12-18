@@ -43,7 +43,7 @@ test("every screen that shows @图片 / @视频 draws them as chips", () => {
   for (const f of ["pages/task-detail/index.wxml", "pages/shared-work/index.wxml", "pages/template-detail/index.wxml"])
     assert.match(read(f), /^<wxs module="(refs|chips)" src="..\/..\/utils\/mentions.wxs" \/>/, f);
   const agent = read("pages/agent/index.wxml");
-  for (const text of ["line.text", "shot.scene", "item.plan.prompt"]) assert.ok(agent.includes(`refs.marks(${text},thumbs)`), text);
+  for (const text of ["line.text", "shot.scene", "modeText[item.id]||item.plan.prompt"]) assert.ok(agent.includes(`refs.marks(${text},thumbs)`), text);
   assert.match(read("pages/tryon/index.wxml"), /<prompt-editor class="ai-prompt" value="\{\{aiSheet.prompt\}\}" assets="\{\{aiSheet.refs\}\}"/);
 });
 
@@ -105,7 +105,7 @@ test("Agent reply lines bind the chip template and module in the page itself, wi
   const { wxmlToJs } = require("miniprogram-compiler");
   const wxml = fs.readFileSync("pages/agent/index.wxml", "utf8");
   assert.doesNotMatch(wxml, /parts\/messages\.wxml/);
-  for (const text of ["line.text", "shot.scene", "item.plan.prompt"])
+  for (const text of ["line.text", "shot.scene", "modeText[item.id]||item.plan.prompt"])
     assert.ok(wxml.includes(`<text wx:if="{{!refs.marks}}" selectable>{{${text}}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(${text},thumbs)}}" />`), text);
   const code = wxmlToJs(process.cwd(), {
     wxmlList: ["pages/agent/index.wxml", "pages/agent/parts/projects.wxml", "pages/agent/parts/models.wxml", "utils/prompt-text.wxml"],
@@ -115,4 +115,17 @@ test("Agent reply lines bind the chip template and module in the page itself, wi
   const files = Function(`return ${code.match(/var x=(\[[^\]]*\])/)[1]}`)();
   const entry = code.match(new RegExp(`e_\\[x\\[${files.indexOf("pages/agent/index.wxml")}\\]\\]=\\{f:m\\d+,j:\\[\\],i:\\[\\],ti:\\[([^\\]]*)\\]`));
   assert.ok(entry && /prompt-text/.test(files[Number(entry[1].match(/\d+/)[0])]), "the page imports prompt-text");
+});
+
+test("Agent project labels survive thumbnail editing and message rendering", () => {
+  const { toDelta, fromDelta } = harness().service("../utils/prompt-delta");
+  const files = [{...image(5), label:"图片5"}, {...video(4), label:"视频4"}];
+  const text = "我需要将@视频4中的人物替换为@图片5";
+  const ops = toDelta(text, files);
+  assert.deepEqual(Array.from(ops.filter(o => o.attributes), o => o.attributes.alt), ["@视频4","@图片5"]);
+  assert.equal(fromDelta(ops,files), text);
+  const parts = wxs().marks(text, { 图片5:files[0].data.url, 视频4:files[1].data.thumbnailUrl });
+  assert.deepEqual(Array.from(parts.filter(p => p.chip), p => [p.label,p.url]), [
+    ["视频4",files[1].data.thumbnailUrl], ["图片5",files[0].data.url]
+  ]);
 });
