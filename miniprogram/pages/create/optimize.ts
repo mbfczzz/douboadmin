@@ -1,3 +1,4 @@
+import { removing, subtitleText } from "../../services/video-subtitles";
 import { error } from "../../utils/api";
 import { assetKey, writeScript } from "../../services/ai-script";
 import type { VisibleEditor as Page } from "./editor-types";
@@ -57,16 +58,18 @@ export const optimizeHandlers = {
     const what = kind === "video" ? (d.duration ? `视频，时长 ${d.duration} 秒` : "视频，时长由模型决定") : "图片";
     // Short prompts come out about 300–600 字; a long one may stay as long as it was.
     const most = Math.min(d.maxPromptChars, Math.max(3000, Array.from(before).length));
-    const instruction = RULES.replace("LIMIT", String(most)) + `\n类型：${what}。\n原提示词：\n` + before;
+    const clean = kind === "video" && removing(before);
+    const instruction = RULES.replace("LIMIT", String(most)) + `\n类型：${what}。\n原提示词：\n` + (clean ? subtitleText(before, false) : before);
     this.setData({ optimizing: true });
     try {
       const files = d.assets.slice(), refs = refsOf(before);
-      const out = unwrap(await writeScript(instruction, () => !this.destroyed, d.scriptModel,
+      let out = unwrap(await writeScript(instruction, () => !this.destroyed, d.scriptModel,
         { purpose: "prompt-optimize", channel: "optimize", files, refs }));
       if (!out || this.destroyed) return;
       await whenShown(this);
       if (this.destroyed) return;
       if (CUT.test(out)) throw new Error("优化结果太长被截断，请精简原文后再试");
+      if (clean) out = subtitleText(out, true);
       if (refsOf(out).join() !== refs.join()) throw new Error("优化结果没能保留全部素材引用，请再试一次");
       if (Array.from(out).length > this.data.maxPromptChars) throw new Error(`优化结果超过 ${this.data.maxPromptChars} 字，请精简原文后再试`);
       if (out === before) return void wx.showToast({ title: "提示词已经很完整，没有需要改的", icon: "none" });
@@ -75,7 +78,7 @@ export const optimizeHandlers = {
         this.data.duration !== duration || assetKey(files) !== assetKey(this.data.assets);
       if (changed && !(await ask({ title: "优化结果已返回", content: "优化期间内容或设置有改动，要用优化结果替换当前内容吗？", confirmText: "替换", cancelText: "保留当前" }))) return;
       if (this.destroyed) return;
-      this.setData({ prompt: out, hasPrompt: true, promptBefore: this.data.prompt, promptAfter: out });
+      this.setData({ prompt: out, removeCaptions: removing(out), hasPrompt: true, promptBefore: this.data.prompt, promptAfter: out });
     } catch (e) {
       await whenShown(this);
       if (!this.destroyed) error(e);
@@ -85,6 +88,6 @@ export const optimizeHandlers = {
   },
   undoOptimize(this: Page) {
     const before = this.data.promptBefore;
-    if (before && this.data.prompt === this.data.promptAfter) this.setData({ prompt: before, hasPrompt: !!before.trim(), promptBefore: "", promptAfter: "" });
+    if (before && this.data.prompt === this.data.promptAfter) this.setData({ prompt: before, removeCaptions: removing(before), hasPrompt: !!before.trim(), promptBefore: "", promptAfter: "" });
   },
 };

@@ -38,12 +38,15 @@ func (m AgentMemory) empty() bool {
 }
 
 func (m AgentMemory) follows(q string) bool {
+	if m.Active().Kind == "video" && (m.SubtitleReply(q) != q || q == "保留字幕") {
+		return true
+	}
 	return !freshBrief(instructions(q)) && (memoryFollow.MatchString(q) || directionRevision.MatchString(q) || wantsNewConcept(q) ||
 		startsWithAny(q, "不要", "禁止", "必须", "只要", "只用", "只使用", "仅用", "只保留", "恢复", "不带", "不用", "不引用", "不使用", "移除", "删除", "取消", "其他不变", "改一下", "缩短", "加长", "更", "加上", "去掉", "按", "再", "还是", "短点", "短一点", "长一点", "长点", "横屏", "竖屏", "选第", "就第", "用第", "清晰度", "就用", "用刚", "上版", "换个", "出一版", "改", "时长", "比例", "分辨率", "把它", "用它", "好的", "可以了", "确定", "照着"))
 }
 
 func (m *AgentMemory) updateRules(q string) {
-	if choice := subtitlePreference(instructions(q)); choice != 0 {
+	if choice := subtitlePreference(instructions(m.SubtitleReply(q))); choice != 0 {
 		m.Subtitle = choice
 	}
 	m.materialRules(q)

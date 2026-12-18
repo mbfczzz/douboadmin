@@ -122,3 +122,18 @@ test("one request per video at a time; the card says what it edits", async () =>
   assert.equal(view.meta, "视频 · 编辑视频1");
   assert.equal(view.asks.includes("改成横屏") || view.asks.some((a) => /秒/.test(a)), false);
 });
+
+test("turning removal off rechecks an editor that rejected only the longer prompt", async () => {
+  const { page, quoted } = await open(footage("switch-length"), () => options({models:{editor:2}}),
+    input => input.prompt.includes("不出现字幕") ? "编辑提示词过长" : "");
+  page.setData({messages:[{id:"toggle",latest:true,plan:plan()}]});
+  await page.toggleManual();
+  await page.toggleSubtitles({detail:{value:true}});
+  for(let i=0;i<60 && page.data.planPrice.pending;i++) await new Promise(r=>setTimeout(r,5));
+  assert.equal(page.data.planModels.length,0);
+  await page.toggleSubtitles({detail:{value:false}});
+  assert.equal(page.data.planModel,"editor");
+  assert.equal(quoted.at(-1).mode,"video_edit");
+  assert.doesNotMatch(quoted.at(-1).prompt,/不出现字幕/);
+  page.onUnload();
+});

@@ -1,3 +1,4 @@
+import { removing, subtitleText } from "../../services/video-subtitles";
 import { sessionUserId } from "../../utils/api";
 import { normalizeRefs } from "../../utils/agent-plan";
 import { ask } from "../../services/dialog";
@@ -6,7 +7,7 @@ import type { RemakePage as DraftPage } from "./remake-page";
 
 export const draftState = {
   remakePrompt: "", remakeCount: 0, remakeLimit: 20000, draftLoading: false, draftError: "", unboundNote: false,
-  draftFolded: false,
+  draftFolded: false, removeCaptions: false,
 };
 
 // Only generated text passes through here. Leave user edits and quoted dialogue intact.
@@ -22,8 +23,9 @@ export function referenceBrief(text: string) {
 
 export function setDraft(page: DraftPage, value: string) {
   if (!page.dirtyDraft && !page.draftPlan?.edit) value = referenceBrief(value);
+  if (!page.dirtyDraft && value && page.data.removeCaptions) value = subtitleText(value, true);
   const remakeCount = Array.from(value).length;
-  page.setData({ remakePrompt: value, remakeCount, draftFolded: remakeCount > 90 && !page.dirtyDraft });
+  page.setData({ ...(value ? {removeCaptions: removing(value)} : {}), remakePrompt: value, remakeCount, draftFolded: remakeCount > 90 && !page.dirtyDraft });
 }
 
 export async function allowDraftChange(page: DraftPage) {
@@ -61,6 +63,12 @@ export function currentRemake(page: DraftPage, sameVisit = false) {
 }
 
 export const draftHandlers = {
+  toggleCaptions(this: DraftPage, e: WechatMiniprogram.CustomEvent<{ value: boolean }>) {
+    if (remakeBusy(this.data) || this.data.draftLoading || !this.draftPlan) return;
+    const text = subtitleText(this.data.remakePrompt, e.detail.value);
+    this.setData({removeCaptions: e.detail.value});
+    setDraft(this, text);
+  },
   expandRemake(this: DraftPage) {
     this.setData({ draftFolded: !this.data.draftFolded });
   },

@@ -69,6 +69,25 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 || !strings.Contains(w.Body.String(), `"units":6000`) {
 		t.Fatal("an edit of the project's video", w.Code, w.Body.String())
 	}
+	if _, err := a.Billing.Adjust(ctx, "user-a", "create-edit-credit", "admin", "test", 15000); err != nil {
+		t.Fatal(err)
+	}
+	direct := in
+	direct.Feature, direct.SessionID = core.VideoEdit, ""
+	cost := int64(6000)
+	direct.ExpectedCostUnits = &cost
+	for _, path := range []string{"/api/jobs/quote", "/api/jobs"} {
+		if w := call(a, "POST", path, user, "creation-edit", direct); w.Code != 200 && w.Code != 201 && w.Code != 202 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	for _, assets := range [][]string{{"girl", "source"}, {"source", "source"}, nil} {
+		bad := direct
+		bad.Assets = assets
+		if w := call(a, "POST", "/api/jobs/quote", user, "", bad); w.Code != 400 {
+			t.Fatal(assets, w.Code)
+		}
+	}
 	for reason, mutate := range map[string]func(*core.JobInput){
 		"ordinary reference on edit card": func(i *core.JobInput) { i.Mode = "omni_ref" },
 		"implicit edit":                   func(i *core.JobInput) { i.Mode = "" },

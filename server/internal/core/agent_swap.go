@@ -1,0 +1,82 @@
+package core
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
+
+var (
+	negativeSwap = regexp.MustCompile(`(?:不(?:用|想|要|需要|必)?|别|无需|没有|未|禁止)\s*(?:(?:把|将)[^，。；,;]{0,12}?)?(?:更换|替换|换|取代)`)
+	visualChange = regexp.MustCompile(`(?:替换|更换|换掉|换成|换为|换上|换一下|调换|换脸|换人|换装|换衣服|换背景|改成|改为|取代)`)
+	visualObject = regexp.MustCompile(`人脸|脸部|面部|换脸|换人|换装|人物|主角|男主|女主|女生|男生|模特|主体|商品|产品|物品|道具|衣服|服装|穿搭|背景|场景|包装|商标|标志|[Ll][Oo][Gg][Oo]|画面里|画面中`)
+	audioTerm    = regexp.MustCompile(`音乐|配乐|音频|配音|旁白|原声|声音`)
+	keepSound    = regexp.MustCompile(`(?:保留|保持|沿用|不改|不要改|不用改|不换|不要换)(?:原来的?|原有的?|视频的?|原视频的?|原片的?|原)?(?:背景)?(?:音乐|配乐|音频|配音|旁白|原声|声音)|(?:背景)?(?:音乐|配乐|音频|配音|旁白|原声|声音)(?:保持)?(?:不变|不动|保留|照旧|不改|不换)`)
+)
+
+func analysisContext(q string) bool {
+	return containsAny(q, "分析", "拆解", "看看", "看下", "看一下", "理解", "识别", "反推", "解析")
+}
+
+// Only a visual instruction can override the automatic “只分析” prefix.
+// Never promote a question, an example or a request for copy into a plan.
+func (m AgentMemory) swapRequest(q string) bool {
+	analyzed := analysisContext(q) || analysisContext(m.Brief) || m.Analysis != ""
+	for _, part := range strings.FieldsFunc(instructions(q), func(r rune) bool { return strings.ContainsRune("，,。；;！!？?\n", r) }) {
+		if negativeSwap.MatchString(part) {
+			continue
+		}
+		if AgentFaceIntent(part, true) || replacesWithMaterial(part) {
+			return true
+		}
+		part = keepSound.ReplaceAllString(part, "")
+		if containsAny(part, "字幕", "文案", "台词", "提示词", "转场", "镜头顺序") || audioTerm.MatchString(part) {
+			continue
+		}
+		if !visualChange.MatchString(part) {
+			continue
+		}
+		if analyzed && containsAny(part, "替换", "换掉", "更换", "取代") {
+			return true
+		}
+		if !analyzed && !containsAny(q, "视频", "原片") && !containsAny(part, "换脸", "换人", "替换", "商品", "产品", "换背景") {
+			continue
+		}
+		if visualObject.MatchString(part) || ownMaterial.MatchString(part) {
+			return true
+		}
+	}
+	return false
+}
+
+func swapQuestion(q string) bool {
+	return conditionalQuestion.MatchString(q) || adviceEnd.MatchString(q) ||
+		containsAny(q, "如何", "怎么换", "怎么替换", "怎么把", "能否", "是否", "能不能", "可不可以", "可以换", "可以替换",
+			"适合换", "适合替换", "如果", "假如", "为什么", "换过", "已经换", "有没有换", "是不是换", "吗？", "吗?") || strings.HasSuffix(strings.TrimSpace(q), "吗")
+}
+
+func onlyAdvice(q string) bool {
+	return AgentTextOnly(q) || containsAny(q, "只分析", "仅分析", "只做分析", "先别改", "暂时不改", "只给建议", "只说思路", "先说思路", "只想了解", "只看问题", "只讨论", "只拆解", "不要改动原片", "不要修改原片", "先不改", "不需要生成", "不用出方案", "只要文字", "只需要分析")
+}
+
+func excludesVideoEdit(q string) bool {
+	return storyboardOnly(q) || declinesRemake(q) || reportedFaceMiss(q) || declinedEdit.MatchString(q) ||
+		containsAny(q, "参考复刻", "参考模式", "重新拍", "重拍", "重新生成", "重新做", "重做", "不要编辑", "不用编辑", "不编辑", "一张海报", "生成图片", "做一张", "生成一张", "只要图片", "视频封面", "做海报", "生成海报") ||
+		audioTerm.MatchString(keepSound.ReplaceAllString(q, ""))
+}
+
+// Questions about a possible replacement stay text-only.
+func (m AgentMemory) EditAdvice(text string, editors, videos []string, count int) bool {
+	if len(editors) == 0 || len(videos) == 0 || !swapQuestion(text) || wantsCard(requestLead(text)) {
+		return false
+	}
+	if containsAny(text, "只分析", "仅分析", "只检查", "只诊断", "提示词", "只要文字", "只给建议") ||
+		excludesVideoEdit(text) || !m.swapRequest(text) || containsAny(m.Brief, "参考复刻", "参考模式") {
+		return false
+	}
+	names := videoMentions(text)
+	if len(names) == 0 {
+		return count == 1 && slices.Contains(videos, "视频1")
+	}
+	return len(names) == 1 && slices.Contains(videos, names[0])
+}

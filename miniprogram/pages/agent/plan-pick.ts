@@ -1,18 +1,32 @@
-import { planChoice, planInput } from "./plan";
+import { planChoice, planInput, planPrompt, sentMaterials, projectNames } from "./plan";
 import { savedModel } from "../../utils/model-pick";
 import { editModels, editInput, withEditModels, noEditWhy } from "./edit-mode";
 import type { Edit } from "./edit-mode";
 import type { Model, Input, Plan, Row, Asset } from "../../services/types";
+
+// Manual editing may use an ordinary video plan, but only the MP4
+// explicitly referenced in that plan. Never grab another project file.
+export function manualPlan<T extends Plan>(plan: T, materials: Row<Asset>[]): T {
+  if (plan.editVideo) return plan;
+  const video = sentMaterials(planPrompt(plan), materials).assets.filter(a => a.data.type.startsWith("video/"));
+  if (video.length !== 1 || video[0].data.type !== "video/mp4") return plan;
+  return { ...plan, editVideo: projectNames(materials)[video[0].id] };
+}
 
 // 确认生成's model: the one picked on the plan's card, else the one fitting
 // the plan best (planFit), the one last picked for this kind when it fits as
 // well. 编辑模式 (an edit plan whose video a model can edit): those models
 // first, one of them chosen unless the card chose another. refused: models
 // whose edit of this plan the server turned down, and why.
-export function pickPlanModel(plan: Plan, models: Model[], materials: Row<Asset>[], picked: string, edit?: Edit, refused: Record<string, string> = {}) {
+export function pickPlanModel(plan: Plan, models: Model[], materials: Row<Asset>[], picked: string, edit?: Edit, refused: Record<string, string> = {}, manual = false) {
+  const editable = editModels(plan, models, materials, edit, Object.keys(refused));
+  if (manual) {
+    const fits = withEditModels([], editable);
+    const model = fits.find(m => m.id === picked) || fits[0];
+    return { fits, model, editable, manual };
+  }
   const remembered = savedModel("agent-" + plan.kind, models.filter((m) => m.kind === plan.kind))?.id;
   const base = planChoice(plan, models, materials, picked, remembered);
-  const editable = editModels(plan, models, materials, edit, Object.keys(refused));
   if (!editable.length) return { ...base, editable };
   const fits = withEditModels(base.fits, editable);
   const model = fits.find((m) => m.id === picked) || editable.find((m) => m.id === remembered) || editable[0];
@@ -25,6 +39,10 @@ export type PlanPick = ReturnType<typeof pickPlanModel>;
 export function pickedInput(plan: Plan, models: Model[], materials: Row<Asset>[], session: string, pick: PlanPick, edit?: Edit): Input {
   const model = pick.model;
   const input = edit && model && pick.editable.some((m) => m.id === model.id) ? editInput(plan, model, materials, session, edit) : undefined;
+  if (!input && "manual" in pick && pick.manual) {
+    throw new Error(!plan.editVideo ? "请在方案中引用一段 MP4 原视频" :
+      noEditWhy(plan, models, materials, edit) || "当前素材暂无可用的编辑模型");
+  }
   return input || planInput(plan, models, materials, session, model?.id);
 }
 

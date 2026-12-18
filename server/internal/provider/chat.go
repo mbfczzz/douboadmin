@@ -212,17 +212,26 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentSkillsText(pinned)
 	}
 	system += memory.DirectionFor(pinned, j.Input.Prompt, history)
-	system += core.AgentResponseGuide(pinned, j.Input.Prompt)
+
 	if picture := core.SingleTurnPicture(j.Input, names); picture != "" {
 		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
 	}
 	editors, editable := turnEdit(j)
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"])
+	if !core.AgentEditing(question) {
+		system += core.AgentResponseGuide(pinned, j.Input.Prompt)
+	}
 	if core.AgentTextOnly(question) {
+		if memory.EditAdvice(j.Input.Prompt, editors, editable, counts["video"]) {
+			system += "\n结合视频回答替换可行性，并推荐编辑模式（" + strings.Join(editors, "、") + "），仅给建议，不承诺一定成功。"
+		}
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
 	if session.Skills != nil && !plain {
 		system += core.AgentNextText
+	}
+	if answer := memory.SubtitleReply(j.Input.Prompt); answer != j.Input.Prompt {
+		system += "\n本轮用户确认：" + answer + "。按上一版视频方案只调整字幕要求，输出完整方案。"
 	}
 	if core.AgentEditing(question) {
 		system += core.AgentEditGuide(editors)

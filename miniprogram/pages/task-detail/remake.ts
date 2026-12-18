@@ -35,7 +35,7 @@ export const remakeHandlers = {
   resetRemake(this: Page) {
     this.remakeVisit++;
     this.entry = undefined;
-    this.setData({ candidateCount: 0, swapUrls: {}, remakeSpecs: [], remakeModels: [], remakeModel: "" });
+    this.setData({ removeCaptions: false, candidateCount: 0, swapUrls: {}, remakeSpecs: [], remakeModels: [], remakeModel: "" });
     this.editing = false;
     this.breakdown = undefined;
     this.draftPlan = undefined;

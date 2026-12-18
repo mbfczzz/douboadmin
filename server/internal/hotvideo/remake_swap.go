@@ -96,14 +96,14 @@ func finish(b *vision.Breakdown) string {
 	if b != nil && strings.TrimSpace(b.Style) != "" {
 		out += "（" + strings.TrimRight(strings.TrimSpace(b.Style), "。.") + "）"
 	}
-	voice := "不新增口播、对白或字幕。"
+	voice := "不新增口播或对白。"
 	for _, shot := range b.Shots {
 		if strings.TrimSpace(shot.Speech) != "" {
-			voice = "人物台词按下面分镜里的原话，不新增其他口播、对白或字幕。"
+			voice = "人物台词按下面分镜里的原话，不新增其他口播或对白。"
 			break
 		}
 	}
-	return out + "，动作连续自然，画面清晰；" + voice + "不额外生成 Logo、水印或文字。"
+	return out + "，动作连续自然，画面清晰；" + voice + "不额外生成 Logo 或水印。"
 }
 
 // placesOf names the original's places (each shot's first phrase, up to

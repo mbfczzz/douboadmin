@@ -30,6 +30,10 @@ export async function generate(page: Editor) {
   // 一键复刻's original is cut to the model's limit below (lengthProblem says
   // when it cannot be): its length is not a reason to refuse here.
   const checked = data.feature === "remake" ? data.assets.map((a) => (a.isVideo ? { ...a, data: { ...a.data, duration: undefined } } : a)) : data.assets;
+  if (data.manualEdit && !data.assets.some(a => a.isVideo)) {
+    error(new Error("请先添加一段 MP4 原视频"));
+    return;
+  }
   const problem = referenceError(model, checked, true) || featureProblem(data);
   if (problem) {
     error(new Error(problem));
@@ -45,7 +49,7 @@ export async function generate(page: Editor) {
   }
   page.setData({ busy: true });
   try {
-    const asking = matchPromptLength(page); // 时长 as the prompt says, if the user agrees
+    const asking = !data.manualEdit && matchPromptLength(page); // 时长 as the prompt says, if the user agrees
     if (asking) {
       await asking;
       if (page.destroyed) return;
@@ -56,6 +60,7 @@ export async function generate(page: Editor) {
     // 一键复刻: an original longer than the model takes cannot be remade;
     // otherwise it goes without its sound, cut to the model's limit (so the
     // limit is no warning here).
+    if (data.manualEdit) details.notes = ["编辑模式：时长和画幅跟随原片"];
     if (data.feature === "remake") {
       details.notes = ["原视频会去掉声音，按模型的参考上限截取后作为参考"];
       const tooLong = lengthProblem(data.remakeSource?.duration || 0, model, data.availableModels);

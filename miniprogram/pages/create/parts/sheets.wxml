@@ -19,7 +19,7 @@
       </view>
     </view>
     </block>
-    <block wx:if="{{kind==='video'&&durations.length}}">
+    <block wx:if="{{kind==='video'&&!manualEdit&&durations.length}}">
       <view class="setting-row"><text class="setting-title">视频时长</text><text class="setting-value">{{duration}} 秒</text></view>
       <slider
         wx:if="{{durations.length>1}}"

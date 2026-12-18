@@ -3,14 +3,14 @@
 <view class="page create-page" bindtap="closeMention">
   <view wx:if="{{!feature}}" class="mode-tabs {{busy||uploading||restoring?'controls-busy':''}}">
     <view
-      class="mode-tab {{kind==='video'?'active':''}}"
+      class="mode-tab {{kind==='video'&&!manualEdit?'active':''}}"
       data-kind="video"
       aria-role="button"
-      aria-label="{{'生成视频'+(kind==='video'?'，已选中':'')}}"
+      aria-label="{{'生成视频'+(kind==='video'&&!manualEdit?'，已选中':'')}}"
       bindtap="mode"
       hover-class="mode-tab-pressed"
     >
-      <image class="gl gl-20" src="/assets/glyphs/video{{kind==='video'?'':'-muted'}}.png" />生成视频
+      <image class="gl gl-20" src="/assets/glyphs/video{{kind==='video'&&!manualEdit?'':'-muted'}}.png" />生成视频
     </view>
     <view
       class="mode-tab {{kind==='image'?'active':''}}"
@@ -22,6 +22,7 @@
     >
       <image class="gl gl-20" src="/assets/glyphs/image{{kind==='image'?'':'-muted'}}.png" />生成图片
     </view>
+    <view class="mode-tab {{manualEdit?'active':''}}" data-kind="video_edit" bindtap="mode" aria-role="button" hover-class="mode-tab-pressed">编辑模式</view>
   </view>
   <include src="./parts/feature.wxml" />
   <view wx:if="{{modelError}}" class="error-box" bindtap="loadModels">{{modelError}}</view>
@@ -71,7 +72,7 @@
         value="{{prompt}}"
         assets="{{assets}}"
         max="{{maxPromptChars}}"
-        placeholder="{{featurePlaceholder||(kind==='video'?videoPlaceholder:imagePlaceholder)}}"
+        placeholder="{{manualEdit?'添加一段 MP4 原片，描述要修改的内容':featurePlaceholder||(kind==='video'?videoPlaceholder:imagePlaceholder)}}"
         bind:input="input"
         bind:focus="focusPrompt"
         bind:blur="blurPrompt"
@@ -113,6 +114,10 @@
       </view>
     </scroll-view>
   </view>
+  <view wx:if="{{kind==='video'&&!featureScript}}" class="caption-choice">
+    <text>移除字幕</text>
+    <switch color="#00c8dc" checked="{{removeCaptions}}" disabled="{{busy||optimizing||scriptBusy||!hasPrompt}}" bindchange="toggleCaptions" aria-label="移除字幕" />
+  </view>
   <view class="creation-hint">
     <view wx:if="{{sessionId&&assets.length}}" class="ref-check-link" bindtap="inspectDraft" aria-role="button">素材对应与用途<t-icon name="chevron-right" size="15" /></view>
     <view wx:elif="{{refs.list(prompt,assets).length}}" class="mentioned">
@@ -131,10 +136,10 @@
       <text bindtap="clearReferences">清空重选</text>
     </view>
   </view>
-  <view wx:if="{{resolutions.length||qualities.length||ratios.length||(kind==='video'&&durations.length)}}" class="params-row {{modelsLoading||busy?'controls-busy':''}}" bindtap="openParams" aria-role="button" aria-label="{{'调整参数，当前'+resolution}}">
+  <view wx:if="{{resolutions.length||qualities.length||ratios.length||(kind==='video'&&!manualEdit&&durations.length)}}" class="params-row {{modelsLoading||busy?'controls-busy':''}}" bindtap="openParams" aria-role="button" aria-label="{{'调整参数，当前'+resolution}}">
     <view class="params-icon"><image class="gl gl-20" src="/assets/glyphs/adjust.png" /></view>
     <view class="params-copy">
-      <text class="params-spec"><block wx:if="{{resolutions.length}}">{{resolution}}</block><block wx:if="{{kind==='video'&&durations.length}}">{{resolutions.length?' · ':''}}{{duration}} 秒</block><block wx:if="{{ratios.length}}">{{resolutions.length||(kind==='video'&&durations.length)?' · ':''}}{{ratio==='auto'?'自适应':ratio}}</block><block wx:if="{{qualities.length}}">{{resolutions.length||ratios.length||(kind==='video'&&durations.length)?' · ':''}}{{qualityNames[quality]||quality}}</block></text>
+      <text wx:if="{{manualEdit}}" class="params-spec">{{resolution?resolution+' · ':''}}{{durations.length===1?duration+' 秒':'时长跟随原片'}}</text><text wx:else class="params-spec"><block wx:if="{{resolutions.length}}">{{resolution}}</block><block wx:if="{{kind==='video'&&durations.length}}">{{resolutions.length?' · ':''}}{{duration}} 秒</block><block wx:if="{{ratios.length}}">{{resolutions.length||(kind==='video'&&durations.length)?' · ':''}}{{ratio==='auto'?'自适应':ratio}}</block><block wx:if="{{qualities.length}}">{{resolutions.length||ratios.length||(kind==='video'&&durations.length)?' · ':''}}{{qualityNames[quality]||quality}}</block></text>
     </view>
     <text class="params-go">调整 ›</text>
   </view>

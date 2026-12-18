@@ -48,7 +48,7 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 	}
 	if !m.Usable() || m.Kind != in.Kind || !core.ParameterValuesAllowed(in.Kind, in.Resolution, in.Ratio, in.Quality, in.Duration) ||
 		(len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, in.Resolution)) ||
-		(len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) ||
+		(in.Mode != core.VideoEdit && len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) ||
 		(len(m.Qualities) > 0 && !slices.Contains(m.Qualities, in.Quality)) ||
 		(in.Kind == "video" && !slices.Contains(m.Durations, in.Duration)) {
 		fail(w, 400, "请选择模型支持的生成参数")

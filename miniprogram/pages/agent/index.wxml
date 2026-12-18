@@ -139,6 +139,14 @@
                 <view class="ref-check-link" data-id="{{item.id}}" bindtap="inspectPlan" aria-role="button">提示词与素材{{item.latest&&planPrice.id===item.id&&planPrice.count?' · '+planPrice.count:''}}<t-icon name="chevron-right" size="15" /></view>
                 <view wx:if="{{!item.latest}}" class="ref-check-link" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button">收起</view>
               </view>
+              <view wx:if="{{item.latest&&item.plan.kind==='video'}}" class="review-row">
+                <text class="ref-check-link">仅用编辑模式</text>
+                <switch class="edit-switch" color="#00c8dc" checked="{{manualPlan===item.id}}" disabled="{{generating}}" aria-label="仅用编辑模式" bindchange="toggleManual" />
+              </view>
+              <view wx:if="{{item.latest&&item.plan.kind==='video'}}" class="review-row">
+                <text class="ref-check-link">要移除字幕吗？</text>
+                <switch class="edit-switch" color="#00c8dc" checked="{{removeCaptions}}" disabled="{{generating}}" aria-label="移除字幕" bindchange="toggleSubtitles" />
+              </view>
               <view wx:if="{{item.latest&&planModels.length}}" class="plan-model">
                 <model-picker variant="trigger" models="{{planModels}}" value="{{planModel}}" disabled="{{generating}}" bind:open="openPlanPicker" />
               </view>
@@ -147,7 +155,7 @@
               <text wx:if="{{item.latest&&planPrice.id===item.id&&planPrice.note}}" class="plan-note">{{planPrice.note}}</text>
               <view class="plan-actions">
                 <view class="plan-edit" data-id="{{item.id}}" bindtap="use" aria-role="button"><image class="gl gl-14" src="/assets/glyphs/edit.png" /><text>去编辑页精调</text></view>
-                <button class="plan-go" disabled="{{generating||item.latest&&planPrice.pending}}" data-id="{{item.id}}" bindtap="generatePlan">{{generating?'提交中…':item.latest&&planPrice.pending?'核价中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
+                <button class="plan-go" disabled="{{generating||item.latest&&(planPrice.pending||manualPlan===item.id&&!planModels.length)}}" data-id="{{item.id}}" bindtap="generatePlan">{{generating?'提交中…':item.latest&&planPrice.pending?'核价中…':item.latest?'确认生成':'用这一版生成'}}<text wx:if="{{!generating&&planPrice.id===item.id&&planPrice.text}}" class="plan-price"> · {{planPrice.text}}</text></button>
               </view>
             </view>
             <view wx:if="{{!item.streaming}}" class="reply-actions">

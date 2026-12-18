@@ -68,6 +68,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	// video providers. Never truncate the description or its references.
 	mode := core.NormalizeGenerationMode(in.Mode)
 	edit := mode == core.VideoEdit
+	if in.Feature == core.VideoEdit && !edit {
+		return fmt.Errorf("编辑模式不能切换到参考生成")
+	}
 	if !edit && in.Kind == "video" && len(m.Modes) == 1 && m.Modes[0] == core.VideoEdit {
 		return fmt.Errorf("该模型仅支持视频编辑，请切换至编辑模式")
 	}

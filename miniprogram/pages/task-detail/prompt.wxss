@@ -133,3 +133,5 @@ button.remake-go[disabled] {
   font-size: 12px;
   color: var(--ui-muted);
 }
+
+.subtitle-switch { transform: scale(.75); transform-origin: right center; }

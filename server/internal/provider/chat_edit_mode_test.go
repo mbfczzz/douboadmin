@@ -38,3 +38,31 @@ func TestAReplacementGoesToEditModeWhenAModelCanEdit(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyzeThenReplaceRecommendation(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	for id, kind := range map[string]string{"v": "video/mp4", "p": "image/jpeg"} {
+		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": kind})}, 0)
+	}
+	session := core.AgentSession{Skill: "general", Assets: []string{"v", "p"}}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(session)}, 0)
+	plan := "```plan\n" + `{"kind":"video","prompt":"把杯子换成@图片1的水壶，保持机位"}` + "\n```"
+	for _, tc := range []struct {
+		ask             string
+		recommend, card bool
+	}{
+		{"先分析这段视频，然后把杯子换成@图片1的水壶", true, true},
+		{"分析一下这个视频，能不能把杯子换成@图片1？", true, false},
+		{"只分析这个视频，先别生成", false, false},
+	} {
+		in := core.JobInput{Kind: "chat", SessionID: "proj", Prompt: tc.ask, AgentTurn: &core.AgentTurn{Editors: []string{"HappyWan 编辑"}, EditVideos: []string{"视频1"}}}
+		j := core.NewJob("u", core.NewID(), in)
+		system, _ := sessionSystem(ctx, s, j, session)
+		got := markedPlan(ctx, s, j, plan)
+		if strings.Contains(system, "【本轮编辑模式】") != tc.card || strings.Contains(system, "【本轮仅回复文字】") == tc.card ||
+			strings.Contains(got, "建议使用编辑模式，可选模型有HappyWan 编辑") != tc.recommend ||
+			strings.Contains(got, "```plan") != tc.card || strings.Contains(got, `"editMode":true`) != tc.card {
+			t.Errorf("%s: %s, edit guide %t", tc.ask, got, strings.Contains(system, "【本轮编辑模式】"))
+		}
+	}
+}

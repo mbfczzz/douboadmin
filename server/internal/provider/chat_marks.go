@@ -38,7 +38,11 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	}
 	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
 	editors, editable := turnEdit(j)
-	question := core.AgentMemory{}.EditTurn(core.AgentSkillQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
+	var memory core.AgentMemory
+	if len(editors) > 0 || strings.Contains(reply, "```") {
+		memory = projectMemory(ctx, s, j, names)
+	}
+	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	current := core.SingleTurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
@@ -52,13 +56,19 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		}
 	}
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
-		return core.PrepareAgentVideoPlan(reply, question, have, attached...)
+		reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
+		if memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have)) || core.AgentEditing(question) {
+			return recommendEdit(reply, editors)
+		}
+		return reply
 	}
-	memory := projectMemory(ctx, s, j, names)
-	question = memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
 	reply = memory.RestorePlan(reply, j.Input, question)
 	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
-	return memory.CheckPlanSources(reply, j.Input, have, current)
+	reply = memory.CheckPlanSources(reply, j.Input, have, current)
+	if core.AgentEditing(question) && strings.Contains(reply, `"editMode":true`) {
+		return recommendEdit(reply, editors)
+	}
+	return reply
 }
 
 // nameAttachments tells a relay chat model the project names of what this
@@ -125,4 +135,13 @@ func videosIn(have map[string]bool) int {
 		}
 	}
 	return n
+}
+
+// The model may return a plan alone. Keep the recommendation outside its
+// JSON so it never becomes part of the generation prompt.
+func recommendEdit(reply string, editors []string) string {
+	if len(editors) == 0 || strings.TrimSpace(reply) == "" || strings.Contains(planBlock.ReplaceAllString(reply, ""), "编辑模式") {
+		return reply
+	}
+	return "建议使用编辑模式，可选模型有" + strings.Join(editors, "、") + "。具体可用模型以确认生成时为准。\n\n" + reply
 }

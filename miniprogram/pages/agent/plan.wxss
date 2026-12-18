@@ -167,3 +167,5 @@ button.plan-go[disabled] {
   font-size: 12px;
   color: var(--ui-muted);
 }
+
+.edit-switch { transform: scale(.75); transform-origin: right center; }

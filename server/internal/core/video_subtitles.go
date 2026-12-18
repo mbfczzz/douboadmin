@@ -10,7 +10,9 @@ const noSubtitlePrefix = "【画面文字限制】全程保持纯净的实拍画
 
 // RemakeCleanFrame is the existing automatic remake boilerplate. It is
 // not a user request and its length is already budgeted in RemakePrompt.
-const RemakeCleanFrame = "画面中不要出现字幕、水印和平台标识。"
+const RemakeCleanFrame = "不要新增水印和平台标识。"
+const legacyCleanFrame = "画面中不要出现字幕、水印和平台标识。"
+const removeCaptionLine = "移除原片叠加字幕，画面中不出现字幕。保留实景及包装文字。"
 
 // Match instructions rather than the word 字幕 by itself. One ordered scan
 // keeps 不要添加字幕 from also being read as 添加字幕 and lets a later change win.
@@ -21,7 +23,7 @@ const (
 		`(?:添加|带有|带|加上|加|出现|显示|生成|保留|输出|叠加|配上|配|有|插入|制作|打上|出|渲染|上)?` + subtitleTarget +
 		`|(?:去掉|去除|移除|删除|取消|关闭|清除|去)(?:原片|原视频|视频|画面)?(?:中|里|上)?(?:已有|自带)?的?` + subtitleTarget +
 		`|无字幕|字幕(?:全部|都)?(?:关闭|关掉|去掉|去除|移除|取消|不要了|不要显示|不要添加|不要出现|不显示|不添加|不要(?:[，。！,.!]|$))`
-	withSubtitle = `(?:不要去掉|不要去除|不要删除|不要移除|不要取消|不要关闭|保留|需要|加上|添加|生成|显示|开启|改成有|改为有|加|要)` + subtitleTarget
+	withSubtitle = `(?:不(?:用|要|必|需要|想)?|别|无需)(?:移除|去掉|去除|删除|清除)(?:原片|原视频|视频)?(?:中|里|上)?(?:已有|自带|叠加)?的?` + subtitleTarget + `|(?:保留|保持)(?:原片|原视频|视频)(?:的|中|里|上)?` + subtitleTarget + `|(?:不要去掉|不要去除|不要删除|不要移除|不要取消|不要关闭|保留|需要|加上|添加|生成|显示|开启|改成有|改为有|加|要)` + subtitleTarget
 )
 
 var (
@@ -78,9 +80,52 @@ func PrepareVideoPrompt(in *JobInput) {
 	if in.Kind != "video" {
 		return
 	}
-	if in.Feature == "remake" && strings.Contains(in.Prompt, RemakeCleanFrame) &&
-		!strings.Contains(in.Prompt, noSubtitlePrefix) && subtitlePreference(strings.Replace(in.Prompt, RemakeCleanFrame, "", 1)) >= 0 {
+	// The opt-in line already contains the full edit instruction. Keep it
+	// exactly as reviewed, including at the model's prompt length limit.
+	if strings.HasSuffix(strings.TrimSpace(in.Prompt), removeCaptionLine) {
+		return
+	}
+	if in.Feature == "remake" && strings.Contains(in.Prompt, legacyCleanFrame) &&
+		!strings.Contains(in.Prompt, noSubtitlePrefix) && subtitlePreference(strings.Replace(in.Prompt, legacyCleanFrame, "", 1)) >= 0 {
 		return
 	}
 	in.Prompt = videoPrompt(in.Prompt, "")
+}
+
+// Only resolve short replies when a video plan is active.
+func (m AgentMemory) SubtitleReply(q string) string {
+	if m.Active().Kind != "video" {
+		return q
+	}
+	switch strings.Trim(strings.TrimSpace(q), "。！!") {
+	case "移除", "去掉", "去除":
+		return "移除字幕"
+	case "不移除", "不用移除", "不要移除", "不去掉", "保留字幕", "不移除字幕":
+		return "保留字幕"
+	}
+	return q
+}
+
+// Generated edit plans occasionally copy the previous automatic removal rule.
+// Keep spoken lines intact and remove only standalone subtitle instructions.
+var (
+	quotedOrClause  = regexp.MustCompile(`“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"|[^“「『"，。；\n]+[。；，]?`)
+	removalSentence = regexp.MustCompile(`^(?:画面中)?(?:不出现字幕|不要字幕|无字幕|(?:去掉|移除|删除|去除)(?:原片|原视频)?(?:叠加|已有)?的?字幕|不显示字幕|不要出现字幕、水印和平台标识)[。；，]?$`)
+)
+
+func agentSubtitleText(visual, request string) string {
+	choice := subtitlePreference(request)
+	if choice < 0 || choice == 0 && strings.Contains(visual, noSubtitlePrefix) {
+		return videoPrompt(visual, request)
+	}
+	if choice > 0 {
+		visual = strings.ReplaceAll(visual, noSubtitlePrefix+"\n", "")
+	}
+	visual = quotedOrClause.ReplaceAllStringFunc(visual, func(part string) string {
+		if removalSentence.MatchString(strings.TrimSpace(part)) {
+			return ""
+		}
+		return part
+	})
+	return videoPrompt(visual, request)
 }

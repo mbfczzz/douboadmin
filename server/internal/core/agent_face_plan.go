@@ -84,7 +84,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual = completeNumberedScenes(plan)
 		}
-		full := videoPrompt(visual, unmarked(question))
+		full := agentSubtitleText(visual, unmarked(question))
 		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
 			return reply
 		}

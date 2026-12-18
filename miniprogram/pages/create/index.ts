@@ -1,3 +1,5 @@
+import { removing, subtitleText } from "../../services/video-subtitles";
+import { modes, editors } from "./video-edit";
 import { reviewHandlers } from "../../utils/plan-review";
 import { showArt } from "../../utils/ui-art";
 import { queue, startTaskCount, stopTaskCount } from "../../services/task-count";
@@ -59,11 +61,15 @@ Page({
     const draft = wx.getStorageSync("edit-draft") as Input & { original?: Record<string, string> };
     if (draft) {
       wx.removeStorageSync("edit-draft");
+      const prompt = draft.kind === "video" && draft.feature === "remake" && !removing(draft.prompt || "")
+        ? subtitleText(draft.prompt || "", false) : draft.prompt;
       this.setData({
+        removeCaptions: removing(prompt || ""),
+        manualEdit: draft.mode === "video_edit",
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),
-        ...restorePlanSource(draft),
-        prompt: draft.prompt,
+        ...restorePlanSource(draft.feature === "remake" && draft.mode === "video_edit" ? {} : draft),
+        prompt,
         hasPrompt: !!draft.prompt?.trim(),
         model: draft.model || "",
         quality: draft.quality || "",
@@ -111,6 +117,7 @@ Page({
     this.refreshParameters();
   },
   refreshParameters() {
+    if (this.data.manualEdit) return void this.loadModels();
     const model = selectedModel(this);
     if (model) this.setData(resolutionSettings(model, this.data));
     updateEstimate(this);
@@ -124,7 +131,7 @@ Page({
     const listed = this.data.availableModels as ModelChoice[];
     const cold = !listed.length && !this.data.resolutionChosen && !this.data.qualityChosen;
     const switched = listed.length > 0 && !listed.some((m) => m.kind === this.data.kind);
-    const known = (cold || switched) && peekConfig(10 * 60 * 1000);
+    const known = !this.data.manualEdit && (cold || switched) && peekConfig(10 * 60 * 1000);
     const pick = (list: ModelChoice[]) => list.find((m) => m.id === this.data.model) || featureModel(list, this.data.feature) || list[0];
     if (known) {
       const first = modelChoices(known.models, this.data.kind, this.data.feature);
@@ -133,7 +140,7 @@ Page({
       this.setData(scriptOptions(known.models));
     }
     this.setData({
-      modelsLoading: !this.data.availableModels.some((m: ModelChoice) => m.kind === this.data.kind),
+      modelsLoading: this.data.manualEdit || !this.data.availableModels.some((m: ModelChoice) => m.kind === this.data.kind),
       modelError: "",
     });
     if (this.data.modelsLoading || switched) updateEstimate(this); // a switch prices the new model at once
@@ -142,7 +149,8 @@ Page({
       const c = await loadConfig(true);
       if (version !== this.modelVersion) return;
       this.setData(scriptOptions(c.models));
-      const available = modelChoices(c.models, this.data.kind, this.data.feature);
+      const available = this.data.manualEdit ? await editors(c.models, this.data.assets) : modelChoices(c.models, this.data.kind, this.data.feature);
+      if (version !== this.modelVersion) return;
       if (available.length) {
         const m = pick(available);
         // Unchanged catalog: skip re-sending the model list to the view.
@@ -152,10 +160,10 @@ Page({
           modelIndex: available.indexOf(m),
           ...editorSettings(m, this.data),
         });
-      } else this.setData(NO_MODELS);
+      } else this.setData({ ...NO_MODELS, ...(this.data.manualEdit ? { modelError: "暂无符合当前素材的编辑模型" } : {}) });
     } catch (e) {
       if (version === this.modelVersion)
-        this.setData({ modelError: "模型加载失败，请点击重试" });
+        this.setData({ ...(this.data.manualEdit ? NO_MODELS : {}), modelError: this.data.manualEdit ? (e as Error).message || "编辑能力读取失败，请重试" : "模型加载失败，请点击重试" });
     } finally {
       if (version === this.modelVersion && !this.destroyed) {
         this.setData({ modelsLoading: false });
@@ -163,23 +171,11 @@ Page({
       }
     }
   },
-  mode(e: WechatMiniprogram.TouchEvent) {
-    if (this.data.uploading || this.data.restoring || this.data.busy) return;
-    const kind = e.currentTarget.dataset.kind;
-    if (kind === this.data.kind) return;
-    this.setData({
-      kind,
-      sessionId: "",
-      maxPromptChars: defaultPromptChars(kind),
-      showModels: false,
-      resolution: "",
-      ratio: kind === "image" ? "1:1" : "9:16",
-    });
-    void this.loadModels();
-  },
+  ...modes,
   input(e: WechatMiniprogram.Input) {
     this.setData({
       prompt: e.detail.value,
+      removeCaptions: removing(e.detail.value),
       hasPrompt: !!e.detail.value.trim(),
       ...(!e.detail.value.trim() ? { sessionId: "" } : {}),
     });
@@ -236,7 +232,7 @@ Page({
       });
   },
   selectModel(e: WechatMiniprogram.TouchEvent) {
-    if (this.data.uploading || this.data.restoring || this.data.busy) return;
+    if (this.data.uploading || this.data.restoring || this.data.busy || this.data.modelsLoading) return;
     const m = this.data.availableModels.find(
       (m: ModelChoice) => m.id === e.currentTarget.dataset.id,
     );

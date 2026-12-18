@@ -62,8 +62,10 @@ const highest = (values: string[], order: string[]) => order.map((key) => matchi
 
 // The create editor's settings for a model: the length the user set (the
 // slider, a draft, the prompt's, a case's) is kept, else the model's default.
-export function editorSettings(model: ModelChoice, data: Parameters<typeof modelSettings>[1] & { durationChosen?: boolean }) {
-  return modelSettings(model, { ...data, duration: data.durationChosen ? data.duration : 0 });
+export function editorSettings(model: ModelChoice, data: Parameters<typeof modelSettings>[1] & { durationChosen?: boolean; manualEdit?: boolean }) {
+  const settings = modelSettings(model, { ...data, duration: data.durationChosen ? data.duration : 0 });
+  if (data.manualEdit) settings.allowVideo = !data.assets?.some(a => a.data.type.startsWith("video/"));
+  return settings;
 }
 
 export function modelSettings(

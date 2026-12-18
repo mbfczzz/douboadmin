@@ -75,7 +75,7 @@ func declinesRemake(question string) bool {
 // An ordinary revision of a reference remake must not turn it into an edit.
 // Keep this decision identical in the provider instructions and plan validation.
 func (m AgentMemory) VideoQuestion(pinned []string, text string) string {
-	q := AgentSkillQuestion(pinned, text)
+	q := AgentSkillQuestion(pinned, m.SubtitleReply(text))
 	w := m.Active()
 	if q != text || w.Kind != "video" || w.Edit != "" || m.WithoutVideo || len(m.ofKind("视频")) != 1 {
 		return q
@@ -95,7 +95,7 @@ func AgentRemakeEdit(question string, hasVideo bool) bool {
 	if !hasVideo || storyboardOnly(question) || AgentTextOnly(question) {
 		return false
 	}
-	remake := !declinesRemake(question) &&
+	remake := AgentEditing(question) || !declinesRemake(question) &&
 		(AgentReferenceRemake(question) || explicitVideoEdit(question) ||
 			containsAny(question, "保留原片动作", "保留原视频动作", "按原片动作", "按原片运镜"))
 	// After "脸没换" a replacement alone is not asked to use the original

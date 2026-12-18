@@ -23,7 +23,7 @@ func TestVideoSubtitlePreference(t *testing.T) {
 		}
 	}
 	for _, text := range []string{
-		"拍一段街景", "不要水印", "保留字幕", "请添加中文字幕", "不要删除字幕", "不要去掉字幕",
+		"拍一段街景", "不要水印", "保留字幕", "请添加中文字幕", "不移除字幕", "不用移除原片字幕", "不要移除原视频中的字幕", "保留原片字幕", "不要删除字幕", "不要去掉字幕",
 		"字幕不要太大", "不要字幕特效", "不要字幕挡住人物", "不要字幕，改成添加双语字幕",
 		"原视频有字幕", "口播：“不要字幕”", "她说“不要添加字幕”", "字幕为白色", "不要加背景音乐，保留字幕",
 		"台词： “不要字幕”", "不要去除字幕", "开头不要字幕，结尾加字幕",
@@ -84,5 +84,59 @@ func TestAgentNoSubtitlesBeforeEditAndFaceBindings(t *testing.T) {
 	image := "```plan\n" + `{"kind":"image","prompt":"街景"}` + "\n```"
 	if PrepareAgentVideoPlan(image, "不要字幕", nil) != image {
 		t.Fatal("image plan changed")
+	}
+}
+
+func TestOptionalRemovalKeepsReviewedText(t *testing.T) {
+	for _, prompt := range []string{"编辑@视频1。" + RemakeCleanFrame, "参考@视频1。" + legacyCleanFrame, "编辑@视频1。\n" + removeCaptionLine} {
+		in := JobInput{Kind: "video", Feature: "remake", Prompt: prompt}
+		PrepareVideoPrompt(&in)
+		PrepareVideoPrompt(&in)
+		if in.Prompt != prompt {
+			t.Fatal(in.Prompt)
+		}
+	}
+	if subtitlePreference("不移除字幕") != 1 || subtitlePreference("移除字幕") != -1 {
+		t.Fatal("subtitle choice reversed")
+	}
+}
+
+func TestSubtitleAnswersOnlyFollowVideo(t *testing.T) {
+	m := AgentMemory{Draft: MemoryWork{Kind: "video", JobID: "v", Edit: "视频1", EditMode: true}}
+	for _, tc := range []struct {
+		answer string
+		choice int
+	}{{"移除", -1}, {"不移除", 1}, {"移除字幕", -1}, {"不要移除字幕", 1}} {
+		if !m.follows(tc.answer) {
+			t.Fatal(tc)
+		}
+		m.updateRules(tc.answer)
+		if m.Subtitle != tc.choice {
+			t.Fatal(tc, m.Subtitle)
+		}
+	}
+	if (AgentMemory{}).SubtitleReply("移除") != "移除" {
+		t.Fatal("unrelated removal")
+	}
+}
+
+func TestAgentDoesNotInventSubtitleRemoval(t *testing.T) {
+	for _, q := range []string{"编辑视频1", "不要移除字幕"} {
+		got := agentSubtitleText("编辑视频1。移除原片叠加字幕，保留原声。她说“不要字幕”。", q)
+		if got != "编辑视频1。保留原声。她说“不要字幕”。" {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestSubtitleOptOutHandlesAdjacentRulesAndQuotedSpeech(t *testing.T) {
+	prompt := "编辑@视频1。移除原片字幕。不要字幕。她说“台词，去掉字幕。继续。”"
+	want := "编辑@视频1。她说“台词，去掉字幕。继续。”"
+	got := agentSubtitleText(noSubtitlePrefix+"\n"+prompt, "不移除字幕")
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if subtitlePreference("不要去掉原视频已有的字幕") != 1 {
+		t.Fatal("keep incorrectly parsed")
 	}
 }

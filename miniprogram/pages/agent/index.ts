@@ -107,6 +107,8 @@ Page({
     planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
     planModels: [] as { id: string; label: string }[], // models that fit it (model-picker)
     planModel: "",
+    manualPlan: "",
+    subtitlePick: { id: "", remove: false },
     expanded: {} as Record<string, boolean>, // earlier plans opened to their full card
     attached: [] as Labelled[], // go with the message being written only
     editing: "", // the sent turn being edited (its job id), asked again on send

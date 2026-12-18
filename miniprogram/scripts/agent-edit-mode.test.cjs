@@ -14,7 +14,8 @@ const footage = (id) => [
   { id: "girl", data: { type: "image/jpeg", size: 1000, url: "/girl.jpg" } },
   { id, data: { type: "video/mp4", size: 2000, url: "/" + id + ".mp4", duration: 9.02 } },
 ];
-let materials = footage("src");
+let materials;
+test.beforeEach(() => { materials = footage("src"); });
 const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, ratio: "9:16", resolution: "720p", prompt: "编辑@视频1，把女主的脸换成@图片1，其余保持原片", shots: [], editVideo: "视频1", faceSwap: true, ...more });
 const options = { seconds: 10, models: { editor: 2 }, resolutions: { editor: ["720p"] } };
 
@@ -128,4 +129,80 @@ test("the confirm dialog says the frame follows the original", () => {
   const { generationDetails } = harness().service("../services/generation-confirm");
   const rows = generationDetails({ kind: "video", model: "editor", mode: "video_edit", duration: 10, resolution: "720p", ratio: "", assets: [] }, models).rows;
   assert.equal(rows.find((r) => r.label === "比例").value, "跟随原片");
+});
+
+test("manual mode limits a regular video plan to editors, automatic selection still works",async()=>{
+  const {h,quoted,submitted}=await setup();
+  const page=h.page("agent");
+  page.setData({session:{id:"session"},materials,messages:[{id:"reply",latest:true,plan:plan({editVideo:undefined})}]});
+  await page.priceLatest();
+  await page.toggleManual();
+  assert.deepEqual(Array.from(page.data.planModels,m=>m.id),["editor"]);
+  assert.equal(quoted.at(-1).mode,"video_edit");
+  page.load=async()=>{};
+  page.poll=()=>{};
+  h.api.submitInput=async(input)=>{submitted.push(input);return {id:"j",input}};
+  await page.generatePlan({currentTarget:{dataset:{id:"reply"}}});
+  assert.equal(submitted.at(-1).mode,"video_edit");
+  await page.toggleManual();
+  assert.ok(page.data.planModels.some(m=>m.id==="plain"));
+  assert.notEqual(quoted.at(-1).mode,"video_edit");
+});
+
+test("manual edit never submits an ordinary model when the source is unsupported",async()=>{
+  const {h,quoted}=await setup({seconds:10,models:{}});
+  const page=h.page("agent");
+  page.setData({session:{id:"s"},materials,messages:[{id:"r",latest:true,plan:plan()}]});
+  await page.toggleManual();
+  assert.equal(page.data.planModels.length,0);
+  assert.equal(quoted.length,0);
+  assert.match(page.data.planPrice.note,/暂无可用的编辑模型/);
+});
+
+test("Agent subtitle choice applies to quote, review and submission for one plan",async()=>{
+ const {h,quoted,submitted}=await setup();
+ const page=h.page("agent");
+ const msg={id:"sub",plan:plan(),latest:true,role:"assistant"};
+ page.setData({session:{id:"s"},materials,messages:[msg]});
+ await page.priceLatest();
+ const before=quoted.at(-1).prompt;
+ assert.equal(page.data.removeCaptions,false);
+ await page.toggleSubtitles({detail:{value:true}});
+ assert.match(quoted.at(-1).prompt,/不出现字幕/);
+ await page.toggleSubtitles({detail:{value:false}});
+ assert.equal(quoted.at(-1).prompt,before);
+ await page.toggleSubtitles({detail:{value:true}});
+ page.load=async()=>{};
+ page.poll=()=>{};
+ h.api.submitInput=async input=>{submitted.push(input);return {id:"j",input}};
+ await page.generatePlan({currentTarget:{dataset:{id:"sub"}}});
+ assert.equal(submitted.at(-1).prompt,quoted.at(-1).prompt);
+ assert.equal(submitted.at(-1).mode,"video_edit");
+ page.setData({messages:[{...msg,id:"next"}]});
+ await page.priceLatest();
+ assert.equal(page.data.removeCaptions,false);
+ assert.equal(quoted.at(-1).prompt,before);
+});
+
+test("fine-tuning uses the quoted mode, project and reviewed subtitle choice", async () => {
+  const { h, quoted } = await setup();
+  const agent = h.page("agent");
+  agent.setData({ session: { id: "project" }, materials, messages: [{id:"fine",latest:true,plan:plan()}] });
+  await agent.priceLatest();
+  await agent.toggleSubtitles({detail:{value:true}});
+  const tap = {currentTarget:{dataset:{id:"fine"}}};
+  agent.use(tap);
+  const draft = h.storage.get("edit-draft");
+  assert.equal(draft.mode,"video_edit");
+  assert.equal(draft.prompt,quoted.at(-1).prompt);
+  const editor = h.page("create");
+  editor.restoreAssets = () => editor.setData({assets:materials});
+  editor.loadModels = async () => {};
+  editor.onShow();
+  assert.equal(editor.data.manualEdit,true);
+  assert.equal(editor.data.removeCaptions,true);
+  const input = h.service("../pages/create/input").creationInput(editor.data,models[1]);
+  assert.equal(input.sessionId,"project");
+  assert.equal(input.feature,undefined);
+  assert.deepEqual(Array.from(input.assets),["src","girl"]);
 });

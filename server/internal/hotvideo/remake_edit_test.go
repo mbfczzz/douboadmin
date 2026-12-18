@@ -104,3 +104,11 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 		t.Fatal(product, err)
 	}
 }
+
+func TestEditIdentityAcrossShots(t *testing.T) {
+	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "穿搭女生", Kind: "person"}}, Shots: []vision.Shot{{Start: 1, End: 3.5, Scene: "【穿搭女生】转身", Speech: "不要复制台词"}, {Start: 4, End: 6, Scene: "路人"}}}
+	text, err := EditPrompt(b, 1, 1000, []Swap{{Name: "穿搭女生", Picture: 1}})
+	if err != nil || strings.Contains(text, "字幕") || !strings.Contains(text, "1–3.5秒") || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
+		t.Fatal(text, err)
+	}
+}

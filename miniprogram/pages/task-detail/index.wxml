@@ -109,6 +109,10 @@
             value="{{remakePrompt}}" bindinput="editRemakePrompt" maxlength="{{-1}}" cursor-spacing="72"
             disabled="{{busy||rebreaking||swapUploading>=0}}" placeholder="输入复刻提示词，使用 @视频1 指代原片" aria-label="编辑复刻提示词" />
           <view class="draft-meta">
+            <text>移除字幕</text>
+            <switch class="subtitle-switch" color="#00c8dc" checked="{{removeCaptions}}" disabled="{{!remakePrompt||busy||rebreaking||swapUploading>=0}}" bindchange="toggleCaptions" aria-label="移除字幕" />
+          </view>
+          <view class="draft-meta">
             <text wx:if="{{remakeCount>90}}" class="remake-edit" bindtap="expandRemake" aria-role="button">{{draftFolded?'展开编辑':'收起'}}</text>
             <text wx:else>可直接修改</text>
             <text class="{{remakeCount>remakeLimit?'draft-error':''}}">{{remakeCount}} / {{remakeLimit}}</text>
@@ -147,6 +151,7 @@
       <view wx:else class="prompt-card">
         <view class="prompt-head">
           <text>{{job.input.mix.subtitles?'字幕文案':job.input.purpose==='remake'?'原视频':'提示词'}}<text wx:if="{{job.input.prompt}}" class="prompt-size"> · {{job.input.prompt.length}} 字</text></text>
+          <view wx:if="{{job.input.kind==='video'&&job.input.prompt&&!job.deleted}}" class="prompt-copy" bindtap="edit" aria-role="button">编辑提示词</view>
           <view wx:if="{{job.input.prompt}}" class="prompt-copy" bindtap="copyPrompt" hover-class="act-pressed" aria-role="button" aria-label="复制提示词"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制</text></view>
         </view>
         <view class="full-prompt {{job.input.prompt.length>100&&!promptOpen?'folded':''}}"

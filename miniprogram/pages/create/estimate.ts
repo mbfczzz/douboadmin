@@ -24,6 +24,11 @@ export function updateEstimate(page: Editor, force = false) {
   if (!page.visible || page.destroyed) return;
   const owner = sessionToken();
   const data = page.data;
+  if (data.manualEdit && !data.assets.some(a => a.isVideo)) {
+    cancelEstimate(page, true);
+    page.setData({quoteText:"请先添加原视频",quoteMode:"",quoteRate:""});
+    return;
+  }
   if (
     !owner ||
     data.modelsLoading ||

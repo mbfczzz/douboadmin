@@ -21,15 +21,25 @@ const editMark = "（编辑原片）"
 // how many videos the project has.
 func (m AgentMemory) EditTurn(question, text string, editors, videos []string, count int) string {
 	question = strings.ReplaceAll(question, editMark, "") // typed by a user, it means nothing
-	if len(editors) == 0 || len(videos) == 0 || AgentTextOnly(question) || storyboardOnly(question) || declinesRemake(question) ||
-		reportedFaceMiss(question) || declinedEdit.MatchString(question) ||
-		containsAny(question, "参考复刻", "参考模式", "重新拍", "重拍", "重新生成", "重新做", "重做", "不要编辑", "不用编辑", "不编辑",
-			"音频", "音乐", "配乐", "配音", "旁白") || containsAny(m.Brief, "参考复刻", "参考模式") {
+	if len(editors) == 0 || len(videos) == 0 || excludesVideoEdit(text) || containsAny(m.Brief, "参考复刻", "参考模式") {
+		return question
+	}
+	if m.EditAdvice(text, editors, videos, count) {
+		if !AgentTextOnly(question) {
+			return "只分析：" + unmarked(text)
+		}
+		return question
+	}
+	swap := m.swapRequest(text)
+	if swap && analysisContext(text) && !onlyAdvice(text) && !swapQuestion(text) && question == "只分析："+text {
+		question = text
+	}
+	if AgentTextOnly(question) || onlyAdvice(text) || swapQuestion(text) && !wantsCard(requestLead(text)) {
 		return question
 	}
 	w := m.Active()
 	follow := w.EditMode && w.Kind == "video" && m.follows(text)
-	if !follow && !AgentFaceIntent(question, true) && !replacesWithMaterial(question) {
+	if !follow && !swap {
 		return question
 	}
 	target := videoMentions(question)
@@ -45,7 +55,7 @@ func (m AgentMemory) EditTurn(question, text string, editors, videos []string, c
 	if len(target) != 1 || !slices.Contains(videos, target[0]) {
 		return question
 	}
-	return question + editMark
+	return unmarked(question) + editMark
 }
 
 // AgentEditing: the turn was marked for 编辑模式.
@@ -57,6 +67,6 @@ func unmarked(question string) string { return strings.ReplaceAll(question, edit
 // AgentEditGuide tells the model to write an edit and recommend the mode
 // and its models in its reply (确认生成 picks one of them first).
 func AgentEditGuide(editors []string) string {
-	return "\n【本轮编辑模式】用户要替换视频里的人物或物品。本项目的视频可以用编辑模式：直接在原片上修改，原片的动作、机位、构图和节奏保持不变，换人更稳定。方案用“编辑”加实际 @视频编号开头，并把这个视频填入 editVideo，只写清要换的对象和对应图片，其余保持原片。正文里用一句话告诉用户：这次采用编辑模式，推荐使用支持编辑的模型（" +
-		strings.Join(editors, "、") + "），确认生成时已默认选中；视频时长和画幅跟随原片。不要承诺一定成功。"
+	return "\n【本轮编辑模式】用户要替换原片里的主体或画面元素。要求先分析时，先结合画面指出替换对象和镜头，再推荐编辑模式。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。方案用“编辑”加实际 @视频编号开头，并把这个视频填入 editVideo，写清要换的对象和对应图片，其余保持原片。未指定时保留原字幕，不主动写去字幕指令，方案卡会询问用户。正文里用一句话告诉用户：推荐使用编辑模式，可选模型（" +
+		strings.Join(editors, "、") + "）。尽量保留未要求修改的动作、机位和节奏，不承诺一定成功。"
 }
