@@ -21,7 +21,7 @@ func TestVideoEditorsRespectManagedRestrictions(t *testing.T) {
 	}))
 	defer s.Close()
 	editors, err := New(s.URL, "fixture").VideoEditors(t.Context())
-	if err != nil || len(editors) != 3 || editors["noimage"].Images != 0 {
+	if err != nil || len(editors) != 4 || editors["reference-only"] == nil || editors["noedit"] != nil || editors["noimage"].Images != 0 {
 		t.Fatal(editors, err)
 	}
 	a, b := editors["a"], editors["b"]
@@ -32,5 +32,20 @@ func TestVideoEditorsRespectManagedRestrictions(t *testing.T) {
 	if b.Images != 2 || !b.SupportsLength(12, 12) || b.SupportsLength(13, 13) || b.SupportsLength(2, 2) ||
 		!b.SupportsResolution("1080p") || b.SupportsResolution("720p") {
 		t.Fatal(b)
+	}
+}
+
+func TestEditOnlyCatalogPreservesOriginalAndReplacement(t *testing.T) {
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[{"id":"happywan-edit","modality":"video","params_schema":{"modes":["video_edit"],"duration":["4s","45s"],"ref_limits":{"image":50,"video":1,"audio":0}}}]`))
+	}))
+	defer s.Close()
+	rows, err := New(s.URL, "fixture").Catalog(t.Context())
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	m := rows[0].Effective()
+	if len(m.ReferenceTypes) != 2 || m.ReferenceTypes[1] != "video" || len(m.Modes) != 1 || m.Modes[0] != "video_edit" {
+		t.Fatal(m)
 	}
 }

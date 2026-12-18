@@ -120,7 +120,7 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 		}
 		// 全能参考 takes images as well as video and audio, even when the model
 		// lists no i2v mode (e.g. Seedance S10: only t2v + omni_ref).
-		if r.Modality == "video" && slices.Contains(schema.Modes, "omni_ref") {
+		if r.Modality == "video" && (slices.Contains(schema.Modes, "omni_ref") || slices.Contains(schema.Modes, core.VideoEdit)) {
 			for _, typ := range []string{"image", "video", "audio"} {
 				limit, limited := schema.RefLimit(typ)
 				if (!limited || limit > 0) && !slices.Contains(refs, typ) {

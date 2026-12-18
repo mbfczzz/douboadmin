@@ -13,6 +13,12 @@ func TestRefVideoSeconds(t *testing.T) {
 		{Model{Name: "Seedance 2.5", Key: "seedance-2.5"}, 30},
 		{Model{Name: "Seedance 2.0"}, 15},
 		{Model{Name: "Kling 2.5"}, 15},
+		{Model{Key: "happywan"}, 15},
+		{Model{Key: "happywan-prime"}, 15},
+		{Model{Key: "happywan-edit"}, 45},
+		{Model{Key: "happywan-prime-edit"}, 45},
+		{Model{Key: "seedance-2.5-edit"}, 30},
+		{Model{Key: "happywan-edit", Settings: ModelSettings{RefLimits: map[string]float64{"omniRef.videoSeconds": 12}}}, 12},
 		{Model{Name: "Sd 2.5", Settings: ModelSettings{RefLimits: map[string]float64{"omniRef.videoSeconds": 10}}}, 10},
 	} {
 		if got := RefVideoSeconds(tc.m); got != tc.want {

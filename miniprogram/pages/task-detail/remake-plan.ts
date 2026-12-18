@@ -28,7 +28,7 @@ const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row
 const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
 const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
-export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "" : "remake")
+export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "video_edit" : "remake")
   .filter(m => (!edit || m.settings?.remakeVideoEditEnabled === true) && // as the server: on only when set
     !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
 

@@ -52,9 +52,9 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 				return
 			}
 			_, _ = w.Write([]byte(`{"data":[
-				{"id":"sd","modality":"video","params_schema":{"video_edit":true,"native_video_edit":true,"modes":["omni_ref"],"duration":["4s","15s"],"ref_limits":{"image":2}},
+				{"id":"sd","modality":"video","params_schema":{"video_edit":true,"modes":["omni_ref"],"duration":["4s","15s"],"ref_limits":{"image":2}},
 				 "managed_constraints":{"maxPromptChars":500,"refLimits":{"omniRef.imageSizeMB":1}}},
-				{"id":"regular","modality":"video","params_schema":{"video_edit":true,"modes":["omni_ref"]}}
+				{"id":"regular","modality":"video","params_schema":{"video_edit":false,"modes":["omni_ref"]}}
 			]}`))
 		case "POST /managed/openapi/v1/generations":
 			submissions.Add(1)
@@ -255,7 +255,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	if _, err = p.Generate(ctx, job); !errors.Is(err, provider.ErrPending) {
 		t.Fatal(err)
 	}
-	if submissions.Load() != 1 || sent["mode"] != "video_edit" || sent["native_edit_only"] != true ||
+	if submissions.Load() != 1 || sent["mode"] != "video_edit" || sent["native_edit_only"] != nil ||
 		sent["ratio"] != nil || sent["duration"] != nil || sent["model"] != "sd" ||
 		!reflect.DeepEqual(sent["video_urls"], []any{"https://cdn.test/source.mp4"}) ||
 		!reflect.DeepEqual(sent["image_urls"], []any{"https://cdn.test/cup.jpg", "https://cdn.test/girl.jpg"}) {

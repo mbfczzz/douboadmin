@@ -68,6 +68,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	// video providers. Never truncate the description or its references.
 	mode := core.NormalizeGenerationMode(in.Mode)
 	edit := mode == core.VideoEdit
+	if !edit && in.Kind == "video" && len(m.Modes) == 1 && m.Modes[0] == core.VideoEdit {
+		return fmt.Errorf("该模型仅支持视频编辑，请切换至编辑模式")
+	}
 	if in.Kind == "video" && in.Feature == "remake" && !edit &&
 		m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference {
 		return fmt.Errorf("该模型未开放参考复刻，请重新选择模型")
@@ -170,7 +173,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		(len(m.Modes) == 0 || slices.Contains(m.Modes, "omni_ref")) && validateModelReferences(m, "omni_ref", counts, nil) == nil {
 		mode = "omni_ref"
 	}
-	if in.Kind != "chat" && len(m.Modes) > 0 && !slices.Contains(m.Modes, mode) {
+	if in.Kind != "chat" && len(m.Modes) > 0 && !slices.Contains(m.Modes, mode) && !(edit && slices.Contains(m.Modes, core.VideoEdit)) {
 		return fmt.Errorf("此模型不支持当前参考素材的生成方式")
 	}
 	if (mode == "i2v" && (counts["image"] != 1 || len(in.Assets) != 1)) || (mode == "keyframe" && (counts["image"] != 2 || len(in.Assets) != 2)) || (slices.Contains([]string{"i2i", "omni_ref"}, mode) && len(in.Assets) == 0) {

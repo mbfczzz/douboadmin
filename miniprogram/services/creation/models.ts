@@ -8,11 +8,15 @@ export function modelChoices(models: Model[], kind: string, feature = ""): Model
   return models
     .filter((model) =>
       model.kind === kind &&
+      (kind !== "video" || feature === "video_edit" || model.modes?.length !== 1 || model.modes[0] !== "video_edit") &&
       (feature !== "remake" || model.settings?.remakeReferenceEnabled !== false && referenceSettings(model).allowVideo) &&
       (kind === "chat" || !/^(ark|deepseek):/.test(model.key || "")),
     )
     .map((model) => ({
       ...model,
+      // Reuse reference validation only in the edit picker. Submission still requires video_edit.
+      ...(feature === "video_edit" && model.modes?.includes("video_edit") && !model.modes.includes("omni_ref")
+        ? { modes: [...model.modes, "omni_ref"] } : {}),
       icon: model.icon && !/^(https?:|\/)/i.test(model.icon) ? model.icon : "",
       label: model.name,
       description: model.settings?.description || "",

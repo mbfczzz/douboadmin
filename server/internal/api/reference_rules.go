@@ -13,6 +13,9 @@ func publicReferenceRules(m core.Model) map[string]map[string]core.ReferenceRule
 	_ = json.Unmarshal(m.ParamsSchema, &schema)
 	out := map[string]map[string]core.ReferenceRule{}
 	for _, mode := range m.Modes {
+		if mode == core.VideoEdit {
+			mode = "omni_ref" // Shared reference limits only, not permission for ordinary generation.
+		}
 		if mode != "i2i" && mode != "i2v" && mode != "keyframe" && mode != "omni_ref" {
 			continue
 		}

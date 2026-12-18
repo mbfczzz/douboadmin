@@ -18,14 +18,14 @@ let materials = footage("src");
 const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, ratio: "9:16", resolution: "720p", prompt: "编辑@视频1，把女主的脸换成@图片1，其余保持原片", shots: [], editVideo: "视频1", faceSwap: true, ...more });
 const options = { seconds: 10, models: { editor: 2 }, resolutions: { editor: ["720p"] } };
 
-async function setup(edit = options) {
+async function setup(edit = options, catalog = models) {
   const h = harness();
   await h.api.signIn();
   const quoted = [], submitted = [];
   h.wx.request = (o) => {
     const path = o.url.split("/api")[1];
     const ok = (data) => o.success({ statusCode: 200, data });
-    if (path === "/config") return ok({ models });
+    if (path === "/config") return ok({ models: catalog });
     if (path === "/agent/edit-options/" + materials[1].id) return edit ? ok(edit) : o.success({ statusCode: 404, data: { error: "not found" } });
     if (path === "/jobs/quote") return quoted.push(o.data), ok({ units: 600, billingEnabled: true });
     if (path === "/jobs" && o.method === "POST") return submitted.push(o.data), ok({ id: "job1", status: "queued", input: o.data });
@@ -34,6 +34,28 @@ async function setup(edit = options) {
   h.wx.showModal = (o) => o.success?.({ confirm: true });
   return { h, quoted, submitted };
 }
+
+test("a 45s original can use an edit-only HappyWan card without a regular model", async () => {
+  const id = "happywan-prime-edit";
+  const card = { ...video(id), modes: ["video_edit"], durations: [4, 15, 45], ratios: [],
+    referenceRules: { omni_ref: { ...refs.omni_ref, video: { ...refs.omni_ref.video, maxSeconds: 45 } } } };
+  const previous = materials;
+  try {
+    materials = footage("original45");
+    materials[1].data.duration = 45;
+    const { h, quoted } = await setup({ seconds: 45, models: { [id]: 2 } }, [card]);
+    const page = h.page("agent");
+    page.setData({ session: { id: "project", data: { skill: "general" } }, materials,
+      messages: [{ id: "reply", role: "assistant", plan: plan(), latest: true }] });
+    await page.priceLatest();
+    assert.equal(page.data.planModel, id);
+    assert.equal(quoted.at(-1).mode, "video_edit");
+    assert.equal(quoted.at(-1).duration, 45);
+    assert.deepEqual([...quoted.at(-1).assets], ["original45", "girl"]);
+  } finally {
+    materials = previous;
+  }
+});
 
 test("the plan reads which video it edits", () => {
   const { splitReply } = harness().service("../utils/agent-plan");

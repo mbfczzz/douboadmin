@@ -40,11 +40,9 @@ func (c *Client) VideoEditors(ctx context.Context) (map[string]*VideoEditor, err
 	out := map[string]*VideoEditor{}
 	for _, row := range rows {
 		var flags struct {
-			Edit   bool `json:"video_edit"`
-			Native bool `json:"native_video_edit"`
+			Edit bool `json:"video_edit"`
 		}
-		// Older relays may translate video_edit to an ordinary reference request.
-		if row.Modality != "video" || json.Unmarshal(row.Schema, &flags) != nil || !flags.Edit || !flags.Native {
+		if row.Modality != "video" || json.Unmarshal(row.Schema, &flags) != nil || !flags.Edit {
 			continue
 		}
 		var schema Schema

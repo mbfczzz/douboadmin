@@ -53,6 +53,7 @@ export const modeLabels: Record<string, string> = {
   i2v: "图生视频",
   keyframe: "首尾帧",
   omni_ref: "全能参考",
+  video_edit: "视频编辑",
   agentic: "智能视频",
   t2a: "音乐生成",
   sfx: "音效生成",

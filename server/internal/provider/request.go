@@ -74,7 +74,6 @@ func Request(in core.JobInput, key string, assets []core.Reference) (string, map
 				return "", nil, fmt.Errorf("视频编辑需要一段原片")
 			}
 			// Managed measures the original. Duration is only for local pricing.
-			body["native_edit_only"] = true
 		} else {
 			put("ratio", in.Ratio)
 			if in.Duration > 0 {

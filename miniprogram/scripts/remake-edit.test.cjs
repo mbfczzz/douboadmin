@@ -256,3 +256,21 @@ test("a temporary capability outage can be retried without losing the hand-edite
   assert.equal(videos[0].prompt, text);
   assert.equal(videos[0].mode, "video_edit");
 });
+
+test("dedicated edit card takes the source without appearing in normal creation", async () => {
+  const { task, models, h, select, open, videos } = await setup(false, { seconds: 10, models: { dedicated: 2 } }, false);
+  const card = { ...models[0], id: "dedicated", modes: ["video_edit"], ratios: ["adaptive"] };
+  models.push(card);
+  const { modelChoices } = h.service("creation/models");
+  assert.equal(modelChoices(models, "video").some(m => m.id === card.id), false);
+  assert.equal(modelChoices(models, "video", "remake").some(m => m.id === card.id), false);
+  await task.loadRemakeModels();
+  await select("method", 1);
+  assert.equal(task.data.remakeModel, card.id);
+  await open();
+  await task.generateRemake();
+  assert.equal(videos[0].model, card.id);
+  assert.equal(videos[0].mode, "video_edit");
+  assert.deepEqual(Array.from(videos[0].assets), ["orig", "cup", "face"]);
+  assert.deepEqual(card.modes, ["video_edit"]);
+});

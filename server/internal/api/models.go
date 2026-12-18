@@ -70,7 +70,7 @@ func (a *Server) checkRemakeEditSetting(ctx context.Context, original core.Model
 	next.Settings = settings
 	next = next.Effective()
 	if !next.RemakeEditEnabled() || !slices.Contains(next.ReferenceTypes, "video") {
-		return errors.New("一键复刻视频编辑需要中转视频模型，并启用全能参考和参考视频")
+		return errors.New("视频编辑需要支持原片输入的中转模型，请检查生成模式和参考视频权限")
 	}
 	// Unrelated operations, including taking a model offline, must not
 	// depend on the current availability of Managed.
@@ -80,7 +80,7 @@ func (a *Server) checkRemakeEditSetting(ctx context.Context, original core.Model
 			return errors.New("暂时无法核实中转站的视频编辑能力，请稍后再试")
 		}
 		if cards[original.Key] == nil {
-			return errors.New("中转站未提供原生视频编辑能力，请核对线路和中转站版本")
+			return errors.New("中转站未开放视频编辑，请核对供应商线路的视频编辑开关")
 		}
 	}
 	return nil

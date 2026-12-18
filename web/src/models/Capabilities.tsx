@@ -113,6 +113,8 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
     video = m.kind === "video";
   if (!image && !video) return null;
   const acceptsVideo = acceptsRemake(m);
+  const editOnly = video && e.modes.length === 1 && e.modes[0] === "video_edit";
+  const acceptsEdit = acceptsVideo || (editOnly && m.referenceTypes.includes("video") && s.omniReferences?.video !== false);
   const reference = acceptsVideo && s.remakeReferenceEnabled !== false;
   const resolutionOptions = parameterOptions(
     image ? imageResolutions : videoResolutions,
@@ -137,9 +139,9 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
         />
       </Section>
       {video && (
-        <Section label="一键复刻与编辑模式" hint={!acceptsVideo ? "请先启用全能参考和参考视频。"
+        <Section label="一键复刻与编辑模式" hint={editOnly ? "编辑专用模型只接收视频编辑请求。开启前请先在中转站勾选编辑线路。" : !acceptsVideo ? "请先启用全能参考和参考视频。"
           : officialModel(m) ? "方舟直连模型仅支持参考复刻。"
-          : "小程序默认使用参考复刻。两项可独立设置，开启视频编辑时会核对中转站的原生编辑能力。视频编辑同时用于 Agent 编辑模式：用户要替换项目视频里的人物时，Agent 会推荐并默认选用开启了视频编辑的模型。"}>
+          : "小程序默认使用参考复刻。两项可独立设置，开启视频编辑时会核对中转站是否有已开启视频编辑的线路。视频编辑同时用于 Agent 编辑模式：用户要替换项目视频里的人物时，Agent 会推荐并默认选用开启了视频编辑的模型。"}>
           <div className="config-inline">
             <label className="config-toggle">
               <input type="checkbox" checked={reference} disabled={!acceptsVideo}
@@ -150,7 +152,7 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
             {!officialModel(m) && (
               <label className="config-toggle">
                 <input type="checkbox" checked={!!s.remakeVideoEditEnabled}
-                  disabled={!acceptsVideo && !s.remakeVideoEditEnabled}
+                  disabled={!acceptsEdit && !s.remakeVideoEditEnabled}
                   onChange={e => onChange({ remakeVideoEditEnabled: e.target.checked })} />
                 <span>视频编辑</span>
                 <small>{s.remakeVideoEditEnabled ? "开启" : "关闭"}</small>
@@ -221,7 +223,7 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
           label="首尾帧 · 参考图"
         />
       )}
-      {video && e.modes.includes("omni_ref") && (
+      {video && (editOnly || e.modes.includes("omni_ref")) && (
         <ReferenceLimits
           model={m}
           onChange={onChange}

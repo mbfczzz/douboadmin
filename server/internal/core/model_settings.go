@@ -123,7 +123,7 @@ func (m Model) Effective() Model {
 			keep = slices.Contains(m.Modes, "i2i")
 		}
 		if m.Kind == "video" {
-			omni := slices.Contains(m.Modes, "omni_ref")
+			omni := slices.Contains(m.Modes, "omni_ref") || slices.Contains(m.Modes, VideoEdit)
 			if enabled, ok := s.OmniReferences[typ]; ok && !enabled {
 				omni = false
 			}

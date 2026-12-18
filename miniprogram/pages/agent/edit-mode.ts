@@ -109,12 +109,12 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
 // the server turned down for this plan (their reason kept by the page).
 export function editModels(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit, refused: string[] = []) {
   if (!edit) return [];
-  return modelChoices(models, "video").filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit));
+  return modelChoices(models, "video", "video_edit").filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit));
 }
 
 // Why no model can make the edit: as the first model the server listed says it.
 export function noEditWhy(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit) {
-  const listed = edit ? modelChoices(models, "video").find((m) => m.id in edit.options.models) : undefined;
+  const listed = edit ? modelChoices(models, "video", "video_edit").find((m) => m.id in edit.options.models) : undefined;
   return listed && edit ? editProblem(plan, listed, assets, edit) : "";
 }
 
