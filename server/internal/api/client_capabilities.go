@@ -38,7 +38,11 @@ func clientCapability(r *http.Request, capability string) bool {
 	return false
 }
 
+// Pass the effective model: admin settings can narrow a mixed card to edit only.
 func clientSupportsModel(r *http.Request, model core.Model) bool {
+	if model.EditOnly() && !clientCapability(r, capabilityAgentEdit) {
+		return false
+	}
 	if _, ark := core.ArkVideo(model.Key); ark && !clientCapability(r, capabilityVideoTokenPrice) {
 		return false
 	}

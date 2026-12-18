@@ -71,7 +71,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if in.Feature == core.VideoEdit && !edit {
 		return fmt.Errorf("编辑模式不能切换到参考生成")
 	}
-	if !edit && in.Kind == "video" && len(m.Modes) == 1 && m.Modes[0] == core.VideoEdit {
+	if !edit && m.EditOnly() {
 		return fmt.Errorf("该模型仅支持视频编辑，请切换至编辑模式")
 	}
 	if in.Kind == "video" && in.Feature == "remake" && !edit &&

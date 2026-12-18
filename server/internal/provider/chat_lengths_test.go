@@ -13,6 +13,8 @@ func TestAgentKnowsTheVideoLengths(t *testing.T) {
 	put := func(id string, m core.Model) {
 		_, _ = s.Put(t.Context(), "models", core.Record{ID: id, Data: core.Data(m)}, 0)
 	}
+	put("editor", core.Model{Kind: "video", Published: true, Available: true, Durations: []int{45},
+		Modes: []string{"t2v", core.VideoEdit}, Settings: core.ModelSettings{Modes: []string{core.VideoEdit}}})
 	if videoLengths(videoModels(t.Context(), s)) != "" {
 		t.Fatal("no video model, nothing to say")
 	}

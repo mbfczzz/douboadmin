@@ -122,7 +122,11 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 	resolutions := map[string][]string{}
 	for _, row := range rows {
 		var m core.Model
-		if json.Unmarshal(row.Data, &m) != nil || !m.RemakeEditEnabled() || !m.Usable() || !clientSupportsModel(r, m) {
+		if json.Unmarshal(row.Data, &m) != nil || !m.RemakeEditEnabled() || !m.Usable() {
+			continue
+		}
+		m = m.Effective()
+		if !m.Usable() || !clientSupportsModel(r, m) {
 			continue
 		}
 		if cards == nil {
@@ -132,7 +136,6 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 				return
 			}
 		}
-		m = m.Effective()
 		card := cards[m.Key]
 		if !source.allows(m, card) {
 			continue

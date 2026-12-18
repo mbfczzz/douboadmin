@@ -60,7 +60,11 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 	if w := call(a, "GET", path, other, "", nil); w.Code == 200 {
 		t.Fatal("another user read the video")
 	}
-	options := call(a, "GET", path, user, "", nil)
+	legacy := catalogGET(a, path, user, caps107)
+	if legacy.Code != 200 || strings.Contains(legacy.Body.String(), "local-sd") {
+		t.Fatal("legacy client received an edit-only option", legacy.Code, legacy.Body.String())
+	}
+	options := catalogGET(a, path, user, caps107+","+capabilityAgentEdit)
 	if options.Code != 200 || !strings.Contains(options.Body.String(), `"models":{"local-sd":2}`) || !strings.Contains(options.Body.String(), `"seconds":10`) {
 		t.Fatal(options.Code, options.Body.String())
 	}

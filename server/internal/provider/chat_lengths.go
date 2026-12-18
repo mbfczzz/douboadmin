@@ -11,8 +11,8 @@ import (
 	"strings"
 )
 
-// videoModels are the published, usable video models (as the
-// mini-program lists them), read once per Agent turn.
+// Keep edit-only models out of ordinary generation advice. Eligible
+// editors are supplied separately by AgentEditGuide on supported turns.
 func videoModels(ctx context.Context, s store.Store) []core.Model {
 	rows, err := store.AllRecords(ctx, s, "models", "")
 	if err != nil {
@@ -24,7 +24,7 @@ func videoModels(ctx context.Context, s store.Store) []core.Model {
 		if json.Unmarshal(row.Data, &m) != nil || !m.Usable() || m.Kind != "video" {
 			continue
 		}
-		if m = m.Effective(); m.Usable() {
+		if m = m.Effective(); m.Usable() && !m.EditOnly() {
 			out = append(out, m)
 		}
 	}

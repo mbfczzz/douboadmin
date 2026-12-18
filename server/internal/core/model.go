@@ -43,6 +43,11 @@ func (m Model) Usable() bool {
 	return m.Published && m.Available && !m.Deleted && m.Supported() && m.Settings.AvailabilityStatus != "maintenance"
 }
 
+// EditOnly uses the modes left after applying the operator's settings.
+func (m Model) EditOnly() bool {
+	return m.Kind == "video" && len(m.Modes) == 1 && m.Modes[0] == VideoEdit
+}
+
 type Reference struct {
 	URL  string
 	Type string
