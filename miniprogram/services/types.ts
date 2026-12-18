@@ -8,7 +8,9 @@ export type PendingPayment = { id: string; owner: string; deferred?: boolean };
 export type PendingJob = { fingerprint: string; key: string; input?: Input; sent?: number };
 // An Agent reply's 创作方案 (see utils/agent-plan).
 export interface Shot { time: string; scene: string; asset: string; line: string; thumb?: string }
-export interface Plan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[] }
+// editVideo: the project video an edit plan changes (视频1), for 编辑模式;
+// faceSwap: it replaces someone's face (a model that cannot edit may miss it).
+export interface Plan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; faceSwap?: boolean }
 // asks: quick revisions that fit this plan (utils/agent-plan planAsks).
 export type PlanView = Plan & { meta: string; lead: string; asks: string[] };
 export interface ChatMessage {

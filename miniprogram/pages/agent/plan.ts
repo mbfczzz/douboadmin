@@ -141,7 +141,7 @@ const height = (r: string) => {
   const m = /^(\d+)\s*([pk])$/i.exec(r);
   return m ? Number(m[1]) * (same(m[2], "k") ? 720 : 1) : 0;
 };
-function nearestResolution(options: string[], want: string) {
+export function nearestResolution(options: string[], want: string) {
   const known = options.filter(height), gap = (r: string) => Math.abs(Math.log(height(r) / height(want)));
   return height(want) && known.length ? known.reduce((best, r) => (gap(r) < gap(best) ? r : best)) : "";
 }
@@ -155,7 +155,8 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const names = projectNames(assets);
   const base = generationDetails(input, models, assets); // the dialog's rows and limit, as 创作 says them
   const changes = planChanges(plan, input);
-  const notes = [...(changes ? [changes + "，可取消后在方案卡片上换模型"] : []), ...base.notes];
+  const notes = [...(changes ? [changes + "，可取消后在方案卡片上换模型"] : []),
+    ...(input.mode === "video_edit" ? ["编辑模式：在原片上修改，原片的动作、镜头和节奏保持不变，时长和画幅跟随原片"] : []), ...base.notes];
   const sent = assets.filter((a) => input.assets.includes(a.id));
   const images = sent.filter((a) => names[a.id].startsWith("图片")).map((a) => names[a.id]);
   const videos = sent.filter((a) => names[a.id].startsWith("视频"));
@@ -164,9 +165,10 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const heard = audio.length ? model?.referenceRules?.omni_ref?.audio?.maxSeconds || 0 : 0;
   const total = model?.key?.startsWith("arkvideo:") ? "合计" : ""; // 火山方舟 counts the videos together
   const seconds = (a: Row<Asset>) => (a.data.duration ? `（${Math.ceil(a.data.duration * 10) / 10} 秒）` : "");
-  const ratio = /^\d+:\d+$/.test(input.ratio) ? input.ratio : "自适应比例";
-  const length = plan.kind !== "video" ? "" : input.duration ? input.duration + " 秒" : "时长由模型决定";
-  const spec = [length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
+  const edit = input.mode === "video_edit"; // 编辑模式: the original's length and frame
+  const ratio = edit ? "原片画幅" : /^\d+:\d+$/.test(input.ratio) ? input.ratio : "自适应比例";
+  const length = plan.kind !== "video" ? "" : input.duration ? input.duration + (edit ? " 秒（跟随原片）" : " 秒") : "时长由模型决定";
+  const spec = [edit ? "编辑模式" : "", length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
   // The card names a few; the dialog lists them all.
   const few = (list: string[], unit: string) => (list.length > 4 ? `${list.slice(0, 3).join("、")} 等 ${list.length} ${unit}` : list.join("、"));
   const refs = [few(images, "张"), few(videos.map((a) => names[a.id] + seconds(a)), "个"), few(audio.map((a) => names[a.id] + seconds(a)), "段")].filter(Boolean);
@@ -176,9 +178,10 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
 // What the model makes differently from the plan (a resolution, length or
 // ratio it lacks becomes its nearest): said on the card and asked on 确认生成.
 export function planChanges(plan: Plan, input: Input) {
+  const edit = input.mode === "video_edit"; // its length and frame follow the original, by design
   const was: string[] = [], now: string[] = [];
   if (plan.resolution && input.resolution && !same(input.resolution, plan.resolution)) was.push(plan.resolution), now.push(input.resolution.replace(/k$/, "K"));
-  if (input.duration && input.duration !== plan.duration) was.push(plan.duration + " 秒"), now.push(input.duration + " 秒");
-  if (input.ratio && input.ratio !== plan.ratio) was.push(plan.ratio + " 画幅"), now.push(/^\d+:\d+$/.test(input.ratio) ? input.ratio + " 画幅" : "自适应画幅");
+  if (!edit && input.duration && input.duration !== plan.duration) was.push(plan.duration + " 秒"), now.push(input.duration + " 秒");
+  if (!edit && input.ratio && input.ratio !== plan.ratio) was.push(plan.ratio + " 画幅"), now.push(/^\d+:\d+$/.test(input.ratio) ? input.ratio + " 画幅" : "自适应画幅");
   return was.length ? `所选模型不支持 ${was.join("、")}，将改用 ${now.join("、")}` : "";
 }

@@ -1,0 +1,109 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { harness } = require("./harness.cjs");
+
+// 编辑模式: an edit plan (editVideo) whose video a model can edit natively
+// goes to that model first and is submitted as video_edit, following the
+// original's length and frame; another model, an older server or a reshoot
+// plan is made from the references as before.
+const refs = { omni_ref: { image: { maxCount: 9, maxSizeMB: 30 }, video: { maxCount: 3, maxSizeMB: 50, maxSeconds: 15 } } };
+const video = (id) => ({ id, name: id, kind: "video", modes: ["t2v", "omni_ref"], referenceTypes: ["image", "video"], durations: [5, 9, 10, 15], ratios: ["9:16"], resolutions: ["720p"], referenceRules: refs });
+const models = [video("plain"), { ...video("editor"), settings: { description: "后台的说明" } }];
+// Each test its own video: edit options are kept a minute per video.
+const footage = (id) => [
+  { id: "girl", data: { type: "image/jpeg", size: 1000, url: "/girl.jpg" } },
+  { id, data: { type: "video/mp4", size: 2000, url: "/" + id + ".mp4", duration: 9.02 } },
+];
+let materials = footage("src");
+const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, ratio: "9:16", resolution: "720p", prompt: "编辑@视频1，把女主的脸换成@图片1，其余保持原片", shots: [], editVideo: "视频1", faceSwap: true, ...more });
+const options = { seconds: 10, models: { editor: 2 }, resolutions: { editor: ["720p"] } };
+
+async function setup(edit = options) {
+  const h = harness();
+  await h.api.signIn();
+  const quoted = [], submitted = [];
+  h.wx.request = (o) => {
+    const path = o.url.split("/api")[1];
+    const ok = (data) => o.success({ statusCode: 200, data });
+    if (path === "/config") return ok({ models });
+    if (path === "/agent/edit-options/" + materials[1].id) return edit ? ok(edit) : o.success({ statusCode: 404, data: { error: "not found" } });
+    if (path === "/jobs/quote") return quoted.push(o.data), ok({ units: 600, billingEnabled: true });
+    if (path === "/jobs" && o.method === "POST") return submitted.push(o.data), ok({ id: "job1", status: "queued", input: o.data });
+    return ok({ items: [], total: 0 });
+  };
+  h.wx.showModal = (o) => o.success?.({ confirm: true });
+  return { h, quoted, submitted };
+}
+
+test("the plan reads which video it edits", () => {
+  const { splitReply } = harness().service("../utils/agent-plan");
+  const reply = '采用编辑模式。\n```plan\n{"kind":"video","title":"换人","prompt":"编辑@视频1，把女主换成@图片1","editVideo":"@视频1","editMode":true,"shots":[]}\n```';
+  assert.equal(splitReply(reply).plan.editVideo, "视频1");
+  assert.equal(splitReply(reply).plan.faceSwap, undefined, "no face named");
+  const face = reply.replace('"editMode":true', '"editMode":true,"faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}');
+  assert.equal(splitReply(face).plan.faceSwap, true);
+  assert.equal(splitReply(reply.replace(',"editVideo":"@视频1"', "")).plan.editVideo, undefined);
+  // An edit plan from before 编辑模式 (no editMode) is made as it always was.
+  assert.equal(splitReply(reply.replace(',"editMode":true', "")).plan.editVideo, undefined);
+});
+
+test("an edit plan goes to the model that can edit the original, as video_edit", async () => {
+  const { h, quoted, submitted } = await setup();
+  const page = h.page("agent");
+  page.setData({ session: { id: "s1", version: 1, data: { title: "换人", skill: "general", assets: [] }, assets: [] }, materials });
+  page.setData({ messages: [{ id: "a", role: "assistant", plan: plan(), latest: true }] });
+  await page.priceLatest();
+  assert.equal(page.data.planModel, "editor", "the editing model, though another comes first in the admin's order");
+  assert.deepEqual([...page.data.planModels.map((m) => m.id)], ["editor", "plain"]);
+  assert.match(page.data.planModels[0].description, /^支持编辑模式：在原片上修改 · 后台的说明$/, "the admin's description kept");
+  const sent = quoted.at(-1);
+  assert.deepEqual({ mode: sent.mode, ratio: sent.ratio, duration: sent.duration, assets: [...sent.assets], sessionId: sent.sessionId },
+    { mode: "video_edit", ratio: "", duration: 10, assets: ["src", "girl"], sessionId: "s1" });
+  assert.match(sent.prompt, /^编辑@视频1，把女主的脸换成@图片1/);
+  assert.match(page.data.planPrice.spec, /^编辑模式 · 10 秒（跟随原片） · 720p · 原片画幅/);
+  assert.equal(page.data.planPrice.note, "");
+  page.load = async () => {};
+  page.poll = () => {};
+  const told = [];
+  h.api.submitInput = async (input, _c, _q, details) => (submitted.push(input), told.push(details.notes), { id: "j", input });
+  await page.generatePlan({ currentTarget: { dataset: { id: "a" } } });
+  assert.equal(submitted.at(-1)?.mode, "video_edit");
+  // Picked another model on the card: made from the references, and said so.
+  const before = quoted.length;
+  page.choosePlanModel({ detail: { id: "plain" } }); // quotes again by itself
+  for (let n = 0; quoted.length === before && n < 50; n++) await new Promise((r) => setTimeout(r, 5));
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(quoted.at(-1).mode, "omni_ref");
+  await page.generatePlan({ currentTarget: { dataset: { id: "a" } } });
+  assert.equal(submitted.at(-1).mode, "omni_ref");
+  assert.match(told.at(-1)[0], /人脸替换可能不成功/, "the confirm dialog warns too");
+  assert.equal(page.data.planPrice.note, "所选模型不支持编辑模式，将参考原片重新生成，人脸替换可能不成功（成片可能仍是原片人物），建议换用支持编辑的模型");
+  // Replacing a thing, not a face: no warning about faces.
+  page.setData({ messages: [{ id: "b", role: "assistant", plan: plan({ faceSwap: undefined, prompt: "编辑@视频1，把杯子换成@图片1" }), latest: true }] });
+  page.picked = { plan: "b", model: "plain" };
+  await page.priceLatest();
+  assert.equal(page.data.planPrice.note, "所选模型不支持编辑模式，将参考原片重新生成，可在方案卡片上换支持编辑的模型");
+  page.onUnload();
+});
+
+test("an older server or a reshoot plan is made as before", async () => {
+  for (const [edit, p, id] of [[null, plan(), "old"], [options, plan({ editVideo: undefined, prompt: "参考@视频1，把女主换成@图片1" }), "reshoot"]]) {
+    materials = footage(id);
+    const { h, quoted } = await setup(edit);
+    const page = h.page("agent");
+    page.setData({ session: { id: "s1", version: 1, data: { title: "换人", skill: "general", assets: [] }, assets: [] }, materials });
+    page.setData({ messages: [{ id: "a", role: "assistant", plan: p, latest: true }] });
+    await page.priceLatest();
+    assert.equal(page.data.planModel, "plain");
+    assert.notEqual(quoted.at(-1).mode, "video_edit");
+    assert.equal(/编辑模式/.test(page.data.planPrice.spec), false);
+    if (!edit) assert.equal(page.data.planPrice.note, "暂无能编辑这段原片的模型，将参考原片重新生成，人脸替换可能不成功（成片可能仍是原片人物）");
+    page.onUnload();
+  }
+});
+
+test("the confirm dialog says the frame follows the original", () => {
+  const { generationDetails } = harness().service("../services/generation-confirm");
+  const rows = generationDetails({ kind: "video", model: "editor", mode: "video_edit", duration: 10, resolution: "720p", ratio: "", assets: [] }, models).rows;
+  assert.equal(rows.find((r) => r.label === "比例").value, "跟随原片");
+});

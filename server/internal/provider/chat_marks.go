@@ -37,7 +37,8 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		}
 	}
 	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
-	question := core.AgentSkillQuestion(pinned, j.Input.Prompt)
+	editors, editable := turnEdit(j)
+	question := core.AgentMemory{}.EditTurn(core.AgentSkillQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	current := core.SingleTurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
@@ -54,7 +55,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 		return core.PrepareAgentVideoPlan(reply, question, have, attached...)
 	}
 	memory := projectMemory(ctx, s, j, names)
-	question = memory.VideoQuestion(pinned, j.Input.Prompt)
+	question = memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
 	reply = memory.RestorePlan(reply, j.Input, question)
 	reply = core.PrepareAgentVideoPlan(reply, question, have, attached...)
 	return memory.CheckPlanSources(reply, j.Input, have, current)
@@ -104,4 +105,24 @@ func nameAttachments(ctx context.Context, s store.Store, j core.Job, body map[st
 			}
 		}
 	}
+}
+
+// turnEdit: the models able to edit this project's videos (编辑模式) and
+// those videos' project names, decided when the turn was sent; none for an
+// older client.
+func turnEdit(j core.Job) (editors, videos []string) {
+	if t := j.Input.AgentTurn; t != nil {
+		return t.Editors, t.EditVideos
+	}
+	return nil, nil
+}
+
+func videosIn(have map[string]bool) int {
+	n := 0
+	for name := range have {
+		if strings.HasPrefix(name, materialWords["video"]) {
+			n++
+		}
+	}
+	return n
 }

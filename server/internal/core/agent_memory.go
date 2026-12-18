@@ -29,6 +29,7 @@ type MemoryWork struct {
 	JobID, Title, Kind, Prompt, Ratio, Resolution string
 	Duration                                      int
 	Edit                                          string
+	EditMode                                      bool // made in 编辑模式: its follow-ups stay in it
 }
 
 func planWork(j Job) MemoryWork {
@@ -37,6 +38,7 @@ func planWork(j Job) MemoryWork {
 		var p struct {
 			Title, Kind, Prompt, Ratio, Resolution, EditVideo string
 			Duration                                          json.RawMessage
+			EditMode                                          bool
 		}
 		if json.Unmarshal([]byte(blocks[i][2]), &p) != nil || p.Prompt == "" {
 			continue
@@ -56,7 +58,7 @@ func planWork(j Job) MemoryWork {
 		if vids := videoMentions(p.Prompt); edit == "" && len(vids) == 1 && containsAny(p.Prompt, "编辑@视频", "编辑 @视频") {
 			edit = vids[0]
 		}
-		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit}
+		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != ""}
 	}
 	return MemoryWork{}
 }

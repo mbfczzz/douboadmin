@@ -3,22 +3,28 @@ import { points } from "../../services/business";
 import { ask } from "../../services/dialog";
 import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
-import { planChoice, planDetails, planInput } from "./plan";
+import { planDetails } from "./plan";
 import { sessionToken } from "../../services/session";
-import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
+import { pickerItems, saveModel } from "../../utils/model-pick";
 import type { PlanPage } from "./review";
 import { patch } from "./patch";
-import type { ChatMessage, Model, Input } from "../../services/types";
+import type { ChatMessage, Model, Input, Row, Asset } from "../../services/types";
+import { loadEdit, editSource } from "./edit-mode";
+import type { EditLook } from "./edit-mode";
+import { pickPlanModel, pickedInput, editNote } from "./plan-pick";
+import { RequestError } from "../../services/errors";
 
-// 确认生成 on the newest plan: the model picked on its card, else the one
-// fitting the plan best (planFit: its length, resolution, ratio), the one
-// last picked for this kind when it fits as well; the price confirmed once
-// (the usual dialog), then the generation joins the conversation as its own card.
-function choose(page: Page, message: ChatMessage, models: Model[]) {
-  const plan = message.plan!;
-  const remembered = savedModel("agent-" + plan.kind, models.filter((m) => m.kind === plan.kind))?.id;
-  return planChoice(plan, models, page.data.materials, page.picked?.plan === message.id ? page.picked.model : "", remembered);
+// 确认生成 on the newest plan (pickPlanModel: the card's pick, the best fit,
+// 编辑模式 models first for an edit plan); the price confirmed once (the
+// usual dialog), then the generation joins the conversation as its own card.
+function choose(page: Page, message: ChatMessage, models: Model[], look: EditLook) {
+  const picked = page.picked?.plan === message.id ? page.picked.model : "";
+  return pickPlanModel(message.plan!, models, page.data.materials, picked, look.edit, page.refused?.[message.id]);
 }
+
+// Only an edit plan waits for its edit options (an await of anything else
+// would still yield): other plans go on exactly as before.
+const editing = (message: ChatMessage, materials: Row<Asset>[]) => !!editSource(message.plan!, materials);
 type Page = PlanPage & {
   data: { generating: boolean; expanded: Record<string, boolean> };
   destroyed: boolean;
@@ -27,6 +33,8 @@ type Page = PlanPage & {
   priceRun?: number;
   priceKey?: string;
   picked?: { plan: string; model: string }; // the model picked on a plan's card, for that plan only
+  refused?: Record<string, Record<string, string>>; // per plan: models whose edit the server refused, and why
+  quoted?: { id: string; model: string; mode: string }; // what the card's price is for
   load(force?: boolean): Promise<void>;
   poll(): void;
 };
@@ -57,23 +65,41 @@ export const generateHandlers = {
     let text = "", note = "", spec = "", failed = false, count = 0;
     try {
       const config = await loadConfig();
-      const { fits, model: chosen } = choose(this, message, config.models);
+      const look: EditLook = editing(message, materials) ? await loadEdit(message.plan, materials) : {};
+      const choice = choose(this, message, config.models, look);
+      const { fits, model: chosen } = choice;
       const model = chosen?.id || "";
       if (!active() || this.priceKey !== key) return;
       patch(this, { planModels: pickerItems(fits), planModel: model, ...(model !== this.data.planModel ? pending : {}) });
       this.priceKey = prefix + model;
       let input: Input | undefined;
       try {
-        input = planInput(message.plan, config.models, materials, session.id, model);
+        // The server could not say which models edit it: asked again on 重试.
+        if (look.failed) throw new Error("编辑能力暂时无法读取");
+        input = pickedInput(message.plan, config.models, materials, session.id, choice, look.edit);
       } catch (e) {
         note = (e as Error).message; // no model can make it, or a material is gone: why, on the card
+        failed = !!look.failed;
       }
       if (input) {
         count = input.assets.length;
         const details = planDetails(message.plan, input, config.models, materials);
         spec = details.spec;
-        note = details.changes;
-        const q = await request<Quote>("/jobs/quote", "POST", input);
+        note = [details.changes, editNote(message.plan, input, choice, config.models, materials, look.edit, this.refused?.[message.id])].filter(Boolean).join("；");
+        const q = await request<Quote>("/jobs/quote", "POST", input).catch((e) => {
+          // An edit the server turns down (its checks are fuller): that model
+          // makes this plan from the references instead, and the card says why.
+          if (input!.mode === "video_edit" && e instanceof RequestError && e.status >= 400 && e.status < 500) {
+            this.refused = { ...this.refused, [message.id]: { ...this.refused?.[message.id], [input!.model]: e.message } };
+            return undefined;
+          }
+          throw e;
+        });
+        if (!q) {
+          if (active()) { this.priceKey = ""; void (this as unknown as { priceLatest(r: boolean): Promise<void> }).priceLatest(true); }
+          return;
+        }
+        this.quoted = { id: message.id, model: input.model, mode: input.mode || "" };
         // 按量 (火山方舟 models): the most it can cost, settled on what is made.
         text = !q.billingEnabled || !q.units ? "不扣积分" : (q.perToken ? "最多 " : "") + points(q.units) + " 积分";
       }
@@ -107,10 +133,13 @@ export const generateHandlers = {
     this.setData({ generating: true });
     try {
       const config = await loadConfig();
+      const look: EditLook = editing(message, materials) ? await loadEdit(plan, materials) : {};
       if (!active()) return;
+      const choice = choose(this, message, config.models, look);
       let input: Input;
       try {
-        input = planInput(plan, config.models, materials, session.id, choose(this, message, config.models).model?.id);
+        if (look.failed) throw new Error("编辑能力暂时无法读取，请稍后再试"); // never quietly made another way
+        input = pickedInput(plan, config.models, materials, session.id, choice, look.edit);
       } catch (why) {
         // It cannot be made as it is (the card says so too): said whole, not in a toast.
         if (active()) await ask({ title: "暂时不能生成", content: (why as Error).message, confirmText: "知道了", showCancel: false });
@@ -119,7 +148,17 @@ export const generateHandlers = {
       // What will be made (model, length, references, limits, changes from
       // the plan) is confirmed with the points, in one dialog.
       if (!active()) return;
-      const job = await submitInput(input, "agent-gen", false, { ...planDetails(plan, input, config.models, materials), active });
+      // Made as the card was priced (model and way), else priced again first.
+      const q = this.quoted;
+      if (q?.id === message.id && (q.model !== input.model || q.mode !== (input.mode || ""))) {
+        this.priceKey = "";
+        void (this as unknown as { priceLatest(r: boolean): Promise<void> }).priceLatest(true);
+        await ask({ title: "生成方式有变化", content: "可用的模型或生成方式刚刚有变化，已重新核价，请看过价格后再确认生成。", confirmText: "知道了", showCancel: false });
+        return;
+      }
+      const details = planDetails(plan, input, config.models, materials);
+      const why = editNote(plan, input, choice, config.models, materials, look.edit, this.refused?.[message.id]);
+      const job = await submitInput(input, "agent-gen", false, { ...details, notes: why ? [why, ...details.notes] : details.notes, active });
       if (!sameProject()) return;
       rememberRows([job]);
       await this.load(true);

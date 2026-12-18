@@ -84,7 +84,7 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual = completeNumberedScenes(plan)
 		}
-		full := videoPrompt(visual, question)
+		full := videoPrompt(visual, unmarked(question))
 		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
 			return reply
 		}
@@ -136,14 +136,18 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
 		fields["prompt"], _ = json.Marshal(prompt)
+		delete(fields, "editMode") // only the server says a plan is in 编辑模式
 		if reference {
 			delete(fields, "editVideo")
 		} else if edit {
 			fields["editVideo"], _ = json.Marshal(plan.EditVideo)
+			if AgentEditing(question) { // 编辑模式: the client submits a native edit (pages/agent/edit-mode)
+				fields["editMode"] = json.RawMessage("true")
+			}
 		}
 		updated, _ := json.Marshal(fields)
 		header := reply[:b[0]]
-		if edit && face {
+		if edit && face && !AgentEditing(question) { // a native edit changes the original itself
 			header = strings.TrimSpace(header) + "\n\n这版保留原视频作参考，成片可能仍带有原人物的外观特征。\n\n"
 		}
 		return header + reply[b[0]:b[4]] + string(updated) + reply[b[5]:]

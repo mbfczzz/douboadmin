@@ -43,7 +43,7 @@ export const modelFieldLabels: Record<string, string> = {
   maxPromptChars: "提示词字数上限",
   videoBillingMode: "视频计费方式",
   remakeReferenceEnabled: "一键复刻 · 参考复刻",
-  remakeVideoEditEnabled: "一键复刻 · 视频编辑",
+  remakeVideoEditEnabled: "一键复刻 · 视频编辑（含 Agent 编辑模式）",
   referenceVideoBillingEnabled: "参考视频计费",
   referenceVideoPricePercent: "参考视频价格比例",
   referenceVideoTotalEnabled: "参考视频总时长限制",

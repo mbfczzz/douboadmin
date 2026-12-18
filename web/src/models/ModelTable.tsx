@@ -53,7 +53,7 @@ export default function ModelTable({
                         <small className="official" title="一键复刻已开启参考复刻">参考复刻</small>
                       )}
                       {acceptsRemake(r.data) && !officialModel(r.data) && r.data.settings?.remakeVideoEditEnabled && (
-                        <small className="official" title="一键复刻已开启视频编辑">视频编辑</small>
+                        <small className="official" title="一键复刻与 Agent 编辑模式已开启视频编辑">视频编辑</small>
                       )}
                       {officialModel(r.data) && (
                         <small

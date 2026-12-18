@@ -4,13 +4,11 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/hotvideo"
-	"doubo/server/internal/media"
 	"doubo/server/internal/relay"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"slices"
 	"strings"
@@ -81,16 +79,11 @@ func (a *Server) originalForEdit(ctx context.Context, user, job string) (editSou
 	if !errors.Is(err, core.ErrNotFound) && (err != nil || json.Unmarshal(meta.Data, &state) != nil || state.Deleted || state.Blocked) {
 		return source, fmt.Errorf("复刻任务不可用")
 	}
-	row, err := a.Store.Get(ctx, "assets", id)
-	var asset media.Asset
-	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &asset) != nil || asset.Type != "video/mp4" {
+	source, err = a.videoForEdit(ctx, user, id)
+	if err != nil && !errors.Is(err, errReferenceLength) {
 		return source, fmt.Errorf("视频编辑需要原始 MP4 视频")
 	}
-	seconds, err := a.referenceSeconds(ctx, core.JobInput{Assets: []string{id}})
-	if err != nil || len(seconds) != 1 || seconds[0] <= 0 {
-		return source, errReferenceLength
-	}
-	return editSource{id: id, size: asset.Size, length: seconds[0], seconds: int(math.Ceil(seconds[0]))}, nil
+	return source, err
 }
 
 // Respect local price tiers as well as the account's actual duration range.
@@ -105,12 +98,18 @@ func (s editSource) allows(m core.Model, card *relay.VideoEditor) bool {
 }
 
 func (a *Server) remakeEditOptions(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	source, err := a.originalForEdit(ctx, identity(r).ID, r.PathValue("id"))
+	source, err := a.originalForEdit(r.Context(), identity(r).ID, r.PathValue("id"))
 	if err != nil {
 		fail(w, 400, err.Error())
 		return
 	}
+	a.writeEditOptions(w, r, source)
+}
+
+// writeEditOptions lists the models that can edit the source now, with
+// their resolutions and the relay's picture and prompt limits.
+func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source editSource) {
+	ctx := r.Context()
 	rows, err := store.AllRecords(ctx, a.Store, "models", "")
 	if err != nil {
 		dbError(w, err)
@@ -159,18 +158,32 @@ func (a *Server) remakeEditOptions(w http.ResponseWriter, r *http.Request) {
 
 func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) error {
 	if !m.RemakeEditEnabled() {
+		if agentEdit(in) {
+			return fmt.Errorf("所选模型不支持编辑模式，请换用支持编辑的模型")
+		}
 		return fmt.Errorf("该模型未开放一键复刻视频编辑，请重新选择模型")
 	}
-	if in.Kind != "video" || in.Feature != "remake" || in.TemplateID != "" || in.SourceID == "" || in.Ratio != "" ||
+	agent := agentEdit(in)
+	if in.Kind != "video" || !agent && (in.Feature != "remake" || in.SourceID == "") || in.TemplateID != "" || in.Ratio != "" ||
 		counts["video"] != 1 || len(in.Assets) != 1+counts["image"] || core.ArkDirect(m.Key) {
+		if agent {
+			return fmt.Errorf("编辑模式需要项目里的一段原片在最前，并跟随原片画幅")
+		}
 		return fmt.Errorf("视频编辑仅适用于一键复刻，请使用一段原片并跟随原片画幅")
 	}
-	source, err := a.originalForEdit(ctx, user, in.SourceID)
-	if err != nil {
-		return err
-	}
-	if in.Assets[0] != source.id || source.seconds != in.Duration {
-		return fmt.Errorf("原片或时长不一致，请重新打开复刻任务")
+	var source editSource
+	var err error
+	if agent { // 编辑模式 in the Agent: the project's video (agent_edit.go)
+		if source, err = a.agentEditSource(ctx, user, in); err != nil {
+			return err
+		}
+	} else {
+		if source, err = a.originalForEdit(ctx, user, in.SourceID); err != nil {
+			return err
+		}
+		if in.Assets[0] != source.id || source.seconds != in.Duration {
+			return fmt.Errorf("原片或时长不一致，请重新打开复刻任务")
+		}
 	}
 	cards := a.editCatalog(ctx, true)
 	if cards == nil {

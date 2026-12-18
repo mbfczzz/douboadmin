@@ -18,7 +18,9 @@ function str(v: unknown, n: number) {
 }
 const RATIOS: Record<string, string> = { 竖屏: "9:16", 竖版: "9:16", 横屏: "16:9", 横版: "16:9", 方形: "1:1", 正方形: "1:1" };
 
-export const planMeta = (p: Plan) => [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution].filter(Boolean).join(" · ");
+// An edit (编辑模式) follows the original's length and frame: not the plan's.
+export const planMeta = (p: Plan) => (p.editVideo ? ["视频", "编辑" + p.editVideo, p.resolution]
+  : [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution]).filter(Boolean).join(" · ");
 
 // Copy the same prompt used by editing and generation, including material roles.
 export function planText(p: Plan) {
@@ -51,6 +53,7 @@ const ratioOf = (v: unknown) => {
 export function planAsks(plan: Plan): string[] {
   const wide = plan.ratio === "16:9" || plan.ratio === "4:3" || plan.ratio === "21:9";
   if (plan.kind === "image") return ["换一个构图", "换一种画风", wide ? "改成竖版 9:16" : "改成横版 16:9"];
+  if (plan.editVideo) return ["其余保持原片不变", "换一张参考图再试", "改成参考原片重拍"];
   return [plan.duration > 10 ? "缩短到 10 秒" : "加长到 15 秒", "换一个开场", wide ? "改成竖屏" : "改成横屏"];
 }
 
@@ -126,6 +129,11 @@ function parsePlan(body: string): PlanView | undefined {
   // the config is read (server core.MaxVideoSeconds).
   const duration = Math.min(longestVideo() || 120, Math.max(1, said));
   const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), resolution: resolutionOf(v.resolution), prompt, shots };
+  // 编辑模式 (pages/agent/edit-mode): only a plan the server wrote in it.
+  const edits = kind === "video" && v.editMode === true ? assetName(v.editVideo) : "";
+  if (edits.startsWith("视频")) plan.editVideo = edits;
+  const faces = (v.faceReplacement as { faces?: unknown } | undefined)?.faces;
+  if (plan.editVideo && Array.isArray(faces) && faces.length) plan.faceSwap = true;
   return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), asks: planAsks(plan) };
 }
 

@@ -10,5 +10,6 @@ export const clientCapabilityHeaders = {
     "agent-subtitles-v1", // opens the local subtitle editor without pinning a chat skill
     "agent-remove-subtitles-v1",
     "agent-sound-v1",
+    "agent-edit-v1", // 编辑模式: the Agent may plan a native edit of a project video
   ].join(","),
 };

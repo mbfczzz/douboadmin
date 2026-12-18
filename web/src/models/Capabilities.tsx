@@ -137,9 +137,9 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
         />
       </Section>
       {video && (
-        <Section label="一键复刻" hint={!acceptsVideo ? "请先启用全能参考和参考视频。"
+        <Section label="一键复刻与编辑模式" hint={!acceptsVideo ? "请先启用全能参考和参考视频。"
           : officialModel(m) ? "方舟直连模型仅支持参考复刻。"
-          : "小程序默认使用参考复刻。两项可独立设置，开启视频编辑时会核对中转站的原生编辑能力。"}>
+          : "小程序默认使用参考复刻。两项可独立设置，开启视频编辑时会核对中转站的原生编辑能力。视频编辑同时用于 Agent 编辑模式：用户要替换项目视频里的人物时，Agent 会推荐并默认选用开启了视频编辑的模型。"}>
           <div className="config-inline">
             <label className="config-toggle">
               <input type="checkbox" checked={reference} disabled={!acceptsVideo}

@@ -216,14 +216,17 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if picture := core.SingleTurnPicture(j.Input, names); picture != "" {
 		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
 	}
-	question := memory.VideoQuestion(pinned, j.Input.Prompt)
+	editors, editable := turnEdit(j)
+	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"])
 	if core.AgentTextOnly(question) {
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
 	if session.Skills != nil && !plain {
 		system += core.AgentNextText
 	}
-	if core.AgentRemakeEdit(question, counts["video"] > 0) {
+	if core.AgentEditing(question) {
+		system += core.AgentEditGuide(editors)
+	} else if core.AgentRemakeEdit(question, counts["video"] > 0) {
 		if core.AgentReferenceRemake(question) {
 			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，按目标时长写完整分镜。逐镜写清场景、动作、运镜和原台词。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
 		} else {

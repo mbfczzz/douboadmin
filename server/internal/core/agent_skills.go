@@ -37,6 +37,11 @@ type AgentTurn struct {
 	// Plain: sent by a mini-program before skills (no agent-skills-v2), which
 	// shows the reply as it is: no 「已使用」 or 「接下来」 line is asked for.
 	Plain bool `json:"plain,omitempty"`
+	// Editors: the models that can edit this project's video natively (编辑模式),
+	// told to a client that can submit an edit (agent-edit-v1); none: no edit mode.
+	Editors []string `json:"editors,omitempty"`
+	// EditVideos: the project names (视频N) of the videos they can edit.
+	EditVideos []string `json:"editVideos,omitempty"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {

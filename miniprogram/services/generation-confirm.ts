@@ -30,7 +30,7 @@ export function generationDetails(input: Input, models: Model[], assets?: Row<As
   if (input.kind === "video") rows.push({ label: "时长", value: input.duration ? input.duration + " 秒" : "由模型决定" });
   // A setting the model hides from the editor is not shown here either.
   if (input.resolution && !model?.settings?.hideResolution) rows.push({ label: "分辨率", value: input.resolution.replace(/k$/i, "K") });
-  rows.push({ label: "比例", value: /^\d+:\d+$/.test(input.ratio || "") ? input.ratio : "自适应" });
+  rows.push({ label: "比例", value: input.mode === "video_edit" ? "跟随原片" : /^\d+:\d+$/.test(input.ratio || "") ? input.ratio : "自适应" });
   if (input.quality && !model?.settings?.hideQuality) rows.push({ label: "质量", value: QUALITY[input.quality.toLowerCase()] || input.quality });
   const ids = input.assets || []; // a job without references may carry none
   const sent = (assets || []).filter((a) => ids.includes(a.id));
