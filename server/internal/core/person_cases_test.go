@@ -83,3 +83,51 @@ func TestFaceOnlyFollowUpKeepsOriginalOutfit(t *testing.T) {
 		}
 	}
 }
+
+func TestSwapScopeNegativeAndKeptRoles(t *testing.T) {
+	ref := faceReplacement{Faces: []faceReference{{Role: "女主", Image: "@图片1"}}}
+	for _, tc := range []struct {
+		q                   string
+		hair, outfit, other bool
+	}{
+		{"换人，不要保留原片的发型，不要保留原片的衣服", false, false, false},
+		{"换人，不要保留原片发型和衣服", false, false, false},
+		{"女主按图替换，男主不变", false, false, true},
+		{"只换脸，衣服也换成图中的", true, false, false},
+		{"只换脸，发型也换成图中的", false, true, false},
+		{"只替换女主的脸，男主不替换", true, true, true},
+		{"不要只换脸，整个人都按图片来", false, false, false},
+	} {
+		e := EditInstructions{Source: "视频1"}
+		e.AddPerson("女主", "图片1")
+		e.Request(tc.q)
+		a := agentIdentityInstructions(facePlan{EditVideo: "@视频1"}, ref, tc.q, false)
+		for _, v := range []EditInstructions{e, a} {
+			for _, reference := range []bool{true, false} {
+				text, err := v.PersonPrompt(reference, 2000)
+				if err != nil || strings.Contains(text, "保留原片发型") != tc.hair || strings.Contains(text, "保留原片服装") != tc.outfit || tc.other && (!strings.Contains(text, "男主不") || strings.Contains(text, "不能出现@视频1中的原人物")) {
+					t.Errorf("%s: %s", tc.q, text)
+				}
+			}
+		}
+	}
+}
+
+func TestPartialChangeSurvivesTimingRevision(t *testing.T) {
+	ref := faceReplacement{Faces: []faceReference{{Role: "女主", Image: "@图片1"}}}
+	for _, q := range []string{"只换脸，衣服也换成图中的", "只换脸，发型也换成图中的"} {
+		for _, reference := range []bool{true, false} {
+			plan := facePlan{EditVideo: "@视频1"}
+			initial := agentIdentityInstructions(plan, ref, q, false)
+			text, err := initial.PersonPrompt(reference, 2000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			plan.Prompt = text
+			next := agentIdentityInstructions(plan, ref, "改成10秒", false)
+			if !next.KeepBody || next.KeepOutfit != initial.KeepOutfit || next.KeepHair != initial.KeepHair {
+				t.Fatal(q, text, next)
+			}
+		}
+	}
+}

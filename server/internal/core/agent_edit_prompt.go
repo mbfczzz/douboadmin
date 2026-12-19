@@ -1,7 +1,6 @@
 package core
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 )
@@ -17,17 +16,27 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
+	newTarget := whole || AgentFaceIntent(question, true) || containsAny(question, "换人", "换装", "换衣")
 	e.FaceOnly = faceOnlyRequest(question)
 	// A revision of a generated draft must not broaden a face edit into a
 	// wardrobe change when only the dialogue or timing was revised.
-	if !whole && !AgentFaceIntent(question, true) && !containsAny(question, "换人", "换装", "换衣", "服装也换", "发型也换") {
+	if !newTarget {
 		e.FaceOnly = e.FaceOnly || faceOnlyRequest(plan.EditNotes) || strings.Contains(plan.Prompt, "只替换面部，五官以@图片")
 	}
-	if whole || (!e.FaceOnly && AgentFaceIntent(question, true)) {
+	if newTarget && !e.FaceOnly {
 		plan.EditNotes = withoutOldAppearance(plan.EditNotes)
 	}
-	e.KeepHair = e.FaceOnly || keepSourceHair(question, plan.EditNotes)
-	e.KeepOutfit = e.FaceOnly || keepSourceOutfit(question, plan.EditNotes)
+	e.setAppearance(question, plan.EditNotes)
+	if !e.FaceOnly && !newTarget &&
+		strings.Contains(plan.Prompt, "的面部以@图片") && strings.Contains(plan.Prompt, "为准，保留原片身形") {
+		e.KeepBody = true
+		if !changeHair.MatchString(question) && strings.Contains(plan.Prompt, "保留原片发型。") {
+			e.KeepHair = true
+		}
+		if !changeOutfit.MatchString(question) && strings.Contains(plan.Prompt, "保留原片服装，不得融合原脸。") {
+			e.KeepOutfit = true
+		}
+	}
 	// Don't copy an appearance description or a scene-by-scene reconstruction.
 	// Keep separate product/wardrobe bindings and explicit additional directions.
 	var extras []string
@@ -73,7 +82,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 	}
 	for _, line := range clauses(strings.ReplaceAll(question, "，", "。")) {
-		if strings.HasSuffix(line, "保持原样") && !strings.ContainsAny(line, "@＠") && !containsAny(line, "发型", "服装", "衣服", "穿着") {
+		if keptNote(line) && !containsAny(line, "发型", "服装", "衣服", "穿着") {
 			add(line)
 		}
 	}
@@ -106,7 +115,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		if strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0 || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
 			continue
 		}
-		if faceOnlyRequest(line) || containsAny(line, "发型", "发际线") || outfitPreference(line) != 0 {
+		if faceOnlyRequest(line) || containsAny(line, "发型", "发际线", "保留原片身形") || outfitPreference(line) != 0 {
 			continue
 		}
 		if !strings.HasPrefix(strings.TrimSpace(line), "台词") {
@@ -136,28 +145,6 @@ func (e EditInstructions) renderAgent(plan facePlan) (string, error) {
 	return compact, nil
 }
 
-// Explicit directions in this turn take priority over a carried-over note.
-func keepSourceHair(question, notes string) bool {
-	for _, text := range []string{question, notes} {
-		if containsAny(text, "不要只换脸", "不只换脸", "不要保留原发型", "不保留原发型", "不要保留发型", "不保留发型") {
-			return false
-		}
-		if containsAny(text, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
-			return true
-		}
-		if containsAny(text, "保留原片的发型", "保留原来的发型", "原片的发型不变") {
-			return true
-		}
-		if faceOnlyRequest(text) || containsAny(text, "保留原发型", "保留原片发型", "保留发型", "发型不变", "不换发型", "不要换发型", "发型保持不变") {
-			return true
-		}
-		if containsAny(text, "换发型", "换头发", "发型也换", "发型一起换", "发型跟随", "发型按", "发型以", "替换发型") {
-			return false
-		}
-	}
-	return false
-}
-
 // Keep the context of product descriptions while removing separate face
 // assignments, regardless of their order in a multi-person sentence.
 func withoutFaceAssignments(line string, images []string) string {
@@ -171,56 +158,6 @@ func withoutFaceAssignments(line string, images []string) string {
 		kept = append(kept, part)
 	}
 	return strings.Join(kept, "，")
-}
-
-const faceScope = `(?:只|仅)(?:替换|换|改)(?:原片中|原视频中|视频中|画面中)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官)`
-
-var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)` + faceScope)
-var onlyFace = regexp.MustCompile(faceScope)
-
-// Shared by the Agent and the standalone remake. A quoted line is never a change of scope.
-func faceOnlyRequest(q string) bool {
-	return onlyFace.MatchString(q) && !containsAny(q, "脸和衣服", "脸和服装", "脸和发型", "脸、发型", "脸和穿搭", "换脸换装", "整个人", "全身替换", "整人替换", "全身都")
-}
-
-func withoutOldAppearance(notes string) string {
-	parts := strings.FieldsFunc(notes, func(r rune) bool { return strings.ContainsRune("，。；;\n", r) })
-	kept := parts[:0]
-	for _, part := range parts {
-		if !containsAny(part, "发型", "身形", "身材", "头身比例", "服装", "衣服", "穿着", "只换脸", "仅换脸") {
-			kept = append(kept, part)
-		}
-	}
-	return strings.Join(kept, "。")
-}
-
-func outfitPreference(s string) int {
-	if containsAny(s, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
-		return 1
-	}
-	if containsAny(s, "保留原片的服装", "保留原片的衣服", "原片的服装不变", "原片服装不变", "原片衣服不变", "整套服装不变", "保留原穿搭") {
-		return 1
-	}
-	if containsAny(s, "不换衣服", "不换服装", "不要换衣服", "不要换服装") {
-		return 1
-	}
-	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "不能穿原片服装", "不沿用原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
-		return -1
-	}
-	if faceOnlyRequest(s) || containsAny(s, "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
-		return 1
-	}
-	return 0
-}
-
-func keepSourceOutfit(question, notes string) bool {
-	if pref := outfitPreference(question); pref != 0 {
-		return pref > 0
-	}
-	if containsAny(question, "换人", "替换人物", "换掉人物", "整个人", "全身替换", "替换女主", "替换男主") {
-		return false
-	}
-	return outfitPreference(notes) > 0
 }
 
 // Use each confirmed line once, in order. Old summaries may only have quoted

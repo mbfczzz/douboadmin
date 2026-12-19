@@ -67,14 +67,19 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 func (e EditInstructions) sourceRoles() string {
 	identity := "人物图是对应角色面部的唯一来源。优先匹配脸型、眉眼、鼻唇和肤色。"
 	if !e.FaceOnly {
-		features := "身形"
+		var features []string
 		if !e.KeepHair {
-			features = "发型、" + features
+			features = append(features, "发型")
+		}
+		if !e.KeepBody {
+			features = append(features, "身形")
 		}
 		if !e.KeepOutfit && e.Wardrobe == "" {
-			features += "、服装款式、颜色及配饰"
+			features = append(features, "服装款式、颜色及配饰")
 		}
-		identity += features + "以对应图中可见细节为准。"
+		if len(features) > 0 {
+			identity += strings.Join(features, "、") + "以对应图中可见细节为准。"
+		}
 	}
 	if len(e.people) > 1 {
 		identity += "按角色追踪，换位不交换身份。"
@@ -158,7 +163,12 @@ func draftKept(body string) []string {
 
 // keepsOthers: some people of the original stay as they are.
 func (e EditInstructions) keepsOthers() bool {
-	return containsAny(strings.Join(e.Notes, "；"), "保持原样", "不替换", "保持不变", "其他人")
+	for _, n := range e.Notes {
+		if keptNote(n) || containsAny(n, "保持原样", "不替换", "保持不变", "其他人") {
+			return true
+		}
+	}
+	return false
 }
 
 func soundNote(s string) bool {

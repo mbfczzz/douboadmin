@@ -27,7 +27,10 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	cast := make([]string, 0, len(e.people))
 	for _, p := range e.people {
 		line := p.role + "必须且只能使用" + p.image + "中的人物"
-		if e.FaceOnly {
+		if (e.KeepBody && !e.FaceOnly) || (e.FaceOnly && e.Wardrobe != "") {
+			line = p.role + "的面部以" + p.image + "为准，保留原片身形"
+		}
+		if e.FaceOnly && e.Wardrobe == "" {
 			line = p.role + "只替换面部，五官以" + p.image + "为准，保留原片身形"
 		}
 		cast = append(cast, line)
@@ -36,6 +39,9 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	rule := "被替换角色不能出现原脸，也不能穿原片服装。" // the people kept keep theirs
 	if len(cast) == 1 && !e.keepsOthers() {
 		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
+	}
+	if e.KeepBody && !e.KeepOutfit {
+		rule = "服装以对应人物图为准，不沿用原片服装。"
 	}
 	if e.KeepOutfit || e.FaceOnly {
 		rule = "保留原片服装，不得融合原脸。"

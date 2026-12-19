@@ -17,8 +17,7 @@ func (e *EditInstructions) Request(text string) {
 	q := negatedFaceOnly.ReplaceAllString(instructions(text), "整人替换")
 	if e.HasPeople() {
 		e.FaceOnly = e.FaceOnly || faceOnlyRequest(q)
-		e.KeepHair = e.KeepHair || keepSourceHair(q, "")
-		e.KeepOutfit = e.KeepOutfit || e.Wardrobe == "" && outfitPreference(q) > 0
+		e.setAppearance(q, "")
 	}
 	e.NoCaptions = e.NoCaptions || subtitlePreference(text) < 0
 	// Each clause on its own (as the Agent reads a request), so each goes
