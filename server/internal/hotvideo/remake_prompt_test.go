@@ -32,18 +32,22 @@ func TestShortPersonTemplate(t *testing.T) {
 	swaps := []Swap{{Name: "女主", Picture: 1, Look: "圆脸，黑色长发"}}
 	got := RemakePrompt(b, Original{}, 9, 2000, 1, swaps)
 	// The others in the video (the swap rows keep them) stay as they are.
-	bind := "全片女主必须且只能使用@图片1中的人物，脸部、发型、体型与该图一致，全程不变。被替换角色不能出现原脸，也不能穿原片服装。"
-	kept := "男主角、眼镜女生保持原样。"
-	again := "\n【重申】" + core.PersonTimeline
-	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中被替换人物的长相和服装。\n【约束】" + bind + core.SteadyFrame + kept + core.RemakeCleanFrame +
-		"\n【动作】动作、走位和表情节奏跟随@视频1。\n【声音】沿用@视频1的原声。" + again
-	if got != want {
-		t.Fatal(got)
-	}
 	edit, err := EditPrompt(b, 1, 2000, swaps)
-	if err != nil || edit != "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。\n【约束】除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"+kept+"修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"+core.RemakeCleanFrame+
-		"\n【位置】全片中每次出镜的女主。\n【修改】"+bind+"\n【声音】保留原声。"+again {
-		t.Fatal(edit, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{got, edit} {
+		for _, want := range []string{"女主必须且只能使用@图片1中的人物", "男主角、眼镜女生保持原样", "【素材分工】", "面部的唯一来源", "被替换角色不能出现原脸", "服装款式、颜色及配饰", core.PersonTimeline} {
+			if strings.Count(text, want) != 1 {
+				t.Fatal(want, text)
+			}
+		}
+		if strings.Contains(text, "圆脸") || strings.Contains(text, "不能出现@视频1中的原人物") {
+			t.Fatal(text)
+		}
+	}
+	if !strings.HasPrefix(got, "参考@视频1的镜头顺序") || !strings.Contains(got, "【动作】") || !strings.HasPrefix(edit, "编辑@视频1，") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") {
+		t.Fatal(got, edit)
 	}
 }
 

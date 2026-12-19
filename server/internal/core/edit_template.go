@@ -8,7 +8,7 @@ const (
 	SteadyFrame = refSteady
 	refSteady   = "画面稳定，人物结构自然无变形。"
 	editRest    = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
-	editBlend   = "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"
+	editBlend   = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
 )
 
 // The Seedance templates for a person swap: B for a reference remake, C for
@@ -19,21 +19,21 @@ const (
 func (e EditInstructions) sectioned(reference bool, source string, cast []string, rule, timeline string) string {
 	kept, sound, changes := e.sortedNotes()
 	changes = append(append([]string{}, e.Changes...), changes...)
-	identity := "全片" + strings.Join(cast, "；")
-	if f := e.features(); f != "" {
-		identity += "，" + f
-	}
-	identity += "。" + rule
+	identity := "全片" + strings.Join(cast, "；") + "。" + rule
 	keep := ""
 	if len(kept) > 0 {
 		keep = strings.Join(kept, "，") + "。"
 	}
+	// Keep existing row boundaries so clients and later Agent turns can
+	// recover the user directions without replaying generated constraints.
+	roles := e.sourceRoles()
 	var rows []string
 	if reference {
 		rows = []string{
 			"参考" + source + "的" + ShotOrder + "复刻成片，不参考其中" + e.notCopied() + "。",
 			"【约束】" + identity + refSteady + keep + RemakeCleanFrame,
-			"【动作】动作、走位和表情节奏跟随" + source + "。",
+			roles,
+			"【动作】除指定修改外，替换后的人物接替原角色的动作、走位和表情节奏，保持原场景、机位和遮挡关系。",
 		}
 		if len(changes) > 0 {
 			rows = append(rows, "【修改】"+strings.Join(changes, "；")+"。")
@@ -48,6 +48,7 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 			"【约束】" + editRest + keep + editBlend + RemakeCleanFrame,
 			"【位置】" + e.where() + "。",
 			"【修改】" + change,
+			roles,
 		}
 	}
 	voice := "保留原声"
@@ -61,19 +62,24 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 	return strings.Join(rows, "\n")
 }
 
-// features is what each picture decides, beyond the face.
-func (e EditInstructions) features() string {
-	if e.FaceOnly {
-		return "" // its cast line keeps the original's figure
-	}
-	what := "脸部、发型、体型"
-	if e.KeepHair {
-		what = "脸部、体型"
+// Bind each photo once in the cast. Directions about using it apply to
+// the corresponding role only, including when a picture is a contact sheet.
+func (e EditInstructions) sourceRoles() string {
+	identity := "人物图是对应角色面部的唯一来源。优先匹配脸型、眉眼、鼻唇和肤色。"
+	if !e.FaceOnly {
+		features := "身形"
+		if !e.KeepHair {
+			features = "发型、" + features
+		}
+		if !e.KeepOutfit && e.Wardrobe == "" {
+			features += "、服装款式、颜色及配饰"
+		}
+		identity += features + "以对应图中可见细节为准。"
 	}
 	if len(e.people) > 1 {
-		return "各角色的" + what + "分别与对应图片一致，全程不变"
+		identity += "按角色追踪，换位不交换身份。"
 	}
-	return what + "与该图一致，全程不变"
+	return "【素材分工】" + identity + "原片角色称呼只用于定位。同一人的多视角图只生成一个角色，不带入拼图布局、姿势或图片背景。"
 }
 
 // notCopied is what the reference video does not lend.
@@ -140,7 +146,7 @@ func keptNote(s string) bool {
 // draftKept is the people kept in a 【约束】 row of ours, read from between
 // its fixed sentences; a model's own 【约束】 gives none.
 func draftKept(body string) []string {
-	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {editRest, editBlend}} {
+	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {editRest, editBlend}, {editRest, "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"}} {
 		if _, rest, ok := strings.Cut(body, around[0]); ok {
 			if mid, _, ok := strings.Cut(rest, around[1]); ok {
 				return strings.FieldsFunc(mid, func(r rune) bool { return strings.ContainsRune("，。", r) })

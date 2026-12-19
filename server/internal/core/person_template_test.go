@@ -34,7 +34,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	order(edit, "【约束】", "【位置】全片中每次出镜的女主。", "【修改】", "【声音】静音。", "【重申】")
 	for _, text := range []string{ref, edit} {
 		// Hair kept: the picture decides the face and figure, not the hair.
-		if !strings.Contains(text, "脸部、体型与该图一致") || !strings.Contains(text, "保留原片发型") || !strings.Contains(text, "男顾客保持原样") ||
+		if !strings.Contains(text, "身形、服装款式、颜色及配饰以对应图中可见细节为准") || strings.Contains(text, "发型、身形") || !strings.Contains(text, "保留原片发型") || !strings.Contains(text, "男顾客保持原样") ||
 			strings.Contains(text, "@视频1中的原人物") || strings.Contains(text, "保留原声") || strings.Contains(text, "字幕") {
 			t.Fatal(text)
 		}

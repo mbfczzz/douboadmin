@@ -17,12 +17,17 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
-	e.FaceOnly = !whole && containsAny(question, "只换脸", "仅换脸", "只替换脸", "只替换面部")
+	e.FaceOnly = faceOnlyRequest(question)
+	// A revision of a generated draft must not broaden a face edit into a
+	// wardrobe change when only the dialogue or timing was revised.
+	if !whole && !AgentFaceIntent(question, true) && !containsAny(question, "换人", "换装", "换衣", "服装也换", "发型也换") {
+		e.FaceOnly = e.FaceOnly || faceOnlyRequest(plan.EditNotes) || strings.Contains(plan.Prompt, "只替换面部，五官以@图片")
+	}
 	if whole || (!e.FaceOnly && AgentFaceIntent(question, true)) {
 		plan.EditNotes = withoutOldAppearance(plan.EditNotes)
 	}
-	e.KeepHair = keepSourceHair(question, plan.EditNotes)
-	e.KeepOutfit = keepSourceOutfit(question, plan.EditNotes)
+	e.KeepHair = e.FaceOnly || keepSourceHair(question, plan.EditNotes)
+	e.KeepOutfit = e.FaceOnly || keepSourceOutfit(question, plan.EditNotes)
 	// Don't copy an appearance description or a scene-by-scene reconstruction.
 	// Keep separate product/wardrobe bindings and explicit additional directions.
 	var extras []string
@@ -101,7 +106,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		if strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0 || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
 			continue
 		}
-		if containsAny(line, "发型", "发际线") || outfitPreference(line) != 0 {
+		if faceOnlyRequest(line) || containsAny(line, "发型", "发际线") || outfitPreference(line) != 0 {
 			continue
 		}
 		if !strings.HasPrefix(strings.TrimSpace(line), "台词") {
@@ -140,7 +145,10 @@ func keepSourceHair(question, notes string) bool {
 		if containsAny(text, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
 			return true
 		}
-		if containsAny(text, "只换脸", "仅换脸", "只替换脸", "只替换面部", "保留原发型", "保留原片发型", "保留发型", "发型不变", "不换发型", "不要换发型", "发型保持不变") {
+		if containsAny(text, "保留原片的发型", "保留原来的发型", "原片的发型不变") {
+			return true
+		}
+		if faceOnlyRequest(text) || containsAny(text, "保留原发型", "保留原片发型", "保留发型", "发型不变", "不换发型", "不要换发型", "发型保持不变") {
 			return true
 		}
 		if containsAny(text, "换发型", "换头发", "发型也换", "发型一起换", "发型跟随", "发型按", "发型以", "替换发型") {
@@ -165,7 +173,15 @@ func withoutFaceAssignments(line string, images []string) string {
 	return strings.Join(kept, "，")
 }
 
-var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)(?:只换脸|仅换脸|只替换脸|只替换面部)`)
+const faceScope = `(?:只|仅)(?:替换|换|改)(?:原片中|原视频中|视频中|画面中)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官)`
+
+var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)` + faceScope)
+var onlyFace = regexp.MustCompile(faceScope)
+
+// Shared by the Agent and the standalone remake. A quoted line is never a change of scope.
+func faceOnlyRequest(q string) bool {
+	return onlyFace.MatchString(q) && !containsAny(q, "脸和衣服", "脸和服装", "脸和发型", "脸、发型", "脸和穿搭", "换脸换装", "整个人", "全身替换", "整人替换", "全身都")
+}
 
 func withoutOldAppearance(notes string) string {
 	parts := strings.FieldsFunc(notes, func(r rune) bool { return strings.ContainsRune("，。；;\n", r) })
@@ -182,13 +198,16 @@ func outfitPreference(s string) int {
 	if containsAny(s, "保留原片发型和衣服", "保留原发型和衣服", "保留原片发型和服装", "保留原发型和服装") {
 		return 1
 	}
+	if containsAny(s, "保留原片的服装", "保留原片的衣服", "原片的服装不变", "原片服装不变", "原片衣服不变", "整套服装不变", "保留原穿搭") {
+		return 1
+	}
 	if containsAny(s, "不换衣服", "不换服装", "不要换衣服", "不要换服装") {
 		return 1
 	}
 	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "不能穿原片服装", "不沿用原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
 		return -1
 	}
-	if containsAny(s, "只换脸", "仅换脸", "只替换脸", "只替换面部", "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
+	if faceOnlyRequest(s) || containsAny(s, "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
 		return 1
 	}
 	return 0

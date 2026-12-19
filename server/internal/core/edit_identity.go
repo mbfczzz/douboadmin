@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-const PersonTimeline = "从第一帧到最后一帧，每个镜头、每次出镜都必须是同一个人，不得中途变回原人物。"
-const GroupTimeline = "从第一帧到最后一帧，每个角色每次出镜都必须与各自的参考图一致，不得串脸或变回原人物。"
+const PersonTimeline = "从第一帧到最后一帧，每次出镜都是同一个人。近景、侧脸、转身、切镜或遮挡后重新入画都不得变回原人物。"
+const GroupTimeline = "从第一帧到最后一帧，各角色每次出镜都与对应图片一致。同框、交错走位、切镜或遮挡后不得串脸或变回原人物。"
 
 type personBinding struct{ role, image string }
 
@@ -43,7 +43,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if e.Wardrobe != "" {
 		rule = "衣着以" + e.Wardrobe + "为准，不沿用原片服装。"
 	}
-	if e.KeepHair {
+	if e.KeepHair || e.FaceOnly {
 		rule += "保留原片发型。"
 	}
 	if len(e.Changes) > 0 {
@@ -63,7 +63,12 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if limit <= 0 || utf8.RuneCountInString(sectioned)+room <= limit {
 		return sectioned, nil
 	}
-	text := intro + assignment + rule + timeline + e.extra()
+	// Keep the division of responsibilities when the full layout would not fit.
+	extra := e.extra()
+	if medium := intro + assignment + rule + strings.TrimPrefix(e.sourceRoles(), "【素材分工】") + timeline + extra; utf8.RuneCountInString(medium)+room <= limit {
+		return medium, nil
+	}
+	text := intro + assignment + rule + timeline + extra
 	if utf8.RuneCountInString(text) <= limit {
 		return text, nil
 	}
@@ -77,7 +82,11 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if len(e.Changes) > 0 {
 		short += "。"
 	}
-	short += rule + ShortTimeline + e.extra()
+	short += rule + ShortTimeline
+	if len(cast) > 1 {
+		short += "不得串脸。"
+	}
+	short += extra
 	if utf8.RuneCountInString(short) <= limit {
 		return short, nil
 	}

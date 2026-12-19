@@ -16,8 +16,7 @@ func (e *EditInstructions) Request(text string) {
 	}
 	q := negatedFaceOnly.ReplaceAllString(instructions(text), "整人替换")
 	if e.HasPeople() {
-		whole := containsAny(q, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
-		e.FaceOnly = e.FaceOnly || !whole && containsAny(q, "只换脸", "仅换脸", "只替换脸", "只替换面部")
+		e.FaceOnly = e.FaceOnly || faceOnlyRequest(q)
 		e.KeepHair = e.KeepHair || keepSourceHair(q, "")
 		e.KeepOutfit = e.KeepOutfit || e.Wardrobe == "" && outfitPreference(q) > 0
 	}
@@ -40,7 +39,7 @@ func requestDirection(part string) bool {
 		return false // the swaps' bindings and the video
 	case subtitlePreference(part) != 0:
 		return false // the caption line (keeping them is the default)
-	case containsAny(q, "发型", "发际线") || outfitPreference(q) != 0:
+	case faceOnlyRequest(q) || containsAny(q, "发型", "发际线") || outfitPreference(q) != 0:
 		return false // the hair and clothes rules
 	}
 	return !containsAny(q, "一键复刻", "复刻", "同款", "换脸", "换人", "替换人物", "人脸", "只换", "仅换", "整人替换", "整个人", "全身替换")
