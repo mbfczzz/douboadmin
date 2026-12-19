@@ -103,7 +103,7 @@ func TestPersonTemplateDoesNotRebuildTheLongPlan(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, s := range []string{result.Prompt, result.EditPrompt} {
-		if len([]rune(s)) > 160 || containsAny(s, "柳眉", "酒杯", "分镜", "人脸参考", "镜头1") {
+		if len([]rune(s)) > 400 || containsAny(s, "柳眉", "酒杯", "分镜", "人脸参考", "镜头1") || !strings.Contains(s, "\n【约束】") || !strings.Contains(s, "\n【声音】台词：“第一句”；“第二句”") {
 			t.Fatal(s)
 		}
 		for _, want := range []string{"女主必须且只能使用@图片5", PersonTimeline, "镜头推近", "背景改为海边", "“第一句”；“第二句”"} {

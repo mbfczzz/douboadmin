@@ -1,6 +1,7 @@
 package hotvideo
 
 import (
+	"doubo/server/internal/core"
 	"doubo/server/internal/vision"
 	"fmt"
 	"strings"
@@ -30,12 +31,16 @@ func TestShortPersonTemplate(t *testing.T) {
 	b.Subjects[2].Name = "女主"
 	swaps := []Swap{{Name: "女主", Picture: 1, Look: "圆脸，黑色长发"}}
 	got := RemakePrompt(b, Original{}, 9, 2000, 1, swaps)
-	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片。全片女主必须且只能使用@图片1中的人物。不能出现@视频1中的原人物，也不能出现原片服装。从第一帧到最后一帧，每个镜头、每次出镜都必须是同一个人，不得中途变回原人物。"
+	bind := "全片女主必须且只能使用@图片1中的人物，脸部、发型、体型与该图一致，全程不变。不能出现@视频1中的原人物，也不能出现原片服装。"
+	again := "\n【重申】" + core.PersonTimeline
+	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中人物的长相和服装。\n【约束】" + bind + "画面稳定，人物结构自然无变形。" + core.RemakeCleanFrame +
+		"\n【动作】动作、走位和表情节奏跟随@视频1。\n【声音】沿用@视频1的原声。" + again
 	if got != want {
 		t.Fatal(got)
 	}
 	edit, err := EditPrompt(b, 1, 2000, swaps)
-	if err != nil || edit != strings.Replace(want, "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片。", "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。", 1) {
+	if err != nil || edit != "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。\n【约束】除【修改】所列内容外，原片其余画面、动作、光线和时长不变。修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"+core.RemakeCleanFrame+
+		"\n【位置】全片中每次出镜的女主。\n【修改】"+bind+"\n【声音】保留原声。"+again {
 		t.Fatal(edit, err)
 	}
 }

@@ -89,6 +89,9 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual = completeNumberedScenes(plan)
 		}
+		if vids := videoMentions(visual); len(vids) == 1 { // clients switch 参考/编辑 at the start
+			visual = sourceFirst(visual, vids[0])
+		}
 		full := agentSubtitleText(visual, unmarked(question))
 		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
 			return reply

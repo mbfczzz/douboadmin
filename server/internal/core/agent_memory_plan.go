@@ -152,8 +152,9 @@ func sameReferences(want, got []string) bool {
 
 func referenceClause(prompt, name string) string {
 	for _, clause := range strings.FieldsFunc(prompt, func(r rune) bool { return strings.ContainsRune("，,。；;\n", r) }) {
+		clause = untagged(strings.TrimSpace(clause)) // a 【修改】 or 【声音】 row of ours
 		refs := AgentReferencedNames(clause, "")
-		if len(refs) == 1 && refs[0] == name && len([]rune(clause)) <= 90 {
+		if len(refs) == 1 && refs[0] == name && len([]rune(clause)) <= 90 && !strings.HasPrefix(strings.TrimSpace(clause), "【") {
 			return clause + "。"
 		}
 	}

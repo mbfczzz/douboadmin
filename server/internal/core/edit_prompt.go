@@ -21,7 +21,24 @@ type EditInstructions struct {
 	Product                        bool
 	Wardrobe                       string
 	KeepHair, KeepOutfit, FaceOnly bool
-	Extra                          string
+	Notes                          []string // further directions, as the user gave them
+	Dialogue                       string   // the confirmed lines, quoted
+	NoCaptions                     bool     // the caption-removal line, last (clients toggle it there)
+}
+
+// extra is the further directions in the compact forms.
+func (e EditInstructions) extra() string {
+	s := ""
+	if len(e.Notes) > 0 {
+		s = "\n补充要求：" + strings.Join(e.Notes, "；") + "。"
+	}
+	if e.Dialogue != "" {
+		s += "\n台词：" + e.Dialogue
+	}
+	if e.NoCaptions {
+		s += "\n" + removeCaptionLine
+	}
+	return s
 }
 
 func (e EditInstructions) Prompt(limit int) (string, error) {
@@ -42,8 +59,21 @@ func (e EditInstructions) Prompt(limit int) (string, error) {
 		detail += "商品轮廓、材质和标识与对应图片一致，透视、握持位置和接触阴影自然。"
 	}
 	end := "沿用原片的" + ShotOrder + "，保留其余动作与原声。" + RemakeCleanFrame
+	// The Seedance edit template: the source line first (an edit is read by
+	// it), the change (so a folded draft shows it), the constraints (the
+	// rest stays, natural blending, no new camera move), the sound. Only
+	// with room left for the caption-removal line a client may add; else
+	// the compact forms.
+	if len(e.Changes) > 0 {
+		sectioned := "编辑" + e.Source + "，只改下列内容。\n【修改】" + strings.Join(e.Changes, "；") + "。" + scope + detail +
+			"\n【约束】除【修改】所列对象外，原片其余画面、动作、" + ShotOrder + "、光线和时长不变；修改处与原画面光影、透视自然融合，画面连贯无闪烁，不新增未要求的运镜。" + RemakeCleanFrame +
+			"\n【声音】保留原声。" + e.extra()
+		if utf8.RuneCountInString(sectioned)+1+utf8.RuneCountInString(removeCaptionLine) <= limit {
+			return sectioned, nil
+		}
+	}
 	for _, body := range []string{scope + detail + end, short + "保留其余画面和原声。" + RemakeCleanFrame, short + "保留原声。"} {
-		text := head + body + e.Extra
+		text := head + body + e.extra()
 		if utf8.RuneCountInString(text) <= limit {
 			return text, nil
 		}

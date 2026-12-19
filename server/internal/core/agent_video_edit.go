@@ -165,8 +165,8 @@ func replacesWithMaterial(question string) bool {
 
 func videoSourcePrompt(source, prompt, binding string, reference bool) string {
 	prefix := "编辑@" + source
-	guide := "。保留原片中未指定修改的动作、机位、构图和节奏，按下文指定范围修改。"
-	prompt = strings.TrimSpace(prompt)
+	guide := "。保留原片中未指定修改的动作、机位、构图和节奏，按下文指定范围修改；修改处与原画面光影、透视自然融合，除下文指定外不新增运镜。"
+	prompt = sourceFirst(strings.TrimSpace(prompt), source)
 	if reference {
 		prefix = "参考@" + source
 		guide = "，保持原片的动作顺序、机位、构图、运镜和节奏。"
@@ -249,4 +249,41 @@ func videoMentions(text string) []string {
 		}
 	}
 	return videos
+}
+
+// sourceFirst puts the 参考/编辑@视频N sentence back in front when a model
+// wrote 【约束】 (or another 【…】 line) above it: plans, memory and clients
+// read the way a video is used from the start of the prompt.
+func sourceFirst(prompt, source string) string {
+	lines := strings.Split(strings.ReplaceAll(prompt, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		head := strings.TrimSpace(line)
+		if sourceLine(head, source) {
+			keep := 0 // the no-subtitle line stays first
+			for keep < i && strings.HasPrefix(strings.TrimSpace(lines[keep]), "【画面文字限制】") {
+				keep++
+			}
+			if i == keep {
+				return prompt
+			}
+			moved := append(append(append([]string{}, lines[:keep]...), head), lines[keep:i]...)
+			return strings.Join(append(moved, lines[i+1:]...), "\n")
+		}
+		if head != "" && !strings.HasPrefix(head, "【") {
+			return prompt // the sentence is not right below the section lines
+		}
+	}
+	return prompt
+}
+
+// sourceLine: the line starts with 编辑/参考 and the video, as clients read
+// it (＠ or no @ too, not 视频10 for 视频1).
+func sourceLine(line, source string) bool {
+	bare := strings.NewReplacer(" ", "", "＠", "@").Replace(line)
+	for _, head := range []string{"编辑@", "参考@", "编辑", "参考"} {
+		if rest, ok := strings.CutPrefix(bare, head+source); ok {
+			return rest == "" || rest[0] < '0' || rest[0] > '9'
+		}
+	}
+	return false
 }

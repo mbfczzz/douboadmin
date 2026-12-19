@@ -34,7 +34,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	}
 	assignment := "全片" + strings.Join(cast, "；") + "。"
 	rule := "不能出现被替换角色的原脸，也不能出现原片服装。"
-	if len(cast) == 1 && !containsAny(e.Extra, "保持原样", "不替换", "保持不变", "其他人") {
+	if len(cast) == 1 && !e.keepsOthers() {
 		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
 	}
 	if e.KeepOutfit || e.FaceOnly {
@@ -53,8 +53,18 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if len(cast) > 1 {
 		timeline = GroupTimeline
 	}
-	text := intro + assignment + rule + timeline + e.Extra
-	if limit <= 0 || utf8.RuneCountInString(text) <= limit {
+	// The Seedance template first, with room left for the caption-removal
+	// line a client may add; then the compact forms for short limits.
+	sectioned := e.sectioned(reference, source, cast, rule, timeline)
+	room := 0
+	if !e.NoCaptions {
+		room = 1 + utf8.RuneCountInString(removeCaptionLine)
+	}
+	if limit <= 0 || utf8.RuneCountInString(sectioned)+room <= limit {
+		return sectioned, nil
+	}
+	text := intro + assignment + rule + timeline + e.extra()
+	if utf8.RuneCountInString(text) <= limit {
 		return text, nil
 	}
 	// Keep each role and every explicit instruction even on short-limit models.
@@ -67,7 +77,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if len(e.Changes) > 0 {
 		short += "。"
 	}
-	short += rule + ShortTimeline + e.Extra
+	short += rule + ShortTimeline + e.extra()
 	if utf8.RuneCountInString(short) <= limit {
 		return short, nil
 	}

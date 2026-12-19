@@ -21,10 +21,14 @@ func TestAgentIdentityTimeline(t *testing.T) {
 			t.Fatal(got)
 		}
 		edit := result.EditPrompt
-		for _, s := range []string{GroupTimeline, "卷发女生", "男生", "@图片18", "@图片19", "背景改为海边", "@视频9", "不得串脸"} {
+		for _, s := range []string{GroupTimeline, "@图片18", "@图片19", "背景改为海边", "@视频9", "不得串脸", "【位置】全片中"} {
 			if strings.Count(edit, s) != 1 {
 				t.Fatal(s, edit)
 			}
+		}
+		// Each role: once in 【位置】, once bound in 【修改】.
+		if strings.Count(edit, "卷发女生") != 2 || strings.Count(edit, "男生") != 2 {
+			t.Fatal(edit)
 		}
 		if containsAny(edit, "错误绑定", "0–7秒", "【人脸参考】", "两人走开") || strings.Contains(edit, "保留原片发型") != only || strings.Contains(edit, "字幕") != only {
 			t.Fatal(edit)

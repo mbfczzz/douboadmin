@@ -35,7 +35,20 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	clauses := func(text string) []string {
 		return strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("。；;\n", r) })
 	}
-	for _, line := range clauses(plan.Prompt) {
+	var lines, kept []string
+	for _, row := range strings.Split(plan.Prompt, "\n") {
+		before, body, ok := strings.Cut(row, "【约束】")
+		lines = append(lines, clauses(before)...)
+		if !ok {
+			continue
+		}
+		// The constraints line restates the face binding and what may not
+		// appear (the template says both): each part is read on its own,
+		// so only its other bindings stay; ours also names the people kept.
+		lines = append(lines, strings.FieldsFunc(body, func(r rune) bool { return strings.ContainsRune("。；;，,", r) })...)
+		kept = append(kept, draftKept(body)...)
+	}
+	for _, line := range lines {
 		if containsAny(line, "【人脸参考】", "【画面文字限制】") {
 			continue
 		}
@@ -45,7 +58,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 				continue
 			}
 			if !slices.Contains(images, name) {
-				line = strings.TrimPrefix(line, "补充要求：")
+				line = untagged(line)
 				add(line)
 				if containsAny(line, "服装", "衣服", "衣着", "穿搭", "外套", "裙", "上衣") {
 					e.Wardrobe = "单独指定的服装图"
@@ -60,9 +73,16 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 	}
 	notes := clauses(strings.ReplaceAll(plan.EditNotes, "，", "。"))
-	if len(notes) == 0 {
+	drafted := len(notes) == 0
+	if drafted {
+		// A draft of ours: its rows carry the directions (the dialogue is
+		// read separately), and the people kept sit in 【约束】.
 		for _, line := range strings.Split(plan.Prompt, "\n") {
-			if tail, ok := strings.CutPrefix(strings.TrimSpace(line), "补充要求："); ok {
+			row := strings.TrimSpace(line)
+			if tail := untagged(row); tail != row {
+				if strings.HasPrefix(row, "【声音】") {
+					tail = withoutSpeech(tail)
+				}
 				notes = append(notes, clauses(tail)...)
 			}
 		}
@@ -73,6 +93,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 				notes = append(notes, line)
 			}
 		}
+	}
+	if drafted {
+		notes = append(notes, kept...)
 	}
 	for _, line := range notes {
 		if strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0 || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
@@ -85,15 +108,11 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 			add(line)
 		}
 	}
-	if len(extras) > 0 {
-		e.Extra = "\n补充要求：" + strings.Join(extras, "；") + "。"
+	e.Notes = extras
+	if dialogue := personDialogue(plan); dialogue != "" && !strings.Contains(strings.Join(extras, "；"), dialogue) {
+		e.Dialogue = dialogue
 	}
-	if dialogue := personDialogue(plan); dialogue != "" && !strings.Contains(e.Extra, dialogue) {
-		e.Extra += "\n台词：" + dialogue
-	}
-	if noSubs {
-		e.Extra += "\n" + removeCaptionLine
-	}
+	e.NoCaptions = noSubs
 	return e
 }
 
@@ -166,7 +185,7 @@ func outfitPreference(s string) int {
 	if containsAny(s, "不换衣服", "不换服装", "不要换衣服", "不要换服装") {
 		return 1
 	}
-	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
+	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "不沿用原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
 		return -1
 	}
 	if containsAny(s, "只换脸", "仅换脸", "只替换脸", "只替换面部", "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
@@ -197,7 +216,13 @@ func personDialogue(plan facePlan) string {
 	if len(lines) == 0 {
 		// A compact draft stores all lines on one row, not in shots anymore.
 		for _, row := range strings.Split(plan.Prompt, "\n") {
-			if words, ok := strings.CutPrefix(strings.TrimSpace(row), "台词："); ok && strings.HasPrefix(words, "“") && strings.HasSuffix(words, "”") && strings.Contains(words, "”；“") {
+			row = strings.TrimSpace(row)
+			if body, ok := strings.CutPrefix(row, "【声音】"); ok { // 【声音】保留原声。台词：…
+				if _, words, found := strings.Cut(body, "台词："); found {
+					row = "台词：" + words
+				}
+			}
+			if words, ok := strings.CutPrefix(row, "台词："); ok && strings.HasPrefix(words, "“") && strings.HasSuffix(words, "”") && strings.Contains(words, "”；“") {
 				return words
 			}
 		}
@@ -208,4 +233,24 @@ func personDialogue(plan facePlan) string {
 		}
 	}
 	return strings.Join(lines, "；")
+}
+
+// untagged is a further direction without the row it was written in: the
+// compact 补充要求, or the template's 【修改】 and 【声音】.
+func untagged(line string) string {
+	for _, tag := range []string{"补充要求：", "【修改】", "【声音】"} {
+		if rest, ok := strings.CutPrefix(line, tag); ok {
+			return rest
+		}
+	}
+	return line
+}
+
+// withoutSpeech drops the clause with the quoted lines (read separately).
+func withoutSpeech(s string) string {
+	i := strings.IndexAny(s, "“「\"")
+	if i < 0 {
+		return s
+	}
+	return s[:max(0, strings.LastIndexAny(s[:i], "。；;，,"))]
 }
