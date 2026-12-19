@@ -68,9 +68,8 @@ func Request(in core.JobInput, key string, assets []core.Reference) (string, map
 		body["mode"] = managedMode
 		put("resolution", in.Resolution)
 		if mode == core.VideoEdit {
-			// A 一键复刻's original, or an Agent project's video (编辑模式).
-			agent := in.SessionID != "" && in.Feature == "" && in.SourceID == "" && in.TemplateID == "" // as api.agentEdit
-			if (in.Feature != "remake" || in.SourceID == "") && !agent || len(videos) != 1 || len(audios) != 0 {
+			if in.VideoEditOrigin() == core.InvalidEdit || len(videos) != 1 ||
+				assets[0].Type != "video" || len(assets) != 1+len(images) {
 				return "", nil, fmt.Errorf("视频编辑需要一段原片")
 			}
 			// Managed measures the original. Duration is only for local pricing.

@@ -123,11 +123,6 @@ func (a *Server) agentEditSource(ctx context.Context, user string, in core.JobIn
 	return source, nil
 }
 
-// agentEdit: an edit job made from an Agent project, not a 一键复刻.
-func agentEdit(in core.JobInput) bool {
-	return in.SessionID != "" && in.Feature == "" && in.SourceID == "" && strings.TrimSpace(in.TemplateID) == ""
-}
-
 func (a *Server) agentEditorsFor(ctx context.Context, user, session string) ([]string, []string) {
 	row, err := a.Store.Get(ctx, "agent_sessions", session)
 	var s core.AgentSession

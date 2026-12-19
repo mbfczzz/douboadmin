@@ -6,8 +6,35 @@ import (
 	"strings"
 )
 
-// VideoEdit is explicitly requested by a remake. Never infer it from attachments.
+// VideoEdit must be requested explicitly. Never infer it from attachments.
 const VideoEdit = "video_edit"
+
+type EditOrigin uint8
+
+const (
+	InvalidEdit EditOrigin = iota
+	CreateEdit
+	AgentEdit
+	RemakeEdit
+)
+
+// VideoEditOrigin keeps API validation and worker submission in sync.
+// Ownership and duration are checked separately against the original video.
+func (in JobInput) VideoEditOrigin() EditOrigin {
+	if in.TemplateID != "" {
+		return InvalidEdit
+	}
+	switch {
+	case in.Feature == VideoEdit && in.SessionID == "" && in.SourceID == "":
+		return CreateEdit
+	case in.Feature == "" && in.SessionID != "" && in.SourceID == "":
+		return AgentEdit
+	case in.Feature == "remake" && in.SourceID != "":
+		return RemakeEdit
+	default:
+		return InvalidEdit
+	}
+}
 
 // Remake edits may have no numbered mentions. Explicit ones must resolve to
 // a file of that kind, even for a pasted instruction or a retried job.

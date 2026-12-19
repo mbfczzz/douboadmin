@@ -160,24 +160,23 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 }
 
 func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) error {
+	origin := in.VideoEditOrigin()
 	if !m.RemakeEditEnabled() {
-		if agentEdit(in) {
+		if origin == core.AgentEdit || origin == core.CreateEdit {
 			return fmt.Errorf("所选模型不支持编辑模式，请换用支持编辑的模型")
 		}
 		return fmt.Errorf("该模型未开放一键复刻视频编辑，请重新选择模型")
 	}
-	agent := agentEdit(in)
-	direct := in.Feature == core.VideoEdit && in.SourceID == "" && in.SessionID == ""
-	if in.Kind != "video" || !agent && !direct && (in.Feature != "remake" || in.SourceID == "") || in.TemplateID != "" || in.Ratio != "" ||
+	if in.Kind != "video" || origin == core.InvalidEdit || in.Ratio != "" ||
 		counts["video"] != 1 || len(in.Assets) != 1+counts["image"] || core.ArkDirect(m.Key) {
-		if agent {
+		if origin == core.AgentEdit {
 			return fmt.Errorf("编辑模式需要项目里的一段原片在最前，并跟随原片画幅")
 		}
 		return fmt.Errorf("视频编辑需要一段原片和可选的参考图，画幅跟随原片")
 	}
 	var source editSource
 	var err error
-	if direct {
+	if origin == core.CreateEdit {
 		source, err = a.videoForEdit(ctx, user, in.Assets[0])
 		if err != nil {
 			return err
@@ -185,7 +184,7 @@ func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Mod
 		if source.seconds != in.Duration {
 			return fmt.Errorf("编辑模式跟随原片时长 %d 秒，请重新确认", source.seconds)
 		}
-	} else if agent { // 编辑模式 in the Agent: the project's video (agent_edit.go)
+	} else if origin == core.AgentEdit {
 		if source, err = a.agentEditSource(ctx, user, in); err != nil {
 			return err
 		}
