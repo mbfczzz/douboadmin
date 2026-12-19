@@ -8,7 +8,6 @@ import (
 type faceReference struct {
 	Role  string `json:"role"`
 	Image string `json:"image"`
-	Look  string `json:"look,omitempty"`
 }
 
 type faceReplacement struct {
@@ -104,8 +103,6 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			return issue
 		}
 		reference := remake && AgentReferenceRemake(question)
-		// Write the reference draft separately without disabling the native edit option.
-		preferRef := face && AgentEditing(question) && m.PreferReference(question)
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
 		if edit && storyboardOnly(question) {
 			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
@@ -137,10 +134,15 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			plan.EditVideo = "@" + source
 			if binding != "" {
 				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles)
-				prompt = instructions.cleanReferencePrompt(stripGeneratedRules(prompt, binding))
-				binding = instructions.referenceBinding(ref, prompt)
+				var err error
+				prompt, err = instructions.PersonPrompt(true, MaxPlanPromptChars)
+				if err != nil {
+					return err.Error()
+				}
+				noSubtitles = false // Both versions already carry the optional caption line.
+			} else {
+				prompt = videoSourcePrompt(source, prompt, "", reference)
 			}
-			prompt = videoSourcePrompt(source, prompt, binding, reference || preferRef)
 		} else if face {
 			prompt = binding + "\n" + prompt
 		}
@@ -163,9 +165,16 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			if err != nil {
 				return err.Error()
 			}
-			if compact != "" {
-				fields["editPrompt"] = Data(compact)
+			if compact == "" {
+				return "有素材未能对应到具体用途，请说明各张图片或音频的用途后再生成。"
 			}
+			fields["editPrompt"] = Data(compact)
+			fields["faceReplacement"] = Data(ref)
+			// Older clients append shots to short prompts. Keep the timing in duration.
+			if seconds := memoryTimeline(plan); seconds > 0 {
+				fields["duration"] = Data(seconds)
+			}
+			fields["shots"] = Data([]string{})
 		}
 		delete(fields, "editMode") // only the server says a plan is in 编辑模式
 		if reference {

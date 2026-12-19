@@ -35,7 +35,7 @@ func TestProjectHistoryIsScopedAndCarriesSkillAndMaterials(t *testing.T) {
 	system := msgs[0].(map[string]string)["content"]
 	for _, want := range []string{
 		"```plan", "探店视频", "本项目素材：图片1、视频1",
-		"只换了衣服、脸没换", "在替换目标后写「素材分工」", "脸型、五官、发际线、发型、服装分开交代来源",
+		"只换了衣服、脸没换", "每个角色只绑定一次", "不写五官分析",
 		"只换脸时保留原发型、衣服", "这轮先不出方案", "prompt 写完整且只保留一套时间轴",
 		"faceReplacement", "videoMode 为 motion", "设 videoMode 为 storyboard",
 	} {

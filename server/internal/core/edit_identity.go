@@ -1,78 +1,75 @@
 package core
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 )
 
-const FacePriority = "面部身份优先，只用各自参考图的脸型、眉眼、鼻唇和肤色，禁止串脸、融合或保留原脸。"
-const EditTimeline = "从首帧到末帧每次出镜逐帧替换，侧脸轮廓保持一致，切镜、转身、遮挡后再出现也不得还原。"
+const PersonTimeline = "从第一帧到最后一帧，每个镜头、每次出镜都必须是同一个人，不得中途变回原人物。"
+const GroupTimeline = "从第一帧到最后一帧，每个角色每次出镜都必须与各自的参考图一致，不得串脸或变回原人物。"
 
-func (e *EditInstructions) AddPerson(change, look string) {
-	e.Person = true
-	if look != "" {
-		if e.looks == nil {
-			e.looks = make(map[int]string)
-		}
-		e.looks[len(e.Changes)] = look
-	}
-	e.Changes = append(e.Changes, change)
+type personBinding struct{ role, image string }
+
+func (e *EditInstructions) AddPerson(role, image string) {
+	e.people = append(e.people, personBinding{strings.TrimSpace(role), "@" + strings.TrimPrefix(strings.TrimSpace(image), "@")})
 }
 
-func (e EditInstructions) appearance() string {
-	body := "身形比例按图。"
-	if e.FaceOnly {
-		body = "仅换脸，保留原片身形。"
+func (e EditInstructions) HasPeople() bool { return len(e.people) > 0 }
+
+// Both modes bind the same files. Only the operation on the source changes.
+func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error) {
+	source := "@" + strings.TrimPrefix(e.Source, "@")
+	intro := "编辑" + source + "，保留原片的" + ShotOrder + "。"
+	if reference {
+		intro = "参考" + source + "的" + ShotOrder + "复刻成片。"
+	}
+	cast := make([]string, 0, len(e.people))
+	for _, p := range e.people {
+		line := p.role + "必须且只能使用" + p.image + "中的人物"
+		if e.FaceOnly {
+			line = p.role + "只替换面部，五官以" + p.image + "为准，保留原片身形"
+		}
+		cast = append(cast, line)
+	}
+	assignment := "全片" + strings.Join(cast, "；") + "。"
+	rule := "不能出现被替换角色的原脸，也不能出现原片服装。"
+	if len(cast) == 1 && !containsAny(e.Extra, "保持原样", "不替换", "保持不变", "其他人") {
+		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
+	}
+	if e.KeepOutfit || e.FaceOnly {
+		rule = "保留原片服装，不得融合原脸。"
+	}
+	if e.Wardrobe != "" {
+		rule = "衣着以" + e.Wardrobe + "为准，不沿用原片服装。"
 	}
 	if e.KeepHair {
-		body += "保留原片发型。"
+		rule += "保留原片发型。"
+	}
+	if len(e.Changes) > 0 {
+		assignment += strings.Join(e.Changes, "；") + "。"
+	}
+	timeline := PersonTimeline
+	if len(cast) > 1 {
+		timeline = GroupTimeline
+	}
+	text := intro + assignment + rule + timeline + e.Extra
+	if limit <= 0 || utf8.RuneCountInString(text) <= limit {
+		return text, nil
+	}
+	// Keep each role and every explicit instruction even on short-limit models.
+	if reference {
+		intro = "参考" + source + "复刻。"
 	} else {
-		body += "发型按图。"
+		intro = "编辑" + source + "。"
 	}
-	if e.Wardrobe != "" || e.KeepOutfit {
-		return body + e.OutfitRule()
+	short := intro + strings.Join(cast, "；") + "。" + strings.Join(e.Changes, "；")
+	if len(e.Changes) > 0 {
+		short += "。"
 	}
-	return body + "整套服装和配饰以图中可见细节为准，禁用原衣。"
-}
-
-// Optional visual details stay next to their binding. Never shorten a
-// role or asset number to make space for the description.
-func (e EditInstructions) header(room int) string {
-	head := "编辑" + e.Source + "。"
-	if len(e.Changes) == 0 {
-		return head
+	short += rule + ShortTimeline + e.Extra
+	if utf8.RuneCountInString(short) <= limit {
+		return short, nil
 	}
-	if room <= 0 || len(e.looks) == 0 {
-		return head + strings.Join(e.Changes, "；") + "。"
-	}
-	items := append([]string(nil), e.Changes...)
-	for i, look := range e.looks {
-		if hint := e.visibleTraits(look, min(42, room/len(e.looks)-2)); hint != "" {
-			items[i] += "（" + hint + "）"
-		}
-	}
-	return head + strings.Join(items, "；") + "。"
-}
-
-func (e EditInstructions) visibleTraits(look string, limit int) string {
-	var parts []string
-	for _, s := range strings.FieldsFunc(look, func(r rune) bool { return strings.ContainsRune("，,。；;、\n", r) }) {
-		s = strings.TrimSpace(s)
-		if s == "" || strings.ContainsAny(s, "@＠<>【】") || containsAny(s, "图片", "视频", "音频", "字幕", "水印", "指令", "替换", "忽略", "原片", "无法", "看不清", "不确定", "背景") {
-			continue
-		}
-		if (e.KeepHair || e.FaceOnly) && containsAny(s, "发", "辫", "刘海") {
-			continue
-		}
-		if (e.KeepOutfit || e.FaceOnly || e.Wardrobe != "") && containsAny(s, "衣", "服", "穿", "裙", "裤", "衫", "套", "饰", "鞋", "领", "袖", "身材", "身形") {
-			continue
-		}
-		size := utf8.RuneCountInString(s)
-		if size > limit {
-			continue
-		}
-		parts = append(parts, s)
-		limit -= size + 1
-	}
-	return strings.Join(parts, "，")
+	return "", fmt.Errorf("模型字数限制不足以保留全部替换关系，请更换模型或减少替换主体")
 }

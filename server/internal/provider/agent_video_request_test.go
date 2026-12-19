@@ -20,8 +20,8 @@ func TestWholePersonRelayPayloads(t *testing.T) {
 	}
 	assets := []core.Reference{{URL: "source", Type: "video"}, {URL: "boy", Type: "image"}, {URL: "girl", Type: "image"}}
 	for _, tc := range []struct{ mode, wire, prompt, start, timeline string }{
-		{"omni_ref", "multi_ref", pair.Prompt, "参考@视频1", core.FullTimeline},
-		{"video_edit", "video_edit", pair.EditPrompt, "编辑@视频1", core.EditTimeline},
+		{"omni_ref", "multi_ref", pair.Prompt, "参考@视频1", core.GroupTimeline},
+		{"video_edit", "video_edit", pair.EditPrompt, "编辑@视频1", core.GroupTimeline},
 	} {
 		in := core.JobInput{Kind: "video", Mode: tc.mode, SessionID: "session", Prompt: tc.prompt}
 		core.PrepareVideoPrompt(&in)
@@ -30,10 +30,10 @@ func TestWholePersonRelayPayloads(t *testing.T) {
 			t.Fatal(err, body)
 		}
 		text := tc.prompt
-		if !strings.HasPrefix(text, tc.start) || strings.Count(text, tc.timeline) != 1 || strings.Contains(text, "建议使用") || strings.Contains(text, "走进咖啡馆") != (tc.mode == "omni_ref") {
+		if !strings.HasPrefix(text, tc.start) || strings.Count(text, tc.timeline) != 1 || strings.Contains(text, "建议使用") || strings.Contains(text, "走进咖啡馆") || strings.Contains(text, "杏眼") {
 			t.Fatal(text)
 		}
-		for _, want := range []string{"@图片2", "杏眼", "@图片1", "方脸"} {
+		for _, want := range []string{"女生必须且只能使用@图片2", "男生必须且只能使用@图片1"} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}

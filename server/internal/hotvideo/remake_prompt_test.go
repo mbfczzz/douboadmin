@@ -25,42 +25,18 @@ func remakeFixture() *vision.Breakdown {
 	}
 }
 
-// A swap fixes @视频1 first (ratio, camera, framing, order and speed of
-// the actions, setting), replaces only the chosen subjects, and pins each:
-// identity with the picture's look (the original is named, never
-// described), clothes, taking over the actions; then props, footing, light;
-// the pictures take the swapped subjects' places in every shot, and the
-// lines stay as they were said.
-func TestRemakePromptPutsThePicturesIntoTheShots(t *testing.T) {
+func TestShortPersonTemplate(t *testing.T) {
 	b := remakeFixture()
-	b.Subjects[1].Look = "黑色长直发、灰色蕾丝领大衣" // the original's: never written
-	b.Shots[0].Scene = "投影幕布前。"
-	got := RemakePrompt(b, Original{Title: "祝福", Duration: 9}, 9, 20000, 2,
-		[]Swap{{Name: "女生", Picture: 2}, {Name: "眼镜女生", Picture: 1, Look: "圆脸，黑色长波浪卷发，下巴有一颗小痣。"}})
-	if !strings.HasPrefix(got, "参考@视频1，生成一条 9 秒的视频：保持原视频的画面比例、机位、镜头顺序、运镜、构图与节奏。保留原视频的场景与环境（投影幕布前、夜晚户外、餐厅）") {
+	b.Subjects[2].Name = "女主"
+	swaps := []Swap{{Name: "女主", Picture: 1, Look: "圆脸，黑色长发"}}
+	got := RemakePrompt(b, Original{}, 9, 2000, 1, swaps)
+	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片。全片女主必须且只能使用@图片1中的人物。不能出现@视频1中的原人物，也不能出现原片服装。从第一帧到最后一帧，每个镜头、每次出镜都必须是同一个人，不得中途变回原人物。"
+	if got != want {
 		t.Fatal(got)
 	}
-	for _, want := range []string{
-		"仅将@视频1中的女生替换为@图片2中的人物，将@视频1中的眼镜女生替换为@图片1中的人物（圆脸，黑色长波浪卷发，下巴有一颗小痣）；其他人物、商品和场景保持@视频1的样子。",
-		"人物脸部必须和各自参考图完全一样", "不把两张脸融合，不美颜、不磨皮、不瘦脸、不改脸型",
-		"近景、远景、侧脸、低头、转身和快速运动时都保持各自身份", "从首帧到末帧",
-		"服装采用各自人物图中的穿着，全程不得出现被替换角色的原片服装", "不保留图片里的背景、姿势和手势，也不作为开场画面。",
-		"替换后的人物接替对应角色的全部动作",
-		"手中的物品作为独立真实道具保留", "双脚准确接触地面", "无白边、光晕或生硬抠图感",
-		"画面质感与@视频1一致（影视混剪，暖色调），",
-		"人物台词按下面分镜里的原话，不新增其他口播或对白。不额外生成 Logo 或水印。\n分镜：\n0–3秒：投影幕布前，",
-		"男主角看着@图片1中的人物，@图片1中的人物微笑",
-		"@图片2中的人物拿起口红",
-		"台词“眼镜女生要开心”",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
-		}
-	}
-	for _, banned := range []string{"保持原样", "。。", "。，", "钩子", "复刻", "同款", "蕾丝领"} {
-		if strings.Contains(got, banned) {
-			t.Fatalf("%q in\n%s", banned, got)
-		}
+	edit, err := EditPrompt(b, 1, 2000, swaps)
+	if err != nil || edit != strings.Replace(want, "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片。", "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。", 1) {
+		t.Fatal(edit, err)
 	}
 }
 
@@ -102,12 +78,12 @@ func TestRemakePromptFitsEveryShotUnderTheLimit(t *testing.T) {
 		b.Shots = append(b.Shots, vision.Shot{Start: float64(i * 2), End: float64(i*2 + 2),
 			Scene: strings.Repeat("场景描写", 8), Action: "女生" + strings.Repeat("做动作", 10), Camera: "近景", Speech: fmt.Sprintf("第%d句", i)})
 	}
-	whole := RemakePrompt(b, Original{Duration: 24}, 24, 0, 1, []Swap{{Name: "女生", Picture: 1}})
+	whole := scenePrompt(b, Original{Duration: 24}, 24, 0, 1, []Swap{{Name: "女生", Picture: 1}})
 	if !strings.Contains(whole, "\n22–24秒：") || strings.Count(whole, "秒：") != 12 {
 		t.Fatal("a shot left out:", whole)
 	}
 	limit := roomFor(t, whole, 600)
-	got := RemakePrompt(b, Original{Duration: 24}, 24, limit, 1, []Swap{{Name: "女生", Picture: 1}})
+	got := scenePrompt(b, Original{Duration: 24}, 24, limit, 1, []Swap{{Name: "女生", Picture: 1}})
 	if runes(got) > limit || runes(got) >= runes(whole) || !strings.Contains(got, "\n22–24秒：") || !strings.Contains(got, "台词“第11句”") {
 		t.Fatal(runes(got), got)
 	}
@@ -124,7 +100,7 @@ func TestRemakePromptLeavesKeptNamesAlone(t *testing.T) {
 		Subjects: []vision.Subject{{Name: "男主角", Kind: "person"}, {Name: "主角", Kind: "person"}, {Name: "她", Kind: "person"}},
 		Shots:    []vision.Shot{{Start: 0, End: 3, Action: "男主角看向主角，她的女儿在旁边"}},
 	}
-	got := RemakePrompt(b, Original{Duration: 3}, 3, 2000, 2, []Swap{{Name: "主角", Picture: 1}, {Name: "她", Picture: 2}})
+	got := scenePrompt(b, Original{Duration: 3}, 3, 2000, 2, []Swap{{Name: "主角", Picture: 1}, {Name: "她", Picture: 2}})
 	if !strings.Contains(got, "0–3秒：男主角看向@图片1中的人物，她的女儿在旁边") {
 		t.Fatal(got)
 	}
@@ -135,14 +111,14 @@ func TestShortenedShotsKeepTheSwap(t *testing.T) {
 	b := remakeFixture()
 	b.Shots[1].Scene = "夜晚户外，背景模糊的绿色墙面与圆形灯光，远处有车流"
 	one := []Swap{{Name: "眼镜女生", Picture: 1}}
-	limit := roomFor(t, RemakePrompt(b, Original{Duration: 9}, 9, 0, 1, one), 140)
-	got := RemakePrompt(b, Original{Duration: 9}, 9, limit, 1, one)
+	limit := roomFor(t, scenePrompt(b, Original{Duration: 9}, 9, 0, 1, one), 140)
+	got := scenePrompt(b, Original{Duration: 9}, 9, limit, 1, one)
 	if runes(got) > limit || !strings.Contains(got, "3–6秒：") || !strings.Contains(got, "男主角看着@图片1中的人物") {
 		t.Fatal(runes(got), got)
 	}
 	// A pause before the picture does not cut it out.
 	b.Shots[1].Action = "男主角举杯说话；切到眼镜女生在绿植前微笑"
-	got = RemakePrompt(b, Original{Duration: 9}, 9, roomFor(t, RemakePrompt(b, Original{Duration: 9}, 9, 0, 1, one), 120), 1, one)
+	got = scenePrompt(b, Original{Duration: 9}, 9, roomFor(t, scenePrompt(b, Original{Duration: 9}, 9, 0, 1, one), 120), 1, one)
 	if !strings.Contains(got, "男主角举杯说话；切到@图片1中的人物") {
 		t.Fatal(got)
 	}
@@ -156,13 +132,13 @@ func TestRemakePromptScalesByTheShots(t *testing.T) {
 		b.Shots = append(b.Shots, vision.Shot{Start: float64(i * 5), End: float64(i*5 + 5), Action: fmt.Sprintf("动作%d", i)})
 	}
 	for _, length := range []float64{10, 60, 0} {
-		got := RemakePrompt(b, Original{Duration: length}, 12, 0, 0, nil)
+		got := scenePrompt(b, Original{Duration: length}, 12, 0, 0, nil)
 		if strings.Count(got, "秒：") != 6 || !strings.Contains(got, "\n10–12秒：动作5") {
 			t.Fatal(length, got)
 		}
 	}
 	short := &vision.Breakdown{Shots: []vision.Shot{{Start: 0, End: 1.5, Action: "a"}, {Start: 1.5, End: 3, Action: "b"}}}
-	if got := RemakePrompt(short, Original{Duration: 3}, 5, 0, 0, nil); !strings.HasSuffix(got, "\n3–5秒：b") {
+	if got := scenePrompt(short, Original{Duration: 3}, 5, 0, 0, nil); !strings.HasSuffix(got, "\n3–5秒：b") {
 		t.Fatal(got)
 	}
 }
@@ -176,8 +152,8 @@ func TestShortenedShotsKeepEveryPictureAndTheEnd(t *testing.T) {
 			Action: "男主角走过来把一束花递给女主角", Speech: strings.Repeat("台词很长", 15)})
 	}
 	swaps := []Swap{{Name: "男主角", Picture: 1}, {Name: "女主角", Picture: 2}}
-	limit := roomFor(t, RemakePrompt(b, Original{Duration: 20}, 20, 0, 2, swaps), 450)
-	got := RemakePrompt(b, Original{Duration: 20}, 20, limit, 2, swaps)
+	limit := roomFor(t, scenePrompt(b, Original{Duration: 20}, 20, 0, 2, swaps), 450)
+	got := scenePrompt(b, Original{Duration: 20}, 20, limit, 2, swaps)
 	if runes(got) > limit || strings.Count(got, "@图片2中的人物") < 11 || !strings.Contains(got, "\n18–20秒：") {
 		t.Fatal(runes(got), got)
 	}
@@ -193,7 +169,7 @@ func TestRemakePromptReplacesOnlyMarkedNames(t *testing.T) {
 		Subjects: []vision.Subject{{Name: "女生", Kind: "person"}, {Name: "男主角", Kind: "person"}},
 		Shots:    []vision.Shot{{Start: 0, End: 3, Scene: "女生宿舍", Action: "【女生】走向【男主角】，女生们在笑", Speech: "女生宿舍到了"}},
 	}
-	got := RemakePrompt(b, Original{Duration: 3}, 3, 2000, 1, []Swap{{Name: "女生", Picture: 1}})
+	got := scenePrompt(b, Original{Duration: 3}, 3, 2000, 1, []Swap{{Name: "女生", Picture: 1}})
 	if !strings.Contains(got, "0–3秒：女生宿舍，@图片1中的人物走向男主角，女生们在笑，台词“女生宿舍到了”") || strings.ContainsAny(got, "【】") {
 		t.Fatal(got)
 	}
@@ -212,53 +188,19 @@ func TestRemakePromptLeavesCaptionsAndPlaceholderTitlesOut(t *testing.T) {
 	}
 }
 
-// The swaps are bound to every shot (a long remake drifts back to @视频1's
-// people and products at each cut): before the shots and once more after
-// them; a person's picture gives only the face when a product picture gives
-// what is worn; "第十套" of a single item goes.
-func TestRemakePromptBindsTheSwapsToEveryShot(t *testing.T) {
-	b := &vision.Breakdown{
-		Subjects: []vision.Subject{{Name: "卷发女生", Kind: "person"}, {Name: "黑发女生", Kind: "person"}, {Name: "通勤穿搭套装", Kind: "product"}},
-		Shots: []vision.Shot{
-			{Start: 0, End: 2, Action: "【卷发女生】和【黑发女生】走向镜头，展示第一套【通勤穿搭套装】"},
-			{Start: 2, End: 15, Action: "【卷发女生】和【黑发女生】走向镜头，展示第十套【通勤穿搭套装】"},
-		},
-	}
-	swaps := []Swap{{Name: "卷发女生", Picture: 1}, {Name: "黑发女生", Picture: 2}, {Name: "通勤穿搭套装", Picture: 3}}
-	got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 3, swaps)
-	for _, want := range []string{
-		"卷发女生替换为@图片1中的人物", "黑发女生替换为@图片2中的人物", "禁止串脸",
-		"通勤穿搭套装替换为@图片3中的商品", "商品严格匹配各自参考图",
-		"衣着以@图片3中的商品为准，不沿用原片服装",
-		"展示@图片3中的商品\n2–15秒：",
-	} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("missing %q in\n%s", want, got)
+func TestMultiPersonSwapKeepsOnlyBindings(t *testing.T) {
+	b := remakeFixture()
+	got := RemakePrompt(b, Original{}, 9, 2000, 3, []Swap{{"女生", 2, ""}, {"眼镜女生", 1, ""}, {"口红", 3, ""}})
+	for _, want := range []string{"女生必须且只能使用@图片2", "眼镜女生必须且只能使用@图片1", "口红替换为@图片3", "不得串脸", "从第一帧到最后一帧"} {
+		if strings.Count(got, want) != 1 {
+			t.Fatal(want, got)
 		}
 	}
-	if strings.Contains(got, "第十套") || strings.Count(got, "从首帧到末帧") != 1 || strings.Count(got, "人物脸部必须") != 1 {
-		t.Fatal(got)
-	}
-	// A short limit keeps the whole binding and its ending; the shots shrink.
-	limit := roomFor(t, got, 100)
-	if short := RemakePrompt(b, Original{Duration: 15}, 15, limit, 3, swaps); runes(short) > limit || !strings.Contains(short, "人物脸部必须") || !strings.Contains(short, "商品严格匹配") ||
-		!strings.Contains(short, "从首帧到末帧") || !strings.Contains(short, "2–15秒：") {
-		t.Fatal(runes(short), short)
-	}
-	// An unselected original outfit must not override a character replacement.
-	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 1, swaps[:1]); !strings.Contains(got, "不得出现被替换角色的原片服装") || strings.Contains(got, "商品严格匹配") {
-		t.Fatal(got)
-	}
-	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 0, nil); strings.Contains(got, "严格匹配") || strings.Contains(got, "全片要求") {
-		t.Fatal(got)
-	}
-	if got := RemakePrompt(b, Original{Duration: 15}, 15, 20000, 2, nil); strings.Count(got, "从首帧到末帧") != 1 {
+	if strings.Contains(got, "分镜") || strings.Contains(got, "餐厅") {
 		t.Fatal(got)
 	}
 }
 
-// Without a breakdown the full timeline is still required; a swapped
-// 主体 loses its "第几个" as a product does.
 func TestRemakePromptBindsWithoutABreakdownAndForOtherSubjects(t *testing.T) {
 	if got := RemakePrompt(nil, Original{Title: "开箱"}, 5, 20000, 2, nil); strings.Count(got, "从首帧到末帧") != 1 {
 		t.Fatal(got)

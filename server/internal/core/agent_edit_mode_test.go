@@ -60,7 +60,7 @@ func TestAnEditTurnPlanEditsTheOriginal(t *testing.T) {
 	have := map[string]bool{"视频1": true, "图片1": true}
 	out := PrepareAgentVideoPlan(reply, q, have)
 	if !strings.Contains(out, `"editVideo":"@视频1"`) || !strings.Contains(out, `"editMode":true`) || !strings.Contains(out, `编辑@视频1`) ||
-		!strings.Contains(out, "参考@视频1") || !strings.Contains(out, ReferenceSource) || strings.Contains(out, "可能仍带有原人物") || !strings.Contains(out, noSubtitlePrefix) {
+		!strings.Contains(out, "参考@视频1") || !strings.Contains(out, PersonTimeline) || strings.Contains(out, "可能仍带有原人物") || !strings.Contains(out, removeCaptionLine) {
 		t.Fatal(out)
 	}
 	plain := PrepareAgentVideoPlan(reply, ask, have)

@@ -34,7 +34,7 @@ func TestWholePersonRecommendsReferenceAndKeepsEditing(t *testing.T) {
 				t.Fatal("missing whole person guide", system)
 			}
 			if !strings.Contains(marked, `"editVideo":"@视频1"`) || !strings.Contains(marked, `"editPrompt":"编辑@视频1`) ||
-				!strings.Contains(marked, `"prompt":"参考@视频1`) || !strings.Contains(marked, core.ReferenceSource) ||
+				!strings.Contains(marked, `"prompt":"参考@视频1`) || !strings.Contains(marked, core.PersonTimeline) ||
 				!strings.Contains(marked, `"editMode":true`) || strings.Count(marked, core.ReferenceTip) != 1 || strings.Contains(marked, "这次采用编辑模式") {
 				t.Fatal(marked)
 			}
@@ -125,7 +125,7 @@ func TestModeAdviceDoesNotChangeBindings(t *testing.T) {
 		got := markedPlan(ctx, s, j, plan)
 		if strings.Contains(got, core.ReferenceTip) != tc.ref || strings.Contains(got, "建议使用编辑模式") == tc.ref ||
 			!strings.Contains(got, `"editVideo":"@视频1"`) || !strings.Contains(got, `"editMode":true`) ||
-			!strings.Contains(got, `"editPrompt":"编辑@视频1`) || !strings.Contains(got, "@图片1") || !strings.Contains(got, "女主转身") {
+			!strings.Contains(got, `"editPrompt":"编辑@视频1`) || !strings.Contains(got, "@图片1") || strings.Contains(got, "女主转身") {
 			t.Error(tc.q, got)
 		}
 	}

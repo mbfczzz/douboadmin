@@ -6,15 +6,14 @@ import (
 	"strings"
 )
 
-// Only the server constructs this alternate prompt. Ordinary reference
-// generation still has the full plan, including dialogue and shot order.
+// Construct both drafts from the same verified assignments and explicit changes.
 func agentIdentityInstructions(plan facePlan, ref faceReplacement, question string, noSubs bool) EditInstructions {
-	e := EditInstructions{Source: plan.EditVideo, Person: true}
+	e := EditInstructions{Source: plan.EditVideo}
 	images := []string{}
 	for _, face := range ref.Faces {
 		name := strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 		images = append(images, name)
-		e.AddPerson("将"+strings.TrimSpace(face.Role)+"替换为@"+name+"中的人物", face.Look)
+		e.AddPerson(face.Role, name)
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
@@ -37,9 +36,16 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		return strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("。；;\n", r) })
 	}
 	for _, line := range clauses(plan.Prompt) {
+		if containsAny(line, "【人脸参考】", "【画面文字限制】") {
+			continue
+		}
 		line = withoutFaceAssignments(line, images)
-		for _, name := range pictureRefs(line) {
+		for _, name := range appendMaterialNames(nil, canonicalFiles(line), false) {
+			if strings.HasPrefix(name, "视频") {
+				continue
+			}
 			if !slices.Contains(images, name) {
+				line = strings.TrimPrefix(line, "补充要求：")
 				add(line)
 				if containsAny(line, "服装", "衣服", "衣着", "穿搭", "外套", "裙", "上衣") {
 					e.Wardrobe = "单独指定的服装图"
@@ -48,10 +54,22 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 			}
 		}
 	}
+	for _, line := range clauses(strings.ReplaceAll(question, "，", "。")) {
+		if strings.HasSuffix(line, "保持原样") && !strings.ContainsAny(line, "@＠") && !containsAny(line, "发型", "服装", "衣服", "穿着") {
+			add(line)
+		}
+	}
 	notes := clauses(strings.ReplaceAll(plan.EditNotes, "，", "。"))
 	if len(notes) == 0 {
+		for _, line := range strings.Split(plan.Prompt, "\n") {
+			if tail, ok := strings.CutPrefix(strings.TrimSpace(line), "补充要求："); ok {
+				notes = append(notes, clauses(tail)...)
+			}
+		}
+	}
+	if len(notes) == 0 {
 		for _, line := range clauses(strings.ReplaceAll(question, "，", "。")) {
-			if containsAny(line, "背景改", "背景换", "背景替换", "换背景", "静音", "去掉原声", "改为黑白", "改成黑白") {
+			if containsAny(line, "背景改", "背景换", "背景替换", "换背景", "静音", "去掉原声", "改为黑白", "改成黑白", "保留原声", "保留原片声音", "镜头推近", "镜头拉远", "运镜改", "改为特写") {
 				notes = append(notes, line)
 			}
 		}
@@ -63,10 +81,15 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		if containsAny(line, "发型", "发际线") || outfitPreference(line) != 0 {
 			continue
 		}
-		add(line)
+		if !strings.HasPrefix(strings.TrimSpace(line), "台词") {
+			add(line)
+		}
 	}
 	if len(extras) > 0 {
 		e.Extra = "\n补充要求：" + strings.Join(extras, "；") + "。"
+	}
+	if dialogue := personDialogue(plan); dialogue != "" && !strings.Contains(e.Extra, dialogue) {
+		e.Extra += "\n台词：" + dialogue
 	}
 	if noSubs {
 		e.Extra += "\n" + removeCaptionLine
@@ -125,27 +148,6 @@ func withoutFaceAssignments(line string, images []string) string {
 
 var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)(?:只换脸|仅换脸|只替换脸|只替换面部)`)
 
-// Only remove standalone directions. Never rewrite dialogue, other roles,
-// or clauses assigning an actual image.
-func (e EditInstructions) cleanReferencePrompt(text string) string {
-	return quotedOrClause.ReplaceAllStringFunc(text, func(part string) string {
-		clause := strings.Trim(strings.TrimSpace(part), "，。；")
-		switch clause {
-		case "保留原片发型和衣服", "保留原发型和服装", "保留原发型和衣服", "保留原片发型和服装":
-			return ""
-		case "只换脸", "仅换脸", "保留原片身形", "保留原片身材", "保持原有景别与头身比例":
-			if !e.FaceOnly {
-				return ""
-			}
-		case "保留原发型", "保留原片发型", "保留原片发型与发际线", "发型不变":
-			return ""
-		case "保留原片服装和换装时点", "保留原片服装", "保留原衣", "保留原衣服", "衣服不变", "服装不变", "穿着保持原样":
-			return ""
-		}
-		return part
-	})
-}
-
 func withoutOldAppearance(notes string) string {
 	parts := strings.FieldsFunc(notes, func(r rune) bool { return strings.ContainsRune("，。；;\n", r) })
 	kept := parts[:0]
@@ -181,4 +183,29 @@ func keepSourceOutfit(question, notes string) bool {
 		return false
 	}
 	return outfitPreference(notes) > 0
+}
+
+// Use each confirmed line once, in order. Old summaries may only have quoted
+// speech in the body, while the same lines also appear in the preview.
+func personDialogue(plan facePlan) string {
+	var lines []string
+	for _, shot := range plan.Shots {
+		if line := strings.TrimSpace(shot.Line); line != "" {
+			lines = append(lines, "“"+strings.Trim(line, "“”")+"”")
+		}
+	}
+	if len(lines) == 0 {
+		// A compact draft stores all lines on one row, not in shots anymore.
+		for _, row := range strings.Split(plan.Prompt, "\n") {
+			if words, ok := strings.CutPrefix(strings.TrimSpace(row), "台词："); ok && strings.HasPrefix(words, "“") && strings.HasSuffix(words, "”") && strings.Contains(words, "”；“") {
+				return words
+			}
+		}
+		for _, match := range spokenCopy.FindAllStringSubmatch(plan.Prompt, -1) {
+			if containsAny(match[1], "台词", "对白", "说", "口播", "旁白") {
+				lines = append(lines, strings.TrimPrefix(match[0], match[1]))
+			}
+		}
+	}
+	return strings.Join(lines, "；")
 }

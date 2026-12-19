@@ -91,10 +91,9 @@ func (m AgentMemory) PreferReference(text string) bool {
 		return false
 	}
 	w := m.Active()
-	return w.Kind == "video" && containsAny(w.Prompt, PictureBody, "整个人按", "整人替换") && !containsAny(m.Brief, "编辑模式", "只换脸")
+	return w.Kind == "video" && containsAny(w.Prompt, PersonTimeline, GroupTimeline, PictureBody, "整个人按", "整人替换") && !containsAny(m.Brief, "编辑模式", "只换脸")
 }
 
-const ReferenceSource = "指定角色只参考原片动作和走位，不融合原脸。保留其他人物与场景。"
 const ReferenceTip = "如果方案卡有可用的参考模型，整人替换建议优先尝试参考模式。人物和穿着按图片生成，动作和场景参考原视频，镜头细节可能有变化。"
 const EditTip = "如果希望尽量保留原片的动作和镜头，建议使用编辑模式。可用模型以方案卡为准。"
 
@@ -105,7 +104,7 @@ func SkipModeAdvice(text string) bool {
 func AgentEditGuide(preferRef bool) string {
 	mode := "【本轮编辑模式】以“编辑”加实际 @视频编号开头。优先按用户指定的范围在原片上修改。"
 	if preferRef {
-		mode = "【本轮整人替换】优先按参考模式写方案，保留编辑原片的选项。prompt 用“参考”加实际 @视频编号开头，按原片镜头顺序写分镜、动作、场景和台词。原视频不提供被替换角色的长相、身形和服装，所有镜头中该人物只以绑定图片为准。"
+		mode = "【本轮整人替换】优先按参考模式写方案，保留编辑原片的选项。prompt 用“参考”加实际 @视频编号开头，不扩写分镜或面部特征，额外修改写进 editNotes，台词按顺序写进 shots.line。原视频不提供被替换角色的长相、身形和服装，所有镜头中该人物只以绑定图片为准。"
 	}
 	return "\n" + mode + "系统会单独展示模式建议。正文不要重复推荐、罗列模型、宣称已选定模式或已提交。要求先分析时，先结合画面指出替换对象和镜头。缺少目标、原片或参考图时只追问缺的信息。素材齐全时直接给视频方案。两种方式都把原视频编号填入 editVideo，换人时用 faceReplacement.videoMode=motion 和 faces 逐一绑定角色与图片，不复述原人物长相，不把发型和脸型锁回原片。默认服装也跟随人物图，用户明确只换脸、保留原衣或指定其他服装时按用户要求。另用 editNotes 字符串仅写用户明确指定且仍有效的额外修改（如保留原发型、调整背景或静音），无则留空，不复述换人、分镜和字幕限制。服装和商品替换在 prompt 中单独写明对应图片。未指定时保留原字幕，不主动询问或写去字幕指令。尽量保留未要求修改的动作、机位和节奏，不承诺一定成功。"
 }

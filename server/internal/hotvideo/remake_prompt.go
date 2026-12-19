@@ -5,7 +5,6 @@ import (
 	"doubo/server/internal/vision"
 	"fmt"
 	"regexp"
-
 	"sort"
 	"strings"
 )
@@ -16,10 +15,7 @@ import (
 // pacing and camera work: a description that still describes the original
 // people next to their full video makes the model copy them.
 
-// Swap: the breakdown subject named Name is replaced by @图片Picture. Look
-// is the picture's own description (the server reads it, never a client):
-// the text must say who the new person is, or the model draws the one
-// @视频1 shows.
+// Look is optional server-side context for product-only remakes.
 type Swap struct {
 	Name    string `json:"name"`
 	Picture int    `json:"picture"`
@@ -37,6 +33,15 @@ func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, s
 	if err != nil {
 		return ""
 	}
+	if instructions := swapInstructions(b, images, swaps); instructions.HasPeople() {
+		prompt, _ := instructions.PersonPrompt(true, limit)
+		return prompt
+	}
+	return scenePrompt(b, o, seconds, limit, images, swaps)
+}
+
+// Keep the existing breakdown path for ordinary remakes and product swaps.
+func scenePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) string {
 	lock := ""
 	if images > 0 || len(swaps) > 0 {
 		lock = core.FullTimeline
@@ -108,7 +113,7 @@ func remakeHead(b *vision.Breakdown, seconds, images int, swaps []Swap) string {
 			cast[i] += "（" + strings.TrimRight(look, "。.") + "）"
 		}
 	}
-	only += personRules(b, swaps)
+
 	return "替换：" + strings.Join(cast, "；") + "。" + reference + "参考图" + only +
 		"被替换的人物和商品一律以图片为准，不要沿用@视频1中原来的长相、发型和样子；没有替换的保持@视频1的样子。"
 }
@@ -170,9 +175,9 @@ func swapper(b *vision.Breakdown, swaps []Swap) func(string) string {
 		}
 	}
 	if b != nil && usesMarks(b.Shots) {
-		return dressReplaced(b, swaps, oneItem(strings.NewReplacer(append(marked, "【", "", "】", "")...).Replace))
+		return oneItem(strings.NewReplacer(append(marked, "【", "", "】", "")...).Replace)
 	}
-	return dressReplaced(b, swaps, oneItem(strings.NewReplacer(plain...).Replace))
+	return oneItem(strings.NewReplacer(plain...).Replace)
 }
 
 // ordinal is "第三套" right before a picture's product: the original showed

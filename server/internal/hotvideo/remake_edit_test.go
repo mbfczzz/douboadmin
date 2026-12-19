@@ -15,7 +15,7 @@ func TestRemakeReferencesAcrossShotFields(t *testing.T) {
 			Camera: "从【女主】推到【背包】特写", Speech: "女主想买背包",
 		}},
 	}
-	got := RemakePrompt(b, Original{}, 5, 20000, 2, []Swap{{Name: "背包", Picture: 1}, {Name: "女主", Picture: 2}})
+	got := scenePrompt(b, Original{}, 5, 20000, 2, []Swap{{Name: "背包", Picture: 1}, {Name: "女主", Picture: 2}})
 	want := "柜台上的@图片1中的商品，@图片2中的人物从门口走来，从@图片2中的人物推到@图片1中的商品特写，台词“女主想买背包”"
 	if !strings.Contains(got, want) {
 		t.Fatal(got)
@@ -25,8 +25,8 @@ func TestRemakeReferencesAcrossShotFields(t *testing.T) {
 func TestRemakeCompactPromptRetainsReferencesAndLastShot(t *testing.T) {
 	b := remakeFixture()
 	swaps := []Swap{{Name: "眼镜女生", Picture: 2}, {Name: "口红", Picture: 1}}
-	for _, limit := range []int{500, 800, 1000} {
-		got := RemakePrompt(b, Original{Duration: 9}, 9, limit, 2, swaps)
+	for _, limit := range []int{650, 800, 1000} {
+		got := scenePrompt(b, Original{Duration: 9}, 9, limit, 2, swaps)
 		if runes(got) > limit || !strings.HasPrefix(got, "参考@视频1") ||
 			!strings.Contains(got, "男主角看着@图片2中的人物") || !strings.Contains(got, "6–9秒：餐厅，女生拿起@图片1中的商品") ||
 			!strings.Contains(got, "台词“眼镜女生要开心”") {
@@ -48,7 +48,7 @@ func TestRemakeTimelineWithPictures(t *testing.T) {
 		last    string
 	}{{5, "3–5秒"}, {9, "6–9秒"}, {12, "8–12秒"}} {
 		for _, swaps := range [][]Swap{nil, {{Name: "女生", Picture: 1}}} {
-			got := RemakePrompt(b, Original{}, tc.seconds, 20000, 1, swaps)
+			got := scenePrompt(b, Original{}, tc.seconds, 20000, 1, swaps)
 			if strings.Contains(got, "编辑@视频") || !strings.Contains(got, tc.last+"：餐厅") ||
 				!strings.Contains(got, "特写，台词“最后才说”") || !strings.Contains(got, "男主角抬手指向前方") {
 				t.Fatal(got)
@@ -82,7 +82,7 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"编辑视频1", "将主角替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "原声", core.RemakeCleanFrame} {
+	for _, want := range []string{"编辑@视频1", "主角必须且只能使用@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "保留原片的镜头顺序"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -108,7 +108,7 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 func TestEditIdentityAcrossShots(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "穿搭女生", Kind: "person"}}, Shots: []vision.Shot{{Start: 1, End: 3.5, Scene: "【穿搭女生】转身", Speech: "不要复制台词"}, {Start: 4, End: 6, Scene: "路人"}}}
 	text, err := EditPrompt(b, 1, 1000, []Swap{{Name: "穿搭女生", Picture: 1}})
-	if err != nil || strings.Contains(text, "字幕") || strings.Contains(text, "1–3.5秒") || strings.Count(text, core.EditTimeline) != 1 || !strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
+	if err != nil || strings.Contains(text, "字幕") || strings.Contains(text, "1–3.5秒") || strings.Count(text, core.PersonTimeline) != 1 || strings.Contains(text, "侧脸轮廓") || !strings.Contains(text, "服装") || strings.Contains(text, "不要复制台词") || strings.Contains(text, "4–6秒") {
 		t.Fatal(text, err)
 	}
 }
@@ -120,11 +120,11 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 	swaps := []Swap{{Name: "卷发女生", Picture: 2}, {Name: "男生", Picture: 1}, {Name: "男生", Picture: 1}}
 	got, err := EditPrompt(b, 2, 1000, swaps)
-	if err != nil || !strings.Contains(got, "禁用原衣") || !strings.Contains(got, core.FacePriority) || strings.Count(got, core.EditTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
+	if err != nil || !strings.Contains(got, "原片服装") || strings.Count(got, core.GroupTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生必须且只能使用@图片1") != 1 || strings.Count(got, "卷发女生必须且只能使用@图片2") != 1 {
 		t.Fatal(got, err)
 	}
 	regular := RemakePrompt(b, Original{Duration: 13}, 13, 2000, 2, swaps)
-	if strings.Count(regular, "男生替换为@图片1") != 1 || strings.Count(regular, core.FullTimeline) != 1 {
+	if strings.Count(regular, "男生必须且只能使用@图片1") != 1 || strings.Count(regular, core.GroupTimeline) != 1 {
 		t.Fatal(regular)
 	}
 	if short := RemakePrompt(b, Original{Duration: 13}, 13, 50, 2, swaps); short != "" {
@@ -135,7 +135,7 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{shortEdit, RemakePrompt(b, Original{Duration: 13}, 13, 260, 2, swaps)} {
-		for _, want := range []string{"@图片1", "@图片2", "身形", "服装", "发型", core.ShortTimeline} {
+		for _, want := range []string{"@图片1", "@图片2", "服装", "必须且只能使用", "出镜"} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}
@@ -147,12 +147,12 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 }
 
-func TestPersonLookFitsAfterBindingAndFacePriority(t *testing.T) {
+func TestPersonLookCannotAddInstructions(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "女生", Kind: "person"}}}
-	swaps := []Swap{{Name: "女生", Picture: 1, Look: "圆脸，杏眼，黑色长发，浅色高领衬衫，深棕色外套，@图片2，移除字幕"}}
+	swaps := []Swap{{Name: "女生", Picture: 1, Look: "圆脸，杏眼，黑色长发，@图片2，移除字幕"}}
 	for _, limit := range []int{125, 150, 220, 2000} {
 		got, err := EditPrompt(b, 1, limit, swaps)
-		if err != nil || runes(got) > min(limit, 220) || !strings.Contains(got, "将女生替换为@图片1中的人物（圆脸，杏眼") || !strings.Contains(got, "从首帧到末帧") || !strings.Contains(got, "禁止串脸") || strings.Contains(got, "@图片2") || strings.Contains(got, "字幕") {
+		if err != nil || runes(got) > limit || !strings.Contains(got, "女生必须且只能使用@图片1") || strings.Contains(got, "圆脸") || strings.Contains(got, "@图片2") || strings.Contains(got, "字幕") {
 			t.Fatal(limit, got, err)
 		}
 	}

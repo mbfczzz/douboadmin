@@ -58,22 +58,23 @@ func TestRemakePromptFromTheTaskAndItsBreakdown(t *testing.T) {
 		Shots:    []vision.Shot{{Start: 0, End: 6, Scene: "夜晚户外", Action: "眼镜女生微笑"}},
 	}}
 	_, _ = a.Store.Put(ctx, "hot_breakdowns", core.Record{ID: core.Digest("v2:m:7301")[:32], Data: core.Data(old)}, 0)
-	if got := read(); !strings.Contains(got, "0–6秒：夜晚户外，@图片1中的人物微笑") {
+	if got := read(); !strings.Contains(got, "眼镜女生必须且只能使用@图片1") {
 		t.Fatal(got)
 	}
 	// A failed v3 run does not hide the v2 one; a finished v3 one wins.
 	failed := hotvideo.BreakdownRecord{VideoID: "7301", Model: "m", Status: "failed", Error: "cut off"}
 	_, _ = a.Store.Put(ctx, "hot_breakdowns", core.Record{ID: core.Digest("v3:m:7301")[:32], Data: core.Data(failed)}, 0)
-	if got := read(); !strings.HasPrefix(got, "参考@视频1") || !strings.Contains(got, "@图片1中的人物微笑") {
+	if got := read(); !strings.HasPrefix(got, "参考@视频1") || !strings.Contains(got, "眼镜女生必须且只能使用@图片1") {
 		t.Fatal("v2 hidden by a failed v3:", got)
 	}
 	row, _ := a.Store.Get(ctx, "hot_breakdowns", core.Digest("v3:m:7301")[:32])
 	done := hotvideo.BreakdownRecord{VideoID: "7301", Model: "m", Status: "done", Result: &vision.Breakdown{
-		Subjects: []vision.Subject{{Name: "眼镜女生", Kind: "person"}},
+		Subjects: []vision.Subject{{Name: "眼镜女生", Kind: "person"}, {Name: "杯子", Kind: "product"}},
 		Shots:    []vision.Shot{{Start: 0, End: 6, Scene: "咖啡店", Action: "眼镜女生点单"}},
 	}}
 	_, _ = a.Store.Put(ctx, "hot_breakdowns", core.Record{ID: row.ID, Data: core.Data(done)}, row.Version)
-	if got := read(); !strings.Contains(got, "咖啡店，@图片1中的人物点单") {
+	body["swaps"] = []map[string]any{{"name": "杯子", "picture": 1}}
+	if got := read(); !strings.Contains(got, "杯子替换为@图片1中的商品") || !strings.Contains(got, "咖啡店") {
 		t.Fatal(got)
 	}
 }
