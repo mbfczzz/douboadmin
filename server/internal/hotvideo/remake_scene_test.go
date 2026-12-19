@@ -1,0 +1,60 @@
+package hotvideo
+
+import (
+	"doubo/server/internal/core"
+	"strings"
+	"testing"
+)
+
+// Remakes without a person swap take the Agent's rows too: the source
+// sentence first, the constraints next, the shots last; the request goes
+// under the row it speaks to, in place of that row's default.
+func TestSceneRemakeFollowsTheAgentRows(t *testing.T) {
+	b := remakeFixture()
+	product := []Swap{{Name: "口红", Picture: 1}}
+	order := func(text string, rows ...string) {
+		t.Helper()
+		at := 0
+		for _, row := range rows {
+			i := strings.Index(text[at:], row)
+			if i < 0 {
+				t.Fatal(row, text)
+			}
+			at += i
+		}
+	}
+	plain := RemakePrompt(b, Original{Duration: 9}, 9, 2000, 0, nil)
+	order(plain, "参考@视频1的画面结构", "\n【约束】"+core.SteadyFrame, "\n【风格】影视混剪，暖色调。", "\n【声音】人物台词按下面分镜里的原话", "\n【动作】分镜：\n0–3秒：")
+	swap := RemakePrompt(b, Original{Duration: 9}, 9, 2000, 1, product)
+	order(swap, "参考@视频1，生成一条 9 秒的视频", "\n【约束】"+core.FullTimeline, "\n【修改】仅将@视频1中的口红替换为@图片1中的商品", "\n【环境】保留原视频的场景与环境", "\n【风格】画面质感与@视频1一致", "\n【声音】", "\n【动作】分镜：")
+	asked := RemakePrompt(b, Original{Duration: 9, Request: "背景换成海边，改成黑白色调，男主角保持原样，女生表情更开心，静音，移除字幕"}, 9, 2000, 1, product)
+	order(asked, "\n【约束】", "男主角保持原样。", "\n【修改】仅将@视频1中的口红替换为@图片1中的商品；其他人物、商品和场景保持@视频1的样子。女生表情更开心。",
+		"\n【环境】背景换成海边。", "\n【风格】改成黑白色调。", "\n【声音】静音。", "\n【动作】分镜：", "\n"+core.RemoveCaptionLine)
+	if strings.Contains(asked, "保留原视频的场景") || strings.Contains(asked, "画面质感与@视频1一致") || strings.Contains(asked, "台词按下面分镜") || !strings.HasSuffix(asked, core.RemoveCaptionLine) {
+		t.Fatal(asked)
+	}
+	// A short limit keeps the compact head, the request and the caption line.
+	short := RemakePrompt(b, Original{Duration: 9, Request: "女生表情更开心，移除字幕"}, 9, 300, 1, product)
+	if runes(short) > 300 || !strings.HasPrefix(short, "参考@视频1的镜头顺序、运镜、构图与节奏复刻9秒") || !strings.Contains(short, "补充要求：女生表情更开心。") || !strings.HasSuffix(short, core.RemoveCaptionLine) {
+		t.Fatal(runes(short), short)
+	}
+}
+
+// A person swap from a request: the people not swapped are kept, the
+// request's directions take their rows, in both modes.
+func TestPersonRemakeTakesTheRequest(t *testing.T) {
+	b := remakeFixture()
+	swaps := []Swap{{Name: "眼镜女生", Picture: 1}}
+	request := "复刻@视频1，把女主换成@图片1，背景换成海边，保留原声"
+	ref := RemakePrompt(b, Original{Duration: 9, Request: request}, 9, 2000, 1, swaps)
+	edit, err := EditPromptFor(b, 1, 2000, swaps, request)
+	for _, s := range []string{ref, edit} {
+		if err != nil || !strings.Contains(s, "男主角、女生保持原样。") || !strings.Contains(s, "被替换角色不能出现原脸") || strings.Count(s, "背景换成海边") != 1 ||
+			!strings.Contains(s, "\n【声音】保留原声。") || strings.Contains(s, "女主换成") || strings.Contains(s, "@视频1中的原人物") {
+			t.Fatal(s, err)
+		}
+	}
+	if !strings.Contains(ref, "\n【修改】背景换成海边。") || !strings.HasPrefix(edit, "编辑@视频1，") {
+		t.Fatal(ref, edit)
+	}
+}

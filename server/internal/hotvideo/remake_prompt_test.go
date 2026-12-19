@@ -31,15 +31,17 @@ func TestShortPersonTemplate(t *testing.T) {
 	b.Subjects[2].Name = "女主"
 	swaps := []Swap{{Name: "女主", Picture: 1, Look: "圆脸，黑色长发"}}
 	got := RemakePrompt(b, Original{}, 9, 2000, 1, swaps)
-	bind := "全片女主必须且只能使用@图片1中的人物，脸部、发型、体型与该图一致，全程不变。不能出现@视频1中的原人物，也不能出现原片服装。"
+	// The others in the video (the swap rows keep them) stay as they are.
+	bind := "全片女主必须且只能使用@图片1中的人物，脸部、发型、体型与该图一致，全程不变。被替换角色不能出现原脸，也不能穿原片服装。"
+	kept := "男主角、眼镜女生保持原样。"
 	again := "\n【重申】" + core.PersonTimeline
-	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中人物的长相和服装。\n【约束】" + bind + "画面稳定，人物结构自然无变形。" + core.RemakeCleanFrame +
+	want := "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中被替换人物的长相和服装。\n【约束】" + bind + core.SteadyFrame + kept + core.RemakeCleanFrame +
 		"\n【动作】动作、走位和表情节奏跟随@视频1。\n【声音】沿用@视频1的原声。" + again
 	if got != want {
 		t.Fatal(got)
 	}
 	edit, err := EditPrompt(b, 1, 2000, swaps)
-	if err != nil || edit != "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。\n【约束】除【修改】所列内容外，原片其余画面、动作、光线和时长不变。修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"+core.RemakeCleanFrame+
+	if err != nil || edit != "编辑@视频1，保留原片的镜头顺序、运镜、构图与节奏。\n【约束】除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"+kept+"修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"+core.RemakeCleanFrame+
 		"\n【位置】全片中每次出镜的女主。\n【修改】"+bind+"\n【声音】保留原声。"+again {
 		t.Fatal(edit, err)
 	}
@@ -175,7 +177,7 @@ func TestRemakePromptReplacesOnlyMarkedNames(t *testing.T) {
 		Shots:    []vision.Shot{{Start: 0, End: 3, Scene: "女生宿舍", Action: "【女生】走向【男主角】，女生们在笑", Speech: "女生宿舍到了"}},
 	}
 	got := scenePrompt(b, Original{Duration: 3}, 3, 2000, 1, []Swap{{Name: "女生", Picture: 1}})
-	if !strings.Contains(got, "0–3秒：女生宿舍，@图片1中的人物走向男主角，女生们在笑，台词“女生宿舍到了”") || strings.ContainsAny(got, "【】") {
+	if !strings.Contains(got, "0–3秒：女生宿舍，@图片1中的人物走向男主角，女生们在笑，台词“女生宿舍到了”") || strings.ContainsAny(got[strings.Index(got, "分镜："):], "【】") {
 		t.Fatal(got)
 	}
 }
@@ -220,10 +222,10 @@ func TestRemakePromptBindsWithoutABreakdownAndForOtherSubjects(t *testing.T) {
 // extra characters for the shots.
 func roomFor(t *testing.T, whole string, extra int) int {
 	t.Helper()
-	shots := strings.Index(whole, "\n分镜：\n")
+	shots := strings.Index(whole, "分镜：\n")
 	if shots < 0 {
 		t.Fatal("no shots in", whole)
 	}
-	n := runes(whole[:shots]) + runes("\n分镜：")
+	n := runes(whole[:shots]) + runes("分镜：")
 	return n + extra
 }

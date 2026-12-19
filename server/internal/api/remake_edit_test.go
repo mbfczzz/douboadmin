@@ -145,7 +145,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		Prompt string
 		Edit   bool
 	}
-	if brief.Code != 200 || json.Unmarshal(brief.Body.Bytes(), &draft) != nil || !draft.Edit || !strings.HasPrefix(draft.Prompt, "编辑视频1") {
+	if brief.Code != 200 || json.Unmarshal(brief.Body.Bytes(), &draft) != nil || !draft.Edit || !strings.HasPrefix(draft.Prompt, "编辑@视频1") {
 		t.Fatal(brief.Body.String())
 	}
 	in := core.JobInput{Kind: "video", Feature: "remake", Model: "local-sd", Mode: "video_edit", SourceID: j.ID,

@@ -63,7 +63,7 @@ func TestRemakeWithoutReplacingTellsTheShotsUnmarked(t *testing.T) {
 	b := remakeFixture()
 	b.Shots[2].Action = "【女生】拿起【口红】，女生们在笑"
 	got := RemakePrompt(b, Original{Duration: 9}, 9, 20000, 0, nil)
-	if !strings.Contains(got, "6–9秒：餐厅，女生拿起口红，女生们在笑") || strings.ContainsAny(got, "【】") {
+	if !strings.Contains(got, "6–9秒：餐厅，女生拿起口红，女生们在笑") || strings.ContainsAny(got[strings.Index(got, "分镜："):], "【】") {
 		t.Fatal(got)
 	}
 }

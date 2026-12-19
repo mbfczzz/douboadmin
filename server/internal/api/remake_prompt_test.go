@@ -77,4 +77,25 @@ func TestRemakePromptFromTheTaskAndItsBreakdown(t *testing.T) {
 	if got := read(); !strings.Contains(got, "杯子替换为@图片1中的商品") || !strings.Contains(got, "咖啡店") {
 		t.Fatal(got)
 	}
+	// What the user asked (newer pages) is filed into the rows, and said so;
+	// without it the page appends it as before.
+	for _, edit := range []bool{false, true} {
+		body["edit"], body["note"] = edit, "背景换成海边，静音"
+		w := call(a, "POST", "/api/remake/prompt", one, "", body)
+		var v struct {
+			Prompt string
+			Noted  bool
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &v) != nil || !v.Noted || !strings.Contains(v.Prompt, "背景换成海边") || !strings.Contains(v.Prompt, "\n【声音】静音。") {
+			t.Fatal(edit, w.Code, w.Body.String())
+		}
+	}
+	delete(body, "note")
+	if w := call(a, "POST", "/api/remake/prompt", one, "", body); w.Code != 200 || strings.Contains(w.Body.String(), `"noted":true`) {
+		t.Fatal(w.Body.String())
+	}
+	body["note"] = strings.Repeat("长", remakeNoteLimit+1)
+	if w := call(a, "POST", "/api/remake/prompt", one, "", body); w.Code != 400 {
+		t.Fatal("an over-long request", w.Code)
+	}
 }

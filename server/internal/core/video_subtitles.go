@@ -14,6 +14,9 @@ const RemakeCleanFrame = "不要新增水印和平台标识。"
 const legacyCleanFrame = "画面中不要出现字幕、水印和平台标识。"
 const removeCaptionLine = "移除原片叠加字幕，画面中不出现字幕。保留实景及包装文字。"
 
+// RemoveCaptionLine is the caption-removal line clients toggle, last.
+const RemoveCaptionLine = removeCaptionLine
+
 // Match instructions rather than the word 字幕 by itself. One ordered scan
 // keeps 不要添加字幕 from also being read as 添加字幕 and lets a later change win.
 const (

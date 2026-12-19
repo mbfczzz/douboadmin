@@ -45,7 +45,8 @@ func (e EditInstructions) Prompt(limit int) (string, error) {
 	if e.HasPeople() {
 		return e.PersonPrompt(false, limit)
 	}
-	head := "编辑" + e.Source + "。"
+	source := "@" + strings.TrimPrefix(e.Source, "@")
+	head := "编辑" + source + "。"
 	if len(e.Changes) > 0 {
 		head += strings.Join(e.Changes, "；") + "。"
 	}
@@ -61,14 +62,25 @@ func (e EditInstructions) Prompt(limit int) (string, error) {
 	end := "沿用原片的" + ShotOrder + "，保留其余动作与原声。" + RemakeCleanFrame
 	// The Seedance edit template: the source line first (an edit is read by
 	// it), the change (so a folded draft shows it), the constraints (the
-	// rest stays, natural blending, no new camera move), the sound. Only
-	// with room left for the caption-removal line a client may add; else
-	// the compact forms.
-	if len(e.Changes) > 0 {
-		sectioned := "编辑" + e.Source + "，只改下列内容。\n【修改】" + strings.Join(e.Changes, "；") + "。" + scope + detail +
-			"\n【约束】除【修改】所列对象外，原片其余画面、动作、" + ShotOrder + "、光线和时长不变；修改处与原画面光影、透视自然融合，画面连贯无闪烁，不新增未要求的运镜。" + RemakeCleanFrame +
-			"\n【声音】保留原声。" + e.extra()
-		if utf8.RuneCountInString(sectioned)+1+utf8.RuneCountInString(removeCaptionLine) <= limit {
+	// rest stays, natural blending, no new camera move), the sound; the
+	// further directions under their rows. Only with room left for the
+	// caption-removal line a client may add; else the compact forms.
+	kept, sound, notes := e.sortedNotes()
+	if changes := append(append([]string{}, e.Changes...), notes...); len(changes) > 0 {
+		keep := ""
+		if len(kept) > 0 {
+			keep = strings.Join(kept, "，") + "。"
+		}
+		sectioned := "编辑" + source + "，只改下列内容。\n【修改】" + strings.Join(changes, "；") + "。" + scope + detail +
+			"\n【约束】除【修改】所列对象外，原片其余画面、动作、" + ShotOrder + "、光线和时长不变；" + keep + "修改处与原画面光影、透视自然融合，画面连贯无闪烁，不新增未要求的运镜。" + RemakeCleanFrame +
+			"\n【声音】" + e.voice(sound, "保留原声")
+		room := 0
+		if e.NoCaptions {
+			sectioned += "\n" + removeCaptionLine
+		} else {
+			room = 1 + utf8.RuneCountInString(removeCaptionLine)
+		}
+		if utf8.RuneCountInString(sectioned)+room <= limit {
 			return sectioned, nil
 		}
 	}

@@ -23,11 +23,14 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		// The pictures' asset ids in @图片 order (newer pages), read for
 		// each swap's look.
 		Pictures []string `json:"pictures"`
+		// What the user asked with it (newer pages, its materials numbered
+		// as sent): filed under the template's rows, as the Agent does.
+		Note string `json:"note"`
 	}
 	if !decode(w, r, &v) {
 		return
 	}
-	if v.Seconds < 1 || v.Seconds > core.MaxVideoSeconds || v.Limit < 50 || v.Limit > core.MaxPlanPromptChars || v.Images < 0 || v.Images > 9 || len(v.Swaps) > 5 || len(v.Pictures) > 9 {
+	if v.Seconds < 1 || v.Seconds > core.MaxVideoSeconds || v.Limit < 50 || v.Limit > core.MaxPlanPromptChars || v.Images < 0 || v.Images > 9 || len(v.Swaps) > 5 || len(v.Pictures) > 9 || len([]rune(v.Note)) > remakeNoteLimit {
 		fail(w, 400, "复刻参数无效")
 		return
 	}
@@ -60,21 +63,21 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		a.swapLooks(r.Context(), identity(r).ID, v.Pictures, v.Swaps)
 	}
 	if v.Edit {
-		prompt, err := hotvideo.EditPrompt(breakdown, v.Images, v.Limit, v.Swaps)
+		prompt, err := hotvideo.EditPromptFor(breakdown, v.Images, v.Limit, v.Swaps, v.Note)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
-		reply(w, 200, map[string]any{"prompt": prompt, "edit": true})
+		reply(w, 200, map[string]any{"prompt": prompt, "edit": true, "noted": v.Note != ""})
 		return
 	}
 	title, text, _ := strings.Cut(j.Input.Prompt, "\n")
-	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration)}
+	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration), Request: v.Note}
 	prompt := hotvideo.RemakePrompt(breakdown, original, v.Seconds, v.Limit, v.Images, v.Swaps)
 	if prompt == "" {
 		fail(w, 400, "无法完整保留全片替换要求，请检查人物与图片的对应关系或选择字数上限更高的模型")
 		return
 	}
 	width, height := a.remakeShape(r.Context(), j.Result)
-	reply(w, 200, map[string]any{"prompt": prompt, "width": width, "height": height})
+	reply(w, 200, map[string]any{"prompt": prompt, "width": width, "height": height, "noted": v.Note != ""})
 }

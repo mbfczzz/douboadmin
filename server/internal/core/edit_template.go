@@ -2,19 +2,20 @@ package core
 
 import "strings"
 
+// The fixed sentences around the people kept as they are, so the next
+// turn reads exactly those back from our own 【约束】 (draftKept).
+const (
+	SteadyFrame = refSteady
+	refSteady   = "画面稳定，人物结构自然无变形。"
+	editRest    = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
+	editBlend   = "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"
+)
+
 // The Seedance templates for a person swap: B for a reference remake, C for
 // an edit. The source sentence stays first (clients switch 参考/编辑 by it,
 // and it is the template's 【参考】 or 【原片】), the constraints next. Ratio
 // and duration are the job's parameters, never written. The caption-removal
 // line stays last, where clients toggle it.
-// The fixed sentences around the people kept as they are, so the next
-// turn reads exactly those back from our own 【约束】 (draftKept).
-const (
-	refSteady = "画面稳定，人物结构自然无变形。"
-	editRest  = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
-	editBlend = "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"
-)
-
 func (e EditInstructions) sectioned(reference bool, source string, cast []string, rule, timeline string) string {
 	kept, sound, changes := e.sortedNotes()
 	changes = append(append([]string{}, e.Changes...), changes...)
@@ -49,20 +50,11 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 			"【修改】" + change,
 		}
 	}
-	voice := strings.Join(sound, "；")
-	if voice == "" && e.Dialogue == "" {
-		voice = "保留原声"
-		if reference {
-			voice = "沿用" + source + "的原声"
-		}
+	voice := "保留原声"
+	if reference {
+		voice = "沿用" + source + "的原声"
 	}
-	if voice != "" {
-		voice += "。"
-	}
-	if e.Dialogue != "" {
-		voice += "台词：" + e.Dialogue
-	}
-	rows = append(rows, "【声音】"+voice, "【重申】"+timeline)
+	rows = append(rows, "【声音】"+e.voice(sound, voice), "【重申】"+timeline)
 	if e.NoCaptions {
 		rows = append(rows, removeCaptionLine)
 	}
@@ -119,13 +111,16 @@ func (e EditInstructions) where() string {
 	return "全片中每次出镜的" + who
 }
 
-// sortedNotes files each further direction under its template row.
+// SortedNotes files each further direction under its template row: the
+// people kept (【约束】), the sound (【声音】) and the changes (【修改】).
+func (e EditInstructions) SortedNotes() (kept, sound, changes []string) { return e.sortedNotes() }
+
 func (e EditInstructions) sortedNotes() (kept, sound, changes []string) {
 	for _, n := range e.Notes {
 		switch {
 		case keptNote(n):
 			kept = append(kept, n)
-		case containsAny(n, "原声", "静音", "声音", "音频", "音乐", "配乐", "音效", "配音", "旁白", "人声"):
+		case soundNote(n):
 			sound = append(sound, n)
 		default:
 			changes = append(changes, n)
@@ -158,4 +153,24 @@ func draftKept(body string) []string {
 // keepsOthers: some people of the original stay as they are.
 func (e EditInstructions) keepsOthers() bool {
 	return containsAny(strings.Join(e.Notes, "；"), "保持原样", "不替换", "保持不变", "其他人")
+}
+
+func soundNote(s string) bool {
+	return containsAny(s, "原声", "静音", "声音", "音频", "音乐", "配乐", "音效", "配音", "旁白", "人声", "台词", "对白", "口播")
+}
+
+// voice is the 【声音】 row: the sound asked for, then the lines; the
+// default only when neither is given.
+func (e EditInstructions) voice(sound []string, fallback string) string {
+	voice := strings.Join(sound, "；")
+	if voice == "" && e.Dialogue == "" {
+		voice = fallback
+	}
+	if voice != "" {
+		voice += "。"
+	}
+	if e.Dialogue != "" {
+		voice += "台词：" + e.Dialogue
+	}
+	return voice
 }

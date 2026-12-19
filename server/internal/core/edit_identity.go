@@ -33,7 +33,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 		cast = append(cast, line)
 	}
 	assignment := "全片" + strings.Join(cast, "；") + "。"
-	rule := "不能出现被替换角色的原脸，也不能出现原片服装。"
+	rule := "被替换角色不能出现原脸，也不能穿原片服装。" // the people kept keep theirs
 	if len(cast) == 1 && !e.keepsOthers() {
 		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
 	}
