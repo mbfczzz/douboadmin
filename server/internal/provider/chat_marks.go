@@ -70,6 +70,11 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 			reply = cleanModeIntro(reply)
 		}
 	}
+	if planBlock.MatchString(reply) { // what the pictures were seen to be
+		if issue := pictureMisuse(reply, j.Input.Prompt, seenPictures(ctx, s, names)); issue != "" {
+			return issue
+		}
+	}
 	if core.SkipModeAdvice(j.Input.Prompt) || retry == "" && !advice {
 		return reply
 	}

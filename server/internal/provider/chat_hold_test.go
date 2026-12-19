@@ -15,7 +15,7 @@ func TestTheSystemPromptFitsTheHold(t *testing.T) {
 	for _, sk := range core.AgentSkills {
 		j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "做一条视频"})
 		system, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "general", Skills: []string{sk.ID}, Assets: []string{}})
-		if n := len([]rune(system)); n+note > billing.ChatSystemChars {
+		if n := len([]rune(system)); n+note+pictureNotesMax > billing.ChatSystemChars {
 			t.Fatalf("%s: system prompt %d characters, held for %d", sk.ID, n, billing.ChatSystemChars-note)
 		}
 	}

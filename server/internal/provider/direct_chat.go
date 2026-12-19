@@ -236,6 +236,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 	if err := chatHistory(ctx, p.Store, j, body, summarize); err != nil {
 		return nil, chatNotice("对话暂时中断，请重新发送") // shown to the user as the turn's failure
 	}
+	withPictureNotes(body, p.pictureNotes(ctx, j)) // what each project picture is
 	return body["messages"].([]any), nil
 }
 

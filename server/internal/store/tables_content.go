@@ -48,6 +48,9 @@ func init() {
 		Table{Name: "video_notes", Comment: "对话中视频的观看结果（视频理解模型整理）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("model", Short), c("status", Key), c("note", Long), c("shots", JSON), c("error", Text), c("startedAt", Time), c("at", Time),
 		}},
+		Table{Name: "picture_notes", Comment: "Agent 项目图片看图所得（视频理解模型判断人物照、商品图等）；id = 素材 id", Owner: "用户", Cols: []Col{
+			c("model", Short), c("status", Key), c("kind", Key), c("note", Text), c("at", Time),
+		}},
 		Table{Name: "speech_notes", Comment: "AI混剪「语音转文字」：视频里说的话（火山语音识别）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("status", Key), c("taskId", Short), c("lines", JSON), c("error", Text), c("submittedAt", Time), c("at", Time),
 		}},

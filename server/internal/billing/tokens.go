@@ -19,10 +19,11 @@ const (
 	// shown; the platform bears that rare excess.
 	chatHistoryChars = 8000 + ChatSystemChars + 1000
 	// ChatSystemChars bounds an Agent turn's system prompt: the contract with
-	// the longest skill (一键复刻, about 7100) plus the models' lengths and
-	// the AgentNote (credits, recent works, a 抖音 account). Kept by
+	// the longest skill (一键复刻, about 7100) plus the models' lengths, the
+	// AgentNote (credits, recent works, a 抖音 account) and what the
+	// project's pictures are (provider.pictureNotesMax, 700). Kept by
 	// provider's TestTheSystemPromptFitsTheHold.
-	ChatSystemChars = 10000
+	ChatSystemChars = 10700
 	// provider.summarize: an earlier summary and the turns folded into it, and
 	// the summary it writes (charged at the output price).
 	SummaryInputChars = 12000

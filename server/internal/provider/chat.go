@@ -10,7 +10,12 @@ import (
 )
 
 func (p *Relay) chatHistory(ctx context.Context, j core.Job, body map[string]any) error {
-	return chatHistory(ctx, p.Store, j, body, nil)
+	if err := chatHistory(ctx, p.Store, j, body, nil); err != nil {
+		return err
+	}
+	// The pictures already looked at (a relay turn looks at none itself).
+	withPictureNotes(body, renderPictureNotes(seenPictures(ctx, p.Store, agentNames(ctx, p.Store, j))))
+	return nil
 }
 
 const assistantSystem = "你是豆播的创作助手，帮助用户策划影像、编写脚本和生成提示词。"
