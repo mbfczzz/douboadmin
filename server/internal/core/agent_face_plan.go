@@ -226,7 +226,7 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 		roles[role] = true
 		bindings = append(bindings, role+"在每次出镜时的脸型、五官和面部轮廓均以@"+image+"为准，侧脸和表情变化时保持一致。")
 	}
-	prefix := "【人脸参考】" + strings.Join(bindings, "")
+	prefix := "【人脸替换优先】" + FaceReplacementPriority + "【人脸参考】" + strings.Join(bindings, "")
 	switch ref.VideoMode {
 	case "storyboard":
 		if len(videoMentions(plan.Prompt+"\n"+shotText(plan))) > 0 {

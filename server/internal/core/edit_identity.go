@@ -8,6 +8,7 @@ import (
 
 const PersonTimeline = "从第一帧到最后一帧，每次出镜都是同一个人。近景、侧脸、转身、切镜或遮挡后重新入画都不得变回原人物。"
 const GroupTimeline = "从第一帧到最后一帧，各角色每次出镜都与对应图片一致。同框、交错走位、切镜或遮挡后不得串脸或变回原人物。"
+const FaceReplacementPriority = "人脸必须优先替换，不能只换衣服。"
 
 type personBinding struct{ role, image string }
 
@@ -49,6 +50,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if e.Wardrobe != "" {
 		rule = "衣着以" + e.Wardrobe + "为准，不沿用原片服装。"
 	}
+	rule += FaceReplacementPriority
 	if e.KeepHair || e.FaceOnly {
 		rule += "保留原片发型。"
 	}

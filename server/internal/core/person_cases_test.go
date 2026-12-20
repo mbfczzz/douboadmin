@@ -33,6 +33,9 @@ func TestProductionPersonCases(t *testing.T) {
 						t.Fatal(tc.question, required, text)
 					}
 				}
+				if !strings.Contains(text, FaceReplacementPriority) {
+					t.Fatal(tc.question, text)
+				}
 				if containsAny(text, tc.avoid...) {
 					t.Fatal(tc.question, text)
 				}
