@@ -16,7 +16,7 @@ func TestRemakeReferencesAcrossShotFields(t *testing.T) {
 		}},
 	}
 	got := scenePrompt(b, Original{}, 5, 20000, 2, []Swap{{Name: "背包", Picture: 1}, {Name: "女主", Picture: 2}})
-	want := "柜台上的@图片1中的商品，@图片2中的人物从门口走来，从@图片2中的人物推到@图片1中的商品特写，台词“女主想买背包”"
+	want := "柜台上的@图片1中的商品，@图片2中的人物从门口走来，从@图片2中的人物推到@图片1中的商品特写"
 	if !strings.Contains(got, want) {
 		t.Fatal(got)
 	}
@@ -29,7 +29,7 @@ func TestRemakeCompactPromptRetainsReferencesAndLastShot(t *testing.T) {
 		got := scenePrompt(b, Original{Duration: 9}, 9, limit, 2, swaps)
 		if runes(got) > limit || !strings.HasPrefix(got, "参考@视频1") ||
 			!strings.Contains(got, "男主角看着@图片2中的人物") || !strings.Contains(got, "6–9秒：餐厅，女生拿起@图片1中的商品") ||
-			!strings.Contains(got, "台词“眼镜女生要开心”") {
+			strings.Contains(got, "眼镜女生要开心") {
 			t.Fatalf("limit %d: %s", limit, got)
 		}
 		// The quote adds nothing to it: still within the model's limit.
@@ -50,7 +50,7 @@ func TestRemakeTimelineWithPictures(t *testing.T) {
 		for _, swaps := range [][]Swap{nil, {{Name: "女生", Picture: 1}}} {
 			got := scenePrompt(b, Original{}, tc.seconds, 20000, 1, swaps)
 			if strings.Contains(got, "编辑@视频") || !strings.Contains(got, tc.last+"：餐厅") ||
-				!strings.Contains(got, "特写，台词“最后才说”") || !strings.Contains(got, "男主角抬手指向前方") {
+				!strings.Contains(got, "特写") || strings.Contains(got, "最后才说") || !strings.Contains(got, "男主角抬手指向前方") {
 				t.Fatal(got)
 			}
 		}

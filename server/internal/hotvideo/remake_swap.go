@@ -15,7 +15,7 @@ func compactSwapHead(b *vision.Breakdown, seconds int, swaps []Swap) string {
 		target := pictureOf(b, s)
 		cast = append(cast, s.Name+"换成"+target)
 	}
-	return fmt.Sprintf("参考@视频1的%s复刻%d秒。%s。", core.ShotOrder, seconds, strings.Join(cast, "，")) + core.ShortTimeline + "保留原动作、场景与台词。" + core.RemakeCleanFrame + "\n分镜："
+	return fmt.Sprintf("参考@视频1的%s复刻%d秒。%s。", core.ShotOrder, seconds, strings.Join(cast, "，")) + core.ShortTimeline + "保留原动作与场景。" + core.RemakeCleanFrame + "\n分镜："
 }
 
 // placesOf names the original's places (each shot's first phrase, up to

@@ -12,7 +12,7 @@ import (
 // there), then 【约束】, 【修改】, 【环境】, 【风格】 and 【声音】; the shots
 // follow under 【动作】. What the user asked goes under the row it speaks
 // to, in place of that row's default.
-type scene struct{ source, change, rules, place, feel, voice string }
+type scene struct{ source, change, rules, place, feel string }
 
 // sceneFor: without swaps the remake copies the original. With them @视频1
 // lends only its movement, camera, pacing and setting: told to "复刻同款",
@@ -22,16 +22,7 @@ type scene struct{ source, change, rules, place, feel, voice string }
 // draws it again), and the pictures are only looks.
 func sceneFor(b *vision.Breakdown, seconds, images int, swaps []Swap) scene {
 	shots := b != nil && len(b.Shots) > 0
-	s := scene{voice: "台词和声音以@视频1为准"}
-	if shots {
-		s.voice = "不新增口播或对白"
-		for _, shot := range b.Shots {
-			if strings.TrimSpace(shot.Speech) != "" {
-				s.voice = "人物台词按下面分镜里的原话，不新增其他口播或对白"
-				break
-			}
-		}
-	}
+	var s scene
 	style := ""
 	if b != nil {
 		style = strings.TrimRight(strings.TrimSpace(b.Style), "。.")
@@ -104,11 +95,15 @@ func (s scene) head(req core.EditInstructions) string {
 			other = append(other, n)
 		}
 	}
-	rows := []string{s.source, "【约束】" + s.rules + core.SteadyFrame + listed(kept, "，") + core.RemakeCleanFrame}
+	rules := s.rules + core.SteadyFrame
+	if len(sound) == 0 {
+		rules += core.RemakeOriginalAudio
+	}
+	rows := []string{s.source, "【约束】" + rules + listed(kept, "，") + core.RemakeCleanFrame}
 	if change := s.change + listed(other, "；"); change != "" {
 		rows = append(rows, "【修改】"+change)
 	}
-	for _, row := range [][3]string{{"【环境】", listed(setting, "；"), s.place}, {"【风格】", listed(look, "；"), s.feel}, {"【声音】", listed(sound, "；"), s.voice + "。"}} {
+	for _, row := range [][3]string{{"【环境】", listed(setting, "；"), s.place}, {"【风格】", listed(look, "；"), s.feel}, {"【声音】", listed(sound, "；"), ""}} {
 		if text := or(row[1], row[2]); text != "" {
 			rows = append(rows, row[0]+text)
 		}

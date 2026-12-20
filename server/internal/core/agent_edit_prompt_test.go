@@ -118,8 +118,8 @@ func TestWholePersonRequestAndOldPrompt(t *testing.T) {
 		if !strings.Contains(result.EditPrompt, "必须且只能使用") || !strings.Contains(result.EditPrompt, "不能出现原片服装") || containsAny(result.EditPrompt, "保留原片服装", "保留原片发型") {
 			t.Fatal(result.EditPrompt)
 		}
-		if !strings.Contains(result.Prompt, "台词：“保留原发型”") {
-			t.Error("lost dialogue")
+		if containsAny(result.Prompt, "【声音】", "保留原发型") {
+			t.Error("unexpected dialogue", result.Prompt)
 		}
 		text := result.Prompt
 		if !strings.Contains(text, "不能出现原片服装") || !strings.Contains(text, PersonTimeline) || containsAny(text, "保留原片服装", "保留原发型。", "保留原片发型") {

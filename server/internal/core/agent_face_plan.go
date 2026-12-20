@@ -137,6 +137,10 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			plan.EditVideo = "@" + source
 			if binding != "" {
 				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles)
+				// Shot transcripts alone do not request spoken lines in a remake.
+				if !wantsPersonDialogue(unmarked(question), plan) {
+					instructions.Dialogue = ""
+				}
 				var err error
 				prompt, err = instructions.PersonPrompt(true, MaxPlanPromptChars)
 				if err != nil {

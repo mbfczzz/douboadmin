@@ -15,9 +15,8 @@ type beat struct {
 	parts    []part
 }
 
-// part is one shot: what is seen (scene, action, camera; may be shortened)
-// and what is said (kept as it was said, swaps never touch it).
-type part struct{ scene, action, camera, said string }
+// Reference audio stays on the video. Only describe visual details here.
+type part struct{ scene, action, camera string }
 
 // beats lays the shots over the generated seconds. Their own span sets the
 // scale (the length the user saw may be rounded or missing), squeezing a
@@ -36,7 +35,7 @@ func beats(shots []vision.Shot, length float64, seconds int, put func(string) st
 	for _, s := range shots {
 		from := min(seconds-1, int(math.Round(s.Start*scale)))
 		to := max(from+1, min(seconds, int(math.Round(s.End*scale))))
-		p := part{scene: put(s.Scene), action: put(s.Action), camera: put(s.Camera), said: s.Speech}
+		p := part{scene: put(s.Scene), action: put(s.Action), camera: put(s.Camera)}
 		if n := len(out); n > 0 && from < out[n-1].to {
 			out[n-1].to = max(out[n-1].to, to)
 			out[n-1].parts = append(out[n-1].parts, p)
@@ -49,41 +48,28 @@ func beats(shots []vision.Shot, length float64, seconds int, put func(string) st
 }
 
 // fitBeats writes the beats under the head. Over the limit each shot is
-// shortened alike (lines kept whole) rather than losing the last shots, so
+// shortened alike rather than losing the last shots, so
 // every second of the video keeps its direction: the action (who does what,
 // with the pictures) first, then the scene, then the camera.
 func fitBeats(head string, list []beat, limit int) string {
-	text := renderBeats(head, list, 0, 0)
+	text := renderBeats(head, list, 0)
 	if limit <= 0 || runes(text) <= limit {
 		return text
 	}
 	for keep := 150; keep >= 4; keep-- {
-		if text = renderBeats(head, list, keep, 0); runes(text) <= limit {
-			return text
-		}
-	}
-	for say := 60; say >= 4; say-- { // lines of dialogue too long for the limit
-		if text = renderBeats(head, list, 4, say); runes(text) <= limit {
+		if text = renderBeats(head, list, keep); runes(text) <= limit {
 			return text
 		}
 	}
 	return cut(text, limit)
 }
 
-// renderBeats with each shot's description kept within about keep runes and
-// its line within say (0: whole).
-func renderBeats(head string, list []beat, keep, say int) string {
+func renderBeats(head string, list []beat, keep int) string {
 	lines := []string{head}
 	for _, b := range list {
 		shots := make([]string, len(b.parts))
 		for i, p := range b.parts {
 			shots[i] = p.seen(keep)
-			if said := p.said; said != "" {
-				if say > 0 {
-					said = clause(said, say, true)
-				}
-				shots[i] = joinFilled("，", shots[i], "台词“"+said+"”")
-			}
 		}
 		lines = append(lines, fmt.Sprintf("%d–%d秒：%s", b.from, b.to, strings.Join(shots, "；")))
 	}

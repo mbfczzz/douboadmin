@@ -61,7 +61,7 @@ func TestFaceAssignmentsDistinguishWardrobeAndOverlappingRoles(t *testing.T) {
 }
 
 func TestReferenceRulesDoNotAccumulate(t *testing.T) {
-	q := "把女主换成@图片1" + editMark
+	q := "把女主换成@图片1，台词改成“保留原片服装”" + editMark
 	have := map[string]bool{"视频1": true, "图片1": true}
 	reply := "```plan\n" + `{"kind":"video","editVideo":"@视频1","prompt":"编辑@视频1。女主推开门。台词“保留原片服装”。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1","look":"圆脸，短发"}]}}` + "\n```"
 	for i := 0; i < 3; i++ {
@@ -85,8 +85,14 @@ func TestReferenceRulesDoNotAccumulate(t *testing.T) {
 func TestPersonTemplateDoesNotRebuildTheLongPlan(t *testing.T) {
 	long := strings.Repeat("【人脸参考】女主在每次出镜时只用@图片5，柳眉细长。", 2) + strings.Repeat("镜头1：餐厅里酒杯特写，镜头跟随女主的动作。", 55)
 	body := `{"kind":"video","editVideo":"@视频4","editNotes":"镜头推近，背景改为海边","prompt":"编辑@视频4。` + long + `台词：“第一句”。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片5","look":"柳眉细长"}]},"shots":[{"time":"0-5秒","scene":"酒杯特写","line":"第一句"},{"time":"5-10秒","scene":"重新坐下","line":"第二句"}]}`
-	got := PrepareAgentVideoPlan("```plan\n"+body+"\n```", "把@视频4的女主换成@图片5"+editMark, map[string]bool{"视频4": true, "图片5": true})
-	again := PrepareAgentVideoPlan(got, "把@视频4的女主换成@图片5"+editMark, map[string]bool{"视频4": true, "图片5": true})
+	for _, q := range []string{"完整复刻，把@视频4的女主换成@图片5", "把@视频4的女主换成@图片5，保留台词"} {
+		reply := PrepareAgentVideoPlan("```plan\n"+body+"\n```", q+editMark, map[string]bool{"视频4": true, "图片5": true})
+		if !strings.Contains(reply, RemakeOriginalAudio) || containsAny(reply, "第一句", "第二句", "【声音】") {
+			t.Fatal(reply)
+		}
+	}
+	got := PrepareAgentVideoPlan("```plan\n"+body+"\n```", "把@视频4的女主换成@图片5，台词改成“第一句”“第二句”"+editMark, map[string]bool{"视频4": true, "图片5": true})
+	again := PrepareAgentVideoPlan(got, "把@视频4的女主换成@图片5，台词改成“第一句”“第二句”"+editMark, map[string]bool{"视频4": true, "图片5": true})
 	if again != got {
 		t.Fatal("repeated turn lost directions or dialogue", again)
 	}

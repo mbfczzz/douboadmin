@@ -210,3 +210,26 @@ func withoutSpeech(s string) string {
 	}
 	return s[:max(0, strings.LastIndexAny(s[:i], "。；;，,"))]
 }
+
+func wantsPersonDialogue(question string, plan facePlan) bool {
+	q := instructions(question)
+	if containsAny(q, "不要台词", "去掉台词", "静音", "不要对白", "去掉原声", "不改台词", "台词不变") {
+		return false
+	}
+	for _, part := range splitOutsideQuotes(q, "。；;！!？?\n，,") {
+		if containsAny(part, "保留台词", "沿用原", "按原片", "不用改", "不要改", "用参考视频里的") {
+			continue
+		}
+		if containsAny(part, "说出", "说…", "说：", "说成") ||
+			(containsAny(part, "台词", "对白", "口播", "旁白") &&
+				containsAny(part, "改", "换成", "替换为", "写", "新增", "加上", "…", "：")) {
+			return true
+		}
+	}
+	if containsAny(q, "复刻", "台词", "对白", "原声") {
+		return false
+	}
+	// Keep requested lines on follow-up revisions of our own compact draft.
+	return len(plan.Shots) == 0 && strings.Contains(plan.Prompt, "【重申】") &&
+		strings.Contains(plan.Prompt, "【声音】") && strings.Contains(plan.Prompt, "台词：")
+}

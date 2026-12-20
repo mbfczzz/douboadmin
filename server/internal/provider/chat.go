@@ -254,7 +254,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))
 	} else if core.AgentRemakeEdit(question, counts["video"] > 0) {
 		if core.AgentReferenceRemake(question) {
-			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，人物替换仅写角色绑定、明确修改和台词，不展开分镜。其他复刻按目标时长写完整分镜。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
+			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，默认声音和台词沿用原片，包括完整复刻。除非用户明确要求修改，否则不要转写或编写台词，不单列声音，分镜 line 留空。人物替换仅写角色绑定和明确修改，不展开分镜。其他复刻按目标时长写完整分镜。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
 		} else {
 			system += "\n【本轮原片编辑】请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
 		}

@@ -45,7 +45,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	ref, _ = f.PersonPrompt(true, 0)
 	edit, _ = f.PersonPrompt(false, 0)
 	if !strings.Contains(ref, "不参考其中人物的五官。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中女主的面部。") ||
-		!strings.Contains(edit, "女主只替换面部，五官以@图片2为准") || !strings.Contains(ref, "保留原片服装") || !strings.Contains(ref, "【声音】沿用@视频1的原声。") {
+		!strings.Contains(edit, "女主只替换面部，五官以@图片2为准") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
 		t.Fatal(ref, edit)
 	}
 }

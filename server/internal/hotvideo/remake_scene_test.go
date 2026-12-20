@@ -24,9 +24,9 @@ func TestSceneRemakeFollowsTheAgentRows(t *testing.T) {
 		}
 	}
 	plain := RemakePrompt(b, Original{Duration: 9}, 9, 2000, 0, nil)
-	order(plain, "参考@视频1的画面结构", "\n【约束】"+core.SteadyFrame, "\n【风格】影视混剪，暖色调。", "\n【声音】人物台词按下面分镜里的原话", "\n【动作】分镜：\n0–3秒：")
+	order(plain, "参考@视频1的画面结构", "\n【约束】"+core.SteadyFrame, "\n【风格】影视混剪，暖色调。", "\n【动作】分镜：\n0–3秒：")
 	swap := RemakePrompt(b, Original{Duration: 9}, 9, 2000, 1, product)
-	order(swap, "参考@视频1，生成一条 9 秒的视频", "\n【约束】"+core.FullTimeline, "\n【修改】仅将@视频1中的口红替换为@图片1中的商品", "\n【环境】保留原视频的场景与环境", "\n【风格】画面质感与@视频1一致", "\n【声音】", "\n【动作】分镜：")
+	order(swap, "参考@视频1，生成一条 9 秒的视频", "\n【约束】"+core.FullTimeline, "\n【修改】仅将@视频1中的口红替换为@图片1中的商品", "\n【环境】保留原视频的场景与环境", "\n【风格】画面质感与@视频1一致", "\n【动作】分镜：")
 	asked := RemakePrompt(b, Original{Duration: 9, Request: "背景换成海边，改成黑白色调，男主角保持原样，女生表情更开心，静音，移除字幕"}, 9, 2000, 1, product)
 	order(asked, "\n【约束】", "男主角保持原样。", "\n【修改】仅将@视频1中的口红替换为@图片1中的商品；其他人物、商品和场景保持@视频1的样子。女生表情更开心。",
 		"\n【环境】背景换成海边。", "\n【风格】改成黑白色调。", "\n【声音】静音。", "\n【动作】分镜：", "\n"+core.RemoveCaptionLine)
@@ -56,5 +56,33 @@ func TestPersonRemakeTakesTheRequest(t *testing.T) {
 	}
 	if !strings.Contains(ref, "\n【修改】背景换成海边。") || !strings.HasPrefix(edit, "编辑@视频1，") {
 		t.Fatal(ref, edit)
+	}
+}
+
+func TestPersonRemakeOmitsSourceSpeech(t *testing.T) {
+	b := remakeFixture()
+	b.Shots = b.Shots[:1]
+	b.Shots[0].Speech = "终身铭记"
+	for _, limit := range []int{2000, 220} {
+		got := RemakePrompt(b, Original{}, 3, limit, 1, []Swap{{Name: "眼镜女生", Picture: 1}})
+		if !strings.Contains(got, "@图片1") || strings.Contains(got, "【声音】") || strings.Contains(got, "终身铭记") {
+			t.Fatal(limit, got)
+		}
+	}
+}
+
+func TestFullRemakeUsesVideoAudio(t *testing.T) {
+	b := remakeFixture()
+	for _, swaps := range [][]Swap{nil, {{Name: "口红", Picture: 1}}, {{Name: "眼镜女生", Picture: 1}}} {
+		for _, limit := range []int{420, 2000} {
+			prompt := RemakePrompt(b, Original{Request: "完整复刻"}, 9, limit, len(swaps), swaps)
+			if !strings.Contains(prompt, core.RemakeOriginalAudio) || containsAny(prompt, "【声音】", "把好运打包", "眼镜女生要开心") {
+				t.Fatal(prompt)
+			}
+			prompt = RemakePrompt(b, Original{Request: "完整复刻，台词改成“欢迎”"}, 9, limit, len(swaps), swaps)
+			if !strings.Contains(prompt, "欢迎") || containsAny(prompt, core.RemakeOriginalAudio, "把好运打包", "眼镜女生要开心") {
+				t.Fatal(prompt)
+			}
+		}
 	}
 }

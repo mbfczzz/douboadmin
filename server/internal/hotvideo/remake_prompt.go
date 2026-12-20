@@ -36,50 +36,13 @@ func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, s
 		return ""
 	}
 	if instructions := swapInstructions(b, images, swaps, o.Request); instructions.HasPeople() {
-		return personRemake(instructions, b, limit)
+		prompt, err := instructions.PersonPrompt(true, limit)
+		if err != nil {
+			return ""
+		}
+		return prompt
 	}
 	return scenePrompt(b, o, seconds, limit, images, swaps)
-}
-
-// personRemake is the Agent's template B. The original's lines are its
-// 【声音】 (as the Agent writes the shots' lines), left out only when a
-// short limit would otherwise lose the template.
-func personRemake(e core.EditInstructions, b *vision.Breakdown, limit int) string {
-	plain := e
-	e.Dialogue = dialogueOf(b)
-	for _, try := range []core.EditInstructions{e, plain} {
-		if prompt, err := try.PersonPrompt(true, limit); err == nil && strings.Contains(prompt, "\n【约束】") {
-			return prompt
-		}
-	}
-	for _, try := range []core.EditInstructions{e, plain} {
-		if prompt, err := try.PersonPrompt(true, limit); err == nil {
-			return prompt
-		}
-	}
-	return ""
-}
-
-// dialogueOf is each line said in the original, quoted, once, in order;
-// none when a line names a subject of the breakdown (the original's
-// person or garment, which the text would draw again).
-func dialogueOf(b *vision.Breakdown) string {
-	var lines []string
-	if b == nil {
-		return ""
-	}
-	for _, s := range b.Shots {
-		said := strings.Trim(strings.TrimSpace(s.Speech), "“”\"")
-		for _, subject := range b.Subjects {
-			if name := strings.TrimSpace(subject.Name); runes(name) >= 2 && strings.Contains(said, name) {
-				return ""
-			}
-		}
-		if line := "“" + said + "”"; said != "" && (len(lines) == 0 || lines[len(lines)-1] != line) {
-			lines = append(lines, line)
-		}
-	}
-	return strings.Join(lines, "；")
 }
 
 // scenePrompt: ordinary remakes and product swaps, the rows above the
@@ -97,7 +60,10 @@ func scenePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, sw
 	lock := images > 0 || len(swaps) > 0
 	compact := func() string {
 		head := strings.TrimSuffix(compactSwapHead(b, seconds, swaps), "\n分镜：")
-		if _, _, notes := req.SortedNotes(); len(notes) > 0 {
+		if _, sound, _ := req.SortedNotes(); len(sound) == 0 {
+			head += core.RemakeOriginalAudio
+		}
+		if notes := req.Notes; len(notes) > 0 {
 			head += "补充要求：" + strings.Join(notes, "；") + "。"
 		}
 		return head
@@ -124,7 +90,7 @@ func scenePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, sw
 	head += "\n【动作】分镜："
 	list := beats(b.Shots, o.Duration, seconds, swapper(b, swaps))
 	if limit > 0 && len(swaps) > 0 {
-		minimum := runes(renderBeats("", list, 4, 4))
+		minimum := runes(renderBeats("", list, 4))
 		if runes(head)+minimum > limit {
 			head = compact() + "\n分镜："
 		}

@@ -82,7 +82,7 @@ func TestRemakePromptSqueezesTheShots(t *testing.T) {
 }
 
 // Every shot of the original keeps its seconds; over the limit the
-// descriptions shrink evenly, the lines stay whole and no mention is cut.
+// descriptions shrink evenly, no mention is cut.
 func TestRemakePromptFitsEveryShotUnderTheLimit(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "女生", Kind: "person"}}}
 	for i := range 12 {
@@ -95,7 +95,7 @@ func TestRemakePromptFitsEveryShotUnderTheLimit(t *testing.T) {
 	}
 	limit := roomFor(t, whole, 600)
 	got := scenePrompt(b, Original{Duration: 24}, 24, limit, 1, []Swap{{Name: "女生", Picture: 1}})
-	if runes(got) > limit || runes(got) >= runes(whole) || !strings.Contains(got, "\n22–24秒：") || !strings.Contains(got, "台词“第11句”") {
+	if runes(got) > limit || runes(got) >= runes(whole) || !strings.Contains(got, "\n22–24秒：") || strings.Contains(got, "第11句") {
 		t.Fatal(runes(got), got)
 	}
 	if clause("看着@图片1中的人物", 5, true) != "看着" || clause("看着@图片1中的人物笑", 10, true) != "看着@图片1中的人物" ||
@@ -181,7 +181,7 @@ func TestRemakePromptReplacesOnlyMarkedNames(t *testing.T) {
 		Shots:    []vision.Shot{{Start: 0, End: 3, Scene: "女生宿舍", Action: "【女生】走向【男主角】，女生们在笑", Speech: "女生宿舍到了"}},
 	}
 	got := scenePrompt(b, Original{Duration: 3}, 3, 2000, 1, []Swap{{Name: "女生", Picture: 1}})
-	if !strings.Contains(got, "0–3秒：女生宿舍，@图片1中的人物走向男主角，女生们在笑，台词“女生宿舍到了”") || strings.ContainsAny(got[strings.Index(got, "分镜："):], "【】") {
+	if !strings.Contains(got, "0–3秒：女生宿舍，@图片1中的人物走向男主角，女生们在笑") || strings.ContainsAny(got[strings.Index(got, "分镜："):], "【】") {
 		t.Fatal(got)
 	}
 }
@@ -190,7 +190,7 @@ func TestRemakePromptReplacesOnlyMarkedNames(t *testing.T) {
 // itself leads, and an upload's placeholder title is no theme.
 func TestRemakePromptLeavesCaptionsAndPlaceholderTitlesOut(t *testing.T) {
 	b := &vision.Breakdown{Shots: []vision.Shot{{Start: 0, End: 3, Action: "开箱", Speech: "终于到了", Caption: "双十一必买"}}}
-	if got := RemakePrompt(b, Original{Duration: 3}, 3, 2000, 0, nil); !strings.HasSuffix(got, "0–3秒：开箱，台词“终于到了”") || strings.Contains(got, "双十一必买") {
+	if got := RemakePrompt(b, Original{Duration: 3}, 3, 2000, 0, nil); !strings.HasSuffix(got, "0–3秒：开箱") || strings.Contains(got, "双十一必买") {
 		t.Fatal(got)
 	}
 	got := RemakePrompt(nil, Original{Title: UploadTitle}, 5, 2000, 0, nil)

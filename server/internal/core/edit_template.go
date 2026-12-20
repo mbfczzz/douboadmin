@@ -5,10 +5,11 @@ import "strings"
 // The fixed sentences around the people kept as they are, so the next
 // turn reads exactly those back from our own 【约束】 (draftKept).
 const (
-	SteadyFrame = refSteady
-	refSteady   = "画面稳定，人物结构自然无变形。"
-	editRest    = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
-	editBlend   = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
+	RemakeOriginalAudio = "声音和台词沿用原片。"
+	SteadyFrame         = refSteady
+	refSteady           = "画面稳定，人物结构自然无变形。"
+	editRest            = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
+	editBlend           = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
 )
 
 // The Seedance templates for a person swap: B for a reference remake, C for
@@ -51,11 +52,10 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 			roles,
 		}
 	}
-	voice := "保留原声"
-	if reference {
-		voice = "沿用" + source + "的原声"
+	if len(sound) > 0 || e.Dialogue != "" {
+		rows = append(rows, "【声音】"+e.voice(sound, ""))
 	}
-	rows = append(rows, "【声音】"+e.voice(sound, voice), "【重申】"+timeline)
+	rows = append(rows, "【重申】"+timeline)
 	if e.NoCaptions {
 		rows = append(rows, removeCaptionLine)
 	}

@@ -59,6 +59,9 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if len(cast) > 1 {
 		timeline = GroupTimeline
 	}
+	if _, sound, _ := e.sortedNotes(); len(sound) == 0 && e.Dialogue == "" {
+		rule += RemakeOriginalAudio
+	}
 	// The Seedance template first, with room left for the caption-removal
 	// line a client may add; then the compact forms for short limits.
 	sectioned := e.sectioned(reference, source, cast, rule, timeline)
