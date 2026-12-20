@@ -50,13 +50,27 @@ func keepSourceHair(question, notes string) bool {
 }
 
 const faceScope = `(?:只|仅)(?:替换|换|改)(?:原片中|原视频中|视频中|画面中)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官)`
+const avatarScope = `(?:只|仅)?(?:替换|换|改)(?:原片|原视频|视频|画面)(?:中|里|内)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?头像`
+const faceOnlyScope = `(?:` + faceScope + `|` + avatarScope + `)`
 
-var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)` + faceScope)
-var onlyFace = regexp.MustCompile(faceScope)
+var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)` + faceOnlyScope)
+var directFaceAction = regexp.MustCompile(`(?:替换|更换|换|改)(?:原片|原视频|视频|画面)?(?:中|里|内)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官|头像)`)
 
 // Shared by the Agent and the standalone remake. A quoted line is never a change of scope.
 func faceOnlyRequest(q string) bool {
-	return onlyFace.MatchString(q) && !containsAny(q, "整个人", "全身替换", "整人替换", "全身都")
+	q = instructions(q)
+	if containsAny(q, "不要只换脸", "不只换脸", "不要换脸", "不用换脸", "保留原脸", "脸没换", "脸没变", "脸没有换", "五官没变", "还是原来的脸") ||
+		containsAny(q, "整个人", "全身替换", "整人替换", "全身都", "换脸换装", "换脸换衣", "换脸并换装") {
+		return false
+	}
+	if !containsAny(q, "脸", "人脸", "面部", "脸部", "五官", "头像") {
+		return false
+	}
+	return directFaceAction.MatchString(q) || containsAny(q,
+		"只换", "仅换", "只替换", "仅替换", "只改", "仅改",
+		"替换人脸", "替换面部", "替换脸部", "替换头像", "替换人物头像", "替换视频人物头像",
+		"换人脸", "换面部", "换脸", "换头像", "改人脸", "改面部", "人脸替换",
+		"脸换成", "面部换成", "脸部换成", "五官换成", "头像换成")
 }
 
 func withoutOldAppearance(notes string) string {
@@ -86,7 +100,7 @@ func outfitPreference(s string) int {
 	if containsAny(s, "不要只换脸", "不只换脸", "不保留原衣", "不保留原片服装", "不要保留原衣", "不要保留原片服装", "不能出现原片服装", "不能穿原片服装", "不沿用原片服装", "换衣服", "换服装", "服装也换", "衣服也换", "服装跟随", "穿图中", "穿图片") {
 		return -1
 	}
-	if faceOnlyRequest(s) || containsAny(s, "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "服装不变", "穿着不变", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
+	if faceOnlyRequest(s) || containsAny(s, "保留原片服装", "保留原服装", "保留原衣", "保留服装", "保留衣服", "衣服不变", "衣服不换", "服装不变", "服装不换", "穿着不变", "穿着不换", "保留原片衣服", "保留原来的衣服", "保留原来的服装") {
 		return 1
 	}
 	return 0

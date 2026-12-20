@@ -20,6 +20,7 @@ const RemoveCaptionLine = removeCaptionLine
 // Match instructions rather than the word 字幕 by itself. One ordered scan
 // keeps 不要添加字幕 from also being read as 添加字幕 and lets a later change win.
 const (
+	noOnScreenText = `(?:不出文字|(?:不要|不显示|不出现|禁止|严禁|无)(?:任何|全程|画面中|屏幕上|画面里的|出现|显示)?文字(?:内容|贴纸)?)`
 	subtitleTarget = `(?:任何形式的|任何|所有|全部|一切|多余的)?(?:文字[、和及或])?(?:中文|英文|中英双语|双语|对白|口播|解说|视频|自动|的)*字幕`
 	noSubtitle     = `(?:不要|不需要|不允许|不准|不能|不用|不想|无需|禁止|禁用|严禁|请勿|切勿|别|勿|不)` +
 		`(?:在?(?:视频|画面|屏幕)(?:中|里|上)?)?(?:自动)?(?:再)?` +
@@ -30,7 +31,7 @@ const (
 )
 
 var (
-	subtitleDirective = regexp.MustCompile(`(` + noSubtitle + `)|` + withSubtitle)
+	subtitleDirective = regexp.MustCompile(`(` + noOnScreenText + `|` + noSubtitle + `)|` + withSubtitle)
 	spokenText        = regexp.MustCompile("(?:台词|旁白|口播|对白|说|喊)[：:]?\\s*[“「\"『][^”」\"』\\n]*[”」\"』]")
 	englishNoSubs     = regexp.MustCompile(`(?i)\b(?:no|without|disable|remove)\s+(?:any\s+)?(?:subtitles?|captions?)\b`)
 	subtitleChars     = strings.NewReplacer("無", "无", "顯", "显", "現", "现", "畫", "画", "頻", "频", "視", "视", "帶", "带", "刪", "删", "關閉", "关闭", "嚴", "严", "動", "动", "雙語", "双语", "別", "别")

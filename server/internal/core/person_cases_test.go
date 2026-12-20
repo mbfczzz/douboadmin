@@ -15,6 +15,7 @@ func TestProductionPersonCases(t *testing.T) {
 		{"只替换画面中说话人物的面部，其他一律保持原样", []string{"只替换面部", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式", "体型"}},
 		{"不要只换脸，整个人按图片来", []string{"服装款式、颜色及配饰"}, []string{"保留原片服装", "只替换面部"}},
 		{"保留原片的发型，原片的服装不变", []string{"保留原片发型", "保留原片服装"}, []string{"服装款式", "不能出现原片服装"}},
+		{"只换视频人物头像，切记衣服不换", []string{"只替换面部", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式"}},
 	} {
 		e := EditInstructions{Source: "视频1"}
 		e.AddPerson("短发西装女", "图片1")
@@ -36,6 +37,33 @@ func TestProductionPersonCases(t *testing.T) {
 					t.Fatal(tc.question, text)
 				}
 			}
+		}
+	}
+}
+
+func TestAvatarOnlyRequestKeepsAppearanceAndRemovesText(t *testing.T) {
+	q := "替换视频人物，只是把视频人物换掉，切记衣服不换，只换视频人物头像，不出文字，口播清晰流畅"
+	e := EditInstructions{Source: "视频1"}
+	e.AddPerson("女主播", "图片1")
+	e.Request(q)
+	if !e.FaceOnly || !e.KeepHair || !e.KeepOutfit || !e.KeepBody || !e.NoCaptions {
+		t.Fatalf("scope=%+v", e)
+	}
+	text, err := e.PersonPrompt(false, 2000)
+	if err != nil || !strings.Contains(text, "保留原片服装") || !strings.Contains(text, RemoveCaptionLine) || strings.Contains(text, "不能出现原片服装") || strings.Contains(text, "服装款式") {
+		t.Fatal(text, err)
+	}
+}
+
+func TestNaturalFaceOnlyPhrases(t *testing.T) {
+	for _, q := range []string{"替换女主的脸，衣服不换", "人脸替换，保留原发型", "只改面部", "换头像", "把脸换成图片1"} {
+		if !faceOnlyRequest(q) {
+			t.Fatalf("not recognized as face-only: %s", q)
+		}
+	}
+	for _, q := range []string{"整个人按图片来", "换脸换装", "不要只换脸，整个人都按图片来"} {
+		if faceOnlyRequest(q) {
+			t.Fatalf("incorrectly recognized as face-only: %s", q)
 		}
 	}
 }

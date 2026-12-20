@@ -13,6 +13,7 @@ func TestVideoSubtitlePreference(t *testing.T) {
 		"别加字幕", "去掉原视频中的字幕", "移除原片自带的字幕", "字幕不要", "取消字幕",
 		"不要在画面中添加字幕", "請勿顯示字幕", "No subtitles", "without captions",
 		"之前要加字幕，现在不要字幕", "只保留人声，不加字幕，保留商品包装文字",
+		"不出文字", "画面不要文字", "不要出现文字贴纸",
 	} {
 		in := JobInput{Kind: "video", Prompt: "编辑 @视频2，女主用 @图片3。" + text}
 		want := noSubtitlePrefix + "\n" + in.Prompt
