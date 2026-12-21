@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"doubo/server/internal/core"
 	"encoding/json"
 	"errors"
@@ -15,7 +16,7 @@ func (t *memoryTransaction) ExpireJob(j core.Job, now time.Time) error {
 	if !ok || (stored.Status != "queued" && stored.Status != "running") || !core.JobExpired(stored, now) {
 		return core.ErrConflict
 	}
-	stored.Status, stored.Progress, stored.Result, stored.Error = "failed", 100, "", (&core.JobTimeout{Kind: stored.Input.Kind, Model: stored.Input.Model, Purpose: stored.Input.Purpose}).Error()
+	stored.Status, stored.Progress, stored.Result, stored.Error = "failed", 100, "", core.TimeoutFor(stored.Input).Error()
 	stored.LeaseToken, stored.LeaseUntil, stored.UpdatedAt = "", time.Time{}, time.Now().UTC()
 	t.jobs[j.ID] = stored
 	return nil
@@ -25,7 +26,7 @@ func (t *mysqlTransaction) ExpireJob(j core.Job, now time.Time) error {
 	if !core.JobExpired(j, now) {
 		return core.ErrConflict
 	}
-	return affected(t.tx.ExecContext(t.ctx, `UPDATE jobs SET status='failed',progress=100,result='',error=?,lease_token='',lease_until=NULL,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND created_at=? AND status IN ('queued','running')`, (&core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}).Error(), j.ID, j.CreatedAt))
+	return affected(t.tx.ExecContext(t.ctx, `UPDATE jobs SET status='failed',progress=100,result='',error=?,lease_token='',lease_until=NULL,updated_at=UTC_TIMESTAMP(6) WHERE id=? AND created_at=? AND status IN ('queued','running')`, core.TimeoutFor(j.Input).Error(), j.ID, j.CreatedAt))
 }
 
 func expireFundedJob(ctx context.Context, s Store, id string, now time.Time) error {
@@ -47,7 +48,7 @@ func expireFundedJob(ctx context.Context, s Store, id string, now time.Time) err
 		if err = tx.ExpireJob(j, now); err != nil {
 			return err
 		}
-		failure := (&core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}).Error()
+		failure := core.TimeoutFor(j.Input).Error()
 		row, err := tx.Get("executions", id)
 		if err == nil {
 			row, err = tx.Lock("executions", core.Record{ID: id})
@@ -106,24 +107,44 @@ func (m *MySQL) ExpireJobs(ctx context.Context, now time.Time, limit int) (int, 
 	if limit < 1 || limit > 1000 {
 		return 0, fmt.Errorf("invalid expiration batch size")
 	}
-	arkModels := core.ArkVideoModelPrefix + "%"
-	rows, err := m.db.QueryContext(ctx, `SELECT `+jobCols+` FROM jobs WHERE status IN ('queued','running') AND ((input->>'$.kind'='image' AND COALESCE(input->>'$.purpose','')<>? AND created_at<=?) OR (input->>'$.kind'='image' AND input->>'$.purpose'=? AND created_at<=?) OR (input->>'$.kind'='mix' AND created_at<=?) OR (input->>'$.kind'='video' AND COALESCE(input->>'$.model','') NOT LIKE ? AND created_at<=?) OR (input->>'$.kind'='video' AND input->>'$.model' LIKE ? AND created_at<=?)) ORDER BY created_at,id LIMIT ?`, core.TemplateCoverPurpose, now.Add(-10*time.Minute), core.TemplateCoverPurpose, now.Add(-2*time.Hour), now.Add(-40*time.Minute), arkModels, now.Add(-40*time.Minute), arkModels, now.Add(-time.Hour), limit)
+	query, args := expirationQuery(now, limit)
+	rows, err := m.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
-	jobs := []core.Job{}
-	for rows.Next() {
-		j, err := scanJob(rows)
-		if err != nil {
-			rows.Close()
-			return 0, err
-		}
-		jobs = append(jobs, j)
-	}
-	err = rows.Err()
-	rows.Close()
+	jobs, err := readExpirationCandidates(rows)
 	if err != nil {
 		return 0, err
 	}
 	return expireCandidates(ctx, m, jobs, now)
+}
+
+func expirationQuery(now time.Time, limit int) (string, []any) {
+	// Apply the per-job deadline before LIMIT so long-running jobs cannot
+	// hide expired jobs behind them. Missing snapshots retain legacy defaults.
+	const query = ` FROM jobs WHERE status IN ('queued','running') AND (
+	(input->>'$.kind'='image' AND COALESCE(input->>'$.purpose','')<>? AND created_at<=?)
+	OR (input->>'$.kind'='image' AND input->>'$.purpose'=? AND created_at<=?)
+	OR (input->>'$.kind' IN ('video','mix') AND TIMESTAMPDIFF(MICROSECOND,created_at,?) >=
+	60000000 * GREATEST(
+	 CASE WHEN input->>'$.kind'='video' AND input->>'$.model' LIKE ? THEN ? ELSE 0 END,
+	 CASE WHEN CAST(input->>'$.videoTimeoutMinutes' AS SIGNED) BETWEEN 1 AND ?
+	 THEN CAST(input->>'$.videoTimeoutMinutes' AS SIGNED) ELSE ? END
+	))) ORDER BY created_at,id LIMIT ?`
+	return "SELECT " + jobCols + query, []any{
+		core.TemplateCoverPurpose, now.Add(-core.JobTimeLimit("image")), core.TemplateCoverPurpose, now.Add(-core.JobTimeLimitFor(core.JobInput{Kind: "image", Purpose: core.TemplateCoverPurpose})),
+		now, core.ArkVideoModelPrefix + "_%", core.ArkTimeoutMinutes, core.MaxVideoTimeoutMinutes, core.DefaultVideoTimeoutMinutes, limit}
+}
+
+func readExpirationCandidates(rows *sql.Rows) ([]core.Job, error) {
+	defer rows.Close()
+	jobs := []core.Job{}
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, j)
+	}
+	return jobs, rows.Err()
 }

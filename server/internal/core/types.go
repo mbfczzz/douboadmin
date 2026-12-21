@@ -42,6 +42,9 @@ type Template struct {
 	RequiredImages   int                 `json:"requiredImages"`
 }
 type JobInput struct {
+	// Server snapshot. Set after hashing the client request.
+	VideoTimeoutMinutes int `json:"videoTimeoutMinutes,omitempty"`
+
 	ImageSlots        []int  `json:"imageSlots,omitempty"`
 	ExpectedCostUnits *int64 `json:"expectedCostUnits,omitempty"`
 	SourceID          string `json:"sourceId,omitempty"`

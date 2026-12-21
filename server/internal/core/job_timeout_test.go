@@ -78,3 +78,27 @@ func TestTimeoutMessageRecognitionIncludesHistoricalFailures(t *testing.T) {
 		t.Fatal("unrelated failure recognized as timeout")
 	}
 }
+
+func TestCustomModelDeadlines(t *testing.T) {
+	for _, tc := range []struct {
+		kind, model   string
+		minutes, want int
+	}{
+		{"video", "demo", 1, 1}, {"video", "demo", 75, 75}, {"video", "demo", 1440, 1440}, {"mix", "mix", 25, 25},
+		{"video", "arkvideo-test", 90, 90}, {"video", "arkvideo-test", 15, 60}, {"image", "demo", 75, 10},
+	} {
+		j := Job{CreatedAt: time.Now(), Input: JobInput{Kind: tc.kind, Model: tc.model, VideoTimeoutMinutes: tc.minutes}}
+		end := j.CreatedAt.Add(time.Duration(tc.want) * time.Minute)
+		if JobExpired(j, end.Add(-time.Nanosecond)) || !JobExpired(j, end) || !IsJobTimeoutMessage(TimeoutFor(j.Input).Error()) {
+			t.Fatal(tc)
+		}
+	}
+	for _, tc := range []struct {
+		kind, key string
+		minutes   int
+	}{{"image", "i", 30}, {"video", "v", -1}, {"video", "arkvideo:test", 59}} {
+		if (ModelSettings{VideoTimeoutMinutes: &tc.minutes}).Validate(Model{Kind: tc.kind, Key: tc.key}) == nil {
+			t.Fatal(tc)
+		}
+	}
+}

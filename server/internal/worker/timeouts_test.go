@@ -175,3 +175,21 @@ func TestChatTurnsHaveTimeForALongPlan(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestModelTimeoutRoundLimit(t *testing.T) {
+	now := time.Now()
+	for _, kind := range []string{"video", "mix"} {
+		j := core.Job{CreatedAt: now.Add(-45 * time.Minute), Input: core.JobInput{Kind: kind, VideoTimeoutMinutes: 75}}
+		if got := roundLimit(j, now); got != 10*time.Minute {
+			t.Fatal(kind, got)
+		}
+		j.CreatedAt = now.Add(-75*time.Minute + time.Second)
+		if got := roundLimit(j, now); got != time.Second {
+			t.Fatal(kind, got)
+		}
+		j.Input.VideoTimeoutMinutes = 15
+		if got := roundLimit(j, now); got != 0 {
+			t.Fatal(kind, got)
+		}
+	}
+}

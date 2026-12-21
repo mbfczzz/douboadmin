@@ -89,7 +89,7 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 		p.filmLease = &j
 	}
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
+		return "", core.TimeoutFor(j.Input)
 	}
 	if core.RetiredMix(j.Input) {
 		return "", fmt.Errorf("旧版混剪任务已停止支持，请重新创作")

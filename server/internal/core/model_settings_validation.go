@@ -24,6 +24,14 @@ func validRate(n float64) bool { return !math.IsNaN(n) && !math.IsInf(n, 0) && n
 const MaxConfigVideoSeconds = 60
 
 func (s ModelSettings) Validate(m Model) error {
+	if n := s.VideoTimeoutMinutes; n != nil && *n != 0 {
+		if (m.Kind != "video" && m.Kind != "mix") || *n < 1 || *n > MaxVideoTimeoutMinutes {
+			return fmt.Errorf("视频任务超时请填写 1–1440 分钟，0 恢复默认")
+		}
+		if m.Kind == "video" && (ArkDirect(m.Key) || IsArkVideoModelID(m.ID)) && *n < ArkTimeoutMinutes {
+			return fmt.Errorf("方舟直连视频任务超时不能少于 60 分钟")
+		}
+	}
 	if len([]rune(s.Description)) > 500 || s.EstSeconds < 0 || s.EstSeconds > 86400 || len(s.Badges) > 4 {
 		return fmt.Errorf("描述、预计耗时或标签数量无效")
 	}

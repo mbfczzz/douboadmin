@@ -24,7 +24,7 @@ const relayChatLimit = 20 * time.Minute
 
 func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
+		return "", core.TimeoutFor(j.Input)
 	}
 	// Upstream calls made for this job are attributed to it in the model log.
 	ctx = relay.WithJob(ctx, relay.Job{ID: j.ID, User: j.UserID, Model: j.Input.Model, Kind: j.Input.Kind})
@@ -227,7 +227,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 
 func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
+		return "", core.TimeoutFor(j.Input)
 	}
 	if j.Input.Kind != "chat" {
 		result, err := p.SaveResult(ctx, j, e.Result)

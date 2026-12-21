@@ -63,10 +63,13 @@ func Body(modelID string, in core.JobInput, refs []core.Reference) (map[string]a
 	if mode == "i2v" || mode == "keyframe" {
 		ratio = "adaptive" // first-frame tasks follow the picture (2.5 requires it)
 	}
-	// 方舟 drops a task unfinished after an hour (its minimum), within our
-	// video job's own hour, so it is never billed for a job that timed out.
+	// Keep the upstream execution window aligned with the configured minutes.
+	minutes := core.ArkTimeoutMinutes
+	if in.VideoTimeoutMinutes > minutes && in.VideoTimeoutMinutes <= core.MaxVideoTimeoutMinutes {
+		minutes = in.VideoTimeoutMinutes
+	}
 	body := map[string]any{"model": modelID, "content": content, "resolution": strings.ToLower(in.Resolution), "duration": in.Duration, "watermark": false,
-		"execution_expires_after": 3600}
+		"execution_expires_after": minutes * 60}
 	if ratio != "" {
 		body["ratio"] = ratio
 	}

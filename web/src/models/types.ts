@@ -3,6 +3,7 @@ export interface ModelSettings {
   icon?: string;
   costUsd?: string;
   estSeconds?: number;
+  videoTimeoutMinutes?: number;
   badges?: { text: string; tone: "hot" | "new" | "info" }[];
   modes?: string[];
   resolutions?: string[];

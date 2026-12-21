@@ -26,6 +26,7 @@ export const modelFieldLabels: Record<string, string> = {
   icon: "图标",
   costUsd: "成本价（USD）",
   estSeconds: "预计耗时（秒）",
+  videoTimeoutMinutes: "任务超时（分钟）",
   badges: "模型标签",
   modes: "生成方式",
   resolutions: "支持清晰度",

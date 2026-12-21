@@ -15,7 +15,7 @@ import (
 )
 
 // submitMargin: a task is not submitted with less time than this left
-// before the job's deadline (方舟 also drops it after an hour, request.go).
+// before the job's deadline. Check again after preparing the assets.
 const submitMargin = 20 * time.Minute
 
 // ArkVideo generates the fixed Seedance models at 火山方舟 (arkvideo: keys).
@@ -77,7 +77,7 @@ func (p *ArkVideo) model(ctx context.Context, j core.Job) (core.Model, error) {
 
 func (p *ArkVideo) Generate(ctx context.Context, j core.Job) (string, error) {
 	if core.JobExpired(j, time.Now()) {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
+		return "", core.TimeoutFor(j.Input)
 	}
 	row, err := p.Store.Get(ctx, "executions", j.ID)
 	if errors.Is(err, core.ErrNotFound) {
@@ -145,7 +145,7 @@ func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	// Not submitted this close to the job's deadline: the task could finish
 	// (and be billed by 方舟) after the job has timed out.
 	if deadline := core.JobDeadline(j); !deadline.IsZero() && time.Until(deadline) < submitMargin {
-		return "", &core.JobTimeout{Kind: j.Input.Kind, Model: j.Input.Model, Purpose: j.Input.Purpose}
+		return "", core.TimeoutFor(j.Input)
 	}
 	refs, err := p.Assets(ctx, j)
 	if err != nil {
@@ -154,6 +154,15 @@ func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	body, err := arkvideo.Body(modelID, j.Input, refs)
 	if err != nil {
 		return "", err
+	}
+	// The upstream clock starts on submission, whereas ours includes time
+	// spent waiting in the queue and preparing assets.
+	if deadline := core.JobDeadline(j); !deadline.IsZero() {
+		remaining := time.Until(deadline)
+		if remaining < submitMargin {
+			return "", core.TimeoutFor(j.Input)
+		}
+		body["execution_expires_after"] = max(core.ArkTimeoutMinutes*60, int(remaining/time.Second))
 	}
 	e := Execution{Phase: "submitting", ModelKey: m.Key, StartedAt: time.Now().UTC()}
 	row := core.Record{ID: j.ID}

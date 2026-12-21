@@ -133,6 +133,18 @@ export default function BasicFields({
           onChange={(estSeconds) => patch({ estSeconds })}
           hint="0 = 不显示耗时提示"
         />
+        {(m.kind === "video" || m.kind === "mix") && (
+          <NumberField
+            label="任务超时（分钟）"
+            value={s.videoTimeoutMinutes ?? 0}
+            integer
+            max={1440}
+            onChange={(videoTimeoutMinutes) => patch({ videoTimeoutMinutes })}
+            hint={officialModel(m)
+              ? "0 沿用方舟默认 60 分钟。可填 60–1440，含排队时间，仅影响新任务。"
+              : "0 沿用默认 40 分钟。可填 1–1440，含排队时间，仅影响新任务。"}
+          />
+        )}
       </div>
       <Section label="模型标签" hint="模型名称旁的小标签，建议不超过 2 个">
         {badges.map((b, i) => (

@@ -49,6 +49,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		return
 	}
 	user := identity(r).ID
+	in.VideoTimeoutMinutes = 0 // only the validated model may set this
 	in.AgentTurn = nil    // client input never controls the snapshot or idempotency hash
 	in.RemakeOrigin = nil // kept only on a 一键复刻's preparation task
 	j := core.NewJob(user, key, in)

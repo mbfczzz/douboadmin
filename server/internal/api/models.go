@@ -106,6 +106,9 @@ func (a *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 	}
 	d := in.Data
 	// A pre-upgrade admin client may omit either flag when saving other settings.
+	if d.Settings.VideoTimeoutMinutes == nil {
+		d.Settings.VideoTimeoutMinutes = m.Settings.VideoTimeoutMinutes
+	}
 	if d.Settings.RemakeReference == nil {
 		d.Settings.RemakeReference = m.Settings.RemakeReference
 	}

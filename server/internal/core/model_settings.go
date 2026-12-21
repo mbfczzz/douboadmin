@@ -34,6 +34,9 @@ type ModelSettings struct {
 	Ideas             []string           `json:"ideas,omitempty"`
 	MaxPromptChars    int                `json:"maxPromptChars,omitempty"`
 	VideoBillingMode  string             `json:"videoBillingMode,omitempty"`
+	// Configured in model management; zero restores the route default.
+	VideoTimeoutMinutes *int `json:"videoTimeoutMinutes,omitempty"`
+
 	// Existing video models keep reference remakes unless explicitly disabled.
 	RemakeReference *bool `json:"remakeReferenceEnabled,omitempty"`
 	// Only explicitly selected models may be used for remake edits.

@@ -140,3 +140,10 @@ func TestOperatorCannotWidenOrUnpriceAFixedModel(t *testing.T) {
 		t.Fatal(body)
 	}
 }
+
+func TestConfiguredVideoTimeout(t *testing.T) {
+	body, err := Body("test", core.JobInput{Kind: "video", Prompt: "demo", VideoTimeoutMinutes: 90}, nil)
+	if err != nil || body["execution_expires_after"] != 5400 {
+		t.Fatal(body, err)
+	}
+}

@@ -186,3 +186,37 @@ func TestLateCompletionCannotBeatTimeoutScanner(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestModelTimeoutRefundAndLongerWindow(t *testing.T) {
+	s := NewMemory()
+	ctx := t.Context()
+	if err := s.Atomic(ctx, func(tx Transaction) error {
+		_, err := ApplyFunds(tx, core.LedgerEntry{UserID: "user", Reference: "start", Kind: "admin_adjust", AvailableDelta: 1000})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	for _, minutes := range []int{75, 15} {
+		j := core.NewJob("user", core.NewID(), core.JobInput{Kind: "video", VideoTimeoutMinutes: minutes})
+		j.CreatedAt = now
+		j.CostUnits = 200
+		if _, err := s.CreateJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		minute, count int
+		held          int64
+	}{{14, 0, 400}, {15, 1, 200}, {41, 0, 200}, {74, 0, 200}, {75, 1, 0}, {76, 0, 0}} {
+		n, err := s.ExpireJobs(ctx, now.Add(time.Duration(tc.minute)*time.Minute), 1)
+		if err != nil || n != tc.count {
+			t.Fatal(tc, n, err)
+		}
+		row, err := s.Get(ctx, "wallets", "user")
+		var wallet core.Wallet
+		if err != nil || json.Unmarshal(row.Data, &wallet) != nil || wallet.Held != tc.held || wallet.Available != 1000-tc.held {
+			t.Fatal(tc, wallet, err)
+		}
+	}
+}

@@ -170,3 +170,29 @@ func TestArkVideoDeadlineAndRouting(t *testing.T) {
 		t.Fatal("a submitted task left 火山方舟", ark, err)
 	}
 }
+
+func TestArkVideoUsesRemainingModelWindow(t *testing.T) {
+	for _, tc := range []struct{ queued, want int }{{20, 4200}, {35, 3600}} {
+		var seconds atomic.Int64
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Seconds int64 `json:"execution_expires_after"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			seconds.Store(body.Seconds)
+			_, _ = w.Write([]byte(`{"id":"cgt-1"}`))
+		}))
+		t.Cleanup(srv.Close)
+		_, p, j, _ := arkFixture(t, srv.URL)
+		j.Input.VideoTimeoutMinutes = 90
+		j.CreatedAt = time.Now().Add(-time.Duration(tc.queued) * time.Minute)
+		if _, err := p.Generate(t.Context(), j); !errors.Is(err, ErrPending) {
+			t.Fatal(err)
+		}
+		if got := int(seconds.Load()); got > tc.want || got < max(3600, tc.want-5) {
+			t.Fatal(tc, got)
+		}
+	}
+}

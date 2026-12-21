@@ -29,6 +29,10 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	if !ready || in.Model != m.ID {
 		return fmt.Errorf("AI混剪暂未开放")
 	}
+	in.VideoTimeoutMinutes = 0
+	if m.Settings.VideoTimeoutMinutes != nil {
+		in.VideoTimeoutMinutes = *m.Settings.VideoTimeoutMinutes
+	}
 	mix := in.Mix
 	auto := mix != nil && mix.Style == core.AutoFilm
 	if mix != nil && mix.Board != nil && !auto {
