@@ -128,7 +128,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		case "submitting", "uncertain":
 			return "", ErrUncertain
 		case "output":
-			return p.save(ctx, j, &row, e)
+			return p.save(ctx, j, &row, e, nil) // recovery never pays for another review
 		}
 		if e.TaskID == "" {
 			return "", ErrUncertain
@@ -222,10 +222,10 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 	if err = p.checkpoint(ctx, &row, e); err != nil {
 		return "", ErrPending
 	}
-	return p.save(ctx, j, &row, e)
+	return p.save(ctx, j, &row, e, p.Review)
 }
 
-func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
+func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execution, review reviewCall) (string, error) {
 	if core.JobExpired(j, time.Now()) {
 		return "", core.TimeoutFor(j.Input)
 	}
@@ -240,7 +240,7 @@ func (p *Relay) save(ctx context.Context, j core.Job, row *core.Record, e Execut
 		}
 		e.Result = result
 	} else {
-		e.Result = markedPlan(ctx, p.Store, j, e.Result)
+		e.Result = finishAgentPlan(ctx, p.Store, j, e.Result, review)
 	}
 	e.Phase, e.Note = "succeeded", ""
 	if p.checkpoint(ctx, row, e) != nil {

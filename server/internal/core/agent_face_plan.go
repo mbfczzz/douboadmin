@@ -16,16 +16,18 @@ type faceReplacement struct {
 }
 
 type facePlan struct {
+	Duration        json.RawMessage `json:"duration"`
 	EditNotes       string          `json:"editNotes"`
 	Kind            string          `json:"kind"`
 	Prompt          string          `json:"prompt"`
 	EditVideo       string          `json:"editVideo"`
 	FaceReplacement json.RawMessage `json:"faceReplacement"`
 	Shots           []struct {
-		Time  string `json:"time"`
-		Scene string `json:"scene"`
-		Asset string `json:"asset"`
-		Line  string `json:"line"`
+		Time     string          `json:"time"`
+		Scene    string          `json:"scene"`
+		Asset    string          `json:"asset"`
+		Line     string          `json:"line"`
+		OnCamera json.RawMessage `json:"onCamera"`
 	} `json:"shots"`
 }
 
@@ -86,14 +88,17 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		// Even a plain video plan may have dropped the user's no-subtitle
 		// request. Keep its prefix outside the source and face instructions.
 		visual := plan.Prompt
+		var timingNote string
+		var corrected map[int]string
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual = completeNumberedScenes(plan)
+			visual, timingNote, corrected = bindSceneDialogue(plan, visual, unmarked(question))
 		}
 		if vids := videoMentions(visual); len(vids) == 1 { // clients switch 参考/编辑 at the start
 			visual = sourceFirst(visual, vids[0])
 		}
 		full := agentSubtitleText(visual, unmarked(question))
-		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt {
+		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt && timingNote == "" && len(corrected) == 0 {
 			return reply
 		}
 		var ref faceReplacement
@@ -165,6 +170,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
 		fields["prompt"], _ = json.Marshal(prompt)
+		syncDialoguePreview(fields, corrected)
 		delete(fields, "editPrompt")
 		delete(fields, "editNotes")
 		if edit && face {
@@ -194,6 +200,9 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		}
 		updated, _ := json.Marshal(fields)
 		header := reply[:b[0]]
+		if timingNote != "" && !strings.Contains(header, timingNote) {
+			header = strings.TrimSpace(strings.TrimSpace(header)+"\n\n"+timingNote) + "\n\n"
+		}
 		if edit && face && !AgentEditing(question) { // a native edit changes the original itself
 			header = strings.TrimSpace(header) + "\n\n这版保留原视频作参考，成片可能仍带有原人物的外观特征。\n\n"
 		}

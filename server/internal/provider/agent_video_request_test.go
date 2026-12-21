@@ -40,3 +40,30 @@ func TestWholePersonRelayPayloads(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentOnCameraDialogueReachesVideoRequest(t *testing.T) {
+	s := story(t)
+	job := s.turn("拍一段生活短剧，全片只有男主角说话，不要字幕。", "oldpic", "actor")
+	raw := "```plan\n" + `{"kind":"video","duration":15,"prompt":"男主角用图片1，女主角用图片2。镜头1：男主角低头。镜头2：女主角安静地坐下。","shots":[{"time":"0-8秒","scene":"男主看向桌面","line":"天冷了。"},{"time":"8-15秒","scene":"她拉开椅子","line":"再坐一会儿吧。"}]}` + "\n```"
+	reply := markedPlan(t.Context(), s, job, raw)
+	block := planBlock.FindStringSubmatch(reply)
+	var plan struct {
+		Prompt string
+		Shots  []struct{ Line string }
+	}
+	if len(block) < 3 || json.Unmarshal([]byte(block[2]), &plan) != nil || len(plan.Shots) != 2 {
+		t.Fatal(reply)
+	}
+	in := core.JobInput{Kind: "video", Prompt: plan.Prompt, Duration: 15}
+	core.PrepareVideoPrompt(&in)
+	_, body, err := Request(in, "chosen", []core.Reference{{Type: "image", URL: "male"}, {Type: "image", URL: "female"}})
+	if err != nil || body["prompt"] != plan.Prompt || strings.Count(in.Prompt, "【画面文字限制】") != 1 ||
+		strings.Count(in.Prompt, "男主角在画面中开口说") != 2 || !strings.Contains(in.Prompt, "@图片1") || !strings.Contains(in.Prompt, "@图片2") {
+		t.Fatal(err, body)
+	}
+	for _, shot := range plan.Shots {
+		if strings.Count(in.Prompt, shot.Line) != 1 {
+			t.Fatal("missing or repeated preview line", shot.Line, in.Prompt)
+		}
+	}
+}

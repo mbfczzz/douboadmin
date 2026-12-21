@@ -28,15 +28,36 @@ type DirectChat struct {
 
 // Handles reports whether the job's chat model is called directly.
 func (p *DirectChat) Handles(ctx context.Context, j core.Job) bool {
+	direct, _ := p.route(ctx, j)
+	return direct
+}
+
+// On recovery the recorded model owns the turn. A temporary read failure
+// must not hand a direct answer to the relay and bypass token accounting.
+func (p *DirectChat) route(ctx context.Context, j core.Job) (bool, error) {
 	if p == nil || j.Input.Kind != "chat" {
-		return false
+		return false, nil
+	}
+	if row, err := p.Store.Get(ctx, "executions", j.ID); err == nil {
+		var saved struct{ ModelKey string }
+		if json.Unmarshal(row.Data, &saved) == nil && saved.ModelKey != "" {
+			_, _, direct := core.DirectChat(saved.ModelKey)
+			return direct, nil
+		}
+	} else if !errors.Is(err, core.ErrNotFound) {
+		return false, err
 	}
 	m, err := p.model(ctx, j.Input.Model)
-	if err != nil {
-		return false
+	if errors.Is(err, core.ErrNotFound) {
+		return false, nil
 	}
 	_, _, ok := core.DirectChat(m.Key)
-	return ok
+	var syntax *json.SyntaxError
+	var invalid *json.UnmarshalTypeError
+	if errors.As(err, &syntax) || errors.As(err, &invalid) {
+		return false, nil // let the existing invalid-model path report it
+	}
+	return ok, err
 }
 
 func (p *DirectChat) model(ctx context.Context, id string) (core.Model, error) {
@@ -51,27 +72,7 @@ func (p *DirectChat) model(ctx context.Context, id string) (core.Model, error) {
 func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	row, err := p.Store.Get(ctx, "executions", j.ID)
 	if err == nil {
-		var e Execution
-		if json.Unmarshal(row.Data, &e) != nil {
-			return "", fmt.Errorf("任务状态记录无效")
-		}
-		switch e.Phase {
-		case "succeeded":
-			// The reply is kept; usage may still need recording after a crash.
-			if m, err := p.model(ctx, j.Input.Model); err == nil && m.Settings.TokenPriced() {
-				if p.recordUsage(ctx, j.ID, m.Settings, llm.Usage{Input: e.InputTokens, Output: e.OutputTokens, Cached: e.CachedTokens}, billing.Peak(e.StartedAt)) != nil {
-					return "", ErrPending
-				}
-			}
-			return e.Result, nil
-		case "failed":
-			return "", errors.New(e.Error)
-		}
-		// Interrupted mid-call: a chat turn is cheap to resend, so end it and
-		// return the points rather than holding them for review.
-		e.Phase, e.Error, e.Partial, e.ErrorType = "failed", "对话中断，请重新发送", "", ChatNoticeError
-		_ = p.checkpoint(ctx, &row, e)
-		return "", errors.New(e.Error)
+		return p.resumeChat(ctx, j, row)
 	}
 	if !errors.Is(err, core.ErrNotFound) {
 		return "", ErrPending
@@ -138,7 +139,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	call, cancel := context.WithCancel(ctx)
 	defer cancel()
-	Turns.start(j.ID, cancel)
+	Turns.start(j.ID, call, cancel)
 	defer Turns.finish(j.ID)
 	go watchStop(call, p.Store, j.ID, cancel)
 	written := ""
@@ -170,17 +171,46 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	}
 	usage.Input, usage.Cached, usage.Output = usage.Input+spent.Input, usage.Cached+spent.Cached, usage.Output+spent.Output
 	e.Partial = ""
-	text = markedPlan(ctx, p.Store, j, text)
-	e.Phase, e.Result, e.InputTokens, e.OutputTokens, e.CachedTokens = "succeeded", text, usage.Input, usage.Output, usage.Cached
-	if err = p.checkpoint(ctx, &row, e); err != nil {
-		return "", ErrPending // the next attempt sees "submitting" and ends the turn
+	e.InputTokens, e.OutputTokens, e.CachedTokens = usage.Input, usage.Output, usage.Cached
+	usagePending := m.Settings.TokenPriced()
+	// Review is a separate, platform-paid text call, never a continuation
+	// of the charged reply. Keep the same provider and model on direct turns.
+	var review reviewCall
+	if !usage.Truncated && call.Err() == nil {
+		review = func(check context.Context, system, user string) (string, error) {
+			// Record the original usage before making the turn recoverable.
+			// Settlement still happens only at job completion.
+			if usagePending {
+				if err := p.recordUsage(check, j.ID, m.Settings, usage, billing.Peak(e.StartedAt)); err != nil {
+					return "", err
+				}
+				usagePending = false
+			}
+			// Only a turn about to make a second call needs this checkpoint.
+			e.Phase, e.Result = "output", text
+			// Keep already streamed prose visible to a reconnecting client.
+			// The draft plan stays in the private recovery payload.
+			e.Partial, _, _ = strings.Cut(written, "```")
+			if err := p.checkpoint(check, &row, e); err != nil {
+				return "", err
+			}
+			if call.Err() != nil || !reviewAllowed(check, p.Store, j.ID) {
+				return "", context.Canceled
+			}
+			return askText(check, client, key, system, user, min(m.Settings.OutputTokens(), 1600))
+		}
 	}
-	if m.Settings.TokenPriced() {
+	result := finishAgentPlan(ctx, p.Store, j, text, review)
+	e.Phase, e.Result, e.Partial = "succeeded", result, ""
+	if err = p.checkpoint(ctx, &row, e); err != nil {
+		return "", ErrPending
+	}
+	if usagePending {
 		if err = p.recordUsage(ctx, j.ID, m.Settings, usage, billing.Peak(e.StartedAt)); err != nil {
 			return "", ErrPending // retried from the "succeeded" checkpoint
 		}
 	}
-	return text, nil
+	return result, nil
 }
 
 func logDirectCall(j core.Job, model, stage string, started time.Time, usage llm.Usage, err error) {
@@ -238,40 +268,4 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 	}
 	withPictureNotes(body, p.pictureNotes(ctx, j)) // what each project picture is
 	return body["messages"].([]any), nil
-}
-
-// recordUsage stores the charge for this turn on its billing row; completion
-// settles it (charging at most the hold) in the same step that ends the job.
-func (p *DirectChat) recordUsage(ctx context.Context, id string, s core.ModelSettings, u llm.Usage, peak bool) error {
-	row, err := p.Store.Get(ctx, "job_billing", id)
-	if errors.Is(err, core.ErrNotFound) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	var bill core.JobBilling
-	if err = json.Unmarshal(row.Data, &bill); err != nil {
-		return err
-	}
-	if bill.State != "reserved" {
-		return nil // free (billing off) or already settled
-	}
-	used, err := billing.TokenUnits(s, billing.Tokens{Input: u.Input, Cached: u.Cached, Output: u.Output}, peak)
-	if err != nil {
-		return err
-	}
-	bill.UsedUnits, bill.InputTokens, bill.OutputTokens, bill.CachedTokens = &used, u.Input, u.Output, u.Cached
-	bill.Peak = peak && s.PeakPriceRate > 1
-	row.Data = core.Data(bill)
-	_, err = p.Store.Put(ctx, "job_billing", row, row.Version)
-	return err
-}
-
-func (p *DirectChat) checkpoint(ctx context.Context, row *core.Record, e Execution) error {
-	v, err := p.Store.Put(ctx, "executions", core.Record{ID: row.ID, Data: core.Data(e)}, row.Version)
-	if err == nil {
-		*row = v
-	}
-	return err
 }

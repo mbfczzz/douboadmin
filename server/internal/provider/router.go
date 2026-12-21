@@ -44,7 +44,9 @@ func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
 	} else if ark {
 		return p.ArkImage.Generate(ctx, j)
 	}
-	if p.Chat.Handles(ctx, j) {
+	if direct, err := p.Chat.route(ctx, j); err != nil {
+		return "", ErrPending
+	} else if direct {
 		return p.Chat.Generate(ctx, j)
 	}
 	return p.AI.Generate(ctx, j)

@@ -27,6 +27,7 @@ type AssetResolver func(context.Context, core.Job) ([]core.Reference, error)
 type ResultSaver func(context.Context, core.Job, string) (string, error)
 
 type Relay struct {
+	Review     reviewCall // optional platform chat model, never resubmit to the relay
 	Client     *relay.Client
 	Store      store.Store
 	Assets     AssetResolver

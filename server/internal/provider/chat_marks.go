@@ -11,6 +11,10 @@ import (
 
 // markedPlan checks the project's edit and face bindings before the reply is saved.
 func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) string {
+	return finishAgentPlan(ctx, s, j, reply, nil)
+}
+
+func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
 	reply = core.RepairPlan(reply) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID == "" {
 		return reply
@@ -58,21 +62,37 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 			}
 		}
 	}
+	var draft string
+	reviewedScope := false
 	advice := memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have))
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
 		reply = memory.PrepareVideoPlan(reply, question, have, attached...)
 	} else {
-		reply = memory.RestorePlan(reply, j.Input, question)
-		reply = memory.PrepareVideoPlan(reply, question, have, attached...)
+		draft = memory.RestorePlan(reply, j.Input, question)
+		reply = memory.PrepareVideoPlan(draft, question, have, attached...)
 		reply = memory.CheckPlanSources(reply, j.Input, have, current)
+	}
+	if planBlock.MatchString(reply) { // what the pictures were seen to be
+		seen := seenPictures(ctx, s, j.UserID, names)
+		if issue := pictureMisuse(reply, j.Input.Prompt, seen); issue != "" {
+			return issue
+		}
+		if draft != "" && ask != nil {
+			change, scope := reviewAgentPlan(ctx, s, j, memory, reply, files, seen, ask)
+			if scope != "" { // rebuild BOTH modes through the original binding logic
+				change = memory.PrepareVideoPlan(draft, question+"，"+scope, have, attached...)
+			}
+			if planBlock.MatchString(change) && memory.CheckPlanSources(change, j.Input, have, current) == change &&
+				pictureMisuse(change, j.Input.Prompt, seen) == "" {
+				reply = change
+				reviewedScope = scope != ""
+			}
+		}
+	}
+	if draft != "" {
 		advice = core.AgentEditing(question) && strings.Contains(reply, `"editMode":true`)
 		if planBlock.MatchString(reply) && (!advice || core.SkipModeAdvice(j.Input.Prompt)) {
 			reply = cleanModeIntro(reply)
-		}
-	}
-	if planBlock.MatchString(reply) { // what the pictures were seen to be
-		if issue := pictureMisuse(reply, j.Input.Prompt, seenPictures(ctx, s, names)); issue != "" {
-			return issue
 		}
 	}
 	if core.SkipModeAdvice(j.Input.Prompt) || retry == "" && !advice {
@@ -82,7 +102,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	if source == "" || !slices.Contains(editable, source) {
 		return reply
 	}
-	prefer := memory.PreferReference(j.Input.Prompt)
+	prefer := memory.PreferReference(j.Input.Prompt) && !reviewedScope
 	if retry == core.RetryReference || retry == "" && prefer {
 		if !canReferencePerson(videoModels(ctx, s), files.seconds, source) {
 			if retry != "" {

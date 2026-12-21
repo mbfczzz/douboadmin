@@ -14,6 +14,10 @@ import (
 
 // Only ordinary generation models belong in the reference guide.
 func videoModels(ctx context.Context, s store.Store) []core.Model {
+	return planModels(ctx, s, "video")
+}
+
+func planModels(ctx context.Context, s store.Store, kind string) []core.Model {
 	rows, err := store.AllRecords(ctx, s, "models", "")
 	if err != nil {
 		return nil
@@ -21,7 +25,7 @@ func videoModels(ctx context.Context, s store.Store) []core.Model {
 	out := []core.Model{}
 	for _, row := range rows {
 		var m core.Model
-		if json.Unmarshal(row.Data, &m) != nil || !m.Usable() || m.Kind != "video" {
+		if json.Unmarshal(row.Data, &m) != nil || !m.Usable() || m.Kind != kind {
 			continue
 		}
 		if m = m.Effective(); m.Usable() && !m.EditOnly() {

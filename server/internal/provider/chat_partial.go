@@ -49,7 +49,7 @@ func Partial(ctx context.Context, s interface {
 		return ""
 	}
 	var e Execution
-	if json.Unmarshal(row.Data, &e) != nil || e.Phase != "submitting" {
+	if json.Unmarshal(row.Data, &e) != nil || e.Phase != "submitting" && e.Phase != "output" {
 		return ""
 	}
 	return e.Partial

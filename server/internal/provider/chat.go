@@ -14,7 +14,7 @@ func (p *Relay) chatHistory(ctx context.Context, j core.Job, body map[string]any
 		return err
 	}
 	// The pictures already looked at (a relay turn looks at none itself).
-	withPictureNotes(body, renderPictureNotes(seenPictures(ctx, p.Store, agentNames(ctx, p.Store, j))))
+	withPictureNotes(body, renderPictureNotes(seenPictures(ctx, p.Store, j.UserID, agentNames(ctx, p.Store, j))))
 	return nil
 }
 

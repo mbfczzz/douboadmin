@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/llm"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
@@ -51,8 +52,12 @@ func (p *DirectChat) Ask(ctx context.Context, system, user string) (string, erro
 	provider, key, _ := core.DirectChat(models[0].Key)
 	call, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	return askText(call, p.Clients[provider], key, system, user, 2000)
+}
+
+func askText(ctx context.Context, client *llm.Client, key, system, user string, limit int) (string, error) {
 	messages := []any{map[string]string{"role": "system", "content": system}, map[string]string{"role": "user", "content": user}}
-	text, usage, err := p.Clients[provider].Complete(call, key, messages, 2000, nil)
+	text, usage, err := client.Complete(ctx, key, messages, limit, nil)
 	if err == nil && usage.Truncated {
 		err = ErrAskTruncated
 	}

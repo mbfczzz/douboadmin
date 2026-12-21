@@ -21,15 +21,33 @@ type liveTurn struct {
 	text    string
 	changed chan struct{} // closed and replaced on every change
 	cancel  context.CancelFunc
+	done    <-chan struct{}
 }
 
 // Turns is this process's replies in progress.
 var Turns = &Live{turns: map[string]*liveTurn{}}
 
-func (l *Live) start(id string, cancel context.CancelFunc) {
+func (l *Live) start(id string, call context.Context, cancel context.CancelFunc) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.turns[id] = &liveTurn{changed: make(chan struct{}), cancel: cancel}
+	l.turns[id] = &liveTurn{changed: make(chan struct{}), cancel: cancel, done: call.Done()}
+}
+
+// A direct turn already watches remote stops. Its cancellation also fires
+// immediately on a local stop. Only relay turns need another store poller.
+func (l *Live) watchReview(ctx context.Context, s store.Store, id string, cancel context.CancelFunc) {
+	l.mu.Lock()
+	t := l.turns[id]
+	l.mu.Unlock()
+	if t == nil {
+		watchStop(ctx, s, id, cancel)
+		return
+	}
+	select {
+	case <-ctx.Done():
+	case <-t.done:
+		cancel()
+	}
 }
 
 func (l *Live) set(id, text string) {

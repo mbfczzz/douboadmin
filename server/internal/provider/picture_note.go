@@ -56,11 +56,14 @@ func projectPictures(names map[string]string) []string {
 }
 
 // keptPicture is a picture's kept note and its row (version 0: none yet).
-func keptPicture(ctx context.Context, s store.Store, id string) (pictureNote, core.Record, error) {
+func keptPicture(ctx context.Context, s store.Store, owner, id string) (pictureNote, core.Record, error) {
 	var n pictureNote
 	row, err := s.Get(ctx, "picture_notes", id)
 	if err == nil {
-		_ = json.Unmarshal(row.Data, &n)
+		if row.Owner != owner {
+			return n, core.Record{}, core.ErrNotFound
+		}
+		err = json.Unmarshal(row.Data, &n)
 	} else if errors.Is(err, core.ErrNotFound) {
 		err = nil
 	}
@@ -68,10 +71,10 @@ func keptPicture(ctx context.Context, s store.Store, id string) (pictureNote, co
 }
 
 // seenPictures is what is known of each picture (by 图片N), looking at none.
-func seenPictures(ctx context.Context, s store.Store, names map[string]string) map[string]pictureNote {
+func seenPictures(ctx context.Context, s store.Store, owner string, names map[string]string) map[string]pictureNote {
 	seen := map[string]pictureNote{}
 	for _, id := range projectPictures(names) {
-		if n, _, err := keptPicture(ctx, s, id); err == nil && n.Status == "done" {
+		if n, _, err := keptPicture(ctx, s, owner, id); err == nil && n.Status == "done" {
 			seen[names[id]] = n
 		}
 	}
@@ -86,7 +89,7 @@ func (p *DirectChat) pictureNotes(ctx context.Context, j core.Job) string {
 	seen := map[string]pictureNote{}
 	unseen := map[string]core.Record{}
 	for _, id := range projectPictures(names) {
-		n, row, err := keptPicture(ctx, p.Store, id)
+		n, row, err := keptPicture(ctx, p.Store, j.UserID, id)
 		switch {
 		case err != nil:
 		case n.Status == "done":
