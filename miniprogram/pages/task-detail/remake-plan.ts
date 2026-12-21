@@ -1,6 +1,6 @@
 import { remakeBrief, remakeOriginal } from "../../services/hot-import";
 import type { EditOptions } from "../../services/hot-import";
-import { modelChoices, modelSettings, nearestRatio } from "../../services/creation/models";
+import { modelChoices, modelSettings, nearestRatio, resolutionSettings } from "../../services/creation/models";
 import { referenceError, creationMode, referenceSettings } from "../../services/creation/references";
 import { longestVideo } from "../../services/model-names";
 import { clipSeconds } from "../../services/reference-clip";
@@ -20,16 +20,19 @@ function pictureSwaps(rows: SwapRow[], assets: AssetView[]) {
 
 // The video models that can take the original video (the 生成同款 choices).
 const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row<Asset>;
-// Strongest at keeping swapped people and products first: the official
-// Seedance models (方舟 direct, "arkvideo:"; their request marks the pictures
-// as reference images, where a relay may take one as the opening frame),
-// then models that take pictures alongside the original, the most pictures
-// first (else the admin's order).
+// Outside the priority group, prefer direct Ark and larger image capacity.
 const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
-const byKeeping = (a: Model, b: Model) => keepsSwaps(b) - keepsSwaps(a);
-export const remakeModels = (config: Config, edit = false) => modelChoices(config.models, "video", edit ? "video_edit" : "remake")
-  .filter(m => !referenceError(m, [ORIGINAL], true)).sort(byKeeping);
+export function remakeModels(config: Config, edit = false) {
+  const list = modelChoices(config.models, "video", edit ? "video_edit" : "remake")
+    .filter(m => !referenceError(m, [ORIGINAL], true));
+  return list.sort((a, b) => a.preferred || b.preferred ? Number(!!b.preferred) - Number(!!a.preferred) : keepsSwaps(b) - keepsSwaps(a));
+}
+
+function editSizes(m: Model, options?: EditOptions) {
+  const allowed = options?.resolutions?.[m.id];
+  return allowed && m.resolutions.filter(r => allowed.some(a => a.toLowerCase() === r.toLowerCase()));
+}
 
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
   chosen: string, wasEditing: boolean, prefs: Settings, options?: EditOptions) {
@@ -44,12 +47,14 @@ export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pic
   ] as Row<Asset>[];
   const list = models.filter(m => {
     if (duration > clipSeconds(m) || referenceError(m, references, true)) return false;
+    const res = edit ? editSizes(m, options) : undefined;
+    if (res && !res.length || resolutionSettings(res ? { ...m, resolutions: res } : m,
+      { resolution: "", assets: references }).parameterError) return false;
     if (!edit) return true;
     if (!config.remakeVideoEdit || !options || seconds <= 0) return false;
-    const res = options.resolutions?.[m.id];
     const mb = options.imageSizeMB?.[m.id];
     return (options.models[m.id] ?? -1) >= pictures.length &&
-      m.durations?.includes(seconds) && (!res || m.resolutions.some(r => res.includes(r))) &&
+      m.durations?.includes(seconds) &&
       (!mb || !references.some(a => a.data.size > mb * 1024 * 1024));
   });
   const keep = edit === wasEditing && list.find(m => m.id === chosen);
@@ -62,9 +67,8 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
   const { swaps, pictures, references, model, edit, seconds: editSeconds } = choice;
   if (!model) throw new Error("请选择可用的复刻模型");
   const original = remakeOriginal(job);
-  const available = options?.resolutions?.[model.id];
-  const resolutions = available && model.resolutions.filter(r => available.includes(r));
-  const settings = modelSettings(edit && resolutions ? { ...model, resolutions } : model, {
+  const resolutions = edit && editSizes(model, options);
+  const settings = modelSettings(resolutions ? { ...model, resolutions } : model, {
     resolution: prefs.resolution || "", quality: prefs.quality, ratio: prefs.ratio || nearestRatio(model.ratios, shape),
     duration: edit ? editSeconds : prefs.duration || Math.round(original.duration) || 5, assets: references,
   });

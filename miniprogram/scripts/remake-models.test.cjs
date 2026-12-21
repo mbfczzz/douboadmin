@@ -2,12 +2,19 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { prepare, chooseSpec, tick } = require("./remake-fixture.cjs");
 
-async function setup() {
+async function setup(preferred = false) {
   const f = await prepare();
   const { h, models, task } = f;
   const make = (id, extra) => ({ ...models[0], id, name: id, settings: { remakeVideoEditEnabled: true, remakeReferenceEnabled: true }, ...extra });
   models.push(make("editor"), make("editor2"), make("no-image", { referenceTypes: ["video"] }),
     make("wrong-length", { durations: [5] }), make("official", { key: "arkvideo:test" }));
+  if (preferred) {
+    models.find(m => m.id === "editor2").settings.remakePreferred = true;
+    models.find(m => m.id === "wrong-length").settings.remakePreferred = true;
+    models.push({ ...models[0], id: "ref2", settings: { remakePreferred: true } },
+      { ...models[0], id: "ref3", key: "arkvideo:third", settings: { remakePreferred: true } });
+    h.storage.set("model-pick:remake-edit", "editor");
+  }
   const options = {
     seconds: 10,
     models: { editor: 1, editor2: 2, "no-image": 2, "wrong-length": 2, official: 2 },
@@ -214,4 +221,33 @@ test("confirmation checks a refreshed catalog for a reference moved to editing",
   assert.equal(videos.length, 0);
   assert.ok(!ids().includes("video"));
   assert.ok(task.data.draftError);
+});
+
+test("compatible recommendations precede remembered choices in each mode", async () => {
+  const { task, ids, pick, method, videos } = await setup(true);
+  assert.equal(task.data.remakeModel, "editor2");
+  assert.equal(ids()[0], "editor2");
+  assert.ok(!ids().includes("wrong-length"));
+  await method(false);
+  assert.equal(task.data.remakeModel, "ref2");
+  assert.deepEqual(ids().slice(0, 2), ["ref2", "ref3"]);
+  assert.doesNotMatch(task.data.remakeModels[0].description, /推荐/);
+  await pick("video");
+  await task.generateRemake();
+  assert.equal(videos[0].model, "video");
+});
+
+test("priority cannot select an editor or reference with no matching mode resolution", async () => {
+  const { task, models, ids, method, options } = await setup(true);
+  models.find(m => m.id === "editor2").resolutionByMode = { omni_ref: [] };
+  models.find(m => m.id === "ref2").resolutionByMode = { omni_ref: ["1080p"] };
+  options.resolutions = { editor: ["720P"] };
+  await task.refreshRemake();
+  assert.ok(!ids().includes("editor2"));
+  assert.equal(task.data.remakeModel, "editor");
+  assert.equal(task.draftPlan.settings.resolution, "720p");
+  await method(false);
+  assert.ok(!ids().includes("ref2"));
+  assert.equal(task.data.remakeModel, "ref3");
+  assert.equal(task.data.draftError, "");
 });

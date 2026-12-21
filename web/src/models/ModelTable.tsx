@@ -49,6 +49,7 @@ export default function ModelTable({
                   <div>
                     <b>{r.data.name}</b>
                     <div className="model-display-badges">
+                      {r.data.settings?.remakePreferred && <small className="official">复刻优先</small>}
                       {acceptsRemake(r.data) && r.data.settings?.remakeReferenceEnabled !== false && (
                         <small className="official" title="一键复刻已开启参考复刻">参考复刻</small>
                       )}

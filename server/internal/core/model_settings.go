@@ -41,6 +41,8 @@ type ModelSettings struct {
 	RemakeReference *bool `json:"remakeReferenceEnabled,omitempty"`
 	// Only explicitly selected models may be used for remake edits.
 	RemakeVideoEdit *bool `json:"remakeVideoEditEnabled,omitempty"`
+	// Prefer this model within its active remake mode, after compatibility filtering.
+	RemakePreferred *bool `json:"remakePreferred,omitempty"`
 	// ReferenceVideoBilling charges each 全能参考 video on top of the
 	// generation (FlowLight 参考视频计费); see ReferenceVideoUnits.
 	ReferenceVideoBilling bool `json:"referenceVideoBillingEnabled,omitempty"`

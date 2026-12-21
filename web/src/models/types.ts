@@ -21,6 +21,7 @@ export interface ModelSettings {
   maxPromptChars?: number;
   videoBillingMode?: "duration" | "per_request";
   remakeReferenceEnabled?: boolean;
+  remakePreferred?: boolean;
   remakeVideoEditEnabled?: boolean;
   referenceVideoBillingEnabled?: boolean;
   referenceVideoPricePercent?: number;

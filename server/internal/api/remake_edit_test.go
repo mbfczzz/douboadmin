@@ -106,7 +106,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		t.Fatal("another user read the source")
 	}
 	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
-	var reference *bool
+	var reference, preferred *bool
 	set := func(id string, flag *bool, status int) {
 		t.Helper()
 		row, err := a.Store.Get(ctx, "models", id)
@@ -116,6 +116,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		}
 		m.Settings.RemakeVideoEdit = flag
 		m.Settings.RemakeReference = reference
+		m.Settings.RemakePreferred = preferred
 		w := call(a, "PUT", "/api/admin/models/"+id, admin, "", map[string]any{"version": row.Version, "data": m})
 		if w.Code != status {
 			t.Fatal(id, w.Code, w.Body.String())
@@ -130,9 +131,16 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		}
 	}
 	empty()
+	preferred = &on
+	set("demo-image", nil, 400)
+	reference = &disabled
+	set("local-regular", nil, 400)
+	reference = &on
+	set("local-regular", nil, 200)
 	set("local-regular", &on, 400)
 	set("demo-image", &on, 400)
 	set("local-sd", &on, 200)
+	preferred = nil
 	set("local-sd", nil, 200) // older admin form editing another field
 	options := call(a, "GET", path, user, "", nil)
 	if options.Code != 200 || !strings.Contains(options.Body.String(), `"models":{"local-sd":2}`) || !strings.Contains(options.Body.String(), `"seconds":10`) {
@@ -195,7 +203,7 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 	found := false
 	for _, m := range exposed.Models {
 		if m.ID == "local-sd" {
-			found = m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference && m.RemakeEditEnabled()
+			found = m.Settings.RemakePreferred != nil && *m.Settings.RemakePreferred && m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference && m.RemakeEditEnabled()
 		}
 	}
 	if !found {
@@ -261,6 +269,14 @@ func TestRemakeEditRoundTrip(t *testing.T) {
 		!reflect.DeepEqual(sent["image_urls"], []any{"https://cdn.test/cup.jpg", "https://cdn.test/girl.jpg"}) {
 		t.Fatal(sent)
 	}
+	// A legacy form that turns editing off cannot transfer its priority to reference.
+	reference = &on
+	set("local-sd", &disabled, 200)
+	if model, err := a.model(ctx, "local-sd"); err != nil || model.Settings.RemakePreferred != nil && *model.Settings.RemakePreferred {
+		t.Fatal("priority followed a legacy mode switch", err)
+	}
+	preferred = &on
+	set("local-sd", &on, 200)
 	off.Store(true)
 	if w := call(a, "POST", "/api/jobs", user, "edit-job-2", in); w.Code != 400 {
 		t.Fatal("disabled route accepted", w.Code, w.Body.String())

@@ -30,8 +30,12 @@ for (const width of [1440, 390]) {
       await toggle.setChecked(enabled);
       await expect(reference).toBeChecked({ checked: enabled });
       await reference.setChecked(!enabled);
+      const preferred = dialog.getByRole("checkbox", { name: "复刻优先" });
+      await expect(preferred).not.toBeChecked();
+      await expect(dialog).toContainText(enabled ? "适用于编辑模式" : "适用于参考模式");
+      await preferred.check();
       if (enabled) {
-        await expect(dialog).toContainText("小程序优先推荐可用的视频编辑模型");
+        await expect(dialog).toContainText("按后台显示顺序排列");
         await page.screenshot({ path: `../.runtime/remake-edit-admin-${width}.png`, animations: "disabled" });
       }
       await dialog.getByRole("button", { name: "保存", exact: true }).click();
@@ -41,6 +45,7 @@ for (const width of [1440, 390]) {
       await expect(dialog).toHaveCount(0);
       expect(row.data.settings?.remakeVideoEditEnabled).toBe(enabled);
       expect(row.data.settings?.remakeReferenceEnabled).toBe(!enabled);
+      expect(row.data.settings?.remakePreferred).toBe(true);
       expect(row.data.settings?.description).toBe("保留原说明");
       await expect(page.locator(".model-display-badges").getByText("视频编辑")).toHaveCount(enabled ? 1 : 0);
       await expect(page.locator(".model-display-badges").getByText("参考复刻")).toHaveCount(enabled ? 0 : 1);
@@ -64,7 +69,27 @@ test("official video models can opt out of reference remakes without offering na
   await page.getByRole("button", { name: "生成能力", exact: true }).click();
   const reference = page.getByRole("checkbox", { name: /参考复刻/ });
   await expect(reference).toBeChecked();
+  const priority = page.getByRole("checkbox", { name: "复刻优先" });
+  await priority.check();
   await reference.uncheck();
+  await expect(priority).not.toBeChecked();
+  await expect(priority).toBeDisabled();
   await expect(reference).not.toBeChecked();
   await expect(page.getByRole("checkbox", { name: /视频编辑/ })).toHaveCount(0);
+});
+
+test("removing video input clears remake priority without changing other capabilities", async ({page}) => {
+  const result = modelPage("video");
+  Object.assign(result.items[0].data, {
+    modes: ["omni_ref"], referenceTypes: ["video", "image"], durations:[10], resolutions:["720p"],
+    settings: { remakePreferred: true },
+  });
+  await openModels(page, route => route.fulfill({ json:result }));
+  await page.getByRole("button", { name:"生成能力", exact:true }).click();
+  const priority = page.getByRole("checkbox", { name:"复刻优先" });
+  await expect(priority).toBeChecked();
+  await page.getByRole("checkbox", { name:/^参考视频\s*支持$/ }).uncheck();
+  await expect(priority).not.toBeChecked();
+  await expect(priority).toBeDisabled();
+  await expect(page.getByRole("checkbox", { name:/^参考图\s*支持$/ })).toBeChecked();
 });

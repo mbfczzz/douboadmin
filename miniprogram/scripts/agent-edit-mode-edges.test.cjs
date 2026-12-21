@@ -19,14 +19,14 @@ const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, rat
 const options = (more = {}) => ({ seconds: 10, models: { editor: 2, one: 2 }, resolutions: { editor: ["480p", "720p"], one: ["720p"] }, ...more });
 
 // look(n): the n-th edit-options answer (an object, 404 or 500).
-async function open(materials, look, refuse = () => "") {
+async function open(materials, look, refuse = () => "", catalog = models) {
   const h = harness();
   await h.api.signIn();
   const quoted = [], asked = [], looks = [];
   h.wx.request = (o) => {
     const path = o.url.split("/api")[1];
     const ok = (data) => o.success({ statusCode: 200, data });
-    if (path === "/config") return ok({ models });
+    if (path === "/config") return ok({ models: catalog });
     if (path.startsWith("/agent/edit-options/")) {
       const answer = look(looks.push(path));
       return typeof answer === "number" ? o.success({ statusCode: answer, data: { error: "暂不可用" } }) : ok(answer);
@@ -274,4 +274,23 @@ test("a reference model moved into editing after the quote cannot be submitted",
   assert.equal(page.data.planModels.length,0);
   assert.equal(page.data.planModes.a,"ref");
   page.onUnload();
+});
+
+test("Agent quotes the compatible recommendation for each mode and keeps a manual pick", async () => {
+  const catalog = [...models, { ...video("ref2"), settings: { remakePreferred: true } },
+    { ...video("edit2"), settings: { remakePreferred: true, remakeVideoEditEnabled: true } }];
+  const { h, page, quoted } = await open(footage("v-pref"), () => options({ models: { editor: 2, edit2: 2 } }), undefined, catalog);
+  h.storage.set("model-pick:agent-video", "plain");
+  page.setData({ messages: [{ id: "a", role: "assistant", plan: plan(), latest: true }] });
+  await page.priceLatest();
+  await select(page, "edit");
+  assert.equal(page.data.planModel, "edit2");
+  assert.equal(quoted.at(-1).model, "edit2");
+  await select(page, "ref");
+  assert.equal(page.data.planModel, "ref2");
+  assert.equal(quoted.at(-1).model, "ref2");
+  await page.choosePlanModel({ detail: { id: "plain" } });
+  await page.priceLatest(true);
+  assert.equal(page.data.planModel, "plain");
+  assert.equal(quoted.at(-1).model, "plain");
 });

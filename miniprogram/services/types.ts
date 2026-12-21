@@ -182,6 +182,7 @@ export interface Model {
   >;
   icon?: string;
   settings?: {
+    remakePreferred?: boolean;
     remakeReferenceEnabled?: boolean;
     remakeVideoEditEnabled?: boolean;
     hideQuality?: boolean;

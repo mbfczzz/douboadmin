@@ -115,6 +115,26 @@ func (a *Server) saveModel(w http.ResponseWriter, r *http.Request) {
 	if d.Settings.RemakeVideoEdit == nil {
 		d.Settings.RemakeVideoEdit = m.Settings.RemakeVideoEdit
 	}
+	// Older forms omit priority. Preserve it only within the same usable mode.
+	priority := d.Settings.RemakePreferred
+	if priority == nil {
+		priority = m.Settings.RemakePreferred
+	}
+	if priority != nil && *priority {
+		next := m
+		next.Settings = d.Settings
+		next = next.Effective()
+		ref := !next.EditOnly() && slices.Contains(next.Modes, "omni_ref") && (d.Settings.RemakeReference == nil || *d.Settings.RemakeReference)
+		eligible := next.Kind == "video" && slices.Contains(next.ReferenceTypes, "video") && (ref || next.RemakeEditEnabled())
+		if d.Settings.RemakePreferred == nil {
+			if eligible && next.RemakeEditEnabled() == m.RemakeEditEnabled() {
+				d.Settings.RemakePreferred = priority
+			}
+		} else if !eligible {
+			fail(w, 400, "请先开启可用的参考复刻或视频编辑，再设置复刻优先")
+			return
+		}
+	}
 	if err := d.Settings.Validate(m); err != nil {
 		fail(w, 400, err.Error())
 		return

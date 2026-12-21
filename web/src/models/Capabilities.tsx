@@ -1,3 +1,4 @@
+import RemakeFields from "./RemakeFields";
 import { Card, Chips, NumberField, Section } from "./fields";
 import DurationChoices from "./DurationChoices";
 import RefVideoTotal from "./RefVideoTotal";
@@ -11,7 +12,6 @@ import {
 import {
   acceptsRemake,
   effectiveModel,
-  officialModel,
   modeLabels,
   qualityLabels,
   type SettingsProps,
@@ -50,6 +50,7 @@ function ReferenceLimits({
                     onChange={(e) =>
                       onChange({
                         omniReferences: { ...flags, [typ]: e.target.checked },
+                        ...(typ === "video" && !e.target.checked && m.settings.remakePreferred ? { remakePreferred: false } : {}),
                       })
                     }
                   />
@@ -114,8 +115,6 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
   if (!image && !video) return null;
   const acceptsVideo = acceptsRemake(m);
   const editOnly = video && e.modes.length === 1 && e.modes[0] === "video_edit";
-  const acceptsEdit = acceptsVideo || (editOnly && m.referenceTypes.includes("video") && s.omniReferences?.video !== false);
-  const reference = acceptsVideo && s.remakeReferenceEnabled !== false;
   const resolutionOptions = parameterOptions(
     image ? imageResolutions : videoResolutions,
     [...(s.resolutions || []), ...m.resolutions],
@@ -135,32 +134,14 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
           options={m.modes}
           selected={s.modes || m.modes}
           labels={modeLabels}
-          onChange={(modes) => onChange({ modes })}
+          onChange={(modes) => onChange({
+            modes,
+            ...(s.remakePreferred && modes.length && !modes.includes("omni_ref") &&
+              !(s.remakeVideoEditEnabled && modes.includes("video_edit")) ? { remakePreferred: false } : {}),
+          })}
         />
       </Section>
-      {video && (
-        <Section label="一键复刻与编辑模式" hint={editOnly ? "编辑专用模型只接收视频编辑请求。开启前请先在中转站勾选编辑线路。" : !acceptsVideo ? "请先启用全能参考和参考视频。"
-          : officialModel(m) ? "方舟直连模型仅支持参考复刻。"
-          : "小程序优先推荐可用的视频编辑模型，用户也可选择参考复刻。两项可独立设置，开启视频编辑时会核对中转站是否有已开启视频编辑的线路。视频编辑同时用于 Agent 编辑模式：用户要替换项目视频里的人物时，Agent 会推荐并默认选用开启了视频编辑的模型。"}>
-          <div className="config-inline">
-            <label className="config-toggle">
-              <input type="checkbox" checked={reference} disabled={!acceptsVideo}
-                onChange={e => onChange({ remakeReferenceEnabled: e.target.checked })} />
-              <span>参考复刻</span>
-              <small>{reference ? "开启" : "关闭"}</small>
-            </label>
-            {!officialModel(m) && (
-              <label className="config-toggle">
-                <input type="checkbox" checked={!!s.remakeVideoEditEnabled}
-                  disabled={!acceptsEdit && !s.remakeVideoEditEnabled}
-                  onChange={e => onChange({ remakeVideoEditEnabled: e.target.checked })} />
-                <span>视频编辑</span>
-                <small>{s.remakeVideoEditEnabled ? "开启" : "关闭"}</small>
-              </label>
-            )}
-          </div>
-        </Section>
-      )}
+      {video && <RemakeFields model={m} onChange={onChange} />}
       {video && (
         <Section
           label="视频生成计费"

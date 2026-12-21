@@ -8,7 +8,8 @@ import type { ModelChoice } from "../../pages/create/editor-types";
 export const isEditor = (m: Model) => !!m.settings?.remakeVideoEditEnabled && !m.key?.startsWith("arkvideo:");
 
 export function modelChoices(models: Model[], kind: string, feature = ""): ModelChoice[] {
-  return models
+  const remake = feature === "remake" || feature === "video_edit";
+  const choices = models
     .filter((model) =>
       model.kind === kind &&
       (kind !== "video" || feature === "video_edit" || model.modes?.length !== 1 || model.modes[0] !== "video_edit") &&
@@ -18,6 +19,7 @@ export function modelChoices(models: Model[], kind: string, feature = ""): Model
     )
     .map((model) => ({
       ...model,
+      preferred: remake && !!model.settings?.remakePreferred,
       // Reuse reference validation only in the edit picker. Submission still requires video_edit.
       ...(feature === "video_edit" && model.modes?.includes("video_edit") && !model.modes.includes("omni_ref")
         ? { modes: [...model.modes, "omni_ref"] } : {}),
@@ -37,6 +39,7 @@ export function modelChoices(models: Model[], kind: string, feature = ""): Model
         id: String(i),
       })),
     }));
+  return remake ? choices.sort((a, b) => +b.preferred - +a.preferred) : choices;
 }
 
 // Used before the server's limit is known (core.DefaultPromptChars: 20000 for image, video and chat).

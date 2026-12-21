@@ -83,6 +83,7 @@ function candidates(plan: Plan, models: Model[], used: Row<Asset>[]) {
 export function planModels(plan: Plan, models: Model[], assets: Row<Asset>[]) {
   const sent = sentMaterials(planPrompt(plan), assets);
   const fits = candidates(plan, models, sent.assets).filter((m) => !planProblem(plan, m, sent));
+  if (fits[0]?.preferred) return fits;
   return fits.map((m, i) => ({ m, i, score: planFit(plan, m, sent.assets) }))
     .sort((a, b) => b.score - a.score || a.i - b.i).map(({ m }) => m);
 }
@@ -107,7 +108,7 @@ export function planChoice(plan: Plan, models: Model[], assets: Row<Asset>[], pi
   const used = sentMaterials(planPrompt(plan), assets).assets;
   const fits = planModels(plan, models, assets);
   const best = fits[0], last = fits.find((m) => m.id === remembered);
-  const model = fits.find((m) => m.id === picked) || (last && best && planFit(plan, last, used) === planFit(plan, best, used) ? last : best);
+  const model = fits.find((m) => m.id === picked) || (last && best && !best.preferred && planFit(plan, last, used) === planFit(plan, best, used) ? last : best);
   return { fits, model };
 }
 

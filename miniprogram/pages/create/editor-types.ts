@@ -2,6 +2,7 @@ import type { creationData } from "./state";
 import type { Model } from "../../services/types";
 
 export type ModelChoice = Model & {
+  preferred?: boolean;
   label: string;
   description: string;
   estimate: string;
