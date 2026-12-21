@@ -56,10 +56,16 @@ func (r *PlanReview) scopeHint(scope, evidence string) string {
 		}
 	}
 	switch scope {
-	case "faceOnly":
-		if !changeHair.MatchString(q) && faceScopeAction.MatchString(evidence) && containsAny(evidence, "只", "仅", "就", "别动", "其他不动", "其它不动") &&
-			containsAny(evidence, "五官", "脸", "面部", "头像", "长相") {
-			return "只换脸"
+	case "keepLook":
+		if changeHair.MatchString(q) {
+			return ""
+		}
+		// “只替换女主，脸一定要换成功” limits the cast, not the scope.
+		for _, clause := range memoryClause.Split(evidence, -1) {
+			if faceScopeAction.MatchString(clause) && containsAny(clause, "只", "仅", "就", "别动", "其他不动", "其它不动") &&
+				containsAny(clause, "五官", "脸", "面部", "头像", "长相") {
+				return keepLookHint
+			}
 		}
 	case "keepOutfit":
 		if !strings.Contains(r.Prompt, "保留原片服装") && containsAny(evidence, "保留", "仍", "照旧", "原来", "不换", "别动", "不要动", "沿用", "不动", "不变", "不改", "还穿") &&

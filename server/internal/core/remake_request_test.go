@@ -12,11 +12,11 @@ func TestRemakeRequestFilesEachDirection(t *testing.T) {
 	e := EditInstructions{Source: "视频1"}
 	e.AddPerson("女生", "图片1")
 	e.Request("一键复刻@视频1，把女主换成@图片1，只换脸，保留原发型，背景换成海边，男主保持原样。保留原声，去掉字幕；台词改成“你好，欢迎”")
-	if !e.FaceOnly || !e.KeepHair || !e.NoCaptions || !slices.Equal(e.Notes, []string{"背景换成海边", "男主保持原样", "保留原声", "台词改成“你好，欢迎”"}) {
-		t.Fatal(e.FaceOnly, e.KeepHair, e.NoCaptions, e.Notes)
+	if !e.KeepBody || !e.KeepOutfit || !e.KeepHair || !e.NoCaptions || !slices.Equal(e.Notes, []string{"背景换成海边", "男主保持原样", "保留原声", "台词改成“你好，欢迎”"}) {
+		t.Fatal(e.KeepBody, e.KeepOutfit, e.KeepHair, e.NoCaptions, e.Notes)
 	}
 	ref, _ := e.PersonPrompt(true, 0)
-	for _, want := range []string{"男主保持原样。", "\n【修改】背景换成海边。", "\n【声音】保留原声；台词改成“你好，欢迎”。", "\n" + removeCaptionLine, "不参考其中被替换人物的五官"} {
+	for _, want := range []string{"男主保持原样。", "\n【修改】背景换成海边。", "\n【声音】保留原声；台词改成“你好，欢迎”。", "\n" + removeCaptionLine, "不参考其中被替换人物的长相"} {
 		if strings.Count(ref, want) != 1 {
 			t.Fatal(want, ref)
 		}

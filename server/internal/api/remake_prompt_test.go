@@ -58,13 +58,13 @@ func TestRemakePromptFromTheTaskAndItsBreakdown(t *testing.T) {
 		Shots:    []vision.Shot{{Start: 0, End: 6, Scene: "夜晚户外", Action: "眼镜女生微笑"}},
 	}}
 	_, _ = a.Store.Put(ctx, "hot_breakdowns", core.Record{ID: core.Digest("v2:m:7301")[:32], Data: core.Data(old)}, 0)
-	if got := read(); !strings.Contains(got, "眼镜女生必须且只能使用@图片1") {
+	if got := read(); !strings.Contains(got, "眼镜女生替换为@图片1") {
 		t.Fatal(got)
 	}
 	// A failed v3 run does not hide the v2 one; a finished v3 one wins.
 	failed := hotvideo.BreakdownRecord{VideoID: "7301", Model: "m", Status: "failed", Error: "cut off"}
 	_, _ = a.Store.Put(ctx, "hot_breakdowns", core.Record{ID: core.Digest("v3:m:7301")[:32], Data: core.Data(failed)}, 0)
-	if got := read(); !strings.HasPrefix(got, "参考@视频1") || !strings.Contains(got, "眼镜女生必须且只能使用@图片1") {
+	if got := read(); !strings.HasPrefix(got, "参考@视频1") || !strings.Contains(got, "眼镜女生替换为@图片1") {
 		t.Fatal("v2 hidden by a failed v3:", got)
 	}
 	row, _ := a.Store.Get(ctx, "hot_breakdowns", core.Digest("v3:m:7301")[:32])

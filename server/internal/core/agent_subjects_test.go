@@ -12,7 +12,7 @@ func TestSelectedSubjectsMatchActualPlan(t *testing.T) {
 	have := map[string]bool{"图片1": true, "图片2": true, "图片3": true, "视频1": true, "视频2": true}
 	valid := "```plan\n" + `{"kind":"video","prompt":"编辑@视频2。橘猫用@图片2，保留运镜。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主人","image":"@图片3"}]}}` + "\n```"
 	run := func(reply string) string { return PrepareAgentVideoPlan(reply, question, have) }
-	if got := run(valid); !strings.Contains(got, "女主人必须且只能使用@图片3") || !strings.Contains(got, "橘猫用@图片2") || !strings.Contains(got, "男顾客保持原样") || !strings.Contains(got, PersonTimeline) || strings.Contains(got, "@视频2中的原人物") || !strings.Contains(got, `"editVideo":"@视频2"`) {
+	if got := run(valid); !strings.Contains(got, "女主人替换为@图片3") || !strings.Contains(got, "橘猫用@图片2") || !strings.Contains(got, "男顾客保持原样") || !strings.Contains(got, PersonTimeline) || strings.Contains(got, "@视频2中的原人物") || !strings.Contains(got, `"editVideo":"@视频2"`) {
 		t.Fatal(got)
 	}
 	for _, change := range [][2]string{

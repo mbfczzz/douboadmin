@@ -38,7 +38,7 @@ func TestReviewPastScopeCannotCancelCurrentChange(t *testing.T) {
 	card := "```plan\n" + `{"kind":"video","editVideo":"@视频1","prompt":"女主使用@图片1。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}` + "\n```"
 	for _, q := range []string{"继续上一版，头发按照片来", "继续上一版，外套改成红色", "继续换人，体型以照片为准", "继续上一版，这次不要再用之前的范围"} {
 		r := m.PlanReviewFor(reviewInputJob(q), card)
-		if r != nil && r.scopeHint("faceOnly", "只换脸") != "" {
+		if r != nil && r.scopeHint("keepLook", "只换脸") != "" {
 			t.Error(q)
 		}
 	}

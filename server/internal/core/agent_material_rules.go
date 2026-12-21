@@ -34,7 +34,7 @@ var (
 )
 
 func (m *MaterialUse) materialRules(q string) {
-	q = canonicalFiles(instructions(q))
+	q = currentAssignments(q)
 	// A request may select one picture and exclude a different picture.
 	// Count references by type so mentioning a picture cannot undo a video exclusion.
 	counts := map[string]int{}
@@ -123,6 +123,12 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 	if json.Unmarshal([]byte(blocks[len(blocks)-1][2]), &p) != nil || p.Prompt == "" {
 		return reply
 	}
+	if invalidPlanNumber(p.Prompt + "\n" + p.EditVideo + "\n" + shotText(p)) {
+		return "方案含无效素材编号，请确认本项目中要使用的素材。"
+	}
+	if ref := speechOnlyReference(p); ref != "" {
+		return ref + " 只出现在台词或文字里，提交时可能会把它作为参考素材一起发送。请确认要使用这份素材，还是只保留文字。"
+	}
 	if issue := checkBindings(in.Prompt, p, current); issue != "" {
 		return issue
 	}
@@ -160,5 +166,39 @@ func (m AgentMemory) stalePreview(p facePlan, in JobInput) bool {
 
 // Match fields consumed by the editor, not incidental numbers in a title.
 func planSources(p facePlan) []string {
-	return appendMaterialNames(nil, p.Prompt+"\n"+p.EditVideo+"\n"+shotText(p), false)
+	return appendMaterialNames(nil, canonicalFiles(p.Prompt+"\n"+p.EditVideo+"\n"+shotText(p)), false)
+}
+
+// The client scans the whole prompt and may append a missing shots.line.
+// If a material is named only in spoken copy, it would be sent without
+// a real visual/audio assignment. Never fix this by editing the quotation.
+func speechOnlyReference(p facePlan) string {
+	var text, lines strings.Builder
+	text.WriteString(p.Prompt + "\n" + p.EditVideo)
+	for _, shot := range p.Shots {
+		text.WriteString("\n" + shot.Scene)
+		lines.WriteString("\n" + shot.Line)
+	}
+	all := text.String()
+	plain := spokenInstruction.ReplaceAllStringFunc(instructions(all), func(s string) string {
+		// “旁白：@音频1” can be an explicit voice reference. Quoted
+		// speech has already been removed by instructions.
+		var audio []string
+		for _, name := range AgentReferencedNames(s, "") {
+			if strings.HasPrefix(name, "音频") {
+				audio = append(audio, "@"+name)
+			}
+		}
+		return strings.Join(audio, " ")
+	})
+	if all == plain && !strings.ContainsAny(lines.String(), "@＠") {
+		return ""
+	}
+	used := appendMaterialNames(nil, plain, false)
+	for _, ref := range appendMaterialNames(nil, all+lines.String(), false) {
+		if !slices.Contains(used, ref) {
+			return ref
+		}
+	}
+	return ""
 }

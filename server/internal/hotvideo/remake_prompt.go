@@ -31,18 +31,25 @@ type Original struct {
 }
 
 func RemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) string {
+	prompt, _ := CheckedRemakePrompt(b, o, seconds, limit, images, swaps)
+	return prompt
+}
+
+// CheckedRemakePrompt lets the API distinguish a conflicting selection
+// from a model length limit instead of reporting both as a size problem.
+func CheckedRemakePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, swaps []Swap) (string, error) {
 	swaps, err := uniqueSwaps(swaps)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	if instructions := swapInstructions(b, images, swaps, o.Request); instructions.HasPeople() {
-		prompt, err := instructions.PersonPrompt(true, limit)
-		if err != nil {
-			return ""
-		}
-		return prompt
+	instructions, err := swapInstructions(b, images, swaps, o.Request)
+	if err != nil {
+		return "", err
 	}
-	return scenePrompt(b, o, seconds, limit, images, swaps)
+	if instructions.HasPeople() {
+		return instructions.PersonPrompt(true, limit)
+	}
+	return scenePrompt(b, o, seconds, limit, images, swaps), nil
 }
 
 // scenePrompt: ordinary remakes and product swaps, the rows above the

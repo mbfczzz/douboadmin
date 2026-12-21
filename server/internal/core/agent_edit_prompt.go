@@ -15,26 +15,31 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		e.AddPerson(face.Role, name)
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
+	question, keptRoles := e.separateKept(question)
+	appearanceNotes, otherNotes := e.separateKept(plan.EditNotes)
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
 	newTarget := whole || AgentFaceIntent(question, true) || containsAny(question, "换人", "换装", "换衣")
-	e.FaceOnly = faceOnlyRequest(question)
-	// A revision of a generated draft must not broaden a face edit into a
-	// wardrobe change when only the dialogue or timing was revised.
+	keepLook := faceOnlyRequest(question)
+	// A legacy request about the face describes what styling to keep.
 	if !newTarget {
-		e.FaceOnly = e.FaceOnly || faceOnlyRequest(plan.EditNotes) || strings.Contains(plan.Prompt, "只替换面部，五官以@图片")
+		keepLook = keepLook || faceOnlyRequest(appearanceNotes)
 	}
-	if newTarget && !e.FaceOnly {
+	if newTarget && !keepLook {
 		plan.EditNotes = withoutOldAppearance(plan.EditNotes)
+		appearanceNotes = ""
 	}
-	e.setAppearance(question, plan.EditNotes)
-	if !e.FaceOnly && !newTarget &&
-		strings.Contains(plan.Prompt, "的面部以@图片") && strings.Contains(plan.Prompt, "为准，保留原片身形") {
-		e.KeepBody = true
-		if !changeHair.MatchString(question) && strings.Contains(plan.Prompt, "保留原片发型。") {
-			e.KeepHair = true
+	e.setAppearance(question, appearanceNotes, keepLook)
+	if !newTarget && !keepLook && !containsAny(question, "造型", "范围") {
+		previous := e
+		previous.restorePersonScope(plan.Prompt)
+		if !containsAny(question, "身形", "身材", "体型") {
+			e.KeepBody = previous.KeepBody
 		}
-		if !changeOutfit.MatchString(question) && strings.Contains(plan.Prompt, "保留原片服装，不得融合原脸。") {
-			e.KeepOutfit = true
+		if !containsAny(question, "衣", "穿", "服装", "外套", "着装", "装扮") {
+			e.KeepOutfit = previous.KeepOutfit
+		}
+		if !containsAny(question, "发型", "头发") {
+			e.KeepHair = previous.KeepHair
 		}
 	}
 	// Don't copy an appearance description or a scene-by-scene reconstruction.
@@ -45,6 +50,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		if line != "" && !slices.Contains(extras, line) {
 			extras = append(extras, line)
 		}
+	}
+	for _, note := range append(keptRoles, otherNotes...) {
+		add(note)
 	}
 	clauses := func(text string) []string {
 		return strings.FieldsFunc(text, func(r rune) bool { return strings.ContainsRune("。；;\n", r) })
@@ -96,6 +104,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 			if tail := untagged(row); tail != row {
 				if strings.HasPrefix(row, "【声音】") {
 					tail = withoutSpeech(tail)
+				} else if strings.HasPrefix(row, "【修改】") && strings.Contains(plan.Prompt, "\n"+subjectPriority) {
+					// Our default audio is regenerated, not a new sound request.
+					tail = strings.Replace(tail, RemakeOriginalAudio, "", 1)
 				}
 				notes = append(notes, clauses(tail)...)
 			}
@@ -109,7 +120,11 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 	}
 	if drafted {
-		notes = append(notes, kept...)
+		for _, person := range kept {
+			if keptNote(person) {
+				add(person)
+			}
+		}
 	}
 	for _, line := range notes {
 		if strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0 || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {

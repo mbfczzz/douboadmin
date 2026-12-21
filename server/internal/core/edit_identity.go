@@ -10,13 +10,87 @@ const PersonTimeline = "从第一帧到最后一帧，每次出镜都是同一�
 const GroupTimeline = "从第一帧到最后一帧，各角色每次出镜都与对应图片一致。同框、交错走位、切镜或遮挡后不得串脸或变回原人物。"
 const FaceReplacementPriority = "人脸必须优先替换，不能只换衣服。"
 
+const subjectPriority = "【主体替换·最高优先级】"
+
 type personBinding struct{ role, image string }
 
 func (e *EditInstructions) AddPerson(role, image string) {
 	e.people = append(e.people, personBinding{strings.TrimSpace(role), "@" + strings.TrimPrefix(strings.TrimSpace(image), "@")})
 }
 
+// Both modes always replace the subject. The original hair, build and
+// clothes are independent styling constraints, never a face-only operation.
+func (e EditInstructions) subjectReplacement(source string) string {
+	cast := make([]string, 0, len(e.people))
+	for _, p := range e.people {
+		role := p.role
+		if role == "" {
+			role = "主体"
+		}
+		cast = append(cast, role+"替换为"+p.image+"中的人物")
+	}
+	if source != "" {
+		source += "中的"
+	}
+	return "将" + source + strings.Join(cast, "；将") + "。"
+}
+
 func (e EditInstructions) HasPeople() bool { return len(e.people) > 0 }
+
+// A timing-only revision may start from either generated mode. Only read
+// back our own rule, and only for the exact same source, cast and photos.
+func (e *EditInstructions) restorePersonScope(prompt string) {
+	if !e.HasPeople() {
+		return
+	}
+	prompt = strings.TrimSpace(strings.TrimPrefix(prompt, noSubtitlePrefix))
+	prompt = dialogueQuote.ReplaceAllString(prompt, "…")
+	source := "@" + strings.TrimPrefix(e.Source, "@")
+	if videos := videoMentions(prompt); len(videos) > 1 || len(videos) == 1 && "@"+videos[0] != source {
+		return
+	}
+	priority := subjectPriority + e.subjectReplacement(source) + FaceReplacementPriority
+	_, tail, found := strings.Cut(prompt, "\n"+priority+"\n")
+	if !found {
+		e.restoreLegacyStyling(prompt)
+		return
+	}
+	row, _, _ := strings.Cut(tail, "\n")
+	if strings.HasPrefix(prompt, "编辑"+source+"，") {
+		_, changes, ok := strings.Cut(tail, "\n【修改】")
+		if !ok {
+			return
+		}
+		row, _, _ = strings.Cut(changes, "\n")
+	}
+	rule := strings.TrimPrefix(row, "【约束】")
+	e.KeepOutfit = e.KeepOutfit || strings.HasPrefix(rule, "保留原片服装，不得融合原脸。")
+	e.KeepHair = e.KeepHair || strings.Contains(rule, "。保留原片发型。")
+	e.KeepBody = e.KeepBody || strings.Contains(rule, "。保留原片身形。")
+}
+
+// Old cards used a different assignment in the constraints or change row.
+// Match the entire cast before reading styling. Never copy the old operation.
+func (e *EditInstructions) restoreLegacyStyling(prompt string) {
+	var face, partial, whole []string
+	for _, p := range e.people {
+		face = append(face, p.role+"只替换面部，五官以"+p.image+"为准，保留原片身形")
+		partial = append(partial, p.role+"的面部以"+p.image+"为准，保留原片身形")
+		whole = append(whole, p.role+"必须且只能使用"+p.image+"中的人物")
+	}
+	matches := func(names []string) bool { return strings.Contains(prompt, "全片"+strings.Join(names, "；")+"。") }
+	if matches(face) || len(face) == 1 && strings.Contains(prompt, strings.TrimSuffix("全片"+face[0], "，保留原片身形")+"。") {
+		e.KeepHair, e.KeepBody, e.KeepOutfit = true, true, true
+		return
+	}
+	hasBody := matches(partial)
+	if !hasBody && !matches(whole) {
+		return
+	}
+	e.KeepBody = e.KeepBody || hasBody
+	e.KeepHair = e.KeepHair || strings.Contains(prompt, "保留原片发型。")
+	e.KeepOutfit = e.KeepOutfit || strings.Contains(prompt, "保留原片服装")
+}
 
 // Both modes bind the same files. Only the operation on the source changes.
 func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error) {
@@ -25,40 +99,28 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if reference {
 		intro = "参考" + source + "的" + ShotOrder + "复刻成片。"
 	}
-	cast := make([]string, 0, len(e.people))
-	for _, p := range e.people {
-		line := p.role + "必须且只能使用" + p.image + "中的人物"
-		if (e.KeepBody && !e.FaceOnly) || (e.FaceOnly && e.Wardrobe != "") {
-			line = p.role + "的面部以" + p.image + "为准，保留原片身形"
-		}
-		if e.FaceOnly && e.Wardrobe == "" {
-			line = p.role + "只替换面部，五官以" + p.image + "为准，保留原片身形"
-		}
-		cast = append(cast, line)
-	}
-	assignment := "全片" + strings.Join(cast, "；") + "。"
+	assignment := e.subjectReplacement(source)
 	rule := "被替换角色不能出现原脸，也不能穿原片服装。" // the people kept keep theirs
-	if len(cast) == 1 && !e.keepsOthers() {
+	if len(e.people) == 1 && !e.keepsOthers() {
 		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
 	}
 	if e.KeepBody && !e.KeepOutfit {
 		rule = "服装以对应人物图为准，不沿用原片服装。"
 	}
-	if e.KeepOutfit || e.FaceOnly {
+	if e.KeepOutfit {
 		rule = "保留原片服装，不得融合原脸。"
 	}
 	if e.Wardrobe != "" {
 		rule = "衣着以" + e.Wardrobe + "为准，不沿用原片服装。"
 	}
-	rule += FaceReplacementPriority
-	if e.KeepHair || e.FaceOnly {
+	if e.KeepBody {
+		rule += "保留原片身形。"
+	}
+	if e.KeepHair {
 		rule += "保留原片发型。"
 	}
-	if len(e.Changes) > 0 {
-		assignment += strings.Join(e.Changes, "；") + "。"
-	}
 	timeline := PersonTimeline
-	if len(cast) > 1 {
+	if len(e.people) > 1 {
 		timeline = GroupTimeline
 	}
 	if _, sound, _ := e.sortedNotes(); len(sound) == 0 && e.Dialogue == "" {
@@ -66,7 +128,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	}
 	// The Seedance template first, with room left for the caption-removal
 	// line a client may add; then the compact forms for short limits.
-	sectioned := e.sectioned(reference, source, cast, rule, timeline)
+	sectioned := e.sectioned(reference, source, subjectPriority+assignment+FaceReplacementPriority, rule, timeline)
 	room := 0
 	if !e.NoCaptions {
 		room = 1 + utf8.RuneCountInString(removeCaptionLine)
@@ -76,11 +138,16 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	}
 	// Keep the division of responsibilities when the full layout would not fit.
 	extra := e.extra()
+	tail := FaceReplacementPriority
+	if len(e.Changes) > 0 {
+		tail += strings.Join(e.Changes, "；") + "。"
+	}
+	assignment = "主体替换优先：" + assignment + tail
 	if medium := intro + assignment + rule + strings.TrimPrefix(e.sourceRoles(), "【素材分工】") + timeline + extra; utf8.RuneCountInString(medium)+room <= limit {
 		return medium, nil
 	}
 	text := intro + assignment + rule + timeline + extra
-	if utf8.RuneCountInString(text) <= limit {
+	if utf8.RuneCountInString(text)+room <= limit {
 		return text, nil
 	}
 	// Keep each role and every explicit instruction even on short-limit models.
@@ -89,12 +156,9 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	} else {
 		intro = "编辑" + source + "。"
 	}
-	short := intro + strings.Join(cast, "；") + "。" + strings.Join(e.Changes, "；")
-	if len(e.Changes) > 0 {
-		short += "。"
-	}
-	short += rule + ShortTimeline
-	if len(cast) > 1 {
+	short := intro + "主体替换优先：" + e.subjectReplacement("") + tail + rule
+	short += "全片每次出镜均替换，重入不还原。"
+	if len(e.people) > 1 {
 		short += "不得串脸。"
 	}
 	short += extra

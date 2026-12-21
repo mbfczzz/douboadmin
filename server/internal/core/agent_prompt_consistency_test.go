@@ -27,7 +27,7 @@ func TestFaceBindingConsistencyAcrossDrafts(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, text := range []string{result.Prompt, result.EditPrompt} {
-		if !strings.Contains(text, "女生必须且只能使用@图片5") || !strings.Contains(text, "男生必须且只能使用@图片6") || containsAny(text, "圆脸", "浓眉") {
+		if !strings.Contains(text, "女生替换为@图片5") || !strings.Contains(text, "男生替换为@图片6") || containsAny(text, "圆脸", "浓眉") {
 			t.Error("incorrect bindings", text)
 		}
 	}
@@ -71,7 +71,7 @@ func TestReferenceRulesDoNotAccumulate(t *testing.T) {
 		if len(m) < 3 || json.Unmarshal([]byte(m[2]), &result) != nil {
 			t.Fatal(reply)
 		}
-		for _, s := range []string{PersonTimeline, "必须且只能使用", "不能出现原片服装", "台词：“保留原片服装”"} {
+		for _, s := range []string{PersonTimeline, "将@视频1中的女主替换为@图片1中的人物", "不能出现原片服装", "台词：“保留原片服装”"} {
 			if strings.Count(result.Prompt, s) != 1 {
 				t.Fatalf("round %d: %s: %s", i, s, result.Prompt)
 			}
@@ -112,7 +112,7 @@ func TestPersonTemplateDoesNotRebuildTheLongPlan(t *testing.T) {
 		if len([]rune(s)) > 400 || containsAny(s, "柳眉", "酒杯", "分镜", "人脸参考", "镜头1") || !strings.Contains(s, "\n【约束】") || !strings.Contains(s, "\n【声音】台词：“第一句”；“第二句”") {
 			t.Fatal(s)
 		}
-		for _, want := range []string{"女主必须且只能使用@图片5", PersonTimeline, "镜头推近", "背景改为海边", "“第一句”；“第二句”"} {
+		for _, want := range []string{"女主替换为@图片5", PersonTimeline, "镜头推近", "背景改为海边", "“第一句”；“第二句”"} {
 			if strings.Count(s, want) != 1 {
 				t.Fatal(want, s)
 			}

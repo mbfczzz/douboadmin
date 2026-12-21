@@ -52,7 +52,29 @@ func TestRemakePersonUsesPictureWithoutVisionCall(t *testing.T) {
 	}
 	edited := read([]string{"face"}, true)
 	for _, got := range []string{edited, read([]string{"face"}), read([]string{"theirs"}), read(nil)} {
-		if !strings.Contains(got, "女主必须且只能使用@图片1中的人物") || strings.Contains(got, "圆脸") || !strings.Contains(got, core.PersonTimeline) {
+		if !strings.Contains(got, "女主替换为@图片1中的人物") || strings.Contains(got, "圆脸") || !strings.Contains(got, core.PersonTimeline) {
+			t.Fatal(got)
+		}
+	}
+	for _, id := range []string{"face", "theirs"} {
+		owner := "user-a"
+		if id == "theirs" {
+			owner = "user-b"
+		}
+		if _, err := a.Store.Put(ctx, "picture_notes", core.Record{ID: id, Owner: owner, Data: core.Data(map[string]string{"status": "done", "kind": "商品图", "note": "白色香薰蜡烛"})}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, edit := range []bool{true, false} {
+		body := map[string]any{"job": j.ID, "seconds": 6, "limit": 2000, "images": 2, "pictures": []string{"theirs", "face"}, "swaps": []hotvideo.Swap{{Name: "女主", Picture: 2}}, "edit": edit}
+		if w := call(a, "POST", "/api/remake/prompt", one, "", body); w.Code != 400 || !strings.Contains(w.Body.String(), "@图片2") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		body["note"] = "@图片2 是女主照片"
+		if w := call(a, "POST", "/api/remake/prompt", one, "", body); w.Code != 200 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if got := read([]string{"theirs"}, edit); !strings.Contains(got, "女主替换为@图片1") {
 			t.Fatal(got)
 		}
 	}

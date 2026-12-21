@@ -58,7 +58,8 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 	for material := range have {
 		hasVideo = hasVideo || strings.HasPrefix(material, "视频")
 	}
-	needsBinding := retry || AgentFaceIntent(question, hasVideo)
+	directions := scopeDirections(unmarked(question))
+	needsBinding := retry || AgentFaceIntent(directions, hasVideo) || hasVideo && requestsIdentityChange(directions)
 	remake := AgentRemakeEdit(question, hasVideo)
 	selected := selectedSubjects(question)
 	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
@@ -82,6 +83,9 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			return reply
 		}
 		face := len(plan.FaceReplacement) > 0
+		if !face && hasVideo && containsFaceDirective(plan.Prompt) {
+			return "当前支持人物主体替换，不能单独编辑面部。请确认要替换的角色和人物图，我会把保留的造型写进方案。"
+		}
 		if !face && needsBinding {
 			return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会重写方案。"
 		}
@@ -105,6 +109,11 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		if face {
 			if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
 				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
+			}
+		}
+		for _, actor := range ref.Faces {
+			if keepOriginalPerson(directions, actor.Role) {
+				return "你要求保留原人物，但这版方案还包含人物替换。请让我按原人物不变重新出方案。"
 			}
 		}
 		if issue := checkSelectedSubjects(selected, question, plan, ref, have); issue != "" {
@@ -156,6 +165,13 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				prompt = videoSourcePrompt(source, prompt, "", reference)
 			}
 		} else if face {
+			// A storyboard may already start with our generated identity row.
+			for strings.HasPrefix(prompt, binding+"\n") {
+				prompt = strings.TrimPrefix(prompt, binding+"\n")
+			}
+			if strings.HasPrefix(prompt, storySubjectLead) || containsFaceDirective(prompt) {
+				return "这版文字分镜与当前主体替换要求冲突，请按选中的角色和人物图重新整理。"
+			}
 			prompt = binding + "\n" + prompt
 		}
 		if len([]rune(prompt)) > MaxPlanPromptChars {
@@ -203,8 +219,12 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		if timingNote != "" && !strings.Contains(header, timingNote) {
 			header = strings.TrimSpace(strings.TrimSpace(header)+"\n\n"+timingNote) + "\n\n"
 		}
-		if edit && face && !AgentEditing(question) { // a native edit changes the original itself
-			header = strings.TrimSpace(header) + "\n\n这版保留原视频作参考，成片可能仍带有原人物的外观特征。\n\n"
+		const warning = "这版保留原视频作参考，成片可能仍带有原人物的外观特征。"
+		if face && strings.HasSuffix(strings.TrimSpace(header), warning) {
+			header = strings.TrimSuffix(strings.TrimSpace(header), warning)
+		}
+		if edit && face && !AgentEditing(question) {
+			header = strings.TrimSpace(header) + "\n\n" + warning + "\n\n"
 		}
 		return header + reply[b[0]:b[4]] + string(updated) + reply[b[5]:]
 	}
@@ -219,6 +239,8 @@ func reportedFaceMiss(question string) bool {
 	}
 	return false
 }
+
+const storySubjectLead = subjectPriority + "按对应人物图替换角色。" + FaceReplacementPriority + "【人脸参考】"
 
 func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, retry bool) (string, string) {
 	const missing = "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图，再让我按分镜重写。"
@@ -235,7 +257,7 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 		roles[role] = true
 		bindings = append(bindings, role+"在每次出镜时的脸型、五官和面部轮廓均以@"+image+"为准，侧脸和表情变化时保持一致。")
 	}
-	prefix := "【人脸替换优先】" + FaceReplacementPriority + "【人脸参考】" + strings.Join(bindings, "")
+	prefix := storySubjectLead + strings.Join(bindings, "")
 	switch ref.VideoMode {
 	case "storyboard":
 		if len(videoMentions(plan.Prompt+"\n"+shotText(plan))) > 0 {

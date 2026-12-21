@@ -36,7 +36,7 @@ func TestProjectHistoryIsScopedAndCarriesSkillAndMaterials(t *testing.T) {
 	for _, want := range []string{
 		"```plan", "探店视频", "本项目素材：图片1、视频1",
 		"只换了衣服、脸没换", "每个角色只绑定一次", "不写五官分析",
-		"只换脸时保留原发型、衣服", "这轮先不出方案", "prompt 写完整且只保留一套时间轴",
+		"只能做主体替换，尽量保留原发型、衣服", "这轮先不出方案", "prompt 写完整且只保留一套时间轴",
 		"faceReplacement", "videoMode 为 motion", "设 videoMode 为 storyboard",
 	} {
 		if !strings.Contains(system, want) {

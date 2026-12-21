@@ -12,10 +12,10 @@ func TestProductionPersonCases(t *testing.T) {
 		want, avoid []string
 	}{
 		{"整个人按图片来", []string{"服装款式、颜色及配饰", "侧脸", "不得变回原人物"}, []string{"保留原片服装", "保留原片发型"}},
-		{"只替换画面中说话人物的面部，其他一律保持原样", []string{"只替换面部", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式", "体型"}},
+		{"只替换画面中说话人物的面部，其他一律保持原样", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式", "体型"}},
 		{"不要只换脸，整个人按图片来", []string{"服装款式、颜色及配饰"}, []string{"保留原片服装", "只替换面部"}},
 		{"保留原片的发型，原片的服装不变", []string{"保留原片发型", "保留原片服装"}, []string{"服装款式", "不能出现原片服装"}},
-		{"只换视频人物头像，切记衣服不换", []string{"只替换面部", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式"}},
+		{"只换视频人物头像，切记衣服不换", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式"}},
 	} {
 		e := EditInstructions{Source: "视频1"}
 		e.AddPerson("短发西装女", "图片1")
@@ -28,12 +28,12 @@ func TestProductionPersonCases(t *testing.T) {
 				if err != nil || utf8.RuneCountInString(text) > 400 || strings.Count(text, "@图片1") != 1 {
 					t.Fatal(text, err)
 				}
-				for _, required := range append(tc.want, "面部的唯一来源", "原片角色称呼只用于定位", "多视角图只生成一个角色") {
+				for _, required := range append(tc.want, "唯一身份来源", "原片角色称呼只用于定位", "多视角图只生成一个角色") {
 					if strings.Count(text, required) != 1 {
 						t.Fatal(tc.question, required, text)
 					}
 				}
-				if !strings.Contains(text, FaceReplacementPriority) {
+				if !strings.Contains(text, subjectPriority+"将@视频1中的短发西装女替换为@图片1中的人物。"+FaceReplacementPriority) || containsAny(text, "只换脸", "只替换面部", "的面部以@") {
 					t.Fatal(tc.question, text)
 				}
 				if containsAny(text, tc.avoid...) {
@@ -49,7 +49,7 @@ func TestAvatarOnlyRequestKeepsAppearanceAndRemovesText(t *testing.T) {
 	e := EditInstructions{Source: "视频1"}
 	e.AddPerson("女主播", "图片1")
 	e.Request(q)
-	if !e.FaceOnly || !e.KeepHair || !e.KeepOutfit || !e.KeepBody || !e.NoCaptions {
+	if !e.KeepHair || !e.KeepOutfit || !e.KeepBody || !e.NoCaptions {
 		t.Fatalf("scope=%+v", e)
 	}
 	text, err := e.PersonPrompt(false, 2000)
@@ -81,7 +81,7 @@ func TestPersonSwapCrossingAndReentry(t *testing.T) {
 			if err != nil || utf8.RuneCountInString(got) > limit {
 				t.Fatal(got, err)
 			}
-			for _, want := range []string{"白西装女士必须且只能使用@图片6", "深蓝西装女士必须且只能使用@图片5", "服务员保持原样", "不得串脸"} {
+			for _, want := range []string{"白西装女士替换为@图片6", "深蓝西装女士替换为@图片5", "服务员保持原样", "不得串脸"} {
 				if strings.Count(got, want) != 1 {
 					t.Fatal(want, got)
 				}

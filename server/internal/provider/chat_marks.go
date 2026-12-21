@@ -51,6 +51,8 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
 	retry := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
+	validation := j.Input
+	validation.Prompt = core.MaterialQuestion(j.Input, names)
 	current := core.SingleTurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
 		reply = core.RepairSharedPicture(reply, current, false)
@@ -70,20 +72,23 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	} else {
 		draft = memory.RestorePlan(reply, j.Input, question)
 		reply = memory.PrepareVideoPlan(draft, question, have, attached...)
-		reply = memory.CheckPlanSources(reply, j.Input, have, current)
+		reply = memory.CheckPlanSources(reply, validation, have, current)
 	}
 	if planBlock.MatchString(reply) { // what the pictures were seen to be
 		seen := seenPictures(ctx, s, j.UserID, names)
-		if issue := pictureMisuse(reply, j.Input.Prompt, seen); issue != "" {
+		if issue := pictureMisuse(reply, validation.Prompt, seen); issue != "" {
 			return issue
 		}
 		if draft != "" && ask != nil {
-			change, scope := reviewAgentPlan(ctx, s, j, memory, reply, files, seen, ask)
+			change, scope, issue := reviewAgentPlan(ctx, s, j, memory, reply, files, seen, ask)
+			if issue != "" {
+				return issue
+			}
 			if scope != "" { // rebuild BOTH modes through the original binding logic
 				change = memory.PrepareVideoPlan(draft, question+"，"+scope, have, attached...)
 			}
-			if planBlock.MatchString(change) && memory.CheckPlanSources(change, j.Input, have, current) == change &&
-				pictureMisuse(change, j.Input.Prompt, seen) == "" {
+			if planBlock.MatchString(change) && memory.CheckPlanSources(change, validation, have, current) == change &&
+				pictureMisuse(change, validation.Prompt, seen) == "" {
 				reply = change
 				reviewedScope = scope != ""
 			}

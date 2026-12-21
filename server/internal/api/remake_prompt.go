@@ -3,6 +3,7 @@ package api
 import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/hotvideo"
+	"doubo/server/internal/provider"
 	"doubo/server/internal/vision"
 	"errors"
 	"net/http"
@@ -25,12 +26,16 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		Pictures []string `json:"pictures"`
 		// What the user asked with it (newer pages, its materials numbered
 		// as sent): filed under the template's rows, as the Agent does.
-		Note string `json:"note"`
+		Note *string `json:"note"`
 	}
 	if !decode(w, r, &v) {
 		return
 	}
-	if v.Seconds < 1 || v.Seconds > core.MaxVideoSeconds || v.Limit < 50 || v.Limit > core.MaxPlanPromptChars || v.Images < 0 || v.Images > 9 || len(v.Swaps) > 5 || len(v.Pictures) > 9 || len([]rune(v.Note)) > remakeNoteLimit {
+	var note string
+	if v.Note != nil {
+		note = *v.Note
+	}
+	if v.Seconds < 1 || v.Seconds > core.MaxVideoSeconds || v.Limit < 50 || v.Limit > core.MaxPlanPromptChars || v.Images < 0 || v.Images > 9 || len(v.Swaps) > 5 || len(v.Pictures) > 9 || len([]rune(note)) > remakeNoteLimit {
 		fail(w, 400, "复刻参数无效")
 		return
 	}
@@ -59,25 +64,52 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "原视频的拆解已更新，请重新选择要替换的人物或商品")
 		return
 	}
-	if !v.Edit && !hotvideo.HasPerson(breakdown, v.Swaps) {
+	if len(v.Pictures) == v.Images {
+		for _, swap := range v.Swaps {
+			id := v.Pictures[swap.Picture-1]
+			kind := hotvideo.SubjectKind(breakdown, swap.Name)
+			if issue := provider.CachedSwapIssue(r.Context(), a.Store, j.UserID, id, swap.Picture, kind, swap.Name, note); issue != "" {
+				fail(w, 400, issue)
+				return
+			}
+		}
+	}
+	person := hotvideo.HasPerson(breakdown, v.Swaps)
+	if !v.Edit && !person {
 		a.swapLooks(r.Context(), identity(r).ID, v.Pictures, v.Swaps)
 	}
+	// Older clients append the complete note locally. Recover only the
+	// scope needed to avoid a contradictory whole-person directive.
+	request := note
+	if origin := j.Input.RemakeOrigin; v.Note == nil && origin != nil && person && len(v.Swaps) == 1 && len(v.Pictures) == v.Images {
+		swap := v.Swaps[0]
+		scope := origin.PersonScope(swap.Name, v.Pictures[swap.Picture-1])
+		if scope != "" {
+			if project, err := a.remakeOrigin(r.Context(), j.UserID, origin.Project, "", nil); err == nil && project != nil {
+				request = scope
+			}
+		}
+	}
 	if v.Edit {
-		prompt, err := hotvideo.EditPromptFor(breakdown, v.Images, v.Limit, v.Swaps, v.Note)
+		prompt, err := hotvideo.EditPromptFor(breakdown, v.Images, v.Limit, v.Swaps, request)
 		if err != nil {
 			fail(w, 400, err.Error())
 			return
 		}
-		reply(w, 200, map[string]any{"prompt": prompt, "edit": true, "noted": v.Note != ""})
+		reply(w, 200, map[string]any{"prompt": prompt, "edit": true, "noted": note != ""})
 		return
 	}
 	title, text, _ := strings.Cut(j.Input.Prompt, "\n")
-	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration), Request: v.Note}
-	prompt := hotvideo.RemakePrompt(breakdown, original, v.Seconds, v.Limit, v.Images, v.Swaps)
+	original := hotvideo.Original{Title: strings.TrimPrefix(title, "一键复刻："), Text: text, Duration: float64(j.Input.Duration), Request: request}
+	prompt, err := hotvideo.CheckedRemakePrompt(breakdown, original, v.Seconds, v.Limit, v.Images, v.Swaps)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
 	if prompt == "" {
 		fail(w, 400, "无法完整保留全片替换要求，请检查人物与图片的对应关系或选择字数上限更高的模型")
 		return
 	}
 	width, height := a.remakeShape(r.Context(), j.Result)
-	reply(w, 200, map[string]any{"prompt": prompt, "width": width, "height": height, "noted": v.Note != ""})
+	reply(w, 200, map[string]any{"prompt": prompt, "width": width, "height": height, "noted": note != ""})
 }

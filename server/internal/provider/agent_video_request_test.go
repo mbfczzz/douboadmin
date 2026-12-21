@@ -33,7 +33,7 @@ func TestWholePersonRelayPayloads(t *testing.T) {
 		if !strings.HasPrefix(text, tc.start) || strings.Count(text, tc.timeline) != 1 || strings.Contains(text, "建议使用") || strings.Contains(text, "走进咖啡馆") || strings.Contains(text, "杏眼") {
 			t.Fatal(text)
 		}
-		for _, want := range []string{"女生必须且只能使用@图片2", "男生必须且只能使用@图片1"} {
+		for _, want := range []string{"女生替换为@图片2", "男生替换为@图片1"} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}

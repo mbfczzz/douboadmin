@@ -73,11 +73,12 @@ func TestSoundRowSpeakerIsNotANote(t *testing.T) {
 
 // Only the face, with an outfit picture: the clothes change as well.
 func TestFaceOnlyWithWardrobe(t *testing.T) {
-	e := EditInstructions{Source: "视频1", FaceOnly: true, Wardrobe: "@图片3"}
+	e := EditInstructions{Source: "视频1", Wardrobe: "@图片3"}
 	e.AddPerson("女主", "图片2")
+	e.Request("只换脸")
 	ref, _ := e.PersonPrompt(true, 0)
 	edit, _ := e.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中人物的五官和服装。") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") || !strings.Contains(edit, "衣着以@图片3为准") {
+	if !strings.Contains(ref, "不参考其中人物的长相和服装。") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") || !strings.Contains(edit, "衣着以@图片3为准") {
 		t.Fatal(ref, edit)
 	}
 }

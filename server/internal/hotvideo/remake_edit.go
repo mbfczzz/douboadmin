@@ -20,13 +20,17 @@ func EditPromptFor(b *vision.Breakdown, images, limit int, swaps []Swap, request
 	if err != nil {
 		return "", err
 	}
-	return swapInstructions(b, images, unique, request).Prompt(limit)
+	instructions, err := swapInstructions(b, images, unique, request)
+	if err != nil {
+		return "", err
+	}
+	return instructions.Prompt(limit)
 }
 
 // swapInstructions: the swaps as the Agent binds them; with people
 // swapped, the people not swapped are kept as they are (the swap rows say
 // so), then the user's request.
-func swapInstructions(b *vision.Breakdown, images int, unique []Swap, request string) core.EditInstructions {
+func swapInstructions(b *vision.Breakdown, images int, unique []Swap, request string) (core.EditInstructions, error) {
 	e := core.EditInstructions{Source: "视频1"}
 	for _, s := range unique {
 		change := "将" + s.Name + "替换为" + pictureOf(b, s)
@@ -48,8 +52,10 @@ func swapInstructions(b *vision.Breakdown, images int, unique []Swap, request st
 	if kept := keptSubjects(b, unique); e.HasPeople() && kept != "" {
 		e.Notes = append(e.Notes, kept+"保持原样")
 	}
-	e.Request(request)
-	return e
+	if err := e.Request(request); err != nil {
+		return core.EditInstructions{}, err
+	}
+	return e, nil
 }
 
 // keptSubjects names the breakdown's people no swap replaces (an unswapped

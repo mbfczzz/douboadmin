@@ -37,7 +37,7 @@ func TestShortPersonTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{got, edit} {
-		for _, want := range []string{"女主必须且只能使用@图片1中的人物", "男主角、眼镜女生保持原样", "【素材分工】", "面部的唯一来源", "被替换角色不能出现原脸", "服装款式、颜色及配饰", core.PersonTimeline} {
+		for _, want := range []string{"女主替换为@图片1中的人物", "男主角、眼镜女生保持原样", "【素材分工】", "唯一身份来源", "被替换角色不能出现原脸", "服装款式、颜色及配饰", core.PersonTimeline} {
 			if strings.Count(text, want) != 1 {
 				t.Fatal(want, text)
 			}
@@ -202,7 +202,7 @@ func TestRemakePromptLeavesCaptionsAndPlaceholderTitlesOut(t *testing.T) {
 func TestMultiPersonSwapKeepsOnlyBindings(t *testing.T) {
 	b := remakeFixture()
 	got := RemakePrompt(b, Original{}, 9, 2000, 3, []Swap{{"女生", 2, ""}, {"眼镜女生", 1, ""}, {"口红", 3, ""}})
-	for _, want := range []string{"女生必须且只能使用@图片2", "眼镜女生必须且只能使用@图片1", "口红替换为@图片3", "不得串脸", "从第一帧到最后一帧"} {
+	for _, want := range []string{"女生替换为@图片2", "眼镜女生替换为@图片1", "口红替换为@图片3", "不得串脸", "从第一帧到最后一帧"} {
 		if strings.Count(got, want) != 1 {
 			t.Fatal(want, got)
 		}

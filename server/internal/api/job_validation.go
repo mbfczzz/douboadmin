@@ -269,7 +269,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if edit {
 		in.Mode = core.VideoEdit
 	}
-	return nil
+	return core.AlignAgentKeyframes(in)
 }
 
 // lengthError says the lengths the model is configured with (模型管理), not

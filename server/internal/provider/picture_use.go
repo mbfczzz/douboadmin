@@ -1,8 +1,14 @@
 package provider
 
 import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/store"
+	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -13,32 +19,57 @@ import (
 var (
 	productAfter  = regexp.MustCompile(`@图片(\d+)\s*(?:中的|里的|的)?\s*(商品|产品|包装)`)
 	productBefore = regexp.MustCompile(`(\p{Han}{1,24}?)(?:的)?(?:外观|外形|样子|造型)(?:以|按照|按|参考|跟随|沿用|使用|用)\s*@图片(\d+)`)
-	personAfter   = regexp.MustCompile(`@图片(\d+)\s*(?:中的|里的|的)?\s*(人物|女生|男生|女孩|男孩|女子|男子|女人|男人|模特|主角|演员)`)
-	faceBindings  = regexp.MustCompile(`"faces"\s*:\s*\[([^\]]*)\]`)
+	personAfter   = regexp.MustCompile(`@图片(\d+)\s*(?:中的|里的|的)?\s*(人物|女主|男主|女生|男生|女孩|男孩|女子|男子|女人|男人|模特|主角|演员)`)
 	mentionNumber = regexp.MustCompile(`@图片(\d+)`)
 	// A person, or what a person photo lends (looks, hair, clothes).
 	personWords = []string{"人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
 )
 
+// Inspect only fields used by generation. A title, a spoken quote and
+// the thumbnail for a shot do not specify what the picture represents.
 func pictureMisuse(reply, question string, seen map[string]pictureNote) string {
+	if len(seen) == 0 {
+		return ""
+	}
 	names := make([]string, 0, len(seen))
 	for name := range seen {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 	for _, block := range planBlock.FindAllStringSubmatch(reply, -1) {
-		plan := block[2]
+		var card struct {
+			Prompt, EditPrompt string
+			Shots              []struct{ Scene string }
+			FaceReplacement    struct{ Faces []struct{ Image string } }
+		}
+		if json.Unmarshal([]byte(block[2]), &card) != nil || card.Prompt == "" {
+			continue
+		}
+		visual := []string{card.Prompt}
+		if len(card.FaceReplacement.Faces) > 0 {
+			visual = append(visual, card.EditPrompt)
+		}
+		for _, shot := range card.Shots {
+			visual = append(visual, shot.Scene)
+		}
+		plan := core.MaterialDirections(strings.Join(visual, "\n"))
+		roles := core.MaterialRoles(plan)
+		for _, face := range card.FaceReplacement.Faces {
+			roles["人物"] = append(roles["人物"], strings.TrimPrefix(core.MaterialDirections(face.Image), "@"))
+		}
 		for _, name := range names {
 			n, number := seen[name], strings.TrimPrefix(name, "图片")
 			switch n.Kind {
 			case "人物照":
-				if what := productUse(plan, number); what != "" && !shows(n.Note, what) && !told(question, name, func(c string) bool {
-					return containsWord(c, []string{"商品", "产品", "包装"}) || shows(c, what)
-				}) {
+				what := productUse(plan, number)
+				if what == "" && slices.Contains(roles["商品"], name) {
+					what = "商品"
+				}
+				if what != "" && !shows(n.Note, what) && !declaredPicture(question, name, what) {
 					return "@" + name + " 是一张人物照片，方案却把它当成了" + what + "。请补充" + what + "的图片，或告诉我这张照片的用途，我再重新出方案。"
 				}
 			case "商品图":
-				if personUse(plan, number) && !told(question, name, func(c string) bool { return containsWord(c, personWords) }) {
+				if personUse(plan, name, roles) && !declaredPicture(question, name, "人物") {
 					return "@" + name + " 是一张商品图，方案却把它当成了人物。请补充人物照片，或告诉我这张图的用途，我再重新出方案。"
 				}
 			}
@@ -63,7 +94,7 @@ func productUse(plan, number string) string {
 		if len(what) > 6 {
 			what = what[len(what)-6:]
 		}
-		if thing := string(what); !containsWord(thing, personWords) {
+		if thing := string(what); !containsWord(thing, personWords) && !containsWord(thing, []string{"背景", "环境", "场景", "光线", "风格", "布景"}) {
 			return thing
 		}
 	}
@@ -71,17 +102,15 @@ func productUse(plan, number string) string {
 }
 
 // personUse: the plan casts the picture as a person, or binds a face to it.
-func personUse(plan, number string) bool {
-	for _, m := range personAfter.FindAllStringSubmatch(plan, -1) {
-		if m[1] == number {
+func personUse(plan, name string, roles map[string][]string) bool {
+	for _, role := range []string{"女主", "男主", "主角", "人物", "模特"} {
+		if slices.Contains(roles[role], name) {
 			return true
 		}
 	}
-	for _, faces := range faceBindings.FindAllStringSubmatch(plan, -1) {
-		for _, m := range mentionNumber.FindAllStringSubmatch(faces[1], -1) {
-			if m[1] == number {
-				return true
-			}
+	for _, m := range personAfter.FindAllStringSubmatch(plan, -1) {
+		if "图片"+m[1] == name {
+			return true
 		}
 	}
 	return false
@@ -98,19 +127,42 @@ func shows(note, thing string) bool {
 	return false
 }
 
-// told: this turn the user said the picture is for that use (a clause
-// naming the picture says so: "@图片1 是商品图").
-func told(question, name string, says func(string) bool) bool {
-	q := strings.NewReplacer("＠", "@", " ", "").Replace(question)
+// A correction must describe this picture. A woman holding @图片2's
+// product and a mention of another file in the same sentence are not proof.
+var pictureDeclaration = regexp.MustCompile(`^(?:就是|是|作为|用作|用于|用来做|作|做|[:：]|中的|里的|的)(.+)$`)
+
+func declaredPicture(question, name, what string) bool {
+	q := strings.Join(strings.Fields(core.MaterialDirections(question)), "")
 	for _, clause := range strings.FieldsFunc(q, func(r rune) bool { return strings.ContainsRune("，,。；;！!？?\n", r) }) {
-		if i := strings.Index(clause, name); i >= 0 && !digitAfter(clause, i+len(name)) && says(strings.Replace(clause, name, "", 1)) {
-			return true
+		refs := mentionNumber.FindAllStringIndex(clause, -1)
+		for i, at := range refs {
+			if clause[at[0]:at[1]] != "@"+name {
+				continue
+			}
+			end := len(clause)
+			if i+1 < len(refs) {
+				end = refs[i+1][0]
+			}
+			before, after := clause[:at[0]], clause[at[1]:end]
+			if strings.HasSuffix(before, "不用") || strings.HasSuffix(before, "不要用") || strings.HasSuffix(before, "不是") {
+				continue
+			}
+			match := pictureDeclaration.FindStringSubmatch(after)
+			if match == nil {
+				continue
+			}
+			description := match[1]
+			if what == "人物" {
+				if !containsWord(description, []string{"的衣服", "的外套", "的服装", "的穿搭"}) && (personAfter.MatchString("@"+name+description) || strings.HasPrefix(description, "人像")) {
+					return true
+				}
+			} else if !personAfter.MatchString("@"+name+description) && (containsWord(description, []string{"商品", "产品", "包装"}) || shows(description, what)) {
+				return true
+			}
 		}
 	}
 	return false
 }
-
-func digitAfter(s string, i int) bool { return i < len(s) && s[i] >= '0' && s[i] <= '9' }
 
 func containsWord(s string, words []string) bool {
 	for _, w := range words {
@@ -119,4 +171,28 @@ func containsWord(s string, words []string) bool {
 		}
 	}
 	return false
+}
+
+// CachedSwapIssue checks an explicit selection against an existing note.
+// No new media is read. Missing notes, clothes and a visible second subject
+// are not grounds to reject a user's choice.
+func CachedSwapIssue(ctx context.Context, s store.Store, owner, id string, index int, kind, subject, request string) string {
+	n, _, err := keptPicture(ctx, s, owner, id)
+	if err != nil || n.Status != "done" || n.Note == "" {
+		return ""
+	}
+	name := "图片" + strconv.Itoa(index)
+	switch {
+	case kind == "person" && n.Kind == "商品图":
+		if containsWord(n.Note, personWords) || declaredPicture(request, name, "人物") {
+			return ""
+		}
+	case kind == "product" && n.Kind == "人物照":
+		if containsWord(subject, personWords) || shows(n.Note, subject) || declaredPicture(request, name, subject) {
+			return ""
+		}
+	default:
+		return ""
+	}
+	return "@" + name + " 识别为" + n.Kind + "，与所选的「" + subject + "」可能不符。请核对替换对象和参考图。"
 }

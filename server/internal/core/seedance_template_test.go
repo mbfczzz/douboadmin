@@ -30,7 +30,7 @@ func TestEditPromptFollowsTheTemplate(t *testing.T) {
 	// A person swap is an edit too: template C, the person in 【位置】.
 	p := EditInstructions{Source: "@视频1"}
 	p.AddPerson("女主", "图片1")
-	if got, _ := p.Prompt(2000); !strings.HasPrefix(got, "编辑@视频1，") || !strings.Contains(got, "\n【位置】全片中每次出镜的女主。\n【修改】全片女主必须且只能使用@图片1") {
+	if got, _ := p.Prompt(2000); !strings.HasPrefix(got, "编辑@视频1，") || !strings.Contains(got, "\n【主体替换·最高优先级】将@视频1中的女主替换为@图片1中的人物。") || !strings.Contains(got, "\n【位置】全片中每次出镜的女主。\n【修改】") {
 		t.Fatal(got)
 	}
 }

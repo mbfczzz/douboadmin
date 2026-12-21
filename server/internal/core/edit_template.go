@@ -8,19 +8,20 @@ const (
 	RemakeOriginalAudio = "声音和台词沿用原片。"
 	SteadyFrame         = refSteady
 	refSteady           = "画面稳定，人物结构自然无变形。"
-	editRest            = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
-	editBlend           = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
+	editRest            = "除主体替换及【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
+	legacyEditRest      = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
+	editBlend           = "视线表情随原片，光影遮挡自然，无闪烁，不新增未要求的运镜。"
+	legacyEditBlend     = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
 )
 
 // The Seedance templates for a person swap: B for a reference remake, C for
 // an edit. The source sentence stays first (clients switch 参考/编辑 by it,
-// and it is the template's 【参考】 or 【原片】), the constraints next. Ratio
+// and it is the template's 【参考】 or 【原片】), then the priority and constraints. Ratio
 // and duration are the job's parameters, never written. The caption-removal
 // line stays last, where clients toggle it.
-func (e EditInstructions) sectioned(reference bool, source string, cast []string, rule, timeline string) string {
+func (e EditInstructions) sectioned(reference bool, source, priority, rule, timeline string) string {
 	kept, sound, changes := e.sortedNotes()
 	changes = append(append([]string{}, e.Changes...), changes...)
-	identity := "全片" + strings.Join(cast, "；") + "。" + rule
 	keep := ""
 	if len(kept) > 0 {
 		keep = strings.Join(kept, "，") + "。"
@@ -32,7 +33,8 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 	if reference {
 		rows = []string{
 			"参考" + source + "的" + ShotOrder + "复刻成片，不参考其中" + e.notCopied() + "。",
-			"【约束】" + identity + refSteady + keep + RemakeCleanFrame,
+			priority,
+			"【约束】" + rule + refSteady + keep + RemakeCleanFrame,
 			roles,
 			"【动作】除指定修改外，替换后的人物接替原角色的动作、走位和表情节奏，保持原场景、机位和遮挡关系。",
 		}
@@ -40,12 +42,13 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 			rows = append(rows, "【修改】"+strings.Join(changes, "；")+"。")
 		}
 	} else {
-		change := identity
+		change := rule
 		if len(changes) > 0 {
 			change += strings.Join(changes, "；") + "。"
 		}
 		rows = []string{
 			"编辑" + source + "，保留原片的" + ShotOrder + "。",
+			priority,
 			"【约束】" + editRest + keep + editBlend + RemakeCleanFrame,
 			"【位置】" + e.where() + "。",
 			"【修改】" + change,
@@ -65,21 +68,19 @@ func (e EditInstructions) sectioned(reference bool, source string, cast []string
 // Bind each photo once in the cast. Directions about using it apply to
 // the corresponding role only, including when a picture is a contact sheet.
 func (e EditInstructions) sourceRoles() string {
-	identity := "人物图是对应角色面部的唯一来源。优先匹配脸型、眉眼、鼻唇和肤色。"
-	if !e.FaceOnly {
-		var features []string
-		if !e.KeepHair {
-			features = append(features, "发型")
-		}
-		if !e.KeepBody {
-			features = append(features, "身形")
-		}
-		if !e.KeepOutfit && e.Wardrobe == "" {
-			features = append(features, "服装款式、颜色及配饰")
-		}
-		if len(features) > 0 {
-			identity += strings.Join(features, "、") + "以对应图中可见细节为准。"
-		}
+	identity := "人物图是对应角色的唯一身份来源。优先匹配脸型、眉眼、鼻唇和肤色。"
+	var features []string
+	if !e.KeepHair {
+		features = append(features, "发型")
+	}
+	if !e.KeepBody {
+		features = append(features, "身形")
+	}
+	if !e.KeepOutfit && e.Wardrobe == "" {
+		features = append(features, "服装款式、颜色及配饰")
+	}
+	if len(features) > 0 {
+		identity += strings.Join(features, "、") + "以对应图中可见细节为准。"
 	}
 	if len(e.people) > 1 {
 		identity += "按角色追踪，换位不交换身份。"
@@ -93,12 +94,7 @@ func (e EditInstructions) notCopied() string {
 	if len(e.people) > 1 || e.keepsOthers() {
 		who = "被替换人物"
 	}
-	switch {
-	case e.FaceOnly && e.Wardrobe != "":
-		return who + "的五官和服装"
-	case e.FaceOnly:
-		return who + "的五官"
-	case e.KeepOutfit && e.Wardrobe == "":
+	if e.KeepOutfit && e.Wardrobe == "" {
 		return who + "的长相"
 	}
 	return who + "的长相和服装"
@@ -115,9 +111,6 @@ func (e EditInstructions) where() string {
 	who := "人物"
 	if len(roles) > 0 {
 		who = strings.Join(roles, "、")
-	}
-	if e.FaceOnly && e.Wardrobe == "" {
-		return "全片中" + who + "的面部"
 	}
 	return "全片中每次出镜的" + who
 }
@@ -144,14 +137,14 @@ func (e EditInstructions) sortedNotes() (kept, sound, changes []string) {
 // (a change with a keep, "杯子换成@图片2，其余保持原样", stays a change).
 func keptNote(s string) bool {
 	s = strings.TrimSpace(s)
-	return (strings.HasSuffix(s, "保持原样") || strings.HasSuffix(s, "不变") || strings.HasSuffix(s, "不替换")) &&
+	return endsWithAny(s, "保持原样", "不变", "不替换", "不换脸") &&
 		!strings.ContainsAny(s, "@＠，,") && !containsAny(s, "换成", "换为", "替换为", "改为", "改成", "使用")
 }
 
 // draftKept is the people kept in a 【约束】 row of ours, read from between
 // its fixed sentences; a model's own 【约束】 gives none.
 func draftKept(body string) []string {
-	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {editRest, editBlend}, {editRest, "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"}} {
+	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {editRest, editBlend}, {legacyEditRest, legacyEditBlend}, {legacyEditRest, "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"}} {
 		if _, rest, ok := strings.Cut(body, around[0]); ok {
 			if mid, _, ok := strings.Cut(rest, around[1]); ok {
 				return strings.FieldsFunc(mid, func(r rune) bool { return strings.ContainsRune("，。", r) })

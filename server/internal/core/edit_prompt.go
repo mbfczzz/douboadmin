@@ -15,15 +15,15 @@ const ShortTimeline = "从首帧到末帧每次出镜逐帧替换，重入不还
 const ShotOrder = "镜头顺序、运镜、构图与节奏"
 
 type EditInstructions struct {
-	Source                                   string
-	Changes                                  []string
-	people                                   []personBinding
-	Product                                  bool
-	Wardrobe                                 string
-	KeepHair, KeepOutfit, FaceOnly, KeepBody bool
-	Notes                                    []string // further directions, as the user gave them
-	Dialogue                                 string   // the confirmed lines, quoted
-	NoCaptions                               bool     // the caption-removal line, last (clients toggle it there)
+	Source                         string
+	Changes                        []string
+	people                         []personBinding
+	Product                        bool
+	Wardrobe                       string
+	KeepHair, KeepOutfit, KeepBody bool
+	Notes                          []string // further directions, as the user gave them
+	Dialogue                       string   // the confirmed lines, quoted
+	NoCaptions                     bool     // the caption-removal line, last (clients toggle it there)
 }
 
 // extra is the further directions in the compact forms.

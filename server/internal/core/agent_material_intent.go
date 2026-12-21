@@ -1,0 +1,189 @@
+package core
+
+import (
+	"maps"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Only for comparing directions. Never rewrite a user's spoken copy or
+// infer what a picture represents from its place in the upload list.
+var (
+	allPictures    = regexp.MustCompile(`(?:用|参考|将|把)(?:本次|这次|刚刚|我)?(?:上传的?|附带的?)?(?:这|那)?([0-9０-９一二两三四五六七八九十]+|全部|所有|几)张(?:图片?|照片|相片)`)
+	ordinalPicture = regexp.MustCompile(`第\s*([0-9０-９一二三四五六七八九十]+)\s*张(?:图片?|照片|相片)`)
+	bindingFile    = regexp.MustCompile(`(@?)(图片?|视频|音频)\s*([0-9０-９]+)([张个幅份条段秒组套]?)`)
+	afterExclusion = regexp.MustCompile(`^(?:这次|本次)?(?:都|均|全部)?(?:不用|别用|不要用|不使用|不引用|不参与生成|排除|去掉|移除|删除|仅供分析|只用于分析)[了吧]?[！!？?；;]*$`)
+	roleAlias      = strings.NewReplacer("女主角", "女主", "男主角", "男主", "产品", "商品", "背景音乐", "配乐", "起始帧", "首帧", "结束帧", "尾帧")
+)
+
+// An ordinal explicitly used by the user refers to this turn's pictures
+// when present. Their stable project numbers may be different.
+func MaterialQuestion(in JobInput, names map[string]string) string {
+	if !ordinalPicture.MatchString(in.Prompt) && !allPictures.MatchString(in.Prompt) {
+		return in.Prompt
+	}
+	var pictures []string
+	for _, id := range in.Assets {
+		if name := names[id]; strings.HasPrefix(name, "图片") {
+			pictures = append(pictures, name)
+		}
+	}
+	q := in.Prompt
+	if len(pictures) > 1 && !containsAny(q, "任意", "任选", "选一", "挑一", "其中", "不用", "只用一", "仅供", "只供", "不要用", "只用于", "分析", "理解", "二选一") {
+		if group := allPictures.FindStringSubmatch(scopeDirections(q)); group != nil {
+			raw := strings.ReplaceAll(group[1], "两", "二")
+			if containsAny(raw, "几", "全部", "所有") || materialNumber(raw, "") == len(pictures) || materialNumber("", raw) == len(pictures) {
+				q += "\n用@" + strings.Join(pictures, "和@")
+			}
+		}
+	}
+	return ordinalPicture.ReplaceAllStringFunc(q, func(s string) string {
+		n := ordinalPicture.FindStringSubmatch(s)[1]
+		i := materialNumber(n, "")
+		if i == 0 {
+			i = materialNumber("", n)
+		}
+		if i < 1 || i > MaxAgentAssets {
+			return s
+		}
+		if len(pictures) == 0 {
+			return "@图片" + strconv.Itoa(i)
+		}
+		if i > len(pictures) {
+			return s
+		}
+		return "@" + pictures[i-1]
+	})
+}
+
+// MaterialDirections is a validation view. Normalize numbered shorthand
+// but leave counts like "图片2张" and numbers inside dialogue alone.
+func MaterialDirections(text string) string {
+	q := canonicalFiles(scopeDirections(text))
+	return bindingFile.ReplaceAllStringFunc(q, func(token string) string {
+		m := bindingFile.FindStringSubmatch(token)
+		if m[1] == "" && m[4] != "" {
+			return token
+		}
+		kind := m[2]
+		if kind == "图" {
+			kind = "图片"
+		}
+		return "@" + kind + strconv.Itoa(materialNumber(m[3], "")) + m[4]
+	})
+}
+
+const roleName = `(女主角|男主角|男主|女主|主角|主体|背景音乐|背景|人物|模特|商品|产品|服装|配乐|音色|动作|运镜|首帧|尾帧|起始帧|结束帧)`
+const sourceName = `@((?:图片|视频|音频)[0-9]+)`
+
+var (
+	roleFirst    = regexp.MustCompile(roleName + `(?:的?(?:外观|形象|长相|造型))?(?:只|仅)?(?:用|使用|选用|来自|参考|采用|换成|改为|改用|替换为|替换成|是|以|[:：])` + sourceName)
+	fileFirst    = regexp.MustCompile(sourceName + `(?:用作|用于|作为|作|当作|做|是|就是|对应|为|[:：])` + roleName)
+	borrowObject = regexp.MustCompile(`^(?:中|里)?的(服装|外套|衣服|裙子|穿搭|风衣|大衣|衬衫|上衣|裤子|鞋子|配饰|商品|产品|背景|动作|运镜|音色)`)
+)
+
+// Explicit assignments only. "女主使用@图片2中的衣服" binds the clothes,
+// not the woman's identity.
+func MaterialRoles(text string) map[string][]string {
+	text = strings.Join(strings.Fields(MaterialDirections(text)), "")
+	roles := map[string][]string{}
+	add := func(role, file string) {
+		role = roleAlias.Replace(role)
+		if !slices.Contains(roles[role], file) {
+			roles[role] = append(roles[role], file)
+		}
+	}
+	for _, ix := range roleFirst.FindAllStringSubmatchIndex(text, -1) {
+		add(borrowedRole(text[ix[2]:ix[3]], text[ix[1]:]), text[ix[4]:ix[5]])
+	}
+	for _, ix := range fileFirst.FindAllStringSubmatchIndex(text, -1) {
+		add(borrowedRole(text[ix[4]:ix[5]], text[ix[1]:]), text[ix[2]:ix[3]])
+	}
+	return roles
+}
+
+func borrowedRole(role, tail string) string {
+	m := borrowObject.FindStringSubmatch(tail)
+	if m == nil {
+		return role
+	}
+	switch m[1] {
+	case "商品", "产品", "背景", "动作", "运镜", "音色":
+		return m[1]
+	}
+	return "服装"
+}
+
+func invalidPlanNumber(text string) bool {
+	for _, m := range explicitFile.FindAllStringSubmatch(text, -1) {
+		if n := materialNumber(m[2], ""); n < 1 || n > MaxAgentAssets {
+			return true
+		}
+	}
+	return false
+}
+
+// Check only physically incompatible uses. A video can supply either
+// motion or audio, and a wardrobe picture need not show a person's face.
+func incompatibleRoles(prompt string) string {
+	roles := MaterialRoles(prompt)
+	for _, role := range slices.Sorted(maps.Keys(roles)) {
+		for _, ref := range roles[role] {
+			sound := role == "音色" || role == "配乐"
+			if sound && strings.HasPrefix(ref, "图片") || !sound && strings.HasPrefix(ref, "音频") {
+				return "@" + ref + " 不能直接用作" + role + "，请确认这份素材的用途。"
+			}
+		}
+	}
+	return ""
+}
+
+var materialChoice = regexp.MustCompile(sourceName + `(?:\s*或(?:者)?\s*` + sourceName + `)+`)
+
+// Resolve an explicit alternative against what the plan actually chose.
+// The original prompt and the order of files are left alone.
+func resolveChoices(q string, used []string) string {
+	if !strings.Contains(q, "或") {
+		return q
+	}
+	var b strings.Builder
+	start := 0
+	for _, pos := range materialChoice.FindAllStringIndex(q, -1) {
+		if omitNamed.MatchString(strings.TrimSpace(q[:pos[0]])) {
+			continue
+		}
+		for _, name := range AgentReferencedNames(q[pos[0]:pos[1]], "") {
+			if slices.Contains(used, name) {
+				b.WriteString(q[start:pos[0]] + "@" + name)
+				start = pos[1]
+				break
+			}
+		}
+	}
+	return b.String() + q[start:]
+}
+
+// A file can be present only under a different, incompatible role.
+func otherUse(actual map[string][]string, role, ref string) string {
+	var others []string
+	switch role {
+	case "女主", "男主", "主角", "模特", "人物":
+		others = []string{"背景", "服装", "商品"}
+	case "首帧":
+		others = []string{"尾帧"}
+	case "尾帧":
+		others = []string{"首帧"}
+	case "音色":
+		others = []string{"配乐"}
+	case "配乐":
+		others = []string{"音色"}
+	}
+	for _, other := range others {
+		if slices.Contains(actual[other], ref) {
+			return other
+		}
+	}
+	return ""
+}

@@ -79,7 +79,7 @@ func TestReviewRejectsUnrelatedAndNegatedScopeEvidence(t *testing.T) {
 		{"替换女主，不能只动五官", "只动五官"},
 	} {
 		r := (AgentMemory{}).PlanReviewFor(reviewInputJob(tt.request), card)
-		if r != nil && r.scopeHint("faceOnly", tt.evidence) != "" {
+		if r != nil && r.scopeHint("keepLook", tt.evidence) != "" {
 			t.Error(tt.request)
 		}
 	}
@@ -116,7 +116,7 @@ func TestReviewScopeEvidenceCannotCombineDifferentSubjects(t *testing.T) {
 	card := "```plan\n" + `{"kind":"video","editVideo":"@视频1","prompt":"女主使用@图片1。男主使用@图片2。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"},{"role":"男主","image":"@图片2"}]}}` + "\n```"
 	for _, q := range []string{"两人都在画面里，女主只换脸", "每个人动作连贯。男主只换脸", "两人都出场但女主只换脸", "台词：两人都只换脸"} {
 		r := (AgentMemory{}).PlanReviewFor(reviewInputJob(q), card)
-		if r != nil && r.scopeHint("faceOnly", q) != "" {
+		if r != nil && r.scopeHint("keepLook", q) != "" {
 			t.Error(q)
 		}
 	}

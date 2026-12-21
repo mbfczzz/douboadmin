@@ -39,13 +39,14 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
-	// Only the face: the original's figure and clothes stay.
-	f := EditInstructions{Source: "视频1", FaceOnly: true, KeepHair: true}
+	// A colloquial face request still binds the subject, with styling kept.
+	f := EditInstructions{Source: "视频1"}
 	f.AddPerson("女主", "图片2")
+	f.Request("只换脸")
 	ref, _ = f.PersonPrompt(true, 0)
 	edit, _ = f.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中人物的五官。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中女主的面部。") ||
-		!strings.Contains(edit, "女主只替换面部，五官以@图片2为准") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
+	if !strings.Contains(ref, "不参考其中人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") ||
+		!strings.Contains(edit, "将@视频1中的女主替换为@图片2中的人物") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
 		t.Fatal(ref, edit)
 	}
 }
@@ -66,7 +67,7 @@ func TestPersonTemplateCaptionsAndLimits(t *testing.T) {
 		t.Fatal(same)
 	}
 	short, err := e.PersonPrompt(true, room-1)
-	if err != nil || strings.Contains(short, "【") || !strings.HasPrefix(short, "参考@视频1的") || !strings.Contains(short, "女主必须且只能使用@图片1") || !strings.Contains(short, "台词：“你好”") {
+	if err != nil || strings.Contains(short, "【") || !strings.HasPrefix(short, "参考@视频1的") || !strings.Contains(short, "女主替换为@图片1") || !strings.Contains(short, "台词：“你好”") {
 		t.Fatal(short, err)
 	}
 }
@@ -93,6 +94,29 @@ func TestPersonTemplateReadsItsOwnRows(t *testing.T) {
 		}
 		if again := PrepareAgentVideoPlan(got, strings.Replace(q, "，男顾客保持原样", "", 1), have); again != got {
 			t.Fatal("next turn changed the draft", again)
+		}
+	}
+}
+
+func TestSubjectPriorityRecognizesOldAndNewPlans(t *testing.T) {
+	e := EditInstructions{Source: "视频3", KeepOutfit: true, Notes: []string{"男主保持原样"}}
+	e.AddPerson("女主", "图片2")
+	newPrompt, err := e.PersonPrompt(true, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPrompt := "参考@视频3的镜头顺序。\n【约束】全片女主必须且只能使用@图片2中的人物。保留原片服装，不得融合原脸。"
+	card := "```plan\n" + `{"kind":"video","editVideo":"@视频3","prompt":"女主使用@图片2。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片2"}]}}` + "\n```"
+	for _, prompt := range []string{oldPrompt, newPrompt} {
+		m := AgentMemory{Brief: "外套照旧", Draft: MemoryWork{JobID: "old", Edit: "视频3", Kind: "video", Prompt: prompt}}
+		r := m.PlanReviewFor(reviewInputJob("继续替换人物"), card)
+		if r == nil || r.scopeHint("keepOutfit", "外套照旧") != "保留原片服装" {
+			t.Fatal(prompt)
+		}
+	}
+	for _, row := range []string{legacyEditRest + "男主保持原样。" + legacyEditBlend, editRest + "男主保持原样。" + editBlend} {
+		if kept := draftKept(row); len(kept) != 1 || kept[0] != "男主保持原样" {
+			t.Fatal(kept)
 		}
 	}
 }

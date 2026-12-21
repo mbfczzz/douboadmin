@@ -10,17 +10,20 @@ import (
 const dropOriginal = `(?:不要|不用|别|不|禁止)(?:再)?(?:保留|沿用)(?:原片|原视频|原来|原)?的?`
 const plusFace = `(?:换|改)(?:人脸|脸|脸部|五官|面部)(?:和|与|、|及)`
 
+var changeBuild = regexp.MustCompile(dropOriginal + `(?:体型|身形|身材)|(?:身形|身材|体型)(?:也换|也改|跟随图片|按图)`)
 var changeHair = regexp.MustCompile(`(?:` + dropOriginal + `|` + plusFace + `)(?:发型|头发)|(?:发型|头发)(?:也换|也改|一起换|跟随图片|按图)`)
 var changeOutfit = regexp.MustCompile(`(?:` + dropOriginal + `|` + plusFace + `)(?:穿搭|衣服|衣着|服装)|(?:衣服|服装|穿搭)(?:也换|也改|一起换|跟随图片|按图)|换脸换装|` + dropOriginal + `(?:发型|头发)(?:和|与|、|及)(?:衣服|服装|穿搭)`)
 
-func (e *EditInstructions) setAppearance(q, notes string) {
+const keepLookHint = "保留原片发型，保留原片身形，保留原片服装"
+
+func (e *EditInstructions) setAppearance(q, notes string, keepLook bool) {
 	e.KeepHair = e.KeepHair || keepSourceHair(q, notes)
 	e.KeepOutfit = e.KeepOutfit || keepSourceOutfit(q, notes)
-	if e.FaceOnly {
+	e.KeepBody = !changeBuild.MatchString(q) && (e.KeepBody || containsAny(q, "保留原片身形", "保留原片体型", "身形不变", "体型不变"))
+	if keepLook {
 		e.KeepHair = !changeHair.MatchString(q)
 		e.KeepOutfit = !changeOutfit.MatchString(q)
-		e.KeepBody = true
-		e.FaceOnly = e.KeepHair && e.KeepOutfit
+		e.KeepBody = !changeBuild.MatchString(q)
 	}
 }
 
@@ -49,25 +52,29 @@ func keepSourceHair(question, notes string) bool {
 	return false
 }
 
-const faceScope = `(?:只|仅)(?:替换|换|改)(?:原片中|原视频中|视频中|画面中)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官)`
-const avatarScope = `(?:只|仅)?(?:替换|换|改)(?:原片|原视频|视频|画面)(?:中|里|内)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?头像`
+const faceScope = `(?:只|仅)(?:替换|换|修改|改)(?:原片中|原视频中|视频中|画面中)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官)`
+const avatarScope = `(?:只|仅)?(?:替换|换|修改|改)(?:原片|原视频|视频|画面)(?:中|里|内)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?头像`
 const faceOnlyScope = `(?:` + faceScope + `|` + avatarScope + `)`
 
 var negatedFaceOnly = regexp.MustCompile(`(?:不是|不要|不能|别|不)` + faceOnlyScope)
+
+// A named actor can be described freely, but the action and its object
+// must belong together. “只换女主，男主的脸不变” is not a face-only swap.
+var namedFaceAction = regexp.MustCompile(`(?:只|仅)(?:替换|换|修改|改)[^，,。；;！？!?、\n]{1,30}的(?:人脸|面部|脸部|脸|五官|头像)`)
 var directFaceAction = regexp.MustCompile(`(?:替换|更换|换|改)(?:原片|原视频|视频|画面)?(?:中|里|内)?(?:说话的?|出镜的?)?(?:女主角?|男主角?|人物|女生|男生|模特|主角)?的?(?:人脸|面部|脸部|脸|五官|头像)`)
 
-// Shared by the Agent and the standalone remake. A quoted line is never a change of scope.
+// Recognize the user's wording only to infer styling preferences. There
+// is no separate face-edit mode in the renderer.
 func faceOnlyRequest(q string) bool {
 	q = instructions(q)
-	if containsAny(q, "不要只换脸", "不只换脸", "不要换脸", "不用换脸", "保留原脸", "脸没换", "脸没变", "脸没有换", "五官没变", "还是原来的脸") ||
+	if containsAny(q, "不要只换脸", "不只换脸", "不要换脸", "不用换脸", "别换脸", "不换脸", "保留原脸", "脸没换", "脸没变", "脸没有换", "五官没变", "还是原来的脸") ||
 		containsAny(q, "整个人", "全身替换", "整人替换", "全身都", "换脸换装", "换脸换衣", "换脸并换装") {
 		return false
 	}
 	if !containsAny(q, "脸", "人脸", "面部", "脸部", "五官", "头像") {
 		return false
 	}
-	return directFaceAction.MatchString(q) || containsAny(q,
-		"只换", "仅换", "只替换", "仅替换", "只改", "仅改",
+	return directFaceAction.MatchString(q) || namedFaceAction.MatchString(q) || containsAny(q,
 		"替换人脸", "替换面部", "替换脸部", "替换头像", "替换人物头像", "替换视频人物头像",
 		"换人脸", "换面部", "换脸", "换头像", "改人脸", "改面部", "人脸替换",
 		"脸换成", "面部换成", "脸部换成", "五官换成", "头像换成")
@@ -114,4 +121,34 @@ func keepSourceOutfit(question, notes string) bool {
 		return false
 	}
 	return outfitPreference(notes) > 0
+}
+
+// Keep an instruction for an unchanged actor on the card without using
+// that actor's wardrobe or hair as the scope of the replacement.
+func (e EditInstructions) separateKept(text string) (string, []string) {
+	var kept, rest []string
+	for _, part := range splitOutsideQuotes(text, subjectSeparators) {
+		part = strings.TrimSpace(part)
+		if keptNote(part) && !faceOnlyRequest(part) && e.namesOtherActor(part) {
+			kept = append(kept, part)
+		} else {
+			rest = append(rest, part)
+		}
+	}
+	if len(kept) == 0 {
+		return text, nil
+	}
+	return strings.Join(rest, "，"), kept
+}
+
+func (e EditInstructions) namesOtherActor(part string) bool {
+	names := reviewRole.FindAllString(part, -1)
+	for _, name := range names {
+		for _, p := range e.people {
+			if strings.Contains(p.role, strings.TrimSuffix(name, "角")) || sameDialogueRole(p.role, name) {
+				return false
+			}
+		}
+	}
+	return len(names) > 0
 }

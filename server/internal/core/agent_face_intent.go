@@ -27,7 +27,7 @@ func AgentFaceIntent(question string, hasVideo bool) bool {
 			}
 			return r
 		}, clause)
-		if containsAny(clause, "不要把", "别把", "不用把", "不要替换", "不用替换", "不替换", "别替换", "不要换脸", "不用换脸", "别换脸", "不换脸", "保留原脸", "不换人", "不要换人", "不用换人", "别换人", "保留原人物", "人物不变", "只换装", "只换衣服", "仅换服装") {
+		if keepIdentity.MatchString(clause) || containsAny(clause, "不要把", "别把", "不用把", "不要替换", "不用替换", "不替换", "别替换", "不要换脸", "不用换脸", "别换脸", "不换脸", "保留原脸", "不换人", "不要换人", "不用换人", "别换人", "保留原人物", "人物不变", "只换装", "只换衣服", "仅换服装") {
 			continue
 		}
 		if containsAny(clause, "帮我换脸", "帮我把脸换成", "请把脸换成", "帮我替换人脸") {
@@ -61,6 +61,46 @@ func containsAny(text string, terms ...string) bool {
 func startsWithAny(text string, terms ...string) bool {
 	for _, term := range terms {
 		if strings.HasPrefix(text, term) {
+			return true
+		}
+	}
+	return false
+}
+
+// An explicit request to keep the original person must take precedence
+// over a stale faceReplacement field. Check named exclusions against the
+// actual cast so that “男主不换脸” doesn't block changing the woman.
+const identityRole = `(?:女主角?|男主角?|该角色)`
+
+var keepIdentity = regexp.MustCompile(`^(?:这次|请|本次|视频中|原片中)*(?:` +
+	`(?:只|仅)(?:替换|换|改|修改)(?:` + identityRole + `的?)?(?:装|衣服|服装|穿搭|外套|产品|商品|背景)|` +
+	`(?:不要|不用|别|不|禁止)(?:换|替换|更换|改|修改)(?:` + identityRole + `的?)?(?:脸|人脸|五官|面部|人|人物|该角色)|` +
+	`保留原(?:片|视频)?的?(?:脸|人物)|(?:` + identityRole + `|人物)(?:不换脸|不替换|保持原样|不变))$`)
+
+const subjectSeparators = "，,。；;！？!?\n"
+
+func keepOriginalPerson(directions, target string) bool {
+	target = leadRole.Replace(strings.Trim(target, "【】 "))
+	for _, part := range splitOutsideQuotes(directions, subjectSeparators) {
+		part = leadRole.Replace(strings.Join(strings.Fields(part), ""))
+		if target != "" && strings.Contains(part, target) && keepIdentity.MatchString(strings.Replace(part, target, "该角色", 1)) {
+			return true
+		}
+		if keepIdentity.MatchString(part) {
+			role := reviewRole.FindString(part)
+			if role == "" || target == "" || strings.Contains(target, role) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A negative instruction about a second actor cannot cancel a positive
+// identity request in a different clause.
+func requestsIdentityChange(directions string) bool {
+	for _, part := range splitOutsideQuotes(directions, subjectSeparators) {
+		if faceOnlyRequest(part) && !faceMissFeedback.MatchString(part) && !keepOriginalPerson(part, "") {
 			return true
 		}
 	}

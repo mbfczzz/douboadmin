@@ -35,7 +35,7 @@ func TestProjectFacePlanChecksTheMaterialsBeforeSavingTheCard(t *testing.T) {
 	j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "复刻这条视频，把女主换成图片2的人"})
 	plan := "```plan\n" + `{"kind":"video","prompt":"女主坐在餐桌前，与图片1的猫互动。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"图片2"}]}}` + "\n```"
 	good := markedPlan(ctx, s, j, plan)
-	if !strings.Contains(good, `"prompt":"参考@视频1的镜头顺序`) || !strings.Contains(good, "女主必须且只能使用@图片2") || !strings.Contains(good, "与@图片1的猫互动") {
+	if !strings.Contains(good, `"prompt":"参考@视频1的镜头顺序`) || !strings.Contains(good, "女主替换为@图片2") || !strings.Contains(good, "与@图片1的猫互动") {
 		t.Fatal(good)
 	}
 	bad := markedPlan(ctx, s, j, strings.Replace(plan, "坐在餐桌前", "在@视频2的场景", 1))

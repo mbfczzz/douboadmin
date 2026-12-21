@@ -37,7 +37,7 @@ func TestAgentReviewRejectsOverridesAndInvalidPatches(t *testing.T) {
 	for _, answer := range []string{
 		"", "改好了", "{}", `{"prompt":"new"}`, `{"fixes":[]}{}`, `{"fixes":[`, `{"duration":20,"fixes":[{"before":"椅背上搭着风衣","after":"椅背空着"}]}`,
 		`{"fixes":[{"before":"椅背上搭着风衣","after":"椅背空着"},{"before":"坐下来吃饭吧","after":"快走吧"}]}`,
-		`{"scope":"faceOnly","evidence":"我只要脸"}`,
+		`{"scope":"keepLook","evidence":"我只要脸"}`,
 	} {
 		if change, hint := r.Apply(answer); change != "" || hint != "" {
 			t.Errorf("accepted %s", answer)
@@ -118,36 +118,36 @@ func TestAgentReviewScopeRequiresEvidenceAndMatchingCast(t *testing.T) {
 	card := "```plan\n" + `{"kind":"video","editVideo":"@视频1","prompt":"女主使用@图片1。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}` + "\n```"
 	in := reviewInputJob("继续替换人物")
 	same := m.PlanReviewFor(in, card)
-	answer := `{"scope":"faceOnly","evidence":"只换脸"}`
+	answer := `{"scope":"keepLook","evidence":"只换脸"}`
 	if same == nil {
 		t.Fatal("same role not considered")
 	}
-	if draft, hint := same.Apply(answer); hint != "只换脸" || draft != "" {
+	if draft, hint := same.Apply(answer); hint != keepLookHint || draft != "" {
 		t.Fatal(hint, draft)
 	}
 	for _, change := range [][2]string{{"女主", "男主"}, {"图片1", "图片2"}, {"视频1", "视频2"}} {
 		r := m.PlanReviewFor(in, strings.ReplaceAll(card, change[0], change[1]))
-		if r != nil && r.scopeHint("faceOnly", "只换脸") != "" {
+		if r != nil && r.scopeHint("keepLook", "只换脸") != "" {
 			t.Fatal("carried to another binding", change)
 		}
 	}
 	for _, q := range []string{"别只换脸，整个人按图来", "不是只换脸，衣服也换", "女主说：“只换脸”", "只换脸，头发也改成图片里的"} {
 		r := m.PlanReviewFor(reviewInputJob(q), card)
-		if r != nil && r.scopeHint("faceOnly", "只换脸") != "" {
+		if r != nil && r.scopeHint("keepLook", "只换脸") != "" {
 			t.Fatal(q)
 		}
 	}
 	r := (AgentMemory{}).PlanReviewFor(reviewInputJob("替换人物，外套照旧"), card)
-	if r == nil || r.scopeHint("keepOutfit", "外套照旧") != "保留原片服装" || r.scopeHint("faceOnly", "外套照旧") != "" {
+	if r == nil || r.scopeHint("keepOutfit", "外套照旧") != "保留原片服装" || r.scopeHint("keepLook", "外套照旧") != "" {
 		t.Fatal("wardrobe intent broadened")
 	}
 	multi := strings.Replace(card, `"@图片1"}]`, `"@图片1"},{"role":"男主","image":"@图片2"}]`, 1)
 	r = (AgentMemory{}).PlanReviewFor(reviewInputJob("女主只换脸"), multi)
-	if r == nil || r.scopeHint("faceOnly", "女主只换脸") != "" {
+	if r == nil || r.scopeHint("keepLook", "女主只换脸") != "" {
 		t.Fatal("single request broadened to cast")
 	}
 	r = (AgentMemory{}).PlanReviewFor(reviewInputJob("两人都只换脸"), multi)
-	if r == nil || r.scopeHint("faceOnly", "两人都只换脸") != "只换脸" {
+	if r == nil || r.scopeHint("keepLook", "两人都只换脸") != keepLookHint {
 		t.Fatal("both actors asked")
 	}
 }

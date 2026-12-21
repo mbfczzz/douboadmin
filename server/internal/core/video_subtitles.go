@@ -84,6 +84,9 @@ func PrepareVideoPrompt(in *JobInput) {
 	if in.Kind != "video" {
 		return
 	}
+	if in.Feature == "remake" {
+		in.Prompt = normalizeSubjectNote(in.Prompt)
+	}
 	// The opt-in line already contains the full edit instruction. Keep it
 	// exactly as reviewed, including at the model's prompt length limit.
 	if strings.HasSuffix(strings.TrimSpace(in.Prompt), removeCaptionLine) {
