@@ -79,7 +79,7 @@ func (e EditInstructions) sourceRoles() string {
 	if !e.KeepOutfit && e.Wardrobe == "" {
 		features = append(features, "服装款式、颜色及配饰")
 	}
-	if len(features) > 0 {
+	if e.castStyle == "" && len(features) > 0 {
 		identity += strings.Join(features, "、") + "以对应图中可见细节为准。"
 	}
 	if len(e.people) > 1 {
@@ -90,7 +90,7 @@ func (e EditInstructions) sourceRoles() string {
 
 // notCopied is what the reference video does not lend.
 func (e EditInstructions) notCopied() string {
-	if e.KeepOutfit && e.Wardrobe == "" {
+	if e.castStyle != "" || e.KeepOutfit && e.Wardrobe == "" {
 		return "被替换人物的长相"
 	}
 	return "被替换人物的长相和服装"

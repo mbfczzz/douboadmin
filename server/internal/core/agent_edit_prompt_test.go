@@ -82,7 +82,7 @@ func TestAgentOutfitAcrossModes(t *testing.T) {
 		}
 		keep := containsAny(q, "只换脸", "保留原片服装")
 		for _, text := range []string{result.Prompt, result.EditPrompt} {
-			if strings.Count(text, PersonTimeline) != 1 || !strings.Contains(text, ShotOrder) || strings.Contains(text, "保留原片服装") != keep || strings.Contains(text, "不能穿原片服装") == keep || strings.Contains(text, "只替换面部") || !strings.Contains(text, "将@视频1中的女主替换为@图片1中的人物") || strings.Contains(text, "保留原片身形") != strings.Contains(q, "只换脸") {
+			if strings.Count(text, PersonTimeline) != 1 || !strings.Contains(text, ShotOrder) || strings.Contains(text, "保留原片服装") != keep || strings.Contains(text, "不能穿原片服装") == keep || strings.Contains(text, "只替换面部") || !strings.Contains(text, "将@视频1中的女主主体替换为@图片1中的人物") || strings.Contains(text, "保留原片身形") != strings.Contains(q, "只换脸") {
 				t.Fatal(q, text)
 			}
 		}
@@ -93,7 +93,7 @@ func TestWholePersonOverridesOldFaceNotes(t *testing.T) {
 	plan := facePlan{EditVideo: "@视频1", Prompt: "编辑@视频1。女主换成@图片1。", EditNotes: "只换脸，保留原发型、身形和服装。背景改为海边。"}
 	ref := faceReplacement{Faces: []faceReference{{Role: "女主", Image: "@图片1"}}}
 	got, err := agentIdentityInstructions(plan, ref, "整个人都根据参考图片来，人也是脸也是，衣服也是", false).renderAgent(plan)
-	if err != nil || !strings.Contains(got, "将@视频1中的女主替换为@图片1中的人物") || !strings.Contains(got, "不能穿原片服装") || !strings.Contains(got, "背景改为海边") || containsAny(got, "保留原片服装", "保留原片发型", "只换脸") {
+	if err != nil || !strings.Contains(got, "将@视频1中的女主主体替换为@图片1中的人物") || !strings.Contains(got, "不能穿原片服装") || !strings.Contains(got, "背景改为海边") || containsAny(got, "保留原片服装", "保留原片发型", "只换脸") {
 		t.Fatal(got, err)
 	}
 }
@@ -115,7 +115,7 @@ func TestWholePersonRequestAndOldPrompt(t *testing.T) {
 		if len(m) < 3 || json.Unmarshal([]byte(m[2]), &result) != nil {
 			t.Fatal(got)
 		}
-		if !strings.Contains(result.EditPrompt, "将@视频1中的女主替换为@图片1中的人物") || !strings.Contains(result.EditPrompt, "不能穿原片服装") || containsAny(result.EditPrompt, "保留原片服装", "保留原片发型") {
+		if !strings.Contains(result.EditPrompt, "将@视频1中的女主主体替换为@图片1中的人物") || !strings.Contains(result.EditPrompt, "不能穿原片服装") || containsAny(result.EditPrompt, "保留原片服装", "保留原片发型") {
 			t.Fatal(result.EditPrompt)
 		}
 		if containsAny(result.Prompt, "【声音】", "保留原发型") {

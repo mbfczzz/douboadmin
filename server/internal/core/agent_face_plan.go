@@ -86,7 +86,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		if !face && hasVideo && containsFaceDirective(plan.Prompt) {
 			return "当前支持人物主体替换，不能单独编辑面部。请确认要替换的角色和人物图，我会把保留的造型写进方案。"
 		}
-		if !face && needsBinding {
+		if !face && (needsBinding || hasVideo && checkPortraitLists(currentAssignments(directions), nil) != "") {
 			return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会重写方案。"
 		}
 		// Even a plain video plan may have dropped the user's no-subtitle
@@ -111,8 +111,9 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
 			}
 		}
-		for _, actor := range ref.Faces {
-			if err := checkPortraitScope(directions, actor.Role, len(ref.Faces)); err != nil {
+		for i := range ref.Faces {
+			ref.Faces[i].Role = portraitRole(ref.Faces[i].Role)
+			if err := checkPortraitScope(directions, ref.Faces[i].Role, len(ref.Faces)); err != nil {
 				return err.Error()
 			}
 		}
@@ -150,7 +151,11 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			plan.EditVideo = "@" + source
 			if binding != "" {
-				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles)
+				var prior string
+				if len(ref.Faces) > 1 && m.follows(unmarked(question)) && m.Active().Kind == "video" {
+					prior = m.Active().Prompt
+				}
+				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles, prior)
 				// Shot transcripts alone do not request spoken lines in a remake.
 				if !wantsPersonDialogue(unmarked(question), plan) {
 					instructions.Dialogue = ""
@@ -169,7 +174,10 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			for strings.HasPrefix(prompt, binding+"\n") {
 				prompt = strings.TrimPrefix(prompt, binding+"\n")
 			}
-			if strings.HasPrefix(prompt, storySubjectLead) || containsFaceDirective(prompt) {
+			if strings.HasPrefix(prompt, legacyStorySubjectLead) {
+				prompt = trimLegacyStoryBinding(prompt, ref.Faces)
+			}
+			if strings.HasPrefix(prompt, legacyStorySubjectLead) || len(renderedPortraits(prompt)) > 0 || containsFaceDirective(prompt) {
 				return "这版文字分镜与当前主体替换要求冲突，请按选中的角色和人物图重新整理。"
 			}
 			prompt = binding + "\n" + prompt
@@ -240,7 +248,8 @@ func reportedFaceMiss(question string) bool {
 	return false
 }
 
-const storySubjectLead = subjectPriority + "按对应人物图替换角色。" + FaceReplacementPriority + "【人脸参考】"
+const legacyStorySubjectLead = legacySubjectPriority + "按对应人物图替换角色。" + FaceReplacementPriority + "【人脸参考】"
+const storyFaceRule = "【人脸参考】各被替换角色每次出镜时的脸型、五官和面部轮廓均以对应人物图为准，侧脸和表情变化时保持一致。"
 
 func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, retry bool) (string, string) {
 	const missing = "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图，再让我按分镜重写。"
@@ -249,7 +258,7 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 	}
 	roles := map[string]bool{}
 	owners := PortraitOwners{}
-	bindings := make([]string, 0, len(ref.Faces))
+	var cast EditInstructions
 	for _, face := range ref.Faces {
 		role, image := strings.TrimSpace(face.Role), strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 		if role == "" || strings.ContainsAny(role, "@\r\n") || len(videoMentions(role)) > 0 || roles[role] || !strings.HasPrefix(image, "图片") || !have[image] {
@@ -259,9 +268,9 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 		if err := owners.Bind(role, image); err != nil {
 			return "", err.Error()
 		}
-		bindings = append(bindings, role+"在每次出镜时的脸型、五官和面部轮廓均以@"+image+"为准，侧脸和表情变化时保持一致。")
+		cast.AddPerson(role, image)
 	}
-	prefix := storySubjectLead + strings.Join(bindings, "")
+	prefix := cast.subjectLine("", subjectPriority) + storyFaceRule
 	switch ref.VideoMode {
 	case "storyboard":
 		if len(videoMentions(plan.Prompt+"\n"+shotText(plan))) > 0 {

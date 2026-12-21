@@ -28,8 +28,37 @@ func TestAgentDuplicatePortraitFilesCannotProduceCards(t *testing.T) {
 			if planBlock.MatchString(got) || !strings.Contains(got, "「女主」和「男主」使用了同一张人物图") {
 				t.Fatal(got)
 			}
-		} else if !planBlock.MatchString(got) || !strings.Contains(got, "女主替换为@图片2") || !strings.Contains(got, "男主替换为@图片1") {
+		} else if !planBlock.MatchString(got) || !strings.Contains(got, "女主主体替换为@图片2") || !strings.Contains(got, "男主主体替换为@图片1") {
 			t.Fatal(got)
+		}
+	}
+}
+
+// On a follow-up the model may return only a short scene description.
+// Exercise the project checkpoint as well as both rendered prompt modes.
+func TestProjectCastAppearanceAcrossTurns(t *testing.T) {
+	s := story(t)
+	ctx := t.Context()
+	job := s.turn("复刻@视频2，女主换成@图片2，男主换成@图片1，女主保留原片服装，男主保留原片发型", "source", "actor", "oldpic")
+	card := func(a, b string) string {
+		return "```plan\n" + `{"kind":"video","prompt":"参考@视频2。","faceReplacement":{"videoMode":"motion","faces":[` + a + "," + b + `]}}` + "\n```"
+	}
+	const woman = `{"role":"女主","image":"@图片2"}`
+	const man = `{"role":"男主","image":"@图片1"}`
+	reply := markedPlan(ctx, s, job, card(woman, man))
+	for _, tc := range []struct {
+		request      string
+		hairMentions int
+	}{
+		{"继续，时长改成8秒", 2},
+		{"继续，男主发型按图", 0},
+		{"时长改成9秒", 0},
+	} {
+		s.save(job, reply)
+		job = s.turn(tc.request)
+		reply = markedPlan(ctx, s, job, card(man, woman))
+		if strings.Count(reply, "女主保留原片服装") != 2 || strings.Count(reply, "男主保留原片发型") != tc.hairMentions {
+			t.Fatal(tc.request, reply)
 		}
 	}
 }

@@ -11,11 +11,14 @@ import (
 // Both entry points must agree on the target without repeating the photo
 // reference. Keep the mode header and final caption toggle client-readable.
 func TestPersonPriorityAcrossAgentAndRemake(t *testing.T) {
-	const priority = "【主体替换·最高优先级】"
+	const priority = "【主体】"
 	for _, tc := range []struct{ role, request, instruction string }{
 		{"主体", "", "将@视频1中的主体替换为@图片1中的人物。"},
-		{"女主", "保留原片服装", "将@视频1中的女主替换为@图片1中的人物。"},
-		{"女主", "只换脸，衣服不换", "将@视频1中的女主替换为@图片1中的人物。"},
+		{"女主", "", "将@视频1中的女主主体替换为@图片1中的人物。"},
+		{"女主主体", "", "将@视频1中的女主主体替换为@图片1中的人物。"},
+		{"男主", "", "将@视频1中的男主主体替换为@图片1中的人物。"},
+		{"女主", "保留原片服装", "将@视频1中的女主主体替换为@图片1中的人物。"},
+		{"女主", "只换脸，衣服不换", "将@视频1中的女主主体替换为@图片1中的人物。"},
 	} {
 		b := &vision.Breakdown{Subjects: []vision.Subject{{Name: tc.role, Kind: "person"}}}
 		swaps := []Swap{{Name: tc.role, Picture: 1}}
@@ -75,7 +78,7 @@ func TestPersonPriorityFallbackAndUnrelatedProduct(t *testing.T) {
 					}
 					continue
 				}
-				if !strings.Contains(text, "主体替换") || !strings.Contains(text, "女主替换为@图片1中的人物") || !strings.Contains(text, core.FaceReplacementPriority) {
+				if !strings.Contains(text, "【主体】将@视频1中的女主主体替换为@图片1中的人物。人脸必须优先替换，不能只换衣服。") {
 					t.Fatal(text)
 				}
 			}
@@ -94,7 +97,7 @@ func TestPersonPriorityRejectsContradictorySwapSelection(t *testing.T) {
 			t.Error("unexpected person remake", q)
 		}
 	}
-	if text, err := EditPromptFor(b, 1, 2000, person, "女主换成图片1，男主不换脸"); err != nil || !strings.Contains(text, "女主替换为@图片1") {
+	if text, err := EditPromptFor(b, 1, 2000, person, "女主换成图片1，男主不换脸"); err != nil || !strings.Contains(text, "女主主体替换为@图片1") {
 		t.Error(text, err)
 	}
 	if text, err := EditPromptFor(b, 1, 2000, []Swap{{Name: "手提包", Picture: 1}}, "只换商品，不换人"); err != nil || strings.Contains(text, "人脸必须优先替换") {

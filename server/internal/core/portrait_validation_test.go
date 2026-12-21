@@ -38,8 +38,8 @@ func TestPortraitAliasAndManualDraftValidation(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, modified := range []string{
-				strings.Replace(p, "男主替换为", "女主角替换为", 1),
-				strings.Replace(p, "男主替换为", "女主替换为", 1),
+				strings.Replace(p, "男主主体替换为", "女主角主体替换为", 1),
+				strings.Replace(p, "男主主体替换为", "女主主体替换为", 1),
 				strings.ReplaceAll(strings.Replace(p, FaceReplacementPriority, "", 1), "@图片2", "@图片1"),
 				strings.ReplaceAll(strings.Replace(p, FaceReplacementPriority, "优先保证人脸一致。", 1), "@图片2", "@图片1"),
 			} {

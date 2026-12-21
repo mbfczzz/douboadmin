@@ -51,7 +51,7 @@ func TestRemakeLegacyPersonScopeMatchesTheSelectedPhoto(t *testing.T) {
 				t.Fatal(w.Code, w.Body.String())
 			}
 			p := result.Prompt
-			if !strings.Contains(p, "将@视频1中的"+tc.role+"替换为@图片1中的人物") || strings.Contains(p, "只替换面部") || strings.Contains(p, "保留原片身形") != tc.face || strings.Contains(p, "不能穿原片服装") == tc.face || result.Noted != (tc.note != "") || strings.Contains(p, "海边") || strings.Contains(p, "@图片3") || strings.Count(p, "@图片1") != 1 {
+			if !strings.Contains(p, "将@视频1中的"+tc.role+"主体替换为@图片1中的人物") || strings.Contains(p, "只替换面部") || strings.Contains(p, "保留原片身形") != tc.face || strings.Contains(p, "不能穿原片服装") == tc.face || result.Noted != (tc.note != "") || strings.Contains(p, "海边") || strings.Contains(p, "@图片3") || strings.Count(p, "@图片1") != 1 {
 				t.Error(edit, tc, p)
 			}
 		}

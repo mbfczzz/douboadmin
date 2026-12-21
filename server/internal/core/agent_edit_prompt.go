@@ -6,7 +6,7 @@ import (
 )
 
 // Construct both drafts from the same verified assignments and explicit changes.
-func agentIdentityInstructions(plan facePlan, ref faceReplacement, question string, noSubs bool) EditInstructions {
+func agentIdentityInstructions(plan facePlan, ref faceReplacement, question string, noSubs bool, prior ...string) EditInstructions {
 	e := EditInstructions{Source: plan.EditVideo}
 	images := []string{}
 	for _, face := range ref.Faces {
@@ -31,16 +31,27 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	}
 	e.setAppearance(question, appearanceNotes, keepLook)
 	if !newTarget && !keepLook && !containsAny(question, "造型", "范围") {
-		previous := e
-		previous.restorePersonScope(plan.Prompt)
+		previous := EditInstructions{Source: e.Source, people: e.people}
+		draft := plan.Prompt
+		if len(prior) > 0 && len(renderedPortraits(draft)) == 0 && len(renderedPortraits(prior[0])) > 0 {
+			draft = prior[0]
+		}
+		previous.restorePersonScope(draft)
+		if previous.castStyle != "" {
+			if revisesAppearance(question) {
+				e.castStyle = previous.castAppearance(question)
+			} else if e.castStyle == "" {
+				e.castStyle = previous.castStyle
+			}
+		}
 		if !containsAny(question, "身形", "身材", "体型") {
-			e.KeepBody = previous.KeepBody
+			e.KeepBody = e.KeepBody || previous.KeepBody
 		}
 		if !containsAny(question, "衣", "穿", "服装", "外套", "着装", "装扮") {
-			e.KeepOutfit = previous.KeepOutfit
+			e.KeepOutfit = e.KeepOutfit || previous.KeepOutfit
 		}
 		if !containsAny(question, "发型", "头发") {
-			e.KeepHair = previous.KeepHair
+			e.KeepHair = e.KeepHair || previous.KeepHair
 		}
 	}
 	// Don't copy an appearance description or a scene-by-scene reconstruction.
@@ -105,8 +116,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 			if tail := untagged(row); tail != row {
 				if strings.HasPrefix(row, "【声音】") {
 					tail = withoutSpeech(tail)
-				} else if strings.HasPrefix(row, "【修改】") && strings.Contains(plan.Prompt, "\n"+subjectPriority) {
+				} else if strings.HasPrefix(row, "【修改】") && containsAny(plan.Prompt, "\n"+subjectPriority+"将", "\n"+legacySubjectPriority) {
 					// Our default audio is regenerated, not a new sound request.
+					_, tail = splitCastStyle(tail)
 					tail = strings.Replace(tail, RemakeOriginalAudio, "", 1)
 				}
 				notes = append(notes, clauses(tail)...)

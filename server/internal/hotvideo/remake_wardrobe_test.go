@@ -39,7 +39,7 @@ func TestRemakeClothingOnlyForReplacedWearer(t *testing.T) {
 	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "女主", Kind: "person"}, {Name: "红色大衣", Kind: "product"}},
 		Shots: []vision.Shot{{Start: 0, End: 6, Action: "【女主】穿着第一套【红色大衣】，男主展示【红色大衣】", Speech: "红色大衣"}}}
 	got := RemakePrompt(b, Original{}, 6, 2000, 1, []Swap{{Name: "女主", Picture: 1}})
-	if !strings.Contains(got, "女主替换为@图片1") || strings.Contains(got, "红色大衣") || strings.Contains(got, "分镜") {
+	if !strings.Contains(got, "女主主体替换为@图片1") || strings.Contains(got, "红色大衣") || strings.Contains(got, "分镜") {
 		t.Fatal(got)
 	}
 }

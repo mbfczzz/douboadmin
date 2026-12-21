@@ -79,7 +79,7 @@ const roleName = `(女主角|男主角|男主|女主|主角|主体|背景音乐|
 const sourceName = `@((?:图片|视频|音频)[0-9]+)`
 
 var (
-	roleFirst    = regexp.MustCompile(roleName + `(?:的?(?:外观|形象|长相|造型))?(?:只|仅)?(?:用|使用|选用|来自|参考|采用|换成|改为|改用|替换为|替换成|是|以|[:：])` + sourceName)
+	roleFirst    = regexp.MustCompile(roleName + `(?:主体)?(?:的?(?:外观|形象|长相|造型))?(?:只|仅)?(?:用|使用|选用|来自|参考|采用|换成|改为|改用|替换为|替换成|是|以|[:：])` + sourceName)
 	fileFirst    = regexp.MustCompile(sourceName + `(?:用作|用于|作为|作|当作|做|是|就是|对应|为|[:：])` + roleName)
 	borrowObject = regexp.MustCompile(`^(?:中|里)?的(服装|外套|衣服|裙子|穿搭|风衣|大衣|衬衫|上衣|裤子|鞋子|配饰|商品|产品|背景|动作|运镜|音色)`)
 )

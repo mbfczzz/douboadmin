@@ -17,6 +17,19 @@ var changeOutfit = regexp.MustCompile(`(?:` + dropOriginal + `|` + plusFace + `)
 const keepLookHint = "保留原片发型，保留原片身形，保留原片服装"
 
 func (e *EditInstructions) setAppearance(q, notes string, keepLook bool) {
+	if len(e.people) > 1 {
+		e.castStyle = e.castAppearance(q)
+		if e.castStyle == "" && !revisesAppearance(q) && !keepLook {
+			e.castStyle = e.castAppearance(notes)
+		}
+		if e.castStyle != "" {
+			return
+		}
+	}
+	e.setSharedAppearance(q, notes, keepLook)
+}
+
+func (e *EditInstructions) setSharedAppearance(q, notes string, keepLook bool) {
 	e.KeepHair = e.KeepHair || keepSourceHair(q, notes)
 	e.KeepOutfit = e.KeepOutfit || keepSourceOutfit(q, notes)
 	e.KeepBody = !changeBuild.MatchString(q) && (e.KeepBody || containsAny(q, "保留原片身形", "保留原片体型", "身形不变", "体型不变"))
@@ -129,7 +142,7 @@ func (e EditInstructions) separateKept(text string) (string, []string) {
 	var kept, rest []string
 	for _, part := range splitOutsideQuotes(text, subjectSeparators) {
 		part = strings.TrimSpace(part)
-		if keptNote(part) && !faceOnlyRequest(part) && e.namesOtherActor(part) {
+		if !faceOnlyRequest(part) && (keptNote(part) && e.namesOtherActor(part) || e.unselectedActorStyle(part)) {
 			kept = append(kept, part)
 		} else {
 			rest = append(rest, part)

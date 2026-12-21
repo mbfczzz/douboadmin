@@ -17,7 +17,7 @@ func conflictingActor(text, role, image string) bool {
 		return true
 	}
 	reverse := regexp.MustCompile(`(?:用|拿)@?(图片[0-9]+)(?:[中里]?的(?:人物|人脸|脸|五官))?(?:替换|换掉)(?:(?:@?视频[0-9]*|原片)[中里内]的?)?【?` +
-		regexp.QuoteMeta(role) + `】?(?:的?(?:脸部|人脸|面部|五官|脸))?(?:[，,。；;！!？?、]|$)`)
+		regexp.QuoteMeta(role) + `】?(?:主体)?(?:的?(?:脸部|人脸|面部|五官|脸))?(?:[，,。；;！!？?、]|$)`)
 	for _, m := range reverse.FindAllStringSubmatch(text, -1) {
 		if m[1] != image {
 			return true
@@ -36,6 +36,9 @@ func checkMotionBindings(question string, plan facePlan, ref faceReplacement) st
 			selected = append(selected, strings.TrimPrefix(strings.TrimSpace(face.Image), "@"))
 		}
 		question = resolveChoices(question, selected)
+	}
+	if issue := checkPortraitLists(question, ref.Faces); issue != "" {
+		return issue
 	}
 	var parts []string
 	for _, text := range []string{question, plan.Prompt} {

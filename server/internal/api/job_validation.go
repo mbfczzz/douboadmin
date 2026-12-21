@@ -91,7 +91,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	original := in.Prompt
 	core.PrepareVideoPrompt(in)
 	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {
-		if in.Prompt != original {
+		if in.Prompt != original && strings.HasPrefix(in.Prompt, "【画面文字限制】") {
 			return fmt.Errorf("添加无字幕约束后超过此模型的 %d 字上限，请精简提示词", limit)
 		}
 		return fmt.Errorf("此模型的提示词最多 %d 字", limit)
@@ -166,7 +166,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		}
 	}
 	if in.Kind == "video" {
-		if err := core.CheckReplacementPhotos(in.Prompt, pictureKeys); err != nil {
+		// Check the selected roles against the user's unabridged note, before
+		// legacy wording is folded into the appearance instructions.
+		if err := core.CheckReplacementPhotos(original, pictureKeys); err != nil {
 			return err
 		}
 	}

@@ -18,7 +18,7 @@ func TestSubjectExclusionIsScopedToOtherActor(t *testing.T) {
 		for _, input := range []EditInstructions{e, agent} {
 			for _, mode := range []bool{true, false} {
 				p, err := input.PersonPrompt(mode, 2000)
-				if err != nil || !strings.Contains(p, "女主替换为@图片1中的人物") || !strings.Contains(p, "保留原片服装") || !strings.Contains(p, "男主") || strings.Contains(p, "不能出现@视频1中的原人物") {
+				if err != nil || !strings.Contains(p, "女主主体替换为@图片1中的人物") || !strings.Contains(p, "保留原片服装") || !strings.Contains(p, "男主") || strings.Contains(p, "不能出现@视频1中的原人物") {
 					t.Errorf("%s: %+v", q, input)
 				}
 			}
@@ -86,7 +86,7 @@ func TestSubjectImportsOnlyMatchingOldStyling(t *testing.T) {
 		}
 		for _, mode := range []bool{false, true} {
 			got, err := e.PersonPrompt(mode, 2000)
-			if err != nil || !strings.Contains(got, "将@视频1中的女主替换为@图片1中的人物") || containsAny(got, "只替换面部", "的面部以@图片") {
+			if err != nil || !strings.Contains(got, "将@视频1中的女主主体替换为@图片1中的人物") || containsAny(got, "只替换面部", "的面部以@图片") {
 				t.Fatal(got, err)
 			}
 		}

@@ -12,7 +12,7 @@ const videoPerson = `(?:女主角?|男主角?|女生|男生|主人公|主角|人
 var (
 	wholeFromPicture = regexp.MustCompile(`(?:整个人(?:物)?|整个角色|全身)(?:都|全部|完全|必须)*(?:按|按照|根据|跟随|参考|以|换成|替换为|替换成)(?:我上传的|上传的|这张|对应的|参考)*[@＠]?(?:图片|图像|照片|图[0-9一二三])`)
 	personAsObject   = regexp.MustCompile(`(?:更换|替换|换)掉?(?:一个|一位|两个|两位)?(?:原视频|视频|原片)?(?:里|中|里面|中的|里的)?(?:的)?(?:原来|原本|原)?(?:的)?(?:` + videoPerson + `|个人)`)
-	personAsSubject  = regexp.MustCompile(videoPerson + `(?:全都|全部|都|也|直接)?(?:替换成|替换为|换成|换为|改成|换掉|替换一下)`)
+	personAsSubject  = regexp.MustCompile(videoPerson + `(?:主体)?(?:全都|全部|都|也|直接)?(?:替换成|替换为|换成|换为|改成|换掉|替换一下)`)
 )
 
 // AgentFaceIntent recognizes clear first requests for a new person. It also
@@ -85,7 +85,10 @@ func keepOriginalPerson(directions, target string) bool {
 	target = leadRole.Replace(strings.Trim(target, "【】 "))
 	for _, part := range splitOutsideQuotes(directions, subjectSeparators) {
 		part = leadRole.Replace(strings.Join(strings.Fields(part), ""))
-		if target != "" && strings.Contains(part, "、") && !containsAny(part, "的衣", "服装", "发型", "声音", "动作", "台词") {
+		if target != "" && target != "主体" {
+			part = strings.ReplaceAll(part, target+"主体", target)
+		}
+		if target != "" && castSplit.MatchString(part) && !containsAny(part, "的衣", "服装", "发型", "声音", "动作", "台词") {
 			if names, _ := keptActors(part); slices.Contains(names, target) {
 				return true
 			}

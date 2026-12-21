@@ -28,9 +28,10 @@ func canonicalFiles(text string) string {
 
 var (
 	namedCommand = regexp.MustCompile(`(?:用|参考|采用|沿用|编辑|保留|剪辑|换成|换为|改为|引用|复刻|按照|根据)$`)
-	omitNamed    = regexp.MustCompile(`(?:(?:不|别|无需|不要|不用)(?:再)?(?:用|采用|使用|参考|保留|带|引用|加)?|去掉|移除|删除|取消)$`)
-	imageUse     = regexp.MustCompile(`(?:^|请|帮我|[，。；,：\s])(?:用|参考|使用|根据|按照|沿用)(?:我上传的|上传的)?(?:这张图|这张照片|这只猫|这张人像|这张脸|这张相片|这张参考图|这张商品图)`)
-	joinedFile   = regexp.MustCompile(`^(?:和|与|及|以及|、|\+|配|或|或者)$`)
+	// “分别用” introduces an ordered list, while “别用” excludes a file.
+	omitNamed  = regexp.MustCompile(`(?:(?:不|(?:^|[^分])别|无需|不要|不用)(?:再)?(?:用|采用|使用|参考|保留|带|引用|加)?|去掉|移除|删除|取消)$`)
+	imageUse   = regexp.MustCompile(`(?:^|请|帮我|[，。；,：\s])(?:用|参考|使用|根据|按照|沿用)(?:我上传的|上传的)?(?:这张图|这张照片|这只猫|这张人像|这张脸|这张相片|这张参考图|这张商品图)`)
+	joinedFile = regexp.MustCompile(`^(?:和|与|及|以及|、|\+|配|或|或者)$`)
 )
 
 // Keep exclusions and the source being replaced out of edit source selection.

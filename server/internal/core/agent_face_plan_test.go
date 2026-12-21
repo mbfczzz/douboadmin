@@ -18,7 +18,7 @@ func TestPrepareAgentVideoPlanBindsFaces(t *testing.T) {
 	}
 	valid := makeReply("storyboard", "@图片2", "@图片1的猫陪着女主。背景音乐用@音频1。", "女主在餐桌旁笑", "图片1")
 	got := PrepareAgentVideoPlan(valid, "只换了衣服，脸没换", have)
-	if !strings.Contains(got, "【人脸参考】女主在每次出镜时的脸型、五官和面部轮廓均以@图片2为准") || !strings.Contains(got, "@图片1的猫") || !strings.Contains(got, "@音频1") {
+	if !strings.Contains(got, "【主体】将女主主体替换为@图片2中的人物。"+FaceReplacementPriority+storyFaceRule) || !strings.Contains(got, "@图片1的猫") || !strings.Contains(got, "@音频1") {
 		t.Fatal(got)
 	}
 	for _, tc := range []struct{ mode, picture, prompt, scene, shotAsset, question, want string }{
@@ -37,7 +37,7 @@ func TestPrepareAgentVideoPlanBindsFaces(t *testing.T) {
 	}
 	motion := PrepareAgentVideoPlan(makeReply("motion", "图片2", "用@图片2替换女主的脸，保留原片发型和衣服", "女主转头", ""), "脸没换，还是用原片复刻，把女主换成图片2", have)
 	if !strings.Contains(motion, "可能仍带有原人物") || !strings.Contains(motion, `"prompt":"参考@视频1的镜头顺序`) ||
-		!strings.Contains(motion, "女主替换为@图片2") || strings.Contains(motion, "保留原片发型和衣服") || !strings.Contains(motion, "不能穿原片服装") {
+		!strings.Contains(motion, "女主主体替换为@图片2") || strings.Contains(motion, "保留原片发型和衣服") || !strings.Contains(motion, "不能穿原片服装") {
 		t.Fatal(motion)
 	}
 }

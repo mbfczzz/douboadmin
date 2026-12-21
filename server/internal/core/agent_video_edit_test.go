@@ -105,7 +105,7 @@ func TestAgentFaceMissKeepsTheStoryboard(t *testing.T) {
 	have := map[string]bool{"视频1": true, "图片2": true}
 	plan := "```plan\n" + `{"kind":"video","prompt":"0-3秒：女主在客厅转身。","faceReplacement":{"videoMode":"storyboard","faces":[{"role":"女主","image":"@图片2"}]}}` + "\n```"
 	got := PrepareAgentVideoPlan(plan, "脸没换，把女主换成图片2", have)
-	if !strings.Contains(got, "```plan") || !strings.Contains(got, "【人脸参考】女主") || strings.Contains(got, "编辑@视频1") {
+	if !strings.Contains(got, "```plan") || !strings.Contains(got, "【主体】将女主主体替换为@图片2中的人物。") || !strings.Contains(got, storyFaceRule) || strings.Contains(got, "编辑@视频1") {
 		t.Fatal(got)
 	}
 }

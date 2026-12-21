@@ -18,6 +18,7 @@ type EditInstructions struct {
 	Source                         string
 	Changes                        []string
 	people                         []faceReference
+	castStyle                      string // role-specific exceptions to the photo styling
 	Product                        bool
 	Wardrobe                       string
 	KeepHair, KeepOutfit, KeepBody bool

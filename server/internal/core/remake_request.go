@@ -137,8 +137,15 @@ const remakeNoteMarker = "\n用户补充要求（优先）："
 
 func normalizeSubjectNote(prompt string) string {
 	base, note, ok := strings.Cut(prompt, remakeNoteMarker)
-	if !ok || !containsAny(base, subjectPriority, shortPriority) ||
-		!strings.Contains(base, FaceReplacementPriority) || !strings.Contains(base, "保留原片身形。") {
+	if !ok || !strings.Contains(base, FaceReplacementPriority) {
+		return prompt
+	}
+	faces := renderedPortraits(base)
+	if len(faces) > 1 {
+		base = applyAppendedCastStyle(base, note, faces)
+		prompt = base + remakeNoteMarker + note
+	}
+	if len(faces) == 0 || !strings.Contains(base, "保留原片身形。") && !strings.Contains(base, castStyleStart) {
 		return prompt
 	}
 	// Don't normalize a command inside unquoted narration or dialogue.
@@ -155,13 +162,23 @@ func normalizeSubjectNote(prompt string) string {
 		}
 		part := note[pos[0]:pos[1]]
 		words := strings.TrimSpace(part)
-		if name := reviewRole.FindString(words); name != "" && strings.HasPrefix(words, name) && strings.Contains(base, name+"替换为@图片") {
-			words = strings.TrimSpace(strings.TrimPrefix(words, name))
+		var actor string
+		for _, face := range faces {
+			if strings.HasPrefix(words, face.Role) && len(face.Role) > len(actor) {
+				actor = face.Role
+			}
 		}
+		if len(faces) > 1 && actor == "" {
+			continue
+		}
+		words = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(words, actor), "主体"))
 		if strings.ContainsAny(words, "@＠") || !legacyFaceClause.MatchString(words) {
 			continue
 		}
 		out.WriteString(note[start:pos[0]])
+		if len(faces) > 1 {
+			out.WriteString(actor)
+		}
 		out.WriteString("换主体")
 		start = pos[1]
 	}

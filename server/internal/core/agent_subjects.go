@@ -46,6 +46,9 @@ func checkSelectedSubjects(selected [][]string, question string, plan facePlan, 
 	parts := strings.FieldsFunc(plan.Prompt, func(r rune) bool { return strings.ContainsRune("。；;！!？?\n", r) })
 	for _, match := range selected {
 		kind, name, picture := match[1], match[2], match[3]
+		if kind == "人物" {
+			name = portraitRole(name)
+		}
 		if !have[picture] {
 			return "替换图已不在项目中，请重新选择图片。"
 		}
@@ -85,7 +88,7 @@ func pictureRefs(text string) []string {
 // assignment in the description sent to the video model.
 func conflictingPicture(prompt, name, want string) bool {
 	role := regexp.QuoteMeta(name)
-	assign := regexp.MustCompile(role + `】?(?:的)?(?:脸部|人脸|面部|五官|脸)?(?:也)?(?:替换为|替换成|换成|换为|改为|改成|使用|采用|用|以|参考|[:：→])@?(图片[0-9]+)`)
+	assign := regexp.MustCompile(role + `】?(?:主体)?(?:的)?(?:脸部|人脸|面部|五官|脸)?(?:也)?(?:替换为|替换成|换成|换为|改为|改成|使用|采用|用|以|参考|[:：→])@?(图片[0-9]+)`)
 	compact := strings.Join(strings.Fields(prompt), "")
 	for _, m := range assign.FindAllStringSubmatch(compact, -1) {
 		if m[1] != want {

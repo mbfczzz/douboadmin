@@ -33,7 +33,7 @@ func TestProductionPersonCases(t *testing.T) {
 						t.Fatal(tc.question, required, text)
 					}
 				}
-				if !strings.Contains(text, subjectPriority+"将@视频1中的短发西装女替换为@图片1中的人物。"+FaceReplacementPriority) || containsAny(text, "只换脸", "只替换面部", "的面部以@") {
+				if !strings.Contains(text, subjectPriority+"将@视频1中的短发西装女主体替换为@图片1中的人物。"+FaceReplacementPriority) || containsAny(text, "只换脸", "只替换面部", "的面部以@") {
 					t.Fatal(tc.question, text)
 				}
 				if containsAny(text, tc.avoid...) {
@@ -81,7 +81,7 @@ func TestPersonSwapCrossingAndReentry(t *testing.T) {
 			if err != nil || utf8.RuneCountInString(got) > limit {
 				t.Fatal(got, err)
 			}
-			for _, want := range []string{"白西装女士替换为@图片6", "深蓝西装女士替换为@图片5", "服务员保持原样", "不得串脸"} {
+			for _, want := range []string{"白西装女士主体替换为@图片6", "深蓝西装女士主体替换为@图片5", "服务员保持原样", "不得串脸"} {
 				if strings.Count(got, want) != 1 {
 					t.Fatal(want, got)
 				}

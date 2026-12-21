@@ -117,7 +117,7 @@ func TestAgentReviewNarrowsBothPersonPromptsWithEvidence(t *testing.T) {
 		t.Fatal(got)
 	}
 	got := run("动的只有五官")
-	for _, want := range []string{"将@视频1中的主播替换为@图片1中的人物", "保留原片身形", "保留原片发型", "保留原片服装", core.RemoveCaptionLine} {
+	for _, want := range []string{"将@视频1中的主播主体替换为@图片1中的人物", "保留原片身形", "保留原片发型", "保留原片服装", core.RemoveCaptionLine} {
 		if strings.Count(got, want) != 2 {
 			t.Fatal(want, got)
 		}

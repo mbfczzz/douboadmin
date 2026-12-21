@@ -91,7 +91,7 @@ func TestPortraitOnlyExplicitReassignmentRemovesOldKeep(t *testing.T) {
 	reply := PrepareAgentVideoPlan(card, "女主换成@图片1，男主也换成@图片2"+editMark, have)
 	ref, edit := personPlan(t, reply)
 	for _, text := range []string{ref, edit} {
-		if !strings.Contains(text, "男主替换为@图片2") || !strings.Contains(text, "店员保持原样") ||
+		if !strings.Contains(text, "男主主体替换为@图片2") || !strings.Contains(text, "店员保持原样") ||
 			containsAny(text, "男主、店员保持原样", "男主保持原样") {
 			t.Error(text)
 		}

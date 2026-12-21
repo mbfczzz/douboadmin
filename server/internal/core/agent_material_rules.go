@@ -29,12 +29,13 @@ const materialObject = `(?:参考素材|参考文件|素材|原视频|参考视�
 const materialItem = `(?:[@＠]\s*)?` + materialObject + `(?:\s*[0-9]+)?`
 
 var (
-	materialCommand = regexp.MustCompile(`(只用|只使用|仅用|仅使用|只参考|仅参考|只保留|不带|不引用|不再使用|不再引用|不再用|不要|不用|无需|不使用|去掉|移除|删除|取消|恢复|重新使用|继续使用|保留|引用|用|使用|编辑|别用|不加)(?:再|任何|全部|所有|引用|使用|之前的|原来的|上传的|添加|带上|的|\s)*(` + materialItem + `(?:\s*(?:和|与|、|及|以及|加|配|\+)\s*` + materialItem + `)*)`)
+	materialCommand = regexp.MustCompile(`(只用|只使用|仅用|仅使用|只参考|仅参考|只保留|不带|不引用|不再使用|不再引用|不再用|不要|不用|无需|不使用|去掉|移除|删除|取消|恢复|重新使用|继续使用|保留|引用|参考|用|使用|编辑|别用|不加)(?:再|任何|全部|所有|引用|使用|之前的|原来的|上传的|添加|带上|的|\s)*(` + materialItem + `(?:\s*(?:和|与|、|及|以及|加|配|\+)\s*` + materialItem + `)*)`)
 	materialNames   = regexp.MustCompile(materialObject)
 )
 
 func (m *MaterialUse) materialRules(q string) {
-	q = currentAssignments(q)
+	// Keep “分别用图片” positive in the material preference scan.
+	q = strings.ReplaceAll(currentAssignments(q), "分别", "各自")
 	// A request may select one picture and exclude a different picture.
 	// Count references by type so mentioning a picture cannot undo a video exclusion.
 	counts := map[string]int{}
@@ -133,6 +134,10 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 		}
 		if err := checkPortraitFiles(cast.Faces, pictureKeys); err != nil {
 			return err.Error()
+		}
+		// Here "第几张" has been resolved to this turn's project numbers.
+		if issue := checkPortraitLists(currentAssignments(in.Prompt), cast.Faces); issue != "" {
+			return issue
 		}
 	}
 	if ref := speechOnlyReference(p); ref != "" {

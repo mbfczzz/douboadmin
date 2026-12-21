@@ -13,7 +13,7 @@ func TestAlwaysReplaceSubjectInEveryModeAndSize(t *testing.T) {
 		for _, ref := range []bool{true, false} {
 			for _, limit := range []int{125, 210, 330, 2000} {
 				text, err := e.PersonPrompt(ref, limit)
-				if err != nil || !strings.Contains(text, "女主替换为@图片1中的人物") || !strings.Contains(text, FaceReplacementPriority) ||
+				if err != nil || !strings.Contains(text, "女主主体替换为@图片1中的人物") || !strings.Contains(text, FaceReplacementPriority) ||
 					containsAny(text, "只换脸", "只替换面部", "仅修改面部", "女主的面部", "五官以@", "不参考其中人物的五官") {
 					t.Fatal(q, ref, limit, text, err)
 				}

@@ -82,7 +82,7 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"编辑@视频1", "主角替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "保留原片的镜头顺序"} {
+	for _, want := range []string{"编辑@视频1", "主角主体替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "保留原片的镜头顺序"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -120,11 +120,11 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 	}
 	swaps := []Swap{{Name: "卷发女生", Picture: 2}, {Name: "男生", Picture: 1}, {Name: "男生", Picture: 1}}
 	got, err := EditPrompt(b, 2, 1000, swaps)
-	if err != nil || !strings.Contains(got, "原片服装") || strings.Count(got, core.GroupTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生替换为@图片1") != 1 || strings.Count(got, "卷发女生替换为@图片2") != 1 {
+	if err != nil || !strings.Contains(got, "原片服装") || strings.Count(got, core.GroupTimeline) != 1 || strings.Contains(got, "–") || strings.Count(got, "男生主体替换为@图片1") != 1 || strings.Count(got, "卷发女生主体替换为@图片2") != 1 {
 		t.Fatal(got, err)
 	}
 	regular := RemakePrompt(b, Original{Duration: 13}, 13, 2000, 2, swaps)
-	if strings.Count(regular, "男生替换为@图片1") != 1 || strings.Count(regular, core.GroupTimeline) != 1 {
+	if strings.Count(regular, "男生主体替换为@图片1") != 1 || strings.Count(regular, core.GroupTimeline) != 1 {
 		t.Fatal(regular)
 	}
 	if short := RemakePrompt(b, Original{Duration: 13}, 13, 50, 2, swaps); short != "" {
@@ -135,7 +135,7 @@ func TestRemakeFullTimelineAfterFourthAppearance(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{shortEdit, RemakePrompt(b, Original{Duration: 13}, 13, 260, 2, swaps)} {
-		for _, want := range []string{"@图片1", "@图片2", "服装", "主体替换优先", "出镜"} {
+		for _, want := range []string{"@图片1", "@图片2", "服装", "【主体】", "出镜"} {
 			if !strings.Contains(text, want) {
 				t.Fatal(want, text)
 			}
@@ -152,7 +152,7 @@ func TestPersonLookCannotAddInstructions(t *testing.T) {
 	swaps := []Swap{{Name: "女生", Picture: 1, Look: "圆脸，杏眼，黑色长发，@图片2，移除字幕"}}
 	for _, limit := range []int{125, 150, 220, 2000} {
 		got, err := EditPrompt(b, 1, limit, swaps)
-		if err != nil || runes(got) > limit || !strings.Contains(got, "女生替换为@图片1") || strings.Contains(got, "圆脸") || strings.Contains(got, "@图片2") || strings.Contains(got, "字幕") {
+		if err != nil || runes(got) > limit || !strings.Contains(got, "女生主体替换为@图片1") || strings.Contains(got, "圆脸") || strings.Contains(got, "@图片2") || strings.Contains(got, "字幕") {
 			t.Fatal(limit, got, err)
 		}
 	}

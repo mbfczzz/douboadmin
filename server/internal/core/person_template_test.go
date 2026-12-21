@@ -46,7 +46,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	ref, _ = f.PersonPrompt(true, 0)
 	edit, _ = f.PersonPrompt(false, 0)
 	if !strings.Contains(ref, "不参考其中被替换人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") ||
-		!strings.Contains(edit, "将@视频1中的女主替换为@图片2中的人物") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
+		!strings.Contains(edit, "将@视频1中的女主主体替换为@图片2中的人物") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
 		t.Fatal(ref, edit)
 	}
 }
@@ -67,7 +67,7 @@ func TestPersonTemplateCaptionsAndLimits(t *testing.T) {
 		t.Fatal(same)
 	}
 	short, err := e.PersonPrompt(true, room-1)
-	if err != nil || strings.Contains(short, "【") || !strings.HasPrefix(short, "参考@视频1的") || !strings.Contains(short, "女主替换为@图片1") || !strings.Contains(short, "台词：“你好”") {
+	if err != nil || strings.Contains(short, "【约束】") || !strings.Contains(short, "【主体】") || !strings.HasPrefix(short, "参考@视频1的") || !strings.Contains(short, "女主主体替换为@图片1") || !strings.Contains(short, "台词：“你好”") {
 		t.Fatal(short, err)
 	}
 }

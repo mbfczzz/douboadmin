@@ -52,7 +52,7 @@ func TestRemakePersonUsesPictureWithoutVisionCall(t *testing.T) {
 	}
 	edited := read([]string{"face"}, true)
 	for _, got := range []string{edited, read([]string{"face"}), read([]string{"theirs"}), read(nil)} {
-		if !strings.Contains(got, "女主替换为@图片1中的人物") || strings.Contains(got, "圆脸") || !strings.Contains(got, core.PersonTimeline) {
+		if !strings.Contains(got, "女主主体替换为@图片1中的人物") || strings.Contains(got, "圆脸") || !strings.Contains(got, core.PersonTimeline) {
 			t.Fatal(got)
 		}
 	}
@@ -74,7 +74,7 @@ func TestRemakePersonUsesPictureWithoutVisionCall(t *testing.T) {
 		if w := call(a, "POST", "/api/remake/prompt", one, "", body); w.Code != 200 {
 			t.Fatal(w.Code, w.Body.String())
 		}
-		if got := read([]string{"theirs"}, edit); !strings.Contains(got, "女主替换为@图片1") {
+		if got := read([]string{"theirs"}, edit); !strings.Contains(got, "女主主体替换为@图片1") {
 			t.Fatal(got)
 		}
 	}
