@@ -7,7 +7,7 @@ const branch = {
   name: "华东分公司",
   status: "active",
   role: "branch",
-  members: 4,
+  members: 0,
   codes: {
     member: code("ABCD2345"),
     s1: code("KMNP2345"),
@@ -50,6 +50,88 @@ test("a 分公司 switches between its three codes and sees what is below it", a
   assert.match(page.data.note, /直接归属当前服务商/);
   assert.equal(page.data.children[0].roleName, "一级服务商");
   assert.equal(page.data.children[0].date, "2026-11-10");
+});
+
+test("S2 direct members retry, paginate, deduplicate and refresh", async () => {
+  const h = harness(), page = h.page("provider");
+  const first = { id: "one", name: "小张", phone: "13900000024", date: "2026-12-01" };
+  let retry = false, total = 2;
+  h.api.request = async path => {
+    if (path === "/provider?children=paged") return { ...branch, role: "s2", members: total };
+    if (path === "/provider/members?page=1") return { items: [first], page: 1, total };
+    assert.equal(path, "/provider/members?page=2");
+    if (!retry) throw new Error("加载失败");
+    return { items: [first, { ...first, id: "two" }], page: 2, total };
+  };
+  await page.load();
+  assert.equal(page.data.members[0].phone, "13900000024");
+  await page.moreMembers();
+  assert.equal(page.data.memberPage, 1);
+  assert.equal(page.data.memberError, "加载失败");
+  retry = true;
+  await page.moreMembers();
+  assert.equal(page.data.members.length, 2);
+  assert.equal(page.data.memberError, "");
+  total = 0;
+  await page.load();
+  assert.equal(page.data.members.length, 0);
+});
+
+test("a late member page cannot replace a refreshed list", async () => {
+  const h = harness(), page = h.page("provider");
+  let release;
+  page.setData({ center: { ...branch, members: 1 } });
+  h.api.request = () => new Promise(resolve => { release = resolve; });
+  const pending = page.moreMembers();
+  h.api.request = async () => ({ ...branch, role: "s2" });
+  await page.load();
+  release({ items: [{ id: "stale" }], total: 1, page: 1 });
+  await pending;
+  assert.equal(page.data.members.length, 0);
+  assert.equal(page.data.center.members, 0);
+});
+
+test("membership changes during paging restart from the latest first page", async () => {
+  const h = harness(), page = h.page("provider");
+  let total = 2;
+  h.api.request = async path => {
+    if (path === "/provider?children=paged") return { ...branch, role: "s2", members: total };
+    if (path.endsWith("page=1")) return { items: [{ id: String(total) }], page: 1, total };
+    total = 1;
+    return { items: [], page: 2, total };
+  };
+  await page.load();
+  await page.moreMembers();
+  assert.equal(page.data.center.members, 1);
+  assert.equal(page.data.members.length, 1);
+  assert.equal(page.data.members[0].id, "1");
+  assert.equal(page.data.memberPage, 1);
+});
+
+test("member rows clear on a permission change and when leaving", async () => {
+  const page = harness().page("provider");
+  page.setData({ center: branch, members: [{ id: "one" }], memberPage: 1 });
+  page.onHide();
+  assert.equal(page.data.members.length, 0);
+  const h = harness(), other = h.page("provider");
+  other.setData({ center: { ...branch, members: 2 }, members: [{ id: "one" }], memberPage: 1 });
+  h.api.request = async () => { throw Object.assign(new Error("已停用"), { status: 403 }); };
+  await other.moreMembers();
+  assert.equal(other.data.members.length, 0);
+  assert.equal(other.data.memberPage, 0);
+  assert.equal(other.data.memberError, "已停用");
+});
+
+test("session expiry or switch clears previously visible phone numbers", async () => {
+  const h = harness(), page = h.page("provider");
+  for (const error of [new h.api.AuthCancelledError(), new h.api.SessionExpiredError()]) {
+    page.setData({ center: { ...branch, members: 2 }, members: [{ id: "one", phone: "13900000024" }], memberPage: 1 });
+    h.api.request = async () => { throw error; };
+    await page.moreMembers();
+    assert.equal(page.data.members.length, 0);
+    assert.equal(page.data.memberPage, 0);
+    assert.equal(page.data.memberLoading, false);
+  }
 });
 
 test("an S2 has only its 合伙人开通码", async () => {

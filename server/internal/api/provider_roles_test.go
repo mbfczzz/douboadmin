@@ -3,10 +3,12 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"doubo/server/internal/core"
 )
@@ -62,6 +64,34 @@ func TestProviderCenterFollowsRole(t *testing.T) {
 	joinHTTP(a, fan, s1View.Codes["member"].Code)
 	approve(t, a, "fan")
 	scan(t, a, "waiting", s1View.Codes["member"].Code)
+	// Only active, direct members are visible. Caller-supplied scopes are ignored.
+	path := "/api/provider/members?page=1&partnerId=" + s1
+	for _, tc := range []struct {
+		token string
+		total int
+	}{{lead, 1}, {chief, 0}, {boss, 0}} {
+		w := call(a, "GET", path, tc.token, "", nil)
+		var list struct {
+			Items []directMember
+			Total int
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &list) != nil || list.Total != tc.total || len(list.Items) != tc.total ||
+			strings.Count(w.Body.String(), "13900000024") != tc.total || strings.Contains(w.Body.String(), "13900000025") || strings.Contains(w.Body.String(), "fan") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		if tc.total == 1 {
+			m := list.Items[0]
+			if m.Name != "小张" || m.Phone != "13900000024" || m.Date == "" || m.ID == "" {
+				t.Fatal(m)
+			}
+		}
+	}
+	if w := call(a, "GET", path, fan, "", nil); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+	if w := call(a, "GET", "/api/provider/members?page=0", lead, "", nil); w.Code != 400 {
+		t.Fatal(w.Code)
+	}
 	// Only opened 会员 count.
 	s1View, _ = centerOf(t, a, lead)
 	if s1View.Members != 1 || len(s1View.Children) != 1 || s1View.Children[0].Name != "小王" || s1View.Children[0].Role != "s2" || !s1View.Children[0].Scanned {
@@ -77,6 +107,24 @@ func TestProviderCenterFollowsRole(t *testing.T) {
 	}
 	if w := call(a, "GET", "/api/provider", fan, "", nil); w.Code != 403 {
 		t.Fatal("a member opened the provider center", w.Code)
+	}
+	// A stale profile with a reassigned number is still counted, without the phone.
+	if _, err := a.Store.Put(t.Context(), "phone_owners", core.Record{ID: "13900000024", Data: core.Data(phoneOwner{User: "new-holder"})}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(a, "GET", path, lead, "", nil); w.Code != 200 || strings.Contains(w.Body.String(), "13900000024") || !strings.Contains(w.Body.String(), "小张") || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	// A former provider retains its owner record for restoration, not access.
+	before, err := a.Partners.IdentityAssignment(t.Context(), "lead")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.Partners.ChangeIdentity(t.Context(), "lead", core.RoleMember, branch, "admin", before.Version); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(a, "GET", path, lead, "", nil); w.Code != 403 {
+		t.Fatal(w.Code, w.Body.String())
 	}
 }
 
@@ -116,5 +164,72 @@ func TestApprovedOwnerCreatesJobsAndRechargesWithoutCommission(t *testing.T) {
 	var o core.Order
 	if json.Unmarshal(order.Data, &o) != nil || o.Distribution != nil || o.PointsUnits != 1000000 {
 		t.Fatal("owner order", string(order.Data))
+	}
+}
+
+func TestProviderMemberPages(t *testing.T) {
+	a, _, _ := activationFixture(t)
+	admin := adminLoginToken(t, a, "admin", "Tt661ea2")
+	branch := createProvider(t, a, admin, "member-pages", "root", "分公司", "branch", nil)
+	token := appUser(t, a, "owner", "负责人", "13800000080")
+	bindOwner(t, a, branch, "owner")
+	view, _ := centerOf(t, a, token)
+	wantPhones := map[string]bool{}
+	for i := range 21 {
+		user := fmt.Sprintf("member-%d", i)
+		phone := fmt.Sprintf("138000001%02d", i)
+		wantPhones[phone] = true
+		appUser(t, a, user, "小王", phone)
+		scan(t, a, user, view.Codes["member"].Code)
+		approve(t, a, user)
+	}
+	seen := map[string]bool{}
+	for i, count := range []int{20, 1, 0} {
+		w := call(a, "GET", fmt.Sprintf("/api/provider/members?page=%d", i+1), token, "", nil)
+		var result struct {
+			Items       []directMember
+			Page, Total int
+		}
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &result) != nil || result.Total != 21 || result.Page != i+1 || len(result.Items) != count {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		for _, m := range result.Items {
+			if seen[m.ID] || !wantPhones[m.Phone] {
+				t.Fatal(m)
+			}
+			delete(wantPhones, m.Phone)
+			seen[m.ID] = true
+		}
+	}
+}
+
+func TestProviderMemberDisplay(t *testing.T) {
+	row := core.Record{ID: "private-user", CreatedAt: time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)}
+	m := core.Membership{ActivatedAt: time.Date(2026, 12, 20, 16, 0, 0, 0, time.UTC)}
+	u := memberProfile{Name: "13900000021", Nickname: "小王13900000021", Phone: "13900000021", VerifiedPhone: "13800000022"}
+	v := providerMemberView("s1", row, m, u, true, nil)
+	if v.Date != "2026-12-21" || v.Status != "已开通" || v.Phone != "13800000022" || v.Name != "小王139****0021" {
+		t.Fatal(v)
+	}
+	owners := map[string]string{"13800000022": "other", "13900000021": row.ID}
+	if got := providerMemberView("s1", row, m, u, true, owners); got.Phone != "13900000021" {
+		t.Fatal(got)
+	}
+	owners["13900000021"] = "another"
+	if got := providerMemberView("s1", row, m, u, true, owners); got.Phone != "" {
+		t.Fatal(got)
+	}
+	u.Disabled = true
+	u.VerifiedPhone = ""
+	v = providerMemberView("s1", row, core.Membership{}, u, true, nil)
+	if v.Date != "2025-01-01" || v.Phone != "13900000021" || v.Status != "账号已停用" {
+		t.Fatal(v)
+	}
+	u.Archived = true
+	for _, found := range []bool{true, false} {
+		v = providerMemberView("s1", row, m, u, found, nil)
+		if v.Phone != "" || v.Name != "合伙人" || v.Status == "已开通" {
+			t.Fatal(v)
+		}
 	}
 }

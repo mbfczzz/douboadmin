@@ -37,7 +37,7 @@ func (a *Server) managedPartner(w http.ResponseWriter, r *http.Request) (string,
 
 // members counts a provider's opened 会员.
 func (a *Server) members(ctx context.Context, partner string) (int, error) {
-	page, e := a.Store.RecordPage(ctx, core.RecordQuery{Namespace: "memberships", PartnerID: partner, Status: "active", Page: 1, Size: 1})
+	page, e := a.Store.RecordPage(ctx, directMemberQuery(partner, 1, 1))
 	return page.Total, e
 }
 

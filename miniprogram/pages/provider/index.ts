@@ -1,11 +1,12 @@
 import { saveQR } from "./save-qr";
 import { pullRefresh } from "../../utils/refresh";
-import { request, saveFailed } from "../../utils/api";
+import { AuthCancelledError, SessionExpiredError, request, saveFailed } from "../../utils/api";
 
 import type { Code, Child, Center } from "../../services/provider-types";
 import { prettyCode } from "../../services/access";
 export type { Code, Child, Center } from "../../services/provider-types";
 
+type Member = { id: string; name: string; phone: string; date: string; status: string };
 const roles: Record<string, string> = {
   branch: "分公司",
   s1: "一级服务商",
@@ -36,6 +37,10 @@ Page({
     posterTitle: "推广邀请",
     shown: { code: "", raw: "", qr: "" },
     children: [] as (Child & { roleName: string; date: string })[],
+    members: [] as Member[],
+    memberPage: 0,
+    memberLoading: false,
+    memberError: "",
     childrenPage: 0,
     childrenTotal: 0,
     childrenLoading: false,
@@ -46,15 +51,17 @@ Page({
   onLoad(options: Record<string, string>) {
     this.setData({ promo: options.mode === "promo" });
   },
-  // Load once; returning (e.g. from the poster) keeps the list and its pages.
-  // Pull down refreshes.
+  // Refresh provider scope after leaving the page.
   onShow() {
-    if (!this.data.center && !this.data.shown.code) void this.load();
+    if (!this.data.promo || !this.data.shown.code) void this.load();
   },
   onPullDownRefresh() {
     void pullRefresh(() => this.load());
   },
+  revision: 0,
   async load() {
+    const revision = ++this.revision;
+    this.setData({ members: [], memberPage: 0, memberError: "", memberLoading: !this.data.promo });
     try {
       if (this.data.promo) {
         const c = await request<Code>("/promo");
@@ -66,7 +73,9 @@ Page({
         return;
       }
       const center = await request<Center>("/provider?children=paged");
+      if (revision !== this.revision) return;
       this.setData({
+        memberLoading: false,
         center,
         roleName: center.roleName || roles[center.role] || "服务商",
         tabs: tabs
@@ -75,15 +84,20 @@ Page({
         loadError: "",
       });
       this.show(this.data.tab);
-      if (center.role !== "s2") await this.loadChildren(true);
+      await Promise.all([
+        center.role !== "s2" && this.loadChildren(true),
+        center.status === "active" && center.members > 0 && this.moreMembers(),
+      ]);
     } catch (e) {
-      this.setData({ loadError: (e as Error).message });
+      if (revision === this.revision)
+        this.setData({ loadError: (e as Error).message, members: [], memberLoading: false });
     }
   },
   childRevision: 0,
   onHide() {
     this.childRevision++;
-    this.setData({ childrenLoading: false });
+    this.revision++;
+    this.setData({ childrenLoading: false, members: [], memberPage: 0, memberLoading: false });
   },
   onUnload() {
     this.onHide();
@@ -119,6 +133,35 @@ Page({
     } finally {
       if (revision === this.childRevision)
         this.setData({ childrenLoading: false });
+    }
+  },
+  async moreMembers() {
+    const { center, memberPage, memberLoading } = this.data;
+    if (memberLoading || center?.status !== "active" || !center.members) return;
+    const revision = this.revision;
+    this.setData({ memberLoading: true, memberError: "" });
+    try {
+      const result = await request<{ items: Member[]; total: number; page: number }>(
+        `/provider/members?page=${memberPage + 1}`,
+      );
+      if (revision !== this.revision) return;
+      if (memberPage && (result.total !== center.members || !result.items.length)) {
+        await this.load();
+        return;
+      }
+      const rows = [...this.data.members, ...result.items];
+      this.setData({
+        members: [...new Map(rows.map(row => [row.id, row])).values()],
+        memberPage: result.page,
+        center: { ...center, members: result.total },
+      });
+    } catch (e) {
+      if (revision !== this.revision) return;
+      if (e instanceof AuthCancelledError || e instanceof SessionExpiredError || [401, 403].includes((e as { status?: number })?.status ?? 0))
+        this.setData({ members: [], memberPage: 0 });
+      this.setData({ memberError: (e as Error).message });
+    } finally {
+      if (revision === this.revision) this.setData({ memberLoading: false });
     }
   },
   moreChildren() {
