@@ -3,8 +3,10 @@ package api
 import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/hotvideo"
+	"doubo/server/internal/media"
 	"doubo/server/internal/provider"
 	"doubo/server/internal/vision"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -65,9 +67,20 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(v.Pictures) == v.Images {
+		owners := core.PortraitOwners{}
 		for _, swap := range v.Swaps {
 			id := v.Pictures[swap.Picture-1]
 			kind := hotvideo.SubjectKind(breakdown, swap.Name)
+			if kind == "person" && len(v.Swaps) > 1 && id != "" {
+				var photo media.Asset
+				if row, err := a.Store.Get(r.Context(), "assets", id); err == nil && row.Owner == j.UserID {
+					_ = json.Unmarshal(row.Data, &photo)
+				}
+				if err := owners.Bind(swap.Name, photo.PictureKey(id)); err != nil {
+					fail(w, 400, err.Error())
+					return
+				}
+			}
 			if issue := provider.CachedSwapIssue(r.Context(), a.Store, j.UserID, id, swap.Picture, kind, swap.Name, note); issue != "" {
 				fail(w, 400, issue)
 				return

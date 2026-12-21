@@ -68,7 +68,7 @@ func (a *Server) uploadWork(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "图片不能超过 50 MB，视频不能超过 500 MB")
 		return
 	}
-	asset, e := a.saveAsset(r.Context(), owner, file, header.Filename, typ, header.Size)
+	asset, e := a.saveAsset(r.Context(), owner, file, header.Filename, typ, header.Size, nil)
 	if e != nil {
 		if errors.Is(e, errSaveFile) {
 			fail(w, 503, "文件保存失败")

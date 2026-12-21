@@ -145,7 +145,7 @@ func (e EditInstructions) namesOtherActor(part string) bool {
 	names := reviewRole.FindAllString(part, -1)
 	for _, name := range names {
 		for _, p := range e.people {
-			if strings.Contains(p.role, strings.TrimSuffix(name, "角")) || sameDialogueRole(p.role, name) {
+			if strings.Contains(p.Role, strings.TrimSuffix(name, "角")) || sameDialogueRole(p.Role, name) {
 				return false
 			}
 		}

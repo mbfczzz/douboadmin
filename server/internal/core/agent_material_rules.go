@@ -109,7 +109,7 @@ func (m MaterialUse) excluded(ref string) bool {
 
 // Check the final card after face/edit binding. Old clients can add
 // references from shot previews even if the main prompt omits them.
-func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string]bool, current string) string {
+func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string]bool, current string, pictureKeys ...string) string {
 	carry := m.follows(in.Prompt)
 	if !carry {
 		m = AgentMemory{}
@@ -125,6 +125,15 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 	}
 	if invalidPlanNumber(p.Prompt + "\n" + p.EditVideo + "\n" + shotText(p)) {
 		return "方案含无效素材编号，请确认本项目中要使用的素材。"
+	}
+	if len(pictureKeys) > 0 && len(p.FaceReplacement) > 0 && p.Kind != "image" && p.Kind != "图片" {
+		var cast faceReplacement
+		if json.Unmarshal(p.FaceReplacement, &cast) != nil {
+			return "请检查人物与参考图的对应关系。"
+		}
+		if err := checkPortraitFiles(cast.Faces, pictureKeys); err != nil {
+			return err.Error()
+		}
 	}
 	if ref := speechOnlyReference(p); ref != "" {
 		return ref + " 只出现在台词或文字里，提交时可能会把它作为参考素材一起发送。请确认要使用这份素材，还是只保留文字。"

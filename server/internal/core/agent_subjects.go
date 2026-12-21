@@ -49,7 +49,9 @@ func checkSelectedSubjects(selected [][]string, question string, plan facePlan, 
 		if !have[picture] {
 			return "替换图已不在项目中，请重新选择图片。"
 		}
-		if conflictingPicture(plan.Prompt, name, picture) {
+		// People are checked together, longest role first, after the
+		// selection is verified. A suffix match here confuses 女生 with 眼镜女生.
+		if kind != "人物" && conflictingPicture(scopeDirections(plan.Prompt), name, picture) {
 			return "提示词中「" + name + "」的替换图与选择不一致，请让我按@" + picture + "重写。"
 		}
 		if kind == "人物" {
@@ -83,7 +85,7 @@ func pictureRefs(text string) []string {
 // assignment in the description sent to the video model.
 func conflictingPicture(prompt, name, want string) bool {
 	role := regexp.QuoteMeta(name)
-	assign := regexp.MustCompile(role + `】?(?:的)?(?:脸部|人脸|面部|五官|脸)?(?:替换为|替换成|换成|换为|改为|改成|使用|采用|用|以|参考|[:：→])@?(图片[0-9]+)`)
+	assign := regexp.MustCompile(role + `】?(?:的)?(?:脸部|人脸|面部|五官|脸)?(?:也)?(?:替换为|替换成|换成|换为|改为|改成|使用|采用|用|以|参考|[:：→])@?(图片[0-9]+)`)
 	compact := strings.Join(strings.Fields(prompt), "")
 	for _, m := range assign.FindAllStringSubmatch(compact, -1) {
 		if m[1] != want {

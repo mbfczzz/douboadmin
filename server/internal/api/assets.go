@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
 	"doubo/server/internal/wechat"
@@ -102,12 +103,24 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 		}
 		_, _ = file.Seek(0, 0)
 	} else if strings.HasPrefix(typ, "image/") {
-		if w, h, err := media.ImageShape(file); err == nil {
+		// Two uploads of the same picture get different asset IDs. Finish
+		// hashing the local multipart file without rereading it from OSS.
+		sum := sha256.New()
+		reader := io.TeeReader(file, sum)
+		if w, h, err := media.ImageShape(reader); err == nil {
 			facts["width"], facts["height"] = w, h
 		}
-		_, _ = file.Seek(0, 0)
+		if _, err := io.Copy(io.Discard, reader); err != nil {
+			fail(w, 400, "无法读取图片，请重新上传")
+			return
+		}
+		facts["imageDigest"] = fmt.Sprintf("%x", sum.Sum(nil))
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			fail(w, 400, "无法读取图片，请重新上传")
+			return
+		}
 	}
-	row, e := a.saveAsset(r.Context(), identity(r).ID, file, header.Filename, typ, header.Size)
+	row, e := a.saveAsset(r.Context(), identity(r).ID, file, header.Filename, typ, header.Size, facts)
 	if e != nil {
 		if errors.Is(e, errSaveFile) {
 			fail(w, 503, "文件保存失败")
@@ -117,22 +130,7 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(typ, "image/") {
-		if shaper, ok := a.Objects.(interface {
-			ImageShape(context.Context, string) (int, int, error)
-		}); ok {
-			var saved media.Asset
-			if json.Unmarshal(row.Data, &saved) == nil {
-				if w, h, err := shaper.ImageShape(r.Context(), saved.Key); err == nil {
-					facts["width"], facts["height"] = w, h
-				}
-			}
-		}
-	}
-	if len(facts) > 0 {
-		a.keepAssetFacts(r.Context(), row, facts)
-		if fresh, err := a.Store.Get(r.Context(), "assets", row.ID); err == nil {
-			row = fresh
-		}
+		row = a.syncImageShape(r.Context(), row)
 	}
 	scene := wechat.SceneForum
 	if avatar {
@@ -144,6 +142,25 @@ func (a *Server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, 201, row)
+}
+
+func (a *Server) syncImageShape(ctx context.Context, row core.Record) core.Record {
+	shaper, ok := a.Objects.(interface {
+		ImageShape(context.Context, string) (int, int, error)
+	})
+	var saved media.Asset
+	if !ok || json.Unmarshal(row.Data, &saved) != nil {
+		return row
+	}
+	w, h, err := shaper.ImageShape(ctx, saved.Key)
+	if err != nil || w < 1 || h < 1 || w == saved.Width && h == saved.Height {
+		return row
+	}
+	a.keepAssetFacts(ctx, row, map[string]any{"width": w, "height": h})
+	if fresh, err := a.Store.Get(ctx, "assets", row.ID); err == nil {
+		return fresh
+	}
+	return row
 }
 
 func (a *Server) asset(w http.ResponseWriter, r *http.Request) {
@@ -168,12 +185,14 @@ func (a *Server) asset(w http.ResponseWriter, r *http.Request) {
 // thumbnail, not the whole original; previews still use the URL. A picture
 // too large for OSS to scale has none (the original is shown).
 func (a *Server) signedAsset(ctx context.Context, row core.Record) (core.Record, error) {
-	if a.Objects == nil {
-		return row, nil
-	}
 	var data map[string]any
 	if json.Unmarshal(row.Data, &data) != nil {
 		return row, fmt.Errorf("invalid asset")
+	}
+	delete(data, "imageDigest")
+	if a.Objects == nil {
+		row.Data = core.Data(data)
+		return row, nil
 	}
 	key, _ := data["key"].(string)
 	u, err := a.Objects.URL(ctx, key)

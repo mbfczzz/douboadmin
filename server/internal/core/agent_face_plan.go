@@ -112,8 +112,8 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 		}
 		for _, actor := range ref.Faces {
-			if keepOriginalPerson(directions, actor.Role) {
-				return "你要求保留原人物，但这版方案还包含人物替换。请让我按原人物不变重新出方案。"
+			if err := checkPortraitScope(directions, actor.Role, len(ref.Faces)); err != nil {
+				return err.Error()
 			}
 		}
 		if issue := checkSelectedSubjects(selected, question, plan, ref, have); issue != "" {
@@ -131,7 +131,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			var issue string
 			binding, issue = facePlanBinding(plan, ref, have, retry && !remake)
-			if issue == "" && edit {
+			if issue == "" {
 				issue = checkMotionBindings(question, plan, ref)
 			}
 			if issue != "" {
@@ -248,6 +248,7 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 		return "", missing
 	}
 	roles := map[string]bool{}
+	owners := PortraitOwners{}
 	bindings := make([]string, 0, len(ref.Faces))
 	for _, face := range ref.Faces {
 		role, image := strings.TrimSpace(face.Role), strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
@@ -255,6 +256,9 @@ func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, r
 			return "", missing
 		}
 		roles[role] = true
+		if err := owners.Bind(role, image); err != nil {
+			return "", err.Error()
+		}
 		bindings = append(bindings, role+"在每次出镜时的脸型、五官和面部轮廓均以@"+image+"为准，侧脸和表情变化时保持一致。")
 	}
 	prefix := storySubjectLead + strings.Join(bindings, "")

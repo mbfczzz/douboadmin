@@ -90,22 +90,18 @@ func (e EditInstructions) sourceRoles() string {
 
 // notCopied is what the reference video does not lend.
 func (e EditInstructions) notCopied() string {
-	who := "人物"
-	if len(e.people) > 1 || e.keepsOthers() {
-		who = "被替换人物"
-	}
 	if e.KeepOutfit && e.Wardrobe == "" {
-		return who + "的长相"
+		return "被替换人物的长相"
 	}
-	return who + "的长相和服装"
+	return "被替换人物的长相和服装"
 }
 
 // where is the template's 【位置】: who is edited, in every appearance.
 func (e EditInstructions) where() string {
 	roles := make([]string, 0, len(e.people))
 	for _, p := range e.people {
-		if p.role != "" {
-			roles = append(roles, p.role)
+		if p.Role != "" {
+			roles = append(roles, p.Role)
 		}
 	}
 	who := "人物"
@@ -152,16 +148,6 @@ func draftKept(body string) []string {
 		}
 	}
 	return nil
-}
-
-// keepsOthers: some people of the original stay as they are.
-func (e EditInstructions) keepsOthers() bool {
-	for _, n := range e.Notes {
-		if keptNote(n) || containsAny(n, "保持原样", "不替换", "保持不变", "其他人") {
-			return true
-		}
-	}
-	return false
 }
 
 func soundNote(s string) bool {

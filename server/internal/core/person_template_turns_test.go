@@ -24,11 +24,11 @@ func TestModelConstraintsAreNotKeptPeople(t *testing.T) {
 	body := `{"kind":"video","editVideo":"@视频1","prompt":"参考@视频1复刻。\n【约束】女主形象保持不变，@图片1 的女主手持@图片2 的杯子，不出现原片人物。\n女主使用@图片1。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}`
 	ref, edit := personPlan(t, PrepareAgentVideoPlan("```plan\n"+body+"\n```", q, have))
 	for _, s := range []string{ref, edit} {
-		if strings.Contains(s, "形象保持不变") || !strings.Contains(s, "不能出现@视频1中的原人物") || !strings.Contains(s, "@图片2 的杯子") {
+		if strings.Contains(s, "形象保持不变") || !strings.Contains(s, "被替换角色不能出现原脸") || !strings.Contains(s, "@图片2 的杯子") {
 			t.Fatal(s)
 		}
 	}
-	if !strings.Contains(ref, "不参考其中人物的长相和服装") {
+	if !strings.Contains(ref, "不参考其中被替换人物的长相和服装") {
 		t.Fatal(ref)
 	}
 }
@@ -78,7 +78,7 @@ func TestFaceOnlyWithWardrobe(t *testing.T) {
 	e.Request("只换脸")
 	ref, _ := e.PersonPrompt(true, 0)
 	edit, _ := e.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中人物的长相和服装。") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") || !strings.Contains(edit, "衣着以@图片3为准") {
+	if !strings.Contains(ref, "不参考其中被替换人物的长相和服装。") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") || !strings.Contains(edit, "衣着以@图片3为准") {
 		t.Fatal(ref, edit)
 	}
 }

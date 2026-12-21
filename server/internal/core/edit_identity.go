@@ -6,16 +6,20 @@ import (
 	"unicode/utf8"
 )
 
-const PersonTimeline = "从第一帧到最后一帧，每次出镜都是同一个人。近景、侧脸、转身、切镜或遮挡后重新入画都不得变回原人物。"
-const GroupTimeline = "从第一帧到最后一帧，各角色每次出镜都与对应图片一致。同框、交错走位、切镜或遮挡后不得串脸或变回原人物。"
+const PersonTimeline = "全片每次出镜均与人物图一致。近景、侧脸、转身、切镜或遮挡后不得变回原人物。其他人身份不变。"
+const GroupTimeline = "从第一帧到最后一帧，各被替换角色每次出镜都与对应图片一致。同框、交错走位、切镜或遮挡后不得串脸或变回原人物。其他人身份不变。"
+const legacyPersonTimeline = "从第一帧到最后一帧，每次出镜都是同一个人。"
+const legacyGroupTimeline = "从第一帧到最后一帧，各角色每次出镜都与对应图片一致。"
 const FaceReplacementPriority = "人脸必须优先替换，不能只换衣服。"
 
 const subjectPriority = "【主体替换·最高优先级】"
 
-type personBinding struct{ role, image string }
-
 func (e *EditInstructions) AddPerson(role, image string) {
-	e.people = append(e.people, personBinding{strings.TrimSpace(role), "@" + strings.TrimPrefix(strings.TrimSpace(image), "@")})
+	role = strings.TrimSpace(role)
+	if role == "" {
+		role = "主体"
+	}
+	e.people = append(e.people, faceReference{role, "@" + strings.TrimPrefix(strings.TrimSpace(image), "@")})
 }
 
 // Both modes always replace the subject. The original hair, build and
@@ -23,11 +27,7 @@ func (e *EditInstructions) AddPerson(role, image string) {
 func (e EditInstructions) subjectReplacement(source string) string {
 	cast := make([]string, 0, len(e.people))
 	for _, p := range e.people {
-		role := p.role
-		if role == "" {
-			role = "主体"
-		}
-		cast = append(cast, role+"替换为"+p.image+"中的人物")
+		cast = append(cast, p.Role+"替换为"+p.Image+"中的人物")
 	}
 	if source != "" {
 		source += "中的"
@@ -74,9 +74,9 @@ func (e *EditInstructions) restorePersonScope(prompt string) {
 func (e *EditInstructions) restoreLegacyStyling(prompt string) {
 	var face, partial, whole []string
 	for _, p := range e.people {
-		face = append(face, p.role+"只替换面部，五官以"+p.image+"为准，保留原片身形")
-		partial = append(partial, p.role+"的面部以"+p.image+"为准，保留原片身形")
-		whole = append(whole, p.role+"必须且只能使用"+p.image+"中的人物")
+		face = append(face, p.Role+"只替换面部，五官以"+p.Image+"为准，保留原片身形")
+		partial = append(partial, p.Role+"的面部以"+p.Image+"为准，保留原片身形")
+		whole = append(whole, p.Role+"必须且只能使用"+p.Image+"中的人物")
 	}
 	matches := func(names []string) bool { return strings.Contains(prompt, "全片"+strings.Join(names, "；")+"。") }
 	if matches(face) || len(face) == 1 && strings.Contains(prompt, strings.TrimSuffix("全片"+face[0], "，保留原片身形")+"。") {
@@ -94,16 +94,24 @@ func (e *EditInstructions) restoreLegacyStyling(prompt string) {
 
 // Both modes bind the same files. Only the operation on the source changes.
 func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error) {
+	owners := PortraitOwners{}
+	for _, person := range e.people {
+		if err := owners.Bind(person.Role, person.Image); err != nil {
+			return "", err
+		}
+		for _, note := range e.Notes {
+			if keepOriginalPerson(scopeDirections(note), person.Role) {
+				return "", fmt.Errorf("方案同时要求替换和保留「%s」，请确认这个角色是否要替换", person.Role)
+			}
+		}
+	}
 	source := "@" + strings.TrimPrefix(e.Source, "@")
 	intro := "编辑" + source + "，保留原片的" + ShotOrder + "。"
 	if reference {
 		intro = "参考" + source + "的" + ShotOrder + "复刻成片。"
 	}
 	assignment := e.subjectReplacement(source)
-	rule := "被替换角色不能出现原脸，也不能穿原片服装。" // the people kept keep theirs
-	if len(e.people) == 1 && !e.keepsOthers() {
-		rule = "不能出现" + source + "中的原人物，也不能出现原片服装。"
-	}
+	rule := "被替换角色不能出现原脸，也不能穿原片服装。"
 	if e.KeepBody && !e.KeepOutfit {
 		rule = "服装以对应人物图为准，不沿用原片服装。"
 	}
@@ -119,9 +127,9 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if e.KeepHair {
 		rule += "保留原片发型。"
 	}
-	timeline := PersonTimeline
-	if len(e.people) > 1 {
-		timeline = GroupTimeline
+	timeline := GroupTimeline
+	if len(e.people) == 1 {
+		timeline = e.people[0].Role + PersonTimeline
 	}
 	if _, sound, _ := e.sortedNotes(); len(sound) == 0 && e.Dialogue == "" {
 		rule += RemakeOriginalAudio
@@ -142,7 +150,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	if len(e.Changes) > 0 {
 		tail += strings.Join(e.Changes, "；") + "。"
 	}
-	assignment = "主体替换优先：" + assignment + tail
+	assignment = shortPriority + assignment + tail
 	if medium := intro + assignment + rule + strings.TrimPrefix(e.sourceRoles(), "【素材分工】") + timeline + extra; utf8.RuneCountInString(medium)+room <= limit {
 		return medium, nil
 	}
@@ -156,8 +164,8 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	} else {
 		intro = "编辑" + source + "。"
 	}
-	short := intro + "主体替换优先：" + e.subjectReplacement("") + tail + rule
-	short += "全片每次出镜均替换，重入不还原。"
+	short := intro + shortPriority + e.subjectReplacement("") + tail + rule
+	short += "全片仅换指定角色，每次出镜不还原。"
 	if len(e.people) > 1 {
 		short += "不得串脸。"
 	}

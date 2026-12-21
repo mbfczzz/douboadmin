@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -75,7 +76,8 @@ const identityRole = `(?:女主角?|男主角?|该角色)`
 var keepIdentity = regexp.MustCompile(`^(?:这次|请|本次|视频中|原片中)*(?:` +
 	`(?:只|仅)(?:替换|换|改|修改)(?:` + identityRole + `的?)?(?:装|衣服|服装|穿搭|外套|产品|商品|背景)|` +
 	`(?:不要|不用|别|不|禁止)(?:换|替换|更换|改|修改)(?:` + identityRole + `的?)?(?:脸|人脸|五官|面部|人|人物|该角色)|` +
-	`保留原(?:片|视频)?的?(?:脸|人物)|(?:` + identityRole + `|人物)(?:不换脸|不替换|保持原样|不变))$`)
+	`保留原(?:片|视频)?的?(?:脸|人物)|保留(?:原片的?|原来的?)?` + identityRole + `|` +
+	`(?:` + identityRole + `|人物)(?:(?:不|别|不要|不用)(?:换|替换|更换|换脸)|保持原样|保持不变|不变))$`)
 
 const subjectSeparators = "，,。；;！？!?\n"
 
@@ -83,6 +85,11 @@ func keepOriginalPerson(directions, target string) bool {
 	target = leadRole.Replace(strings.Trim(target, "【】 "))
 	for _, part := range splitOutsideQuotes(directions, subjectSeparators) {
 		part = leadRole.Replace(strings.Join(strings.Fields(part), ""))
+		if target != "" && strings.Contains(part, "、") && !containsAny(part, "的衣", "服装", "发型", "声音", "动作", "台词") {
+			if names, _ := keptActors(part); slices.Contains(names, target) {
+				return true
+			}
+		}
 		if target != "" && strings.Contains(part, target) && keepIdentity.MatchString(strings.Replace(part, target, "该角色", 1)) {
 			return true
 		}

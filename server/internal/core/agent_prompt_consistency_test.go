@@ -43,7 +43,7 @@ func TestReplacementDropsCarriedOverAppearance(t *testing.T) {
 	if len(m) < 3 || json.Unmarshal([]byte(m[2]), &p) != nil {
 		t.Fatal(got)
 	}
-	if strings.Count(p.Prompt, PersonTimeline) != 1 || !strings.Contains(p.Prompt, "不能出现原片服装") || !strings.Contains(p.EditPrompt, "不能出现原片服装") || !strings.Contains(p.EditPrompt, "背景改为海边") || containsAny(p.Prompt+p.EditPrompt, "保留原片发型", "保留原片服装") {
+	if strings.Count(p.Prompt, PersonTimeline) != 1 || !strings.Contains(p.Prompt, "不能穿原片服装") || !strings.Contains(p.EditPrompt, "不能穿原片服装") || !strings.Contains(p.EditPrompt, "背景改为海边") || containsAny(p.Prompt+p.EditPrompt, "保留原片发型", "保留原片服装") {
 		t.Error(p)
 	}
 }
@@ -71,7 +71,7 @@ func TestReferenceRulesDoNotAccumulate(t *testing.T) {
 		if len(m) < 3 || json.Unmarshal([]byte(m[2]), &result) != nil {
 			t.Fatal(reply)
 		}
-		for _, s := range []string{PersonTimeline, "将@视频1中的女主替换为@图片1中的人物", "不能出现原片服装", "台词：“保留原片服装”"} {
+		for _, s := range []string{PersonTimeline, "将@视频1中的女主替换为@图片1中的人物", "不能穿原片服装", "台词：“保留原片服装”"} {
 			if strings.Count(result.Prompt, s) != 1 {
 				t.Fatalf("round %d: %s: %s", i, s, result.Prompt)
 			}

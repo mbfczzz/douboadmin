@@ -27,7 +27,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	if !strings.HasPrefix(ref, "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中被替换人物的长相和服装。") {
 		t.Fatal(ref)
 	}
-	order(ref, "【约束】", "【动作】", "【声音】静音。", "【重申】"+PersonTimeline)
+	order(ref, "【约束】", "【动作】", "【声音】静音。", "【重申】女主"+PersonTimeline)
 	if !strings.HasPrefix(edit, "编辑@视频1，保留原片的") {
 		t.Fatal(edit)
 	}
@@ -45,7 +45,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	f.Request("只换脸")
 	ref, _ = f.PersonPrompt(true, 0)
 	edit, _ = f.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") ||
+	if !strings.Contains(ref, "不参考其中被替换人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") ||
 		!strings.Contains(edit, "将@视频1中的女主替换为@图片2中的人物") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
 		t.Fatal(ref, edit)
 	}
@@ -57,7 +57,7 @@ func TestPersonTemplateCaptionsAndLimits(t *testing.T) {
 	e := EditInstructions{Source: "视频1", NoCaptions: true, Dialogue: "“你好”"}
 	e.AddPerson("女主", "图片1")
 	got, _ := e.PersonPrompt(true, 0)
-	if !strings.HasSuffix(got, "\n【重申】"+PersonTimeline+"\n"+removeCaptionLine) || !strings.Contains(got, "\n【声音】台词：“你好”\n") {
+	if !strings.HasSuffix(got, "\n【重申】女主"+PersonTimeline+"\n"+removeCaptionLine) || !strings.Contains(got, "\n【声音】台词：“你好”\n") {
 		t.Fatal(got)
 	}
 	e.NoCaptions = false

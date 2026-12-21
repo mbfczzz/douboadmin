@@ -102,7 +102,7 @@ func TestAgentReviewNarrowsBothPersonPromptsWithEvidence(t *testing.T) {
 	j := s.turn("替换@视频1中的人物，动的只有五官，别动其他地方，不要字幕")
 	j.Input.AgentTurn = &core.AgentTurn{Editors: []string{"编辑模型"}, EditVideos: []string{"视频1"}}
 	base := markedPlan(t.Context(), s, j, raw)
-	if !strings.Contains(base, "不能出现原片服装") {
+	if !strings.Contains(base, "不能穿原片服装") {
 		t.Fatal(base)
 	}
 	run := func(evidence string) string {
@@ -122,7 +122,7 @@ func TestAgentReviewNarrowsBothPersonPromptsWithEvidence(t *testing.T) {
 			t.Fatal(want, got)
 		}
 	}
-	if !strings.Contains(got, `"editMode":true`) || strings.Contains(got, "不能出现原片服装") || strings.Contains(got, core.ReferenceTip) {
+	if !strings.Contains(got, `"editMode":true`) || strings.Contains(got, "不能穿原片服装") || strings.Contains(got, core.ReferenceTip) {
 		t.Fatal(got)
 	}
 }

@@ -1,7 +1,6 @@
 package core
 
 import (
-	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,11 +18,8 @@ func (e *EditInstructions) Request(text string) error {
 	q := negatedFaceOnly.ReplaceAllString(instructions(text), "整人替换")
 	var kept []string
 	if e.HasPeople() {
-		directions := scopeDirections(text)
-		for _, actor := range e.people {
-			if keepOriginalPerson(directions, actor.role) {
-				return errors.New("人物替换与保留原人物的要求冲突，请核对替换对象")
-			}
+		if err := checkRemakePortraits(text, e.people); err != nil {
+			return err
 		}
 		q, kept = e.separateKept(q)
 		e.setAppearance(q, "", faceOnlyRequest(q))
@@ -85,7 +81,7 @@ func (o *RemakeOrigin) PersonScope(role, picture string) string {
 			return ""
 		}
 	}
-	e := EditInstructions{people: []personBinding{{role: role}}}
+	e := EditInstructions{people: []faceReference{{Role: role}}}
 	q, _ = e.separateKept(q)
 	for _, part := range memoryClause.Split(q, -1) {
 		for _, named := range reviewRole.FindAllString(part, -1) {
@@ -137,17 +133,18 @@ func containsFaceDirective(text string) bool {
 	return false
 }
 
+const remakeNoteMarker = "\n用户补充要求（优先）："
+
 func normalizeSubjectNote(prompt string) string {
-	const marker = "\n用户补充要求（优先）："
-	base, note, ok := strings.Cut(prompt, marker)
-	if !ok || !containsAny(base, subjectPriority, "主体替换优先：") ||
+	base, note, ok := strings.Cut(prompt, remakeNoteMarker)
+	if !ok || !containsAny(base, subjectPriority, shortPriority) ||
 		!strings.Contains(base, FaceReplacementPriority) || !strings.Contains(base, "保留原片身形。") {
 		return prompt
 	}
 	// Don't normalize a command inside unquoted narration or dialogue.
 	speech := spokenInstruction.FindAllStringIndex(note, -1)
 	var out strings.Builder
-	out.WriteString(base + marker)
+	out.WriteString(base + remakeNoteMarker)
 	start := 0
 	for _, pos := range noteParts.FindAllStringIndex(note, -1) {
 		for len(speech) > 0 && speech[0][1] <= pos[0] {

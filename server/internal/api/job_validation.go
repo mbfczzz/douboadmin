@@ -127,6 +127,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		kind  string
 	}
 	references := []loadedReference{}
+	var pictureKeys []string
 	for _, id := range in.Assets {
 		r, e := a.Store.Get(ctx, "assets", id)
 		if e != nil || r.Owner != user {
@@ -142,6 +143,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 			if err := a.validateReferenceImage(ctx, r, &asset); err != nil {
 				return err
 			}
+			pictureKeys = append(pictureKeys, asset.PictureKey(id))
 		}
 		references = append(references, loadedReference{r, asset, typ})
 		counts[typ]++
@@ -161,6 +163,11 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		named := in.Kind == "chat" && typ == "audio" && in.SessionID != ""
 		if watched := in.Kind == "chat" && typ == "video" && direct; !slices.Contains(m.ReferenceTypes, typ) && !watched && !named {
 			return fmt.Errorf("此模型不支持该类型参考素材")
+		}
+	}
+	if in.Kind == "video" {
+		if err := core.CheckReplacementPhotos(in.Prompt, pictureKeys); err != nil {
+			return err
 		}
 	}
 	if edit {

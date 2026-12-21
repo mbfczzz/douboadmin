@@ -72,7 +72,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	} else {
 		draft = memory.RestorePlan(reply, j.Input, question)
 		reply = memory.PrepareVideoPlan(draft, question, have, attached...)
-		reply = memory.CheckPlanSources(reply, validation, have, current)
+		reply = memory.CheckPlanSources(reply, validation, have, current, files.pictureKeys...)
 	}
 	if planBlock.MatchString(reply) { // what the pictures were seen to be
 		seen := seenPictures(ctx, s, j.UserID, names)
@@ -87,7 +87,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 			if scope != "" { // rebuild BOTH modes through the original binding logic
 				change = memory.PrepareVideoPlan(draft, question+"，"+scope, have, attached...)
 			}
-			if planBlock.MatchString(change) && memory.CheckPlanSources(change, validation, have, current) == change &&
+			if planBlock.MatchString(change) && memory.CheckPlanSources(change, validation, have, current, files.pictureKeys...) == change &&
 				pictureMisuse(change, validation.Prompt, seen) == "" {
 				reply = change
 				reviewedScope = scope != ""

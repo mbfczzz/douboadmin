@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/media"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"strconv"
@@ -151,6 +152,7 @@ type projectFiles struct {
 	counts         map[string]int
 	names          map[string]string
 	seconds, audio []float64
+	pictureKeys    []string
 }
 
 // Missing files must never make a later ID take over an earlier number.
@@ -168,16 +170,16 @@ func (f projectFiles) complete(session core.AgentSession, in core.JobInput) bool
 
 func projectMaterials(ctx context.Context, s store.Store, j core.Job, session core.AgentSession) projectFiles {
 	counts, names, seconds, audio := map[string]int{}, map[string]string{}, []float64{}, []float64{}
+	var pictureKeys []string
 	for _, id := range session.Assets {
 		if a, err := s.Get(ctx, "assets", id); err == nil && a.Owner == j.UserID {
-			var v struct {
-				Type     string  `json:"type"`
-				Duration float64 `json:"duration"` // videos and audio: measured on upload
-			}
+			var v media.Asset
 			_ = json.Unmarshal(a.Data, &v)
 			typ := strings.Split(v.Type, "/")[0]
 			counts[typ]++
 			switch typ {
+			case "image":
+				pictureKeys = append(pictureKeys, v.PictureKey(id))
 			case "video":
 				seconds = append(seconds, v.Duration)
 			case "audio":
@@ -188,7 +190,7 @@ func projectMaterials(ctx context.Context, s store.Store, j core.Job, session co
 			}
 		}
 	}
-	return projectFiles{counts, names, seconds, audio}
+	return projectFiles{counts, names, seconds, audio, pictureKeys}
 }
 
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {

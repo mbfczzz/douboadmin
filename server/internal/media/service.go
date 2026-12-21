@@ -17,10 +17,11 @@ type Objects interface {
 	URL(context.Context, string) (string, error)
 }
 type Asset struct {
-	URL  string `json:"url"`
-	Key  string `json:"key"`
-	Type string `json:"type"`
-	Size int64  `json:"size"`
+	URL         string `json:"url"`
+	Key         string `json:"key"`
+	Type        string `json:"type"`
+	Size        int64  `json:"size"`
+	ImageDigest string `json:"imageDigest,omitempty"`
 	// Duration of a video in seconds, read from the file when it is saved
 	// (reference-length checks and 参考视频计费 never fetch it again).
 	Duration float64 `json:"duration,omitempty"`
@@ -34,6 +35,16 @@ type Asset struct {
 	// AI混剪's best moment); 0: the first frame.
 	CoverAt float64 `json:"coverAt,omitempty"`
 }
+
+// PictureKey compares exact uploads, falling back to the selected asset
+// on older records. Similar dimensions or matching names prove nothing.
+func (a Asset) PictureKey(id string) string {
+	if a.ImageDigest != "" {
+		return "digest:" + a.ImageDigest
+	}
+	return "asset:" + id
+}
+
 type Service struct {
 	Store      store.Store
 	Objects    Objects

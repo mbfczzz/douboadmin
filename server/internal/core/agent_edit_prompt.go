@@ -15,6 +15,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		e.AddPerson(face.Role, name)
 	}
 	question = negatedFaceOnly.ReplaceAllString(instructions(question), "整人替换")
+	assignments := currentAssignments(question)
 	question, keptRoles := e.separateKept(question)
 	appearanceNotes, otherNotes := e.separateKept(plan.EditNotes)
 	whole := containsAny(question, "整个人", "全身替换", "整人替换", "全身都", "不只换脸", "不要只换脸")
@@ -46,7 +47,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	// Keep separate product/wardrobe bindings and explicit additional directions.
 	var extras []string
 	add := func(line string) {
-		line = strings.TrimSpace(line)
+		line = e.currentKeepNote(strings.TrimSpace(line), assignments)
 		if line != "" && !slices.Contains(extras, line) {
 			extras = append(extras, line)
 		}

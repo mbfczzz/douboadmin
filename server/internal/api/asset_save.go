@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 )
@@ -22,7 +23,7 @@ var assetExts = map[string]string{"image/jpeg": ".jpg", "image/png": ".png", "im
 
 // saveAsset stores an uploaded file for owner (OSS, or local media in
 // development) and records it as that user's asset.
-func (a *Server) saveAsset(ctx context.Context, owner string, file io.Reader, name, typ string, size int64) (core.Record, error) {
+func (a *Server) saveAsset(ctx context.Context, owner string, file io.Reader, name, typ string, size int64, facts map[string]any) (core.Record, error) {
 	id := core.NewID()
 	key := "uploads/" + owner + "/" + id + assetExts[typ]
 	assetURL := ""
@@ -49,5 +50,9 @@ func (a *Server) saveAsset(ctx context.Context, owner string, file io.Reader, na
 		slog.Error("upload failure", "error", e)
 		return core.Record{}, errSaveFile
 	}
-	return a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: owner, Data: core.Data(map[string]any{"name": filepath.Base(name), "url": assetURL, "key": key, "type": typ, "size": size})}, 0)
+	// Save measured facts, including the image digest, with the first version.
+	// A later metadata update may lose a race with an asynchronous review.
+	data := map[string]any{"name": filepath.Base(name), "url": assetURL, "key": key, "type": typ, "size": size}
+	maps.Copy(data, facts)
+	return a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: owner, Data: core.Data(data)}, 0)
 }

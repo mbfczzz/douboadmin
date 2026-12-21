@@ -19,7 +19,7 @@ func TestRemakeSeparatesPersonFromGarmentAndProps(t *testing.T) {
 	swaps := []Swap{{Name: "穿搭女生", Picture: 1}, {Name: "黑色手提包", Picture: 2}, {Name: "黑色高筒长靴", Picture: 3}}
 	for _, picks := range [][]Swap{swaps[:1], swaps[:2], swaps} {
 		got := RemakePrompt(b, Original{Duration: 4}, 4, 20000, len(picks), picks)
-		if !strings.Contains(got, "不能出现原片服装") || strings.Contains(got, "衣着以") || strings.Contains(got, "服装采用@图片1") {
+		if !strings.Contains(got, "不能穿原片服装") || strings.Contains(got, "衣着以") || strings.Contains(got, "服装采用@图片1") {
 			t.Fatal(got)
 		}
 	}

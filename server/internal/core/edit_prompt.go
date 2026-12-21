@@ -17,7 +17,7 @@ const ShotOrder = "镜头顺序、运镜、构图与节奏"
 type EditInstructions struct {
 	Source                         string
 	Changes                        []string
-	people                         []personBinding
+	people                         []faceReference
 	Product                        bool
 	Wardrobe                       string
 	KeepHair, KeepOutfit, KeepBody bool

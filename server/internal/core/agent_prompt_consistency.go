@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-var wardrobeAssignment = regexp.MustCompile(`(?:用|使用|参考|采用|穿)@图片[0-9]+(?:中|里)?的(?:服装|穿搭|外套|衣服|裙子|衬衫|上衣|裤子)`)
+var wardrobeAssignment = regexp.MustCompile(`(?:用|使用|参考|采用|穿|(?:替换|换)[成为])@图片[0-9]+(?:中|里)?的(?:服装|穿搭|外套|衣服|裙子|衬衫|上衣|裤子)`)
 var videoSubjectAlias = regexp.MustCompile(`@?(?:视频[0-9]*|原片)(?:中|里|内)的?主体`)
 var leadRole = strings.NewReplacer("女主角", "女主", "男主角", "男主")
 

@@ -42,6 +42,9 @@ func (m AgentMemory) RestorePlan(reply string, in JobInput, question string) str
 		if issue := changedRoles(w.Prompt, p.Prompt); issue != "" {
 			return issue
 		}
+		if kind == "video" && changedPortraits(w.Prompt, in.Prompt, p) {
+			return "这版的人物或对应照片与上一版不一致，请让我沿用原有替换关系重新调整。"
+		}
 	}
 	if m.stalePreview(p, in) {
 		return "这版的素材编号和上一版对不上，请确认需要保留的素材。"
