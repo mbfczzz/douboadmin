@@ -142,12 +142,17 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	intro := "编辑" + source + "，保留原片的" + ShotOrder + "。"
 	if reference {
 		intro = "参考" + source + "的" + ShotOrder + "复刻成片。"
+	} else if e.wholePersonEdit() {
+		intro = "编辑" + source + "，整人替换，沿用" + ShotOrder + "。"
 	}
 	assignment := e.subjectLine(source, subjectPriority)
 	rule := e.appearanceRule()
 	timeline := GroupTimeline
 	if len(e.people) == 1 {
 		timeline = e.people[0].Role + PersonTimeline
+		if !reference && e.wholePersonEdit() && e.outfitLabel() {
+			timeline = "指定人物" + PersonTimeline
+		}
 	}
 	if _, sound, _ := e.sortedNotes(); len(sound) == 0 && e.Dialogue == "" {
 		rule += RemakeOriginalAudio
@@ -188,6 +193,18 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	short := intro + assignment + rule + "全片仅换指定角色，每次出镜不还原。" + tail
 	if utf8.RuneCountInString(short)+room > limit {
 		short = intro + assignment + rule + "仅换指定角色，出镜一致。" + tail
+	}
+	// Keep the edit objective even on short cards. Reserve room for the
+	// subtitle toggle whenever the original compact draft could fit it.
+	if !reference && e.wholePersonEdit() {
+		budget := limit - room
+		if utf8.RuneCountInString(short) > budget {
+			budget = limit
+		}
+		strong := e.editLead(source) + strings.TrimPrefix(short, intro)
+		if utf8.RuneCountInString(strong) <= budget {
+			return strong, nil
+		}
 	}
 	if utf8.RuneCountInString(short) <= limit {
 		return short, nil

@@ -8,11 +8,30 @@ const (
 	RemakeOriginalAudio = "声音和台词沿用原片。"
 	SteadyFrame         = refSteady
 	refSteady           = "画面稳定，人物结构自然无变形。"
+	wholeRest           = "除指定修改外，保留场景、道具、光线、时长及" + ShotOrder + "。"
+	wholeMotion         = "人物外观按图重建，不融合原脸。仅继承动作、表情、视线和走位。光影遮挡自然，无变形闪烁。"
 	editRest            = "除主体替换及【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
 	legacyEditRest      = "除【修改】所列内容外，原片其余画面、动作、光线和时长不变。"
 	editBlend           = "视线表情随原片，光影遮挡自然，无闪烁，不新增未要求的运镜。"
 	legacyEditBlend     = "面部随原片视线和表情自然变化，光影和遮挡衔接自然，避免闪烁，不新增未要求的运镜。"
 )
+
+// Only a complete replacement can discard all of the original styling.
+func (e EditInstructions) wholePersonEdit() bool {
+	return e.HasPeople() && !e.KeepHair && !e.KeepOutfit && !e.KeepBody && e.Wardrobe == "" && e.castStyle == "" && !e.Product
+}
+
+func (e EditInstructions) editLead(source string) string {
+	if e.wholePersonEdit() {
+		return "编辑" + source + "，优先完整替换指定人物。"
+	}
+	return "编辑" + source + "，保留原片的" + ShotOrder + "。"
+}
+
+// Avoid repeating clothing descriptions as appearance cues after binding.
+func (e EditInstructions) outfitLabel() bool {
+	return len(e.people) == 1 && containsAny(e.people[0].Role, "衣", "裙", "外套", "衫", "裤", "西装", "穿", "服装", "制服", "礼服", "夹克", "背心", "旗袍", "羽绒", "针织")
+}
 
 // The Seedance templates for a person swap: B for a reference remake, C for
 // an edit. The source sentence stays first (clients switch 参考/编辑 by it,
@@ -46,11 +65,18 @@ func (e EditInstructions) sectioned(reference bool, source, priority, rule, time
 		if len(changes) > 0 {
 			change += strings.Join(changes, "；") + "。"
 		}
+		rest, motion, where := editRest, editBlend, e.where()
+		if e.wholePersonEdit() {
+			rest, motion = wholeRest, wholeMotion
+			if e.outfitLabel() {
+				where = "全片中每次出镜的指定人物，原服装仅用于定位"
+			}
+		}
 		rows = []string{
-			"编辑" + source + "，保留原片的" + ShotOrder + "。",
+			e.editLead(source),
 			priority,
-			"【约束】" + editRest + keep + editBlend + RemakeCleanFrame,
-			"【位置】" + e.where() + "。",
+			"【约束】" + rest + keep + motion + RemakeCleanFrame,
+			"【位置】" + where + "。",
 			"【修改】" + change,
 			roles,
 		}
@@ -140,7 +166,7 @@ func keptNote(s string) bool {
 // draftKept is the people kept in a 【约束】 row of ours, read from between
 // its fixed sentences; a model's own 【约束】 gives none.
 func draftKept(body string) []string {
-	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {editRest, editBlend}, {legacyEditRest, legacyEditBlend}, {legacyEditRest, "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"}} {
+	for _, around := range [][2]string{{refSteady, RemakeCleanFrame}, {wholeRest, wholeMotion}, {editRest, editBlend}, {legacyEditRest, legacyEditBlend}, {legacyEditRest, "修改处与原画面光影、透视自然融合，画面连贯无闪烁、无变形，不新增未要求的运镜。"}} {
 		if _, rest, ok := strings.Cut(body, around[0]); ok {
 			if mid, _, ok := strings.Cut(rest, around[1]); ok {
 				return strings.FieldsFunc(mid, func(r rune) bool { return strings.ContainsRune("，。", r) })
