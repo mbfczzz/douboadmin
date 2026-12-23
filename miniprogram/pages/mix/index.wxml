@@ -1,25 +1,44 @@
+<wxs module="m" src="./mix.wxs" />
 <nav-bar title="AI混剪" back /><view class="page mix-page">
   <block wx:if="{{auto && plans.length}}">
     <include src="./parts/boards.wxml" />
   </block>
   <block wx:else>
-  <view class="row biz-title-row mix-heading"
-    ><text class="biz-heading">素材与灵感</text
-    ><text class="biz-link" bindtap="hot">热门视频 ›</text></view
-  ><view wx:if="{{loadError}}" class="biz-error" bindtap="load"
+  <view wx:if="{{loadError}}" class="biz-error" bindtap="load"
     >{{loadError}} · 重试</view
   >
-  <include src="./parts/materials.wxml" />
-  <include src="./parts/settings.wxml" />
-  <block wx:if="{{!auto}}"><include src="./parts/narration.wxml" /></block>
-  <block wx:if="{{!auto||advanced}}"><include src="./parts/sound.wxml" /></block>
-  <block wx:if="{{config.storyboard}}">
-    <include src="./parts/plan-options.wxml" />
+  <view class="biz-card mix-hero">
+    <mix-stage wx:if="{{auto}}" assets="{{assets}}" demo="{{demo}}" look="{{look}}" ratio="{{ratio}}" scanning="{{planning}}">
+      <view wx:if="{{!assets.length}}" class="mix-cta" catchtap="add" aria-role="button" aria-label="添加图片或视频">
+        <view class="mix-cta-button"><t-icon name="add" size="18" /><text>{{uploading?'上传中':'添加图片或视频'}}</text></view>
+      </view>
+    </mix-stage>
+    <include src="./parts/materials.wxml" />
+  </view>
+  <block wx:if="{{auto}}">
+    <include src="./parts/auto.wxml" />
+    <view wx:if="{{advanced}}" class="biz-card">
+      <include src="./parts/frame.wxml" />
+      <include src="./parts/sound.wxml" />
+      <view class="biz-row mix-switch-row" data-field="auto" data-value="{{false}}" bindtap="option" aria-role="button">
+        <text>自己写文案、定剪法</text><text class="biz-link">手动混剪 ›</text>
+      </view>
+    </view>
+  </block>
+  <block wx:else>
+    <include src="./parts/settings.wxml" />
+    <include src="./parts/narration.wxml" />
+    <view class="biz-card"><include src="./parts/sound.wxml" /></view>
+    <button wx:if="{{config.storyboard&&script}}" class="biz-action biz-secondary" bindtap="useScript">让 AI 按这段文案出方案</button>
   </block>
   <view class="mix-submit">
-    <text class="mix-summary">{{assets.length}} 个素材 · {{auto?'最多':''}}{{duration}} 秒 · {{ratio}}</text>
-    <button wx:if="{{auto&&choosing&&config.storyboard}}" class="biz-action" loading="{{planning}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="previewPlans">{{planning?'规划中':'预览 '+planCount+' 版分镜'}}</button>
-    <button wx:else class="biz-action" loading="{{busy}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'一键成片':'开始混剪'}}</button>
+    <view class="mix-summary">
+      <text wx:if="{{auto&&choosing&&config.storyboard}}" class="mix-price">{{m.preview(previewUnit)}}</text>
+      <text wx:elif="{{m.price(unit,auto?1:count,voiceUnit)}}" class="mix-price">{{m.price(unit,auto?1:count,voiceUnit)}}</text>
+      <text>{{assets.length?assets.length+' 个素材 · '+(auto?'最长 ':'')+duration+' 秒':'先添加素材'}}</text>
+    </view>
+    <button wx:if="{{auto&&choosing&&config.storyboard}}" class="biz-action" loading="{{planning}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="previewPlans">{{planning?'正在出方案':'看混剪方案'}}</button>
+    <button wx:else class="biz-action" loading="{{busy}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'开始AI混剪':'开始混剪'}}</button>
   </view>
   </block>
 </view>

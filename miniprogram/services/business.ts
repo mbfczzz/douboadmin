@@ -47,10 +47,11 @@ export async function confirmBudget(input: Input, quietPerToken = false, details
     perSecond?: boolean;
     perToken?: boolean; // 按量: units is the most it can cost (chat, 火山方舟 Seedance / Seedream)
     referenceUnits?: number;
+    sharedUnits?: number; // paid once by a batch (AI混剪's one 配音)
   }>("/jobs/quote", "POST", input);
   if (details?.active && !details.active()) throw new AuthCancelledError();
   const each = q.units;
-  q.units *= count;
+  q.units = each * count - (q.sharedUnits || 0) * (count - 1);
   q.sufficient = q.sufficient && q.units <= q.availableUnits;
   const made = input.kind === "image" || input.kind === "video";
   const approve = async (ok: Promise<boolean>) => {

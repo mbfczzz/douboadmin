@@ -38,7 +38,7 @@ func completeJobAccounting(tx Transaction, j core.Job, failure string) error {
 		entry.Kind, entry.AvailableDelta = "job_usage", bill.Units-used
 		entry.Note = fmt.Sprintf("对话按用量扣除 %s 积分（输入 %d / 输出 %d token）", core.FormatPoints(used), bill.InputTokens, bill.OutputTokens)
 		if j.Input.Kind == "mix" {
-			entry.Note = fmt.Sprintf("混剪按成片时长扣除 %s 积分，退回 %s 积分", core.FormatPoints(used), core.FormatPoints(entry.AvailableDelta))
+			entry.Note = fmt.Sprintf("AI混剪按所用模型扣除 %s 积分，退回 %s 积分", core.FormatPoints(used), core.FormatPoints(entry.AvailableDelta))
 		}
 		if bill.VideoTokens > 0 {
 			entry.Note = fmt.Sprintf("视频按用量扣除 %s 积分（%d 视频 token）", core.FormatPoints(used), bill.VideoTokens)

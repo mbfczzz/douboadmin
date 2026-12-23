@@ -92,7 +92,7 @@ func (r *fakeRenderer) Segment(_ context.Context, p mixplan.Piece, _ mixrender.J
 	if r.cut != nil {
 		r.cut[filepath.Base(out)] = p // the segment's number is its place in the cut
 	}
-	return p.Seconds(), r.fail
+	return (p.Seconds() + p.Tail), r.fail
 }
 func (r *fakeRenderer) Join(_ context.Context, j mixrender.Job, segs []string, _ []float64, _ string) (float64, error) {
 	r.got, r.renders = j, r.renders+1

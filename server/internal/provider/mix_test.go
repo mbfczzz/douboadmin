@@ -92,8 +92,8 @@ func TestAMixIsNarratedRenderedPricedAndSaved(t *testing.T) {
 	}
 	row, _ := s.Get(t.Context(), "job_billing", j.ID)
 	var bill core.JobBilling
-	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 1900 {
-		t.Fatalf("an 18.4 s cut of a 30 s hold costs 19/30 of it: %+v", bill)
+	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 0 {
+		t.Fatalf("the cut itself is free (its fake models cost nothing): %+v", bill)
 	}
 	if again, err := p.Generate(t.Context(), j); err != nil || again != result || r.renders != 1 {
 		t.Fatal("a finished mix rendered again", again, err, r.renders)

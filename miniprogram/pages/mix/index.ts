@@ -1,5 +1,6 @@
 import { mixConfig, sourceFile } from "./source";
-import { showArt } from "../../utils/ui-art";
+import { showArtFiles } from "../../utils/ui-art";
+import { playVideo } from "../../utils/play-video";
 import { error, enterPage, openPage, openTab, sessionUserId } from "../../utils/api";
 import type { Row, Asset, Input } from "../../services/types";
 import {
@@ -7,9 +8,11 @@ import {
   clearEditorAssets,
 } from "../../utils/editor-assets";
 import { mixState } from "./state";
+import { lookChoices, lookPhotos, lookView } from "./looks";
+import { cancelPrice, updatePrice } from "./price";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
 import { startMix, mixInput } from "./submit";
-import { boardHandlers, fileNames, makeBoards, resumeBoard } from "./boards";
+import { boardHandlers, fileNames, makeBoards, planShots, resumeBoard } from "./boards";
 import { rewriteScript, undoRewrite } from "./rewrite";
 
 Page({
@@ -27,7 +30,11 @@ Page({
       clearEditorAssets(this);
       this.setData({ ...mixState });
     }
-    showArt(this, (art) => ({ "styles[0].image": art.mixNatural, "styles[1].image": art.mixFast, "styles[2].image": art.mixCinema }));
+    showArtFiles(this, (url) => {
+      const lookArt = Object.fromEntries(lookPhotos.map((f) => [f, url(f)]));
+      return { "styles[0].image": url("mix-natural"), "styles[1].image": url("mix-fast"), "styles[2].image": url("mix-cinema"),
+        lookArt, demo: lookView(this.data.look, lookArt).demo, aiDemo: lookView("", lookArt).demo };
+    });
     enterPage(this);
     void this.load();
     const added = wx.getStorageSync("mix-add-asset") as Row<Asset>;
@@ -69,6 +76,7 @@ Page({
         ratio: draft.ratio,
         resolution: draft.resolution,
         duration: draft.duration,
+        look: mix?.look || "",
         style: auto ? "clean" : mix?.style || "clean",
         keepOriginalAudio: mix?.keepOriginalAudio ?? true,
         ...on, on,
@@ -93,6 +101,7 @@ Page({
     this.revision++;
   },
   onUnload() {
+    cancelPrice(this);
     this.destroyed = true;
     this.visible = false;
     this.assetRevision++;
@@ -119,6 +128,8 @@ Page({
         config: { ...config, message: config.message || (config.enabled ? "" : "AI混剪暂未开放") },
         ratio: pick(model?.ratios, d.ratio),
         resolution: pick(model?.resolutions, d.resolution),
+        ...lookChoices(config, d.look, d.lookArt),
+        lookInView: d.look && config.looks?.includes(d.look) ? "look-" + d.look : "",
         durations,
         duration,
         durationIndex: durations.indexOf(duration),
@@ -136,6 +147,7 @@ Page({
         voiceIndex: Math.max(0, voices.indexOf(d.selectedVoice)),
         loadError: "",
       });
+      updatePrice(this);
       void restoreMusic(this, version);
     } catch (e) {
       if (version === this.revision && this.visible && !this.destroyed)
@@ -147,7 +159,8 @@ Page({
   },
   async restoreAssets(ids: string[]) {
     await restoreEditorAssets(this, ids, sourceFile);
-    if (!this.destroyed && this.data.plans.length) this.setData({planNames:fileNames(this.data)});
+    const d = this.data;
+    if (!this.destroyed && d.plans.length) this.setData({ planNames: fileNames(d), shots: planShots(d, d.plans[d.plan].board) });
   },
   retryAssets() {
     void this.restoreAssets(this.restoreIds);
@@ -166,17 +179,20 @@ Page({
   },
   option(e: WechatMiniprogram.TouchEvent) {
     if (this.data.planning || (this.data.plans.length && this.data.busy)) return;
-    this.setData({
-      [e.currentTarget.dataset.field]: e.currentTarget.dataset.value,
-    });
+    const { field, value } = e.currentTarget.dataset;
+    // A look plays at once: its note, photos and (lightly) a tap you feel.
+    if (field === "look") wx.vibrateShort?.({ type: "light" });
+    this.setData(field === "look" ? lookView(value, this.data.lookArt) : { [field]: value });
+    updatePrice(this); // the price follows every choice (asked once each)
   },
   // Settings are local and always adjustable; only actions that need the
   // mix service (adding files, uploading music, starting) say it is not open.
   toggle(e: WechatMiniprogram.CustomEvent<{ value: boolean }>) {
     if (this.data.planning) return;
     const field = e.currentTarget.dataset.field;
-    if (field.startsWith("auto")) this.setData({ [field]: e.detail.value });
+    if (field === "choosing" || field.startsWith("auto")) this.setData({ [field]: e.detail.value });
     else this.setFeature(field, e.detail.value);
+    updatePrice(this);
   },
   flip(e: WechatMiniprogram.TouchEvent) {
     const field = e.currentTarget.dataset.field as string;
@@ -191,6 +207,7 @@ Page({
     if ((field === "arrange" && on) || (field === "keepOriginalAudio" && !on)) next.transcribe = false;
     if (!(next.transcribe ?? this.data.transcribe)) next.trim = false; // 去掉停顿和口癖 goes with 语音转文字
     this.setData({ ...next, on: { ...this.data.on, ...next } });
+    updatePrice(this);
   },
   closed() {
     if (this.data.config?.enabled) return false;
@@ -198,10 +215,13 @@ Page({
     error(new Error(d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")));
     return true;
   },
-  // The slider steps through the lengths offered.
-  duration(e: { detail: { value: number | string } }) {
-    const i = Math.min(this.data.durations.length - 1, Math.max(0, Number(e.detail.value) || 0));
+  // A length offered, by its place (a chip's data-i, or a slider's value).
+  duration(e: { detail?: { value?: number | string }; currentTarget?: { dataset?: { i?: number } } }) {
+    if (this.data.planning) return;
+    const raw = e.detail?.value ?? e.currentTarget?.dataset?.i;
+    const i = Math.min(this.data.durations.length - 1, Math.max(0, Number(raw) || 0));
     this.setData({ durationIndex: i, duration: this.data.durations[i] });
+    updatePrice(this);
   },
   volume(e: WechatMiniprogram.SliderChange) {
     this.setData({ musicVolume: e.detail.value });
@@ -209,6 +229,7 @@ Page({
   model(e: WechatMiniprogram.PickerChange) {
     const i = Number(e.detail.value), m = this.data.config?.voiceModels?.[i];
     this.setData({ modelIndex: i, ttsModel: m?.id || "", voices: m?.voices || [], voiceIndex: 0, selectedVoice: m?.voices[0] || "" });
+    updatePrice(this);
   },
   voice(e: WechatMiniprogram.PickerChange) {
     const i = Number(e.detail.value);
@@ -220,6 +241,13 @@ Page({
   async add() {
     if (this.data.planning) return;
     if (!this.closed()) await addAssets(this);
+  },
+  // A tap on a material shows it whole (a video plays).
+  peek(e: WechatMiniprogram.TouchEvent) {
+    const a = this.data.assets[Number(e.currentTarget.dataset.i)];
+    if (!a || this.data.planning) return;
+    if (a.isImage) wx.previewImage({ urls: [a.data.url] });
+    else playVideo(this, a.data.url, a.data.name);
   },
   remove(e: WechatMiniprogram.TouchEvent) {
     if (this.data.uploading || this.data.planning) return;
@@ -245,5 +273,6 @@ Page({
   useScript() {
     if (this.data.busy || this.data.rewriting) return;
     this.setData({auto:true,choosing:true,brief:this.data.script || this.data.brief});
+    updatePrice(this);
   },
 });

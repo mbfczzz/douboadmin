@@ -62,7 +62,7 @@ func TestSoundSkillCatalogAndQuote(t *testing.T) {
 		in := soundJob(action)
 		w := call(a, "POST", "/api/jobs/quote", user, "", in)
 		var q struct{ Units int64 }
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != 1500 {
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != map[string]int64{"redub": 500, "translate": 500, "cast": 1000}[action] { // a 配音 a line
 			t.Fatal(action, w.Code, w.Body.String())
 		}
 		in.ExpectedCostUnits = &q.Units

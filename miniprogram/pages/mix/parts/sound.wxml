@@ -1,25 +1,16 @@
-<view class="biz-card">
-  <text class="mix-label">声音</text>
+  <text class="mix-label">声音和字幕</text>
   <view wx:if="{{auto&&config.voiceModels.length}}" class="biz-row">
-    <text>智能配音</text>
+    <text>AI 配音</text>
     <switch checked="{{autoVoice}}" disabled="{{planning}}" color="#00c8dc" data-field="autoVoice" bindchange="toggle" />
   </view>
   <view wx:if="{{auto}}" class="biz-row">
-    <text>自动字幕</text>
+    <text>字幕</text>
     <switch checked="{{autoCaptions}}" disabled="{{planning}}" color="#00c8dc" data-field="autoCaptions" bindchange="toggle" />
   </view>
-  <view class="biz-row mix-switch-row">
-    <text>{{auto&&autoVoice&&config.voiceModels.length?'无配音时保留原声':'保留素材原声'}}</text>
+  <view class="biz-row">
+    <text>{{auto&&autoVoice&&config.voiceModels.length?'没有配音时保留原声':'保留素材原声'}}</text>
     <switch checked="{{keepOriginalAudio}}" disabled="{{planning}}" color="#00c8dc" data-field="keepOriginalAudio" bindchange="toggle" />
   </view>
-  <picker range="{{musicNames}}" disabled="{{planning}}" bindchange="chooseMusic">
-    <view class="mix-music">
-      <view class="mix-music-icon"><image class="gl gl-20" src="/assets/glyphs/music.png" /></view>
-      <view class="mix-music-copy"><text>背景音乐</text><text class="biz-small">{{auto&&config.autoMusic&&!musicId&&musicVolume?'自动匹配':musicIssue||musicLabel}}</text></view>
-      <t-icon name="chevron-right" size="18" />
-    </view>
-  </picker>
-  <text class="mix-upload-music" bindtap="uploadMusic">上传自己的音乐 ›</text>
+  <block wx:if="{{!auto}}"><include src="./music.wxml" /></block>
   <view class="row mix-label"><text>背景音乐音量</text><text class="mix-value">{{musicVolume}}%</text></view>
   <slider class="mix-slider" disabled="{{planning}}" min="0" max="100" value="{{musicVolume}}" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" block-size="20" bindchanging="volume" bindchange="volume" />
-</view>

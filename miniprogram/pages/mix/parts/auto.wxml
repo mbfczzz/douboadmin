@@ -1,0 +1,47 @@
+<view class="biz-card">
+  <block wx:if="{{looks.length}}">
+    <text class="mix-title">混剪风格</text>
+    <scroll-view scroll-x enhanced show-scrollbar="{{false}}" scroll-into-view="{{lookInView}}" scroll-with-animation class="mix-looks">
+      <view wx:for="{{looks}}" wx:key="value" id="look-{{item.value||'ai'}}" class="mix-look {{look===item.value?'on':''}}" data-field="look" data-value="{{item.value}}" bindtap="option" aria-role="button" aria-label="{{item.label+(look===item.value?'，已选中':'')}}">
+        <view class="mix-look-art">
+          <view wx:if="{{!item.value}}" class="mix-collage n{{m.pics(assets).length||aiDemo.length}}">
+            <image wx:for="{{m.pics(assets).length?m.pics(assets):aiDemo}}" wx:for-item="src" wx:key="*this" src="{{src}}" mode="aspectFill" />
+          </view>
+          <image wx:elif="{{lookArt[item.art]}}" src="{{lookArt[item.art]}}" mode="aspectFill" />
+          <view wx:if="{{look===item.value}}" class="mix-look-check"><t-icon name="check" size="12" /></view>
+          <text class="mix-look-name">{{item.label}}</text>
+        </view>
+      </view>
+    </scroll-view>
+    <text class="mix-look-note">{{lookNote}}</text>
+  </block>
+  <textarea class="biz-input textarea mix-brief" always-embed value="{{brief}}" disabled="{{planning}}" maxlength="{{scriptLimit}}" placeholder="想突出什么、要什么感觉，写在这里。不写也可以，AI 会看素材来剪" bindinput="input" />
+</view>
+<view class="biz-card">
+  <include src="./length.wxml" />
+  <include src="./music.wxml" />
+  <block wx:if="{{config.storyboard}}">
+    <view class="biz-row mix-choose">
+      <view><text>先看方案再剪</text><text class="mix-sub">先看几版方案，满意了再剪</text></view>
+      <switch checked="{{choosing}}" disabled="{{planning}}" color="#00c8dc" data-field="choosing" bindchange="toggle" />
+    </view>
+    <block wx:if="{{choosing}}">
+      <block wx:if="{{!looks.length}}">
+        <text class="mix-label">创作场景</text>
+        <view class="biz-tabs board-presets">
+          <view wx:for="{{presets}}" wx:key="*this" class="{{preset===index?'selected':''}}" data-field="preset" data-value="{{index}}" bindtap="option">{{item}}</view>
+        </view>
+      </block>
+      <view class="mix-counts">
+        <text>出几个方案</text>
+        <view class="biz-tabs">
+          <view wx:for="{{counts}}" wx:key="*this" wx:if="{{item===1||config.distinctBatch&&item<=config.maxVariants}}" class="{{planCount===item?'selected':''}}" data-field="planCount" data-value="{{item}}" bindtap="option">{{item}} 个</view>
+        </view>
+      </view>
+      <text class="biz-note">点素材下面的标签，可以指定放在开场还是收尾。</text>
+    </block>
+  </block>
+  <view class="biz-row" data-field="advanced" data-value="{{!advanced}}" bindtap="option" aria-role="button">
+    <text>更多设置</text><text class="biz-link">{{advanced?'收起':ratio+' · '+resolution+' ›'}}</text>
+  </view>
+</view>

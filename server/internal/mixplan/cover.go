@@ -9,7 +9,7 @@ func CoverAt(pieces []Piece, fade float64) float64 {
 	for _, p := range pieces {
 		mid := (p.In + p.Out) / 2
 		for _, s := range p.Clip.Shots {
-			if (p.Clip.Image || mid >= s.Start && mid <= s.End) && s.Score > best && p.Seconds() >= 1 {
+			if (p.Clip.Image || mid >= s.Start && mid <= s.End) && s.Score > best && p.Seconds() >= 0.6 {
 				best, at = s.Score, Round(t+p.Seconds()/2)
 			}
 		}

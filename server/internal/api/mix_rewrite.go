@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/wechat"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -69,9 +70,19 @@ func (a *Server) rewriteMix(w http.ResponseWriter, r *http.Request) {
 	seconds := min(max(v.Duration, 5), 300)
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
-	out, err := a.Ask(ctx, rewriteSystem, fmt.Sprintf("目标时长 %d 秒，目标字数约 %d 字。\n原文：\n%s", seconds, seconds*spokenPerSecond, text))
-	out = cleanScript(out)
-	if err != nil || out == "" {
+	var out string
+	err := a.chargeAsks(ctx, identity(r).ID, "AI 改写文案", 1, func(ctx context.Context) error {
+		said, e := a.Ask(ctx, rewriteSystem, fmt.Sprintf("目标时长 %d 秒，目标字数约 %d 字。\n原文：\n%s", seconds, seconds*spokenPerSecond, text))
+		if out = cleanScript(said); e == nil && out == "" {
+			e = errors.New("改写结果为空")
+		}
+		return e
+	})
+	if errors.Is(err, core.ErrInsufficient) {
+		fail(w, 402, "积分不足，请充值后再改写")
+		return
+	}
+	if err != nil {
 		slog.Warn("AI 改写文案失败", "error", err)
 		fail(w, 502, "AI 改写失败，请稍后再试")
 		return

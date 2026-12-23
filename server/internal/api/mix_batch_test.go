@@ -25,7 +25,7 @@ func TestAVersionIsCheckedAndRetriedOnItsOwn(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 	}
-	units := int64(3000)
+	units := int64(0) // its 配音 is the batch's first version's
 	in := mixInput(func(in *core.JobInput) { in.Mix.Batch, in.Mix.Variant = "batch-1", 2 })
 	in.ExpectedCostUnits = &units
 	var j core.Job
@@ -38,7 +38,8 @@ func TestAVersionIsCheckedAndRetriedOnItsOwn(t *testing.T) {
 		t.Fatal(err)
 	}
 	var again core.Job
-	w := call(a, "POST", "/api/jobs/"+j.ID+"/retry", user, "retry-key-1", map[string]any{"expectedCostUnits": units})
+	// Retried alone it reads its own 配音, and pays for it.
+	w := call(a, "POST", "/api/jobs/"+j.ID+"/retry", user, "retry-key-1", map[string]any{"expectedCostUnits": 500})
 	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &again) != nil || again.Input.Mix.Batch != "" || again.Input.Mix.Variant != 2 {
 		t.Fatal(w.Code, w.Body.String())
 	}

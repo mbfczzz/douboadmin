@@ -1,0 +1,121 @@
+/* 混剪风格: photo cards with the name on them; the chosen one is ringed,
+   ticked and pops a little, and its note says what it does. */
+.mix-looks {
+  white-space: nowrap;
+  margin: 12px -16px 0;
+  width: calc(100% + 32px);
+}
+.mix-look {
+  display: inline-block;
+  vertical-align: top;
+  margin-left: 10px;
+}
+.mix-look:first-child {
+  margin-left: 16px;
+}
+.mix-look:last-child {
+  margin-right: 16px;
+}
+.mix-look-art {
+  position: relative;
+  overflow: hidden;
+  width: 88px;
+  height: 118px;
+  border-radius: 12px;
+  background: var(--ui-field);
+}
+.mix-look-art image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.8;
+  transition: opacity 160ms ease;
+}
+.mix-look-art::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 160ms ease;
+}
+.mix-look.on .mix-look-art {
+  animation: look-pop 280ms ease;
+}
+.mix-look.on .mix-look-art image {
+  opacity: 1;
+}
+.mix-look.on .mix-look-art::after {
+  box-shadow: inset 0 0 0 2px var(--ui-brand);
+}
+.mix-look-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 18px 6px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.86);
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+}
+.mix-look.on .mix-look-name {
+  color: #fff;
+  font-weight: 600;
+}
+.mix-look-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--ui-brand);
+  color: var(--ui-on-brand);
+}
+/* AI 来选: the user's own materials (or examples) as a small collage. */
+.mix-collage {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  height: 100%;
+}
+.mix-collage image {
+  width: 50%;
+  height: 50%;
+}
+.mix-collage.n1 image {
+  width: 100%;
+  height: 100%;
+}
+.mix-collage.n2 image {
+  height: 100%;
+}
+.mix-collage.n3 image:first-child {
+  width: 100%;
+}
+.mix-look-note {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ui-muted);
+}
+@keyframes look-pop {
+  0% {
+    transform: scale(0.94);
+  }
+  60% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

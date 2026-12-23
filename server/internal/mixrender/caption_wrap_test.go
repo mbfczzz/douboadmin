@@ -29,7 +29,7 @@ func TestCaptionsBreakAtPhrases(t *testing.T) {
 		t.Fatal("landscape fits more")
 	}
 	path := filepath.Join(t.TempDir(), "s.ass")
-	if err := writeASS(path, "Noto", "director", []mixplan.Caption{{Text: "米白毛领衬出柔和轮廓，坐下来看看上身效果", Out: 2}}, 720, 1280, nil); err != nil {
+	if err := writeASS(path, "Noto", "", true, []mixplan.Caption{{Text: "米白毛领衬出柔和轮廓，坐下来看看上身效果", Out: 2}}, 720, 1280, nil); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(path)

@@ -3,13 +3,15 @@ package mixrender
 import (
 	"doubo/server/internal/mixplan"
 	"fmt"
-	"math"
 )
 
 // Feed one cropped image to zoompan, generating exactly the selected number
 // of frames. Oversample to reduce integer crop jitter during slow moves.
 func photoFilter(p mixplan.Piece, j Job) string {
-	frames := max(1, int(math.Round(p.Seconds()*fps)))
+	frames := max(1, p.Frames)
+	if p.Frames == 0 {
+		frames = max(1, mixplan.Frames(p.Seconds()))
+	}
 	progress := fmt.Sprintf("on/%d", max(1, frames-1))
 	if j.PullBack {
 		progress = "1-" + progress

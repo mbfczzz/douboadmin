@@ -133,6 +133,9 @@ type BoardOption struct {
 	Board mixplan.Board `json:"board"`
 	Voice string        `json:"voice"`
 	Name  string        `json:"name"`
+	// Frames: each scene's own picture (a video's frame inside the cut, ""
+	// for a picture), shown on the storyboard only and never sent back.
+	Frames []string `json:"frames,omitempty"`
 }
 
 var angles = []struct{ name, direction string }{

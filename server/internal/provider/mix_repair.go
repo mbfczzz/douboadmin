@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"cmp"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 // Keep the best usable draft while asking once for a complete replacement.
 type filmAttempts struct {
 	goal        int
+	look        string // the user's choice
 	shots       map[int][]mixplanShot
 	best        mixplan.Film
 	bestAttempt int
@@ -50,12 +52,16 @@ func (a *filmAttempts) consider(reply string, clips []mixplan.Clip, limit int, v
 	if draft.Voice > 0 && draft.Voice <= len(voices) {
 		f.Voice = voices[draft.Voice-1]
 	}
-	f.Mood = draft.Mood
+	f.Mood, f.Look = draft.Mood, cmp.Or(a.look, lookOf(draft.Style))
+	f.Spoken()
 	if reason != "" {
 		a.notes = append(a.notes, fmt.Sprintf("第%d次%s", attempt, reason))
 	}
 	complete := len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts)
 	issues := append(filmIssues(f, clips, a.shots, a.goal), shortened(reason)...)
+	if a.goal > 1 { // a brief may set its own pace, one material allows only so much
+		issues = append(issues, mixIssues(f, clips)...)
+	}
 	// A later draft replaces an earlier complete one only if it is no worse
 	// by the rule checks: a review that adds problems keeps the first draft.
 	if complete && (!a.complete || len(issues) <= a.bestIssues) || !a.complete && !complete && f.Duration() > a.best.Duration() {
@@ -136,6 +142,7 @@ func localFilm(clips []mixplan.Clip, shots map[int][]mixplanShot, limit int) mix
 		cuts[0], cuts[1] = cuts[1], cuts[0]
 	}
 	f, _ := mixplan.Repair(clips, cuts, float64(limit))
+	f.Look = mixplan.StoryLook
 	return f
 }
 
@@ -143,6 +150,7 @@ func (a *filmAttempts) finish(p *Mix, j core.Job, clips []mixplan.Clip, shots ma
 	f := a.best
 	if len(f.Scenes) == 0 {
 		f = localFilm(clips, shots, j.Input.Duration)
+		f.Look = cmp.Or(a.look, f.Look)
 		if len(f.Scenes) == 0 {
 			return f, fmt.Errorf("%s；本地混剪没有可用镜头", strings.Join(a.notes, "；"))
 		}
@@ -159,7 +167,7 @@ func (a *filmAttempts) finish(p *Mix, j core.Job, clips []mixplan.Clip, shots ma
 		if len(a.notes) > 0 {
 			a.notes = append(a.notes, fmt.Sprintf("采用第%d次方案的%d个镜头", a.bestAttempt, len(f.Scenes)))
 		}
-		a.notes = append(a.notes, "结果："+a.outcome())
+		a.notes = append(a.notes, "风格："+mixplan.Looks[f.Look].Name, "结果："+a.outcome())
 	}
 	if j.Input.Mix.Music != "" || j.Input.Mix.MusicVolume <= 0 || p.soundtrack(f.Mood) == "" {
 		f.Mood = ""
@@ -200,14 +208,15 @@ func decodeFilm(reply string, automatic bool) (filmReply, bool) {
 		return draft, true
 	}
 	var raw struct {
+		Style string
 		Voice int
 		Mood  string
 		Cuts  []json.RawMessage
 	}
-	if json.Unmarshal(body, &raw) != nil {
+	if json.Unmarshal(body, &raw) != nil && json.Unmarshal([]byte(wholeCuts(reply[first:])), &raw) != nil {
 		return draft, false
 	}
-	draft.Voice, draft.Mood = raw.Voice, raw.Mood
+	draft.Style, draft.Voice, draft.Mood = raw.Style, raw.Voice, raw.Mood
 	for _, cut := range raw.Cuts {
 		var c mixplan.Selection
 		if json.Unmarshal(cut, &c) != nil {

@@ -64,7 +64,7 @@ func TestSubtitleJobQuoteAndSubmit(t *testing.T) {
 	in := subtitleJob()
 	var q struct{ Units int64 }
 	w := call(a, "POST", "/api/jobs/quote", user, "", in)
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != 1500 {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != 0 { // drawn on this server: free
 		t.Fatal(w.Code, w.Body.String())
 	}
 	in.ExpectedCostUnits = &q.Units

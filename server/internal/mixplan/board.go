@@ -22,10 +22,11 @@ type Board struct {
 	Scenes []BoardScene `json:"scenes"`
 	Mood   string       `json:"mood,omitempty"`
 	Logo   string       `json:"logo,omitempty"`
+	Look   string       `json:"look,omitempty"` // transitions and colour only: its cuts stay exact
 }
 
 func FromFilm(f Film) Board {
-	b := Board{Mood: f.Mood}
+	b := Board{Mood: f.Mood, Look: f.Look}
 	for _, s := range f.Scenes {
 		b.Scenes = append(b.Scenes, BoardScene{Asset: s.Clip + 1, Start: s.Start, Seconds: s.Seconds, Text: s.Text, Score: s.Score})
 	}
@@ -69,7 +70,10 @@ func (b Board) Film(clips []Clip, limit int) (Film, error) {
 	if !f.Valid(len(clips), limit) {
 		return f, fmt.Errorf("请检查分镜内容")
 	}
-	f.Mood = b.Mood
+	if b.Look != "" && Looks[b.Look].Name == "" {
+		return f, fmt.Errorf("请重新选择混剪风格")
+	}
+	f.Mood, f.Look = b.Mood, b.Look
 	return f, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
+	"doubo/server/internal/mixplan"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
@@ -29,8 +30,14 @@ func (p *Mix) recoverFilm(ctx context.Context, j core.Job, row core.Record, e Ex
 	if file.Duration <= 0 {
 		return "", nil // legacy asset without a duration: measure during render
 	}
+	var film mixplan.Film
+	if json.Unmarshal(e.MixPicks, &film) == nil && film.Voice == "" { // a silent film made no 配音 to pay for
+		options := *j.Input.Mix
+		options.Narration = false
+		j.Input.Mix = &options
+	}
 	ref := "asset:" + id
-	if err := p.completeMix(ctx, j, row, e, ref, file.Duration); err != nil {
+	if err := p.completeMix(ctx, j, row, e, ref); err != nil {
 		return "", ErrPending
 	}
 	return ref, nil

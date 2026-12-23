@@ -16,6 +16,7 @@ type Selection struct {
 	Offset  float64
 	Score   int
 	Text    string
+	Key     string // words of Text to stand out
 }
 
 type Scene struct {
@@ -23,6 +24,7 @@ type Scene struct {
 	Start, End float64 // usable interval inside the selected source shot
 	Seconds    float64
 	Text       string
+	Key        string `json:",omitempty"`
 	Score      int
 }
 
@@ -33,6 +35,7 @@ type Film struct {
 	Scenes       []Scene
 	Voice        string
 	Mood         string
+	Look         string `json:",omitempty"` // of Looks; "": plain cuts, a line for each
 }
 
 const maxFilmScenes = 24
@@ -54,6 +57,9 @@ func overlaps(scenes []Scene, clip int, start, end float64) bool {
 
 // Validate saved plans before starting narration, even on a worker restart.
 func (f Film) Valid(assets, limit int) bool {
+	if f.Look != "" {
+		return f.validMix(assets, limit)
+	}
 	if len(f.Scenes) == 0 || len(f.Scenes) > maxFilmScenes || f.Duration() > float64(limit) {
 		return false
 	}
@@ -77,7 +83,10 @@ func Sequence(clips []Clip, choices []Selection, limit float64) Film {
 func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Film, []string) {
 	var issues []string
 	var film Film
-	seen := map[Pick]bool{}
+	seen, most := map[Pick]bool{}, maxFilmScenes
+	if repair {
+		most = maxMixScenes
+	}
 	for i, c := range choices {
 		k, s := c.Asset-1, c.Shot-1
 		record := func(reason string) {
@@ -93,7 +102,7 @@ func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Fi
 			record("镜头编号越界")
 			continue
 		}
-		if seen[Pick{k, s}] {
+		if seen[Pick{k, s}] && (!repair || clips[k].Image) { // a mix may cut twice from one shot
 			record("镜头重复")
 			continue
 		}
@@ -116,21 +125,37 @@ func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Fi
 		// Round inward to millisecond boundaries before fitting text.
 		start = math.Ceil(start*1000-1e-8) / 1000
 		end = math.Floor(end*1000+1e-8) / 1000
+		if repair && !clip.Image {
+			var free bool
+			if start, end, free = film.room(k, start, end); !free {
+				record(map[bool]string{true: "镜头重复", false: "时间段重叠"}[seen[Pick{k, s}]])
+				continue
+			}
+		}
 		available := math.Min(limit, end-start)
 		d := Round(math.Min(available, c.Seconds))
 		text := strings.TrimSpace(c.Text)
-		if repair && available >= 1 {
-			d, text = fitLine(text, d, available)
+		least, silent, over := 1.0, false, 0.0
+		if repair { // a mix: words may run on over the cuts after them
+			if silent = text == ""; !silent {
+				over = wordless(choices[i+1:])
+			}
+			if silent || over > 0 {
+				least = minCut
+			}
+			if available >= least {
+				d, text = fitLine(text, d, available, over)
+			}
 		}
-		if d < 1 {
-			record("可用时长不足1秒")
+		if d < least {
+			record(fmt.Sprintf("可用时长不足%g秒", least))
 			continue
 		}
-		if !validLine(text, d) {
+		if !silent && !validLine(text, d+over) {
 			record("文案为空或超长")
 			continue
 		}
-		if overlaps(film.Scenes, k, start, end) {
+		if (!repair || clip.Image) && overlaps(film.Scenes, k, start, end) {
 			record("时间段重叠")
 			continue
 		}
@@ -141,22 +166,27 @@ func sequence(clips []Clip, choices []Selection, limit float64, repair bool) (Fi
 			record("已调整时长")
 		}
 		seen[Pick{k, s}] = true
-		film.Scenes = append(film.Scenes, Scene{Clip: k, Start: start, End: end, Seconds: d, Text: text, Score: c.Score})
+		film.Scenes = append(film.Scenes, Scene{Clip: k, Start: start, End: end, Seconds: d, Text: text, Key: keyOf(c.Key, text), Score: c.Score})
 		limit = Round(limit - d)
-		if limit < 1 || len(film.Scenes) >= maxFilmScenes {
+		if limit < least && (!repair || limit < minCut) || len(film.Scenes) >= most {
 			if i+1 < len(choices) {
 				record("后达到时长或镜头数限制")
 			}
 			break
 		}
 	}
+	if repair {
+		film.settle()
+	}
 	return film, issues
 }
 
 func (f Film) Script() string {
-	lines := make([]string, len(f.Scenes))
-	for i, s := range f.Scenes {
-		lines[i] = s.Text
+	var lines []string
+	for _, s := range f.Scenes {
+		if s.Text != "" { // a wordless cut of a mix
+			lines = append(lines, s.Text)
+		}
 	}
 	return strings.Join(lines, "\n")
 }

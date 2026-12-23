@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/arkvideo"
 	"doubo/server/internal/audit"
 	"doubo/server/internal/billing"
+	"doubo/server/internal/core"
 	"doubo/server/internal/hotvideo"
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixrender"
@@ -87,7 +88,9 @@ type Server struct {
 	editors    remakeEditors
 	ChatReady  bool // a DeepSeek or 豆包 API Key is set (服务接入配置 → 对话模型)
 	// Ask is one text question to that chat model (AI混剪's AI 改写文案).
-	Ask       func(ctx context.Context, system, user string) (string, error)
+	Ask func(ctx context.Context, system, user string) (string, error)
+	// AskModel is the chat model Ask calls (its price: AI混剪's planning).
+	AskModel  func(ctx context.Context) (core.Model, error)
 	Billing   *billing.Service
 	Pay       *payments.Client
 	Virtual   *virtualpay.Service

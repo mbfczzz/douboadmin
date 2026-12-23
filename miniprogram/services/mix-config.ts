@@ -3,6 +3,7 @@ export interface MixConfig {
   enabled: boolean;
   autoFilm?: boolean;
   storyboard?: boolean;
+  looks?: string[]; // 混剪风格 offered
   distinctBatch?: boolean;
   autoMusic?: boolean;
   message?: string;

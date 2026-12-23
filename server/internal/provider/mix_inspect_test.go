@@ -67,7 +67,7 @@ func TestACheckedCutIsRenderedAgainAtMostOnce(t *testing.T) {
 		if bad < 2 {
 			row, _ := s.Get(t.Context(), "job_billing", j.ID)
 			var bill core.JobBilling
-			if err != nil || m.saved != 1 || e.Phase != "succeeded" || json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 1900 {
+			if err != nil || m.saved != 1 || e.Phase != "succeeded" || json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 0 {
 				t.Fatal(bad, result, err, m.saved, e.Phase, string(row.Data))
 			}
 			if !strings.HasPrefix(e.Note, "成片检查") || !strings.Contains(e.Note, "黑屏（1.0–1.6秒）") || bad == 1 && !strings.Contains(e.Note, "重新剪辑后") {

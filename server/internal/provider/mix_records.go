@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
@@ -10,23 +11,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
 
 // Set the usage and success together only after storage accepted the video.
 // ProgressJob locks the running job and checks the active worker lease.
-func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Execution, result string, seconds float64) error {
+func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Execution, result string) error {
+	used := p.voiceUnits(ctx, j) + e.MixAskUnits
 	return p.Store.Atomic(ctx, func(tx store.Transaction) error {
 		if j.Input.Mix.Style == core.AutoFilm {
 			if err := tx.ProgressJob(j, 99); err != nil {
 				return err
 			}
 		}
-		if err := recordLength(tx, j, seconds); err != nil {
+		if err := recordUsage(tx, j, used); err != nil {
 			return err
 		}
 		e.Phase, e.Note, e.Result = "succeeded", checkNote(e.Note), result
@@ -35,11 +37,12 @@ func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Ex
 	})
 }
 
-// recordLength prices the cut on its real length: shorter materials than
-// the target cost less (at most the hold). Free or settled jobs are left alone.
-func recordLength(tx store.Transaction, j core.Job, seconds float64) error {
+// recordUsage settles the mix on the models it called (used: its 配音 and
+// planning), at most the hold: the cut itself is free. Free or settled jobs
+// are left alone.
+func recordUsage(tx store.Transaction, j core.Job, used int64) error {
 	row, err := tx.Get("job_billing", j.ID)
-	if errors.Is(err, core.ErrNotFound) || seconds <= 0 || j.Input.Duration <= 0 {
+	if errors.Is(err, core.ErrNotFound) {
 		return nil
 	}
 	var bill core.JobBilling
@@ -49,11 +52,7 @@ func recordLength(tx store.Transaction, j core.Job, seconds float64) error {
 	if err != nil || bill.State != "reserved" || bill.UsedUnits != nil && j.Input.Mix.Style != core.AutoFilm {
 		return err
 	}
-	// Whole seconds and hundredths of a point. A float ratio can turn
-	// 31/60 of 3000 into 1550.0000000000002 and charge one extra unit.
-	target := int64(j.Input.Duration)
-	elapsed := int64(math.Min(math.Ceil(seconds), float64(target)))
-	used := (bill.Units*elapsed + target - 1) / target
+	used = min(max(used, 0), bill.Units)
 	bill.UsedUnits = &used
 	row.Data = core.Data(bill)
 	_, err = tx.Put("job_billing", row, row.Version)
@@ -144,7 +143,7 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 		return context.WithDeadline(ctx, started.Add(renderLimit+focus.spent))
 	}
 	pullBack := make([]bool, len(pieces))
-	if job.Director {
+	if job.Director || job.Look != "" {
 		job.CutDuration = mixplan.Round(mixplan.Length(pieces, 0))
 		reverse := false
 		for k, piece := range pieces {
@@ -185,7 +184,7 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 				return 0, 0, err
 			}
 			lengths[k] = d
-			if j.Input.Mix.Style == core.AutoFilm && d+0.12 < piece.Seconds() {
+			if j.Input.Mix.Style == core.AutoFilm && d+0.12 < piece.Seconds()+piece.Tail {
 				return 0, 0, &mixrender.InputError{Cause: "素材实际时长短于选中的镜头"}
 			}
 		}
@@ -199,6 +198,9 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 	// made: what the segments as measured add up to (the cut Join makes).
 	for _, d := range lengths {
 		made += d
+	}
+	if job.Look != "" { // joined on the planned frames, whatever each file came to
+		job.Seams, made = mixrender.Seams(pieces), job.CutDuration
 	}
 	made -= mixplan.Styles[job.Style].Fade * float64(max(0, len(lengths)-1))
 	if job.CutDuration > 0 {
@@ -226,4 +228,44 @@ func (p *Mix) beats(ctx context.Context, music string, length float64) []float64
 		return nil
 	}
 	return mixplan.Loop(beats, once, length+1)
+}
+
+// voiceUnits is what the mix's 配音 costs by its voice model's price: once
+// a batch sharing one (its first version), once a line of a voice edit. 0 without one, or when the model cannot be read.
+func (p *Mix) voiceUnits(ctx context.Context, j core.Job) int64 {
+	units, _ := MixVoiceUnits(ctx, p.Store, j.Input)
+	return units
+}
+
+// MixSharesVoice: the versions of a batch read one script in one voice, so
+// one 配音 serves them all. Automatic films each write (and read) their own.
+func MixSharesVoice(in core.JobInput) bool {
+	return in.Mix != nil && in.Mix.Narration && in.Mix.Sound == nil && in.Mix.Style != core.AutoFilm
+}
+
+// MixVoiceUnits prices a mix's 配音 (the hold and the settlement alike).
+func MixVoiceUnits(ctx context.Context, s store.Store, in core.JobInput) (int64, error) {
+	mix, reads := in.Mix, 0
+	switch {
+	case mix == nil || mix.TTSModel == "":
+	case mix.Sound != nil:
+		if slices.Contains([]string{"cast", "redub", "translate"}, mix.Sound.Action) {
+			reads = len(mix.Sound.Voices)
+		}
+	case mix.Narration && !(MixSharesVoice(in) && mix.Batch != "" && mix.Variant != 0):
+		reads = 1
+	}
+	if reads == 0 {
+		return 0, nil
+	}
+	row, err := s.Get(ctx, "models", mix.TTSModel)
+	var m core.Model
+	if err == nil {
+		err = json.Unmarshal(row.Data, &m)
+	}
+	if err != nil {
+		return 0, err
+	}
+	units, err := billing.VoiceUnits(m.Effective())
+	return units * int64(reads), err
 }

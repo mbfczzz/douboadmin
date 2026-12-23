@@ -5,6 +5,7 @@ import (
 	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/partners"
+	"doubo/server/internal/provider"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
@@ -126,6 +127,7 @@ func (a *Server) adjustWallet(w http.ResponseWriter, r *http.Request) {
 // jobPrice is what a job costs: the generation plus any 参考视频计费.
 type jobPrice struct {
 	Units, ReferenceUnits int64
+	SharedUnits           int64 // the part a batch's versions pay once (its 配音)
 	Estimated             *int64
 	Enabled, PerSecond    bool
 	PerToken              bool
@@ -149,6 +151,17 @@ func (a *Server) priceInput(r *http.Request, in core.JobInput) (p jobPrice, err 
 	}
 	_, arkImage := core.ArkImage(m.Key)
 	p.PerToken = in.Kind == "chat" && m.Settings.TokenPriced() || arkImage // 按量: units is the most it can cost
+	// AI混剪: only the models it calls (mix_price.go).
+	if in.Kind == "mix" {
+		var voice int64
+		if p.Units, voice, err = a.mixHold(r.Context(), in); err != nil {
+			return p, err
+		}
+		if provider.MixSharesVoice(in) {
+			p.SharedUnits = voice
+		}
+		p.PerSecond, p.PerToken = false, true
+	}
 	_, ark := core.ArkVideo(m.Key)
 	switch {
 	case !p.Enabled || in.Kind != "video": // free generation never reads the reference videos
@@ -211,5 +224,5 @@ func (a *Server) quoteJob(w http.ResponseWriter, r *http.Request) {
 	// perSecond lets the confirm dialog say 按秒 (duration table) or 按次;
 	// perToken (按量) means units is the most this chat turn can cost;
 	// referenceUnits is the 参考视频计费 part of units.
-	reply(w, 200, map[string]any{"units": charge, "configuredUnits": p.Units, "billingEnabled": p.Enabled, "availableUnits": wallet.Available, "sufficient": wallet.Available >= charge, "perSecond": p.PerSecond, "perToken": p.PerToken, "referenceUnits": p.ReferenceUnits})
+	reply(w, 200, map[string]any{"units": charge, "configuredUnits": p.Units, "billingEnabled": p.Enabled, "availableUnits": wallet.Available, "sufficient": wallet.Available >= charge, "perSecond": p.PerSecond, "perToken": p.PerToken, "referenceUnits": p.ReferenceUnits, "sharedUnits": p.SharedUnits})
 }

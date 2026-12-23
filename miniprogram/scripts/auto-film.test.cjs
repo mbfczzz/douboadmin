@@ -99,7 +99,7 @@ test("older server, unavailable director and historical manual jobs retain their
   await restored.load();
   restored.setData({ assets });
   await restored.generate();
-  assert.match(errors[0], /一键成片暂不可用/);
+  assert.match(errors[0], /AI 自动混剪暂不可用/);
 });
 
 test("leaving the film page or changing a file invalidates the pending quote", async () => {

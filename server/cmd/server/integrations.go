@@ -67,7 +67,8 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 		slog.Warn("火山方舟图片模型登记失败", "error", err)
 	}
 	chat := chatModels(ctx, app, values)
-	app.Ask = chat.Ask   // AI 改写文案
+	app.Ask = chat.Ask // AI 改写文案
+	app.AskModel = chat.AskModel
 	ai.Review = chat.Ask // Agent 方案复核（仅文字）
 	mix := localMix(ctx, app, values, ai, chat)
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}

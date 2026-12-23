@@ -13,14 +13,15 @@ import (
 // writeASS writes the subtitles, centred near the bottom by default, wrapped to the
 // frame, in their style: white with a dark outline (classic, the default),
 // white on a dark box (box), or large yellow with a thick outline (bold).
-func writeASS(path, font, style string, caps []mixplan.Caption, width, height int, track *core.SubtitleTrack) error {
+func writeASS(path, font, style string, lively bool, caps []mixplan.Caption, width, height int, track *core.SubtitleTrack) error {
 	size, margin := captionSize(width, height, style), height*12/100
+	mark := "&H0000D8FF" // the words that stand out
 	primary, edge, border, outline := "&H00FFFFFF", "&H00000000", 1, max(2, size/14)
 	switch style {
 	case "box":
 		edge, border, outline = "&H80000000", 3, max(4, size/5)
 	case "bold":
-		primary, outline = "&H0000D8FF", max(3, size/9)
+		primary, mark, outline = mark, "&H00FFFFFF", max(3, size/9)
 	}
 	align := 2
 	if track != nil {
@@ -43,12 +44,12 @@ func writeASS(path, font, style string, caps []mixplan.Caption, width, height in
 	fmt.Fprintf(&b, "Style: Default,%s,%d,%s,%s,%s,&H64000000,1,0,0,0,100,100,0,0,%d,%d,0,%d,%d,%d,%d,1\n\n", font, size, primary, primary, edge, border, outline, align, width/20, width/20, margin)
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	effect := ""
-	if style == "director" {
+	if lively {
 		effect = `{\fad(85,65)\fscx96\fscy96\t(0,130,\fscx100\fscy100)}`
 	}
 	fit := perLine(width, size)
 	for _, c := range caps {
-		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), effect+wrapCaption(assText(c.Text), fit))
+		fmt.Fprintf(&b, "Dialogue: 0,%s,%s,Default,,0,0,0,,%s\n", stamp(c.In), stamp(c.Out), effect+standOut(wrapCaption(assText(c.Text), fit), assText(c.Key), mark))
 	}
 	return os.WriteFile(path, []byte(b.String()), 0o600)
 }
@@ -71,7 +72,7 @@ func (t Tools) OverlaySubtitles(ctx context.Context, source, out string, in core
 		width = max(2, height*w/h)
 	}
 	ass := filepath.Join(dir, "captions.ass")
-	if err := writeASS(ass, t.Font, in.Mix.CaptionStyle, lines, width, height, in.Mix.Subtitles); err != nil {
+	if err := writeASS(ass, t.Font, in.Mix.CaptionStyle, false, lines, width, height, in.Mix.Subtitles); err != nil {
 		return 0, err
 	}
 	filter := fmt.Sprintf("scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2,subtitles=filename=%s", width, height, filterPath(ass))
@@ -101,4 +102,13 @@ func assText(s string) string {
 // filterPath quotes a file name inside a filter graph.
 func filterPath(p string) string {
 	return strings.NewReplacer(`\`, `\\\\`, `:`, `\\:`, `'`, `\\\'`, `,`, `\,`, `[`, `\[`, `]`, `\]`).Replace(p)
+}
+
+// standOut colours the key words of a line and makes them a little larger.
+// Words broken over two lines stay as the rest.
+func standOut(line, key, colour string) string {
+	if key == "" || !strings.Contains(line, key) {
+		return line
+	}
+	return strings.Replace(line, key, `{\1c`+colour+`&\b1\fscx112\fscy112}`+key+`{\r}`, 1)
 }

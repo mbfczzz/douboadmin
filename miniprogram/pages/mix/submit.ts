@@ -27,6 +27,7 @@ export function mixInput(d: typeof mixState): Input {
       narration: narrate,
       ttsModel: narrate ? voices?.id || "" : "",
       captions: d.auto ? d.autoCaptions : d.captions,
+      ...(d.auto && d.look && d.looks.length ? { look: d.look } : {}),
       // Newer choices go only when on: a server older than them refuses any
       // field it does not know.
       ...(!d.auto && d.transcribe ? { transcribe: true, ...(d.trim ? { trim: true } : {}) } : {}),
@@ -44,7 +45,7 @@ export async function startMix(page: Page) {
   const d = page.data;
   if (d.busy || d.planning || d.uploading || d.restoring || d.rewriting || isNavigating(page)) return;
   if (d.musicIssue) return error(new Error(d.musicIssue));
-  if (d.auto && !d.config?.autoFilm) return error(new Error("一键成片暂不可用，请切换手动混剪"));
+  if (d.auto && !d.config?.autoFilm) return error(new Error("AI 自动混剪暂不可用，请改用手动混剪"));
   const missing = !d.config?.enabled
     ? d.config?.message || d.loadError || (d.loading ? "正在加载，请稍候" : "AI混剪暂未开放")
     : !d.assets.length
@@ -64,7 +65,7 @@ export async function startMix(page: Page) {
   try {
     // 批量多版本: the versions show together in 任务 (one opens its own 任务详情).
     const preview = d.auto && d.plans.length > 0;
-    if (preview && !d.config?.storyboard) throw new Error("当前版本暂不支持分镜，请返回混剪设置");
+    if (preview && !d.config?.storyboard) throw new Error("当前版本暂不支持分镜，请返回修改设置");
     if (preview && d.change.trim()) throw new Error("请先应用修改要求，或清空后提交当前版");
     const count = d.auto ? 1 : Math.min(d.count, d.config?.maxVariants || 1);
     const base = mixInput(d), visit = page.revision, user = sessionUserId();

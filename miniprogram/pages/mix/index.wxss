@@ -1,65 +1,169 @@
 @import "../../styles/business.wxss";
 @import "./form.wxss";
+@import "./looks.wxss";
 @import "./style-tiles.wxss";
 @import "./boards.wxss";
 .mix-heading {
   margin: 6px 0 9px;
 }
-.mix-materials {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+/* The preview, with the materials under it in a strip. */
+.biz-card.mix-hero {
+  padding: 12px 12px 14px;
 }
-.mix-material,
-.mix-add {
-  height: calc((100vw - 86px) / 3);
-  border-radius: 12px;
-  background: var(--ui-field);
+.mix-cta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+.mix-cta-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--ui-primary);
+  color: var(--ui-on-brand);
+  font-size: 15px;
+  font-weight: 600;
+}
+.mix-mat-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 0 4px;
+}
+.mix-hero > .mix-mat-head:first-child {
+  margin-top: 4px;
+}
+.mix-mat-head .biz-link {
+  margin-left: auto;
+}
+.mix-count {
+  font-size: 12px;
+  color: var(--ui-muted);
+  font-variant-numeric: tabular-nums;
+}
+.mix-strip {
+  white-space: nowrap;
+  margin: 10px -12px 0;
+  width: calc(100% + 24px);
+}
+.mix-thumb {
+  display: inline-block;
+  vertical-align: top;
+  width: 64px;
+  margin-left: 8px;
+}
+.mix-thumb:first-child {
+  margin-left: 12px;
+}
+.mix-thumb:last-child {
+  margin-right: 12px;
+}
+.mix-pic {
   position: relative;
   overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  background: var(--ui-field);
 }
-.mix-upload-music {
-  display: block;
-  padding: 10px 0 4px;
-  font-size: 13px;
-  color: var(--ui-link);
-}
-.mix-material image:not(.gl) {
+.mix-pic image:not(.gl) {
   width: 100%;
   height: 100%;
 }
-.mix-add,
-.mix-video {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--ui-muted);
-  font-size: 13px;
+.mix-pressed {
+  opacity: 0.8;
 }
-.mix-video {
-  height: 100%;
+.mix-no,
+.mix-len {
+  position: absolute;
+  left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(15, 15, 17, 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
 }
-.mix-video text {
-  max-width: 75px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
+.mix-no {
+  top: 4px;
+}
+.mix-len {
+  bottom: 4px;
 }
 .mix-remove {
   position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 22px;
-  height: 22px;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: #0f0f11bb;
+  background: rgba(15, 15, 17, 0.72);
   color: #fff;
+}
+/* A larger touch area than the mark. */
+.mix-remove::before {
+  content: "";
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  bottom: -8px;
+  left: -8px;
+}
+.mix-plus {
+  flex-direction: column;
+  gap: 2px;
+  border: 1px dashed var(--ui-border);
+  box-sizing: border-box;
+  color: var(--ui-muted);
+  font-size: 11px;
+}
+.mix-group {
+  margin-top: 6px;
+  height: 24px;
+  line-height: 24px;
+  border-radius: 6px;
+  background: var(--ui-field);
+  color: var(--ui-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.mix-group.on {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+}
+.mix-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 30px 0 28px;
+  border-radius: 14px;
+  background: var(--ui-field);
+}
+.mix-empty-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+.mix-restore {
+  margin: 12px 0 0;
 }
 .biz-row > view {
   flex: 1;

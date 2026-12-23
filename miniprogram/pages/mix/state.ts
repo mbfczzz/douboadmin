@@ -1,6 +1,7 @@
 import type { Row, Asset } from "../../services/types";
 import type { MixConfig } from "../../services/mix-config";
 import { boardState } from "./boards";
+import { allLooks, lookNames } from "./looks";
 export type { MixConfig } from "../../services/mix-config";
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -9,6 +10,8 @@ const choices = {
     { value: "rhythm", label: "快节奏", icon: "chart-bar", image: "" },
     { value: "cinematic", label: "电影色调", icon: "movie-clapper", image: "" },
   ],
+  allLooks, // 混剪风格 the server may offer (looks.ts)
+  lookNames,
   counts: [1, 3, 5], // 批量多版本: how many versions one submission makes
   captionLooks: [
     { value: "classic", label: "白字黑边" },
@@ -35,6 +38,16 @@ export const mixState = {
   assets: [] as Array<Row<Asset> & { isImage: boolean }>,
   auto: false,
   brief: "",
+  look: "",
+  looks: [] as { value: string; label: string; art: string }[],
+  lookArt: {} as Record<string, string>, // photo file name -> signed URL
+  lookNote: "",
+  lookInView: "", // the restored look's card, scrolled to
+  demo: [] as string[], // the look's photos, played before materials are added
+  aiDemo: [] as string[], // AI 来选's card without materials
+  // The most one mix costs, its 配音's part and 看方案's (hundredths of a
+  // point; -1 unknown, price.ts).
+  unit: -1, voiceUnit: -1, previewUnit: -1,
   advanced: false,
   autoVoice: true,
   autoCaptions: true,

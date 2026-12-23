@@ -1,31 +1,33 @@
-<view class="biz-card"
-  ><view class="mix-materials"
-    ><view class="mix-material" wx:for="{{assets}}" wx:key="id"
-      ><image
-        wx:if="{{item.isImage || item.data.thumbnailUrl}}"
-        src="{{item.data.thumbnailUrl||item.data.url}}"
-        mode="aspectFill"
-      /><view wx:else class="mix-video"
-        ><image class="gl gl-32" src="/assets/glyphs/video-muted-lg.png" /><text
-          >{{item.data.name}}</text
-        ></view
-      ><picker wx:if="{{auto&&choosing}}" disabled="{{planning}}" class="mix-group" range="{{groupNames}}" data-id="{{item.id}}" value="{{roles[item.id]||0}}" bindchange="group">
-        <text>{{index+1}} · {{groupNames[roles[item.id]||0]}} ▾</text>
-      </picker>
-      <view class="mix-remove" data-id="{{item.id}}" bindtap="remove" aria-role="button" aria-label="移除素材"
-        ><t-icon name="close" size="16" /></view
-      ></view
-    ><view class="mix-add" bindtap="add"
-      ><image class="gl gl-24" src="/assets/glyphs/add-muted.png" /><text
-        >{{uploading?'上传中':'添加素材'}}</text
-      ></view
-    ></view
-  ><text class="biz-note">{{assets.length}} / 10 个素材，视频不超过 500 MB</text
-  ><view wx:if="{{restoreError}}" class="biz-error"
-    ><text>{{restoreError}}</text
-    ><view class="row"
-      ><text bindtap="retryAssets">重新加载</text
-      ><text bindtap="clearAssets">清空重选</text></view
-    ></view
+<view class="mix-mat-head">
+  <text class="mix-title">素材</text><text class="mix-count">{{assets.length}} / 10</text>
+  <text class="biz-link" bindtap="hot">去热门视频找 ›</text>
+</view>
+<view wx:if="{{!auto&&!assets.length}}" class="mix-empty" bindtap="add" aria-role="button">
+  <image class="gl gl-24" src="/assets/glyphs/add.png" />
+  <text class="mix-empty-title">{{uploading?'上传中':'添加图片或视频'}}</text>
+  <text class="biz-small">可以一次选多个，最多 10 个</text>
+</view>
+<scroll-view wx:if="{{assets.length}}" scroll-x enhanced show-scrollbar="{{false}}" class="mix-strip">
+  <view wx:for="{{assets}}" wx:key="id" class="mix-thumb">
+    <view class="mix-pic" data-i="{{index}}" bindtap="peek" hover-class="mix-pressed" aria-role="button" aria-label="查看第 {{index+1}} 个素材">
+      <image wx:if="{{item.isImage || item.data.thumbnailUrl}}" src="{{item.data.thumbnailUrl||item.data.url}}" mode="aspectFill" />
+      <image wx:else class="gl gl-24" src="/assets/glyphs/video-muted-lg.png" />
+      <text class="mix-no">{{index+1}}</text>
+      <text wx:if="{{!item.isImage&&item.data.duration}}" class="mix-len">{{m.len(item.data.duration)}}</text>
+      <view class="mix-remove" data-id="{{item.id}}" catchtap="remove" aria-role="button" aria-label="移除素材"><t-icon name="close" size="12" /></view>
+    </view>
+    <picker wx:if="{{auto&&choosing}}" disabled="{{planning}}" class="mix-group {{roles[item.id]?'on':''}}" range="{{groupNames}}" data-id="{{item.id}}" value="{{roles[item.id]||0}}" bindchange="group">
+      <text>{{groupNames[roles[item.id]||0]}} ▾</text>
+    </picker>
+  </view>
+  <view wx:if="{{assets.length<10}}" class="mix-thumb" bindtap="add" aria-role="button" aria-label="添加素材">
+    <view class="mix-pic mix-plus"><t-icon name="add" size="22" /><text wx:if="{{uploading}}">上传中</text></view>
+  </view>
+</scroll-view>
+<view wx:if="{{restoreError}}" class="biz-error mix-restore"
+  ><text>{{restoreError}}</text
+  ><view class="row"
+    ><text bindtap="retryAssets">重新加载</text
+    ><text bindtap="clearAssets">清空重选</text></view
   ></view
 >

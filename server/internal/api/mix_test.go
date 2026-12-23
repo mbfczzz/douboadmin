@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixrender"
 	"doubo/server/internal/relay"
@@ -26,7 +27,12 @@ func mixFixture(t *testing.T, ready bool) (*Server, string) {
 	if _, err := a.Billing.Adjust(ctx, "user-a", "mix-credit", "admin", "test", 100000); err != nil {
 		t.Fatal(err)
 	}
-	tts := core.Model{ID: "tts", Key: "tts-1", Name: "配音", Kind: "audio", Published: true, Available: true, ParamsSchema: json.RawMessage(`{"voice":["温柔女声","沉稳男声"]}`)}
+	// AI混剪 is paid only by the models it calls: a 配音 here costs 5 points,
+	// a planning call at most 0.24 (16,000 tokens in, 2,000 out).
+	tts := core.Model{ID: "tts", Key: "tts-1", Name: "配音", Kind: "audio", Published: true, Available: true, Points: 5, ParamsSchema: json.RawMessage(`{"voice":["温柔女声","沉稳男声"]}`)}
+	a.AskModel = func(context.Context) (core.Model, error) {
+		return core.Model{ID: "chat", Kind: "chat", Settings: core.ModelSettings{TokenInputPrice: 0.01, TokenOutputPrice: 0.04}}, nil
+	}
 	_, _ = a.Store.Put(ctx, "models", core.Record{ID: tts.ID, Data: core.Data(tts)}, 0)
 	for id, file := range map[string]map[string]any{
 		"pic": {"key": "u/p.jpg", "type": "image/jpeg"}, "clip": {"key": "u/v.mp4", "type": "video/mp4", "duration": 12.5},
@@ -93,8 +99,8 @@ func TestAMixIsOfferedCheckedPricedAndSubmitted(t *testing.T) {
 		Units     int64
 		PerSecond bool
 	}
-	if w := call(a, "POST", "/api/jobs/quote", user, "", mixInput(nil)); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != 3000 || !q.PerSecond {
-		t.Fatal("30 s at 720p is 30 points", w.Code, w.Body.String())
+	if w := call(a, "POST", "/api/jobs/quote", user, "", mixInput(nil)); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.Units != 500 || q.PerSecond {
+		t.Fatal("only its 配音 is paid: 5 points, whatever the length", w.Code, w.Body.String())
 	}
 	refused := map[string]func(*core.JobInput){
 		"先添加图片或视频素材":     func(in *core.JobInput) { in.Assets = nil },
@@ -122,7 +128,7 @@ func TestAMixIsOfferedCheckedPricedAndSubmitted(t *testing.T) {
 	in.ExpectedCostUnits = &q.Units
 	w := call(a, "POST", "/api/jobs", user, "mix-submit-1", in)
 	var j core.Job
-	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Input.Kind != "mix" || j.Input.Mix == nil || j.CostUnits != 3000 {
+	if w.Code != 202 || json.Unmarshal(w.Body.Bytes(), &j) != nil || j.Input.Kind != "mix" || j.Input.Mix == nil || j.CostUnits != 500 {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	stored, _ := a.Store.Job(t.Context(), j.ID)

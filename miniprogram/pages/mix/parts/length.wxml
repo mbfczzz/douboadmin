@@ -1,0 +1,4 @@
+<text class="mix-label">{{auto?'最长时长':'目标时长'}}</text>
+<view class="mix-seg">
+  <view wx:for="{{durations}}" wx:key="*this" class="{{durationIndex===index?'on':''}}" data-i="{{index}}" bindtap="duration" aria-role="button" aria-label="{{item+' 秒'+(durationIndex===index?'，已选中':'')}}">{{item}}秒</view>
+</view>

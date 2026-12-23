@@ -119,7 +119,17 @@ func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
 	defer cancel()
-	plans, short, err := a.boardPlanner().Preview(ctx, core.Job{UserID: user, Input: in}, v.Count, v.Groups)
+	var plans []provider.BoardOption
+	var short string
+	// 看方案 is paid by its chat calls (a version may take a second one).
+	err := a.chargeAsks(ctx, user, "AI混剪看方案", 2*v.Count, func(ctx context.Context) (e error) {
+		plans, short, e = a.boardPlanner().Preview(ctx, core.Job{UserID: user, Input: in}, v.Count, v.Groups)
+		return e
+	})
+	if errors.Is(err, core.ErrInsufficient) {
+		fail(w, 402, "积分不足，请充值后再看方案")
+		return
+	}
 	if err != nil {
 		fail(w, 422, err.Error())
 		return
@@ -133,6 +143,10 @@ func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
 	if a.textRisky(r, wechat.SceneForum, strings.Join(text, "\n")) {
 		fail(w, 400, "请调整创作要求后重试")
 		return
+	}
+	keys := map[int]string{} // each material read once for all the versions
+	for i := range plans {
+		plans[i].Frames = a.sceneFrames(r.Context(), user, in.Assets, plans[i].Board.Scenes, keys)
 	}
 	body := map[string]any{"versions": plans}
 	if short != "" { // fewer versions than asked: why (older clients ignore it)

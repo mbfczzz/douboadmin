@@ -1,0 +1,12 @@
+  <text class="mix-label">画面比例</text>
+  <view class="mix-tiles">
+    <view wx:for="{{ratios}}" wx:key="value" class="mix-tile {{ratio===item.value?'on':''}}" data-field="ratio" data-value="{{item.value}}" bindtap="option" aria-role="button" aria-label="{{item.value+(ratio===item.value?'，已选中':'')}}">
+      <view class="mix-shape shape-{{item.shape}}" />
+      <text>{{item.value}}</text>
+    </view>
+  </view>
+  <text class="mix-label">清晰度</text>
+  <view class="biz-tabs">
+    <view class="{{resolution==='720p'?'selected':''}}" data-field="resolution" data-value="720p" bindtap="option">720p</view>
+    <view class="{{resolution==='1080p'?'selected':''}}" data-field="resolution" data-value="1080p" bindtap="option">1080p</view>
+  </view>

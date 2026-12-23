@@ -99,6 +99,7 @@ export interface MixBoard {
   scenes: MixScene[];
   mood?: string;
   logo?: string;
+  look?: string; // 混剪风格: its transitions and colour
 }
 export interface Input {
   sessionId?: string; // Agent 创作项目
@@ -113,6 +114,7 @@ export interface Input {
   // AI混剪 (kind "mix"): prompt is the 旁白 / 字幕 text, voice the 配音 voice.
   mix?: {
     style: string;
+    look?: string; // of an automatic mix (pages/mix/state.ts allLooks)
     keepOriginalAudio: boolean;
     narration: boolean;
     ttsModel?: string;

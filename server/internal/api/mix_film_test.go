@@ -39,7 +39,7 @@ func TestAutoFilmUsesMixPriceAndRequiresCapability(t *testing.T) {
 			PerSecond bool
 		}
 		w := call(a, "POST", "/api/jobs/quote", user, "", in)
-		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || !q.PerSecond || q.Units != map[string]int64{"720p": 3000, "1080p": 6000}[res] {
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &q) != nil || q.PerSecond || q.Units != 548 { // 配音 5 + two planning calls at most 0.24 each, at any clarity
 			t.Fatal(w.Body.String())
 		}
 		if w := call(a, "POST", "/api/jobs", user, "auto-film-"+res, in); w.Code != 409 {
@@ -78,7 +78,7 @@ func TestAutoFilmFailedJobRetryReplaysOnlyOneHold(t *testing.T) {
 		in.Mix.Style = core.AutoFilm
 		in.Prompt = "先给商品特写"
 	})
-	units := int64(3000)
+	units := int64(548)
 	input.ExpectedCostUnits = &units
 	w := call(a, "POST", "/api/jobs", user, "initial-film", input)
 	if w.Code != 202 {
@@ -90,11 +90,11 @@ func TestAutoFilmFailedJobRetryReplaysOnlyOneHold(t *testing.T) {
 	}
 	path := "/api/jobs/" + failed.ID + "/retry"
 	var retryID string
-	for i, price := range []int64{3000, 3500, 3000} {
+	for i, price := range []int64{548, 1048, 548} {
 		w = call(a, "POST", path, user, "retry-film", map[string]int64{"expectedCostUnits": price})
 		var job core.Job
 		if w.Code != []int{202, 200, 200}[i] || json.Unmarshal(w.Body.Bytes(), &job) != nil || job.Input.ParentID != failed.ID ||
-			job.Input.Mix.Style != core.AutoFilm || job.Input.Prompt != input.Prompt || job.CostUnits != 3000 ||
+			job.Input.Mix.Style != core.AutoFilm || job.Input.Prompt != input.Prompt || job.CostUnits != 548 ||
 			i > 0 && job.ID != retryID {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -102,7 +102,7 @@ func TestAutoFilmFailedJobRetryReplaysOnlyOneHold(t *testing.T) {
 	}
 	row, err := a.Store.Get(ctx, "wallets", "user-a")
 	var wallet core.Wallet
-	if err != nil || json.Unmarshal(row.Data, &wallet) != nil || wallet.Held != 3000 || wallet.Available != 97000 {
+	if err != nil || json.Unmarshal(row.Data, &wallet) != nil || wallet.Held != 548 || wallet.Available != 100000-548 {
 		t.Fatal(err, wallet)
 	}
 }

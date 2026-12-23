@@ -1,0 +1,44 @@
+// The 混剪 page's small formats: a video's length, the price beside the
+// start button, a cut's own picture (its frame, else the material's) and
+// the first four pictures of the materials.
+function len(seconds) {
+  var t = Math.round(seconds || 0), m = Math.floor(t / 60), s = t % 60;
+  return m + ":" + (s < 10 ? "0" : "") + s;
+}
+// units are hundredths of a point (services/business points()): one job's
+// most, for n jobs of a batch that share one 配音 (voice of it).
+function price(unit, n, voice) {
+  if (unit < 0) return "";
+  var total = (voice > 0 ? voice : 0) + n * (unit - (voice > 0 ? voice : 0));
+  if (!total) return "本次不扣积分";
+  var text = (total / 100).toFixed(2);
+  if (text.slice(-3) === ".00") text = text.slice(0, -3);
+  return "最多 " + text + " 积分";
+}
+function cover(frames, cut, assets) {
+  var a = assets[cut.asset - 1];
+  if (!a) return "";
+  return (frames && frames[a.id + ":" + cut.start]) || a.data.thumbnailUrl || (a.isImage ? a.data.url : "");
+}
+// A video shows by its snapshot; one without (a store that cannot make
+// them) is left out, so the AI 来选 collage has no empty corner.
+function pics(assets) {
+  var out = [];
+  for (var i = 0; i < assets.length && out.length < 4; i++) {
+    var a = assets[i], src = a.data.thumbnailUrl || (a.isImage ? a.data.url : "");
+    if (src) out.push(src);
+  }
+  return out;
+}
+// 看方案's own price.
+function preview(unit) {
+  if (unit < 0) return "";
+  return unit ? "看方案" + price(unit, 1, 0) : "看方案不扣积分";
+}
+// The chosen plans: each reads its own script, if it has a voice.
+function chosen(unit, plans, voiced) {
+  var n = 0;
+  for (var i = 0; i < plans.length; i++) if (voiced && plans[i].selected && plans[i].voice) n++;
+  return price(unit, n, 0);
+}
+module.exports = { chosen: chosen, len: len, price: price, preview: preview, cover: cover, pics: pics };

@@ -60,7 +60,19 @@ func TestFilmCheckpointsBeforeTTSAndKeepsBrief(t *testing.T) {
 	if p.soundtrack("../warm") != "" {
 		t.Fatal("accepted a path")
 	}
-	checked, called := 0, 0
+	checked, called, asked := 0, 0, 0
+	// The 配音's model costs 2 points; each planning call 1.5 (按量).
+	if _, err := s.Put(ctx, "models", core.Record{ID: "tts", Data: core.Data(core.Model{ID: "tts", Kind: "audio", Points: 2})}, 0); err != nil {
+		t.Fatal(err)
+	}
+	plan := p.Ask
+	p.Ask = func(ctx context.Context, system, user string) (string, error) {
+		if tally := AskTallyOf(ctx); tally != nil {
+			asked++
+			tally.Add(150)
+		}
+		return plan(ctx, system, user)
+	}
 	p.RiskyScript = func(_ context.Context, user, text string) bool {
 		checked++
 		if user != "u" || !strings.Contains(text, "坐下来喝一口") {
@@ -86,6 +98,9 @@ func TestFilmCheckpointsBeforeTTSAndKeepsBrief(t *testing.T) {
 	}
 	p.Ask = func(context.Context, string, string) (string, error) { t.Fatal("unexpected replan"); return "", nil }
 	p.Vision = nil
+	if asked == 0 || execution(t, s, j.ID).MixAskUnits != int64(asked)*150 {
+		t.Fatal("the planning's cost is kept with its plan", asked, execution(t, s, j.ID).MixAskUnits)
+	}
 	if _, err := p.Generate(ctx, j); err != nil {
 		t.Fatal(err)
 	}
@@ -98,8 +113,8 @@ func TestFilmCheckpointsBeforeTTSAndKeepsBrief(t *testing.T) {
 	}
 	var bill core.JobBilling
 	row, _ := s.Get(ctx, "job_billing", j.ID)
-	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 900 {
-		t.Fatal(string(row.Data))
+	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != min(int64(asked)*150+200, 3000) { // the cut itself is free
+		t.Fatal(asked, string(row.Data))
 	}
 	if _, err := p.Generate(ctx, j); err != nil || called != 2 || r.renders != 1 {
 		t.Fatal(err, called, r.renders)
@@ -110,8 +125,8 @@ func TestFilmCheckpointsBeforeTTSAndKeepsBrief(t *testing.T) {
 	id := core.Digest(j.UserID + "\x00job:" + j.ID + ":settle")[:32]
 	ledger, err := s.Get(ctx, "wallet_ledger", id)
 	var entry core.LedgerEntry
-	if err != nil || json.Unmarshal(ledger.Data, &entry) != nil || entry.AvailableDelta != 2100 ||
-		entry.HeldDelta != -3000 || !strings.Contains(entry.Note, "混剪") || strings.Contains(entry.Note, "token") {
+	if err != nil || json.Unmarshal(ledger.Data, &entry) != nil || entry.AvailableDelta != 3000-min(int64(asked)*150+200, 3000) ||
+		entry.HeldDelta != -3000 || !strings.Contains(entry.Note, "按所用模型") || strings.Contains(entry.Note, "token") {
 		t.Fatal(err, entry)
 	}
 }
@@ -146,13 +161,14 @@ func TestFilmNoBriefNoVoiceUsesOriginalAndUserMusic(t *testing.T) {
 	}
 }
 
-func TestMixSettlementDoesNotRoundTwice(t *testing.T) {
-	for _, seconds := range []float64{30.1, 31, 32.1, 33, 60.1} {
+// A mix settles on the models it called, whatever its length, and never
+// above its hold.
+func TestMixSettlesOnTheModelsItCalled(t *testing.T) {
+	for used, want := range map[int64]int64{0: 0, 250: 250, 99999: 3000} {
 		s := store.NewMemory()
 		j := mixJob(t, s)
-		j.Input.Duration = 60
 		if err := s.Atomic(t.Context(), func(tx store.Transaction) error {
-			return recordLength(tx, j, seconds)
+			return recordUsage(tx, j, used)
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -161,9 +177,8 @@ func TestMixSettlementDoesNotRoundTwice(t *testing.T) {
 		if err := json.Unmarshal(row.Data, &bill); err != nil {
 			t.Fatal(err)
 		}
-		want := map[float64]int64{30.1: 1550, 31: 1550, 32.1: 1650, 33: 1650, 60.1: 3000}[seconds]
 		if bill.UsedUnits == nil || *bill.UsedUnits != want {
-			t.Errorf("%v seconds: want %d, got %s", seconds, want, row.Data)
+			t.Errorf("used %d: want %d, got %s", used, want, row.Data)
 		}
 	}
 }

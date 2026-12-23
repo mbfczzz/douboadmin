@@ -282,7 +282,7 @@ func (p *Mix) saveRendered(ctx context.Context, j core.Job, row *core.Record, e 
 		p.note(ctx, row, e, "结果保存失败，将重新剪辑："+err.Error())
 		return "", ErrRetryLater
 	}
-	if err := p.completeMix(ctx, j, *row, e, result, seconds); err != nil {
+	if err := p.completeMix(ctx, j, *row, e, result); err != nil {
 		return "", ErrPending
 	}
 	if len(pieces) > 0 {

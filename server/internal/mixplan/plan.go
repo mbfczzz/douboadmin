@@ -47,6 +47,13 @@ type Piece struct {
 	// Focus is where its subject is (0–1 from the left and the top): a
 	// crop to the cut's shape keeps it in frame. nil: the middle.
 	Focus *[2]float64
+	// Dress (looks.go): the transition this piece comes in with ("": a cut),
+	// how long it plays on under the next one's, and a quick zoom.
+	Enter string
+	Tail  float64
+	Punch bool
+	// Frames is how many its segment has, the tail included (0: by length).
+	Frames int
 }
 
 func (p Piece) Seconds() float64 { return p.Out - p.In }
@@ -54,6 +61,7 @@ func (p Piece) Seconds() float64 { return p.Out - p.In }
 // Caption is one subtitle line and when it shows.
 type Caption struct {
 	Text    string
+	Key     string // the words in it to stand out
 	In, Out float64
 }
 

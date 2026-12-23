@@ -8,7 +8,8 @@
   font-size: 13px;
   color: var(--ui-muted);
 }
-.biz-card > .mix-label:first-child {
+.biz-card > .mix-label:first-child,
+.biz-card > .row.mix-label:first-child {
   margin-top: 0;
 }
 .row.mix-label {
@@ -63,8 +64,71 @@
   width: 22px;
   height: 22px;
 }
-.mix-switch-row {
-  margin-top: 8px;
+.mix-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ui-text);
+}
+.mix-page .biz-card > .biz-row:first-child {
+  padding-top: 0;
+}
+.mix-page .biz-card > .biz-row:last-child {
+  padding-bottom: 0;
+}
+/* Lengths as one row of equal chips. */
+.mix-seg {
+  display: flex;
+  gap: 4px;
+}
+.mix-seg view {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  line-height: 38px;
+  text-align: center;
+  border-radius: 10px;
+  background: var(--ui-field);
+  color: var(--ui-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.mix-seg .on {
+  background: var(--ui-selected);
+  color: var(--ui-text);
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+.mix-seg + .biz-row {
+  margin-top: 6px;
+}
+.mix-choose > view {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mix-sub {
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.biz-input.textarea.mix-brief {
+  height: 84px;
+  margin-top: 16px;
+}
+.biz-input.textarea.mix-brief:first-child {
+  margin-top: 0;
+}
+.mix-counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+}
+.mix-counts .biz-tabs {
+  margin: 0;
+}
+.biz-tabs.mix-tweaks {
+  margin: 12px 0 0;
 }
 .mix-slider {
   margin: 4px 6px 0;
@@ -99,31 +163,19 @@
   right: 6px;
   color: var(--ui-brand);
 }
-.mix-music {
+.mix-slider + .biz-row {
+  margin-top: 6px;
+}
+.biz-row > .mix-music-name {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: var(--ui-field);
+  justify-content: flex-end;
+  gap: 14px;
 }
-.mix-music-icon {
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-  background: #00c8dc24;
-  color: var(--ui-brand);
-}
-.mix-music-copy {
-  flex: 1;
-  min-width: 0;
-}
-.mix-music-copy text {
-  display: block;
+.mix-music-name text:first-child {
+  max-width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 /* Start: pinned to the bottom with a one-line summary of the job. */
 .mix-submit {
@@ -142,8 +194,16 @@
 .mix-summary {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   font-size: 12px;
   color: var(--ui-muted);
+}
+.mix-price {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ui-text);
 }
 .mix-submit button.biz-action {
   flex: 0 0 auto;

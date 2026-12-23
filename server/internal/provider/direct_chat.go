@@ -197,7 +197,8 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 			if call.Err() != nil || !reviewAllowed(check, p.Store, j.ID) {
 				return "", context.Canceled
 			}
-			return askText(check, client, key, system, user, min(m.Settings.OutputTokens(), 1600))
+			text, _, err := askText(check, client, key, system, user, min(m.Settings.OutputTokens(), 1600))
+			return text, err
 		}
 	}
 	result := finishAgentPlan(ctx, p.Store, j, text, review)

@@ -48,14 +48,14 @@ func TestBoardPreviewAndJobsRequireOwnedAssetsAndApproval(t *testing.T) {
 	in.Mix.Board = &board
 	in.Mix.Batch = "new-batch"
 	in.Mix.Unique = true
-	in.Mix.Variant = 1
+	in.Mix.Variant = 0 // the batch's first version carries its 配音
 	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
 		t.Fatal(w.Body.String())
 	}
 	if w := call(a, "POST", "/api/jobs", user, "board-untaxed", in); w.Code != 409 {
 		t.Fatal(w.Body.String())
 	}
-	price := int64(3000)
+	price := int64(500) // a chosen plan is not planned again: only its 配音
 	in.ExpectedCostUnits = &price
 	for i := 0; i < 2; i++ {
 		w := call(a, "POST", "/api/jobs", user, "board-approved", in)
@@ -124,7 +124,7 @@ func TestBeforeBatchMigrationOnlyOldWorkflowAvailable(t *testing.T) {
 		t.Errorf("capabilities before migration: %+v", cfg)
 	}
 	in := mixInput(func(i *core.JobInput) { i.Mix.Batch = "before"; i.Mix.Variant = 1 })
-	approved := int64(3000)
+	approved := int64(0) // a later version of a batch shares the first one's 配音
 	in.ExpectedCostUnits = &approved
 	if w := call(a, "POST", "/api/jobs", user, "legacy-without-schema", in); w.Code != 202 {
 		t.Fatal(w.Body.String())

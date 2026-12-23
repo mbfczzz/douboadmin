@@ -47,3 +47,20 @@ func (s *Service) Thumbnail(ctx context.Context, result, kind string) (string, e
 	}
 	return signer.Thumbnail(ctx, asset.Key, kind)
 }
+
+// FrameAt is a video's picture at a time (seconds), signed like a cover:
+// a storyboard shows each cut by its own frame. "" where the store takes no
+// snapshots or signing fails; the caller keeps the video's cover.
+func (s *Service) FrameAt(ctx context.Context, key string, at float64) string {
+	signer, ok := s.Objects.(interface {
+		ThumbnailAt(context.Context, string, int) (string, error)
+	})
+	if !ok || key == "" {
+		return ""
+	}
+	url, err := signer.ThumbnailAt(ctx, key, int(at*1000))
+	if err != nil {
+		return ""
+	}
+	return url
+}

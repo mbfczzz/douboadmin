@@ -39,7 +39,9 @@ export async function submitMixVersions(inputs: Input[], active: () => boolean):
     }
     const { key, lanes } = pending;
     if (!valid()) throw new AuthCancelledError();
-    const quote = await confirmBudget(inputs[lanes[pending.sent]], false,
+    // The dearest version left: one without 配音 must not price the others.
+    const left = lanes.slice(pending.sent).map(i => inputs[i]);
+    const quote = await confirmBudget(left.find(i => i.mix?.narration) || left[0], false,
       { rows: [], notes: [], active: valid }, lanes.length - pending.sent);
     if (!valid()) throw new AuthCancelledError();
     const save = () => wx.setStorageSync(storage, { ...get(), [fingerprint]: pending });

@@ -3,6 +3,7 @@ package api
 import (
 	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
+	"doubo/server/internal/mixplan"
 	"net/http"
 	"slices"
 	"strconv"
@@ -14,7 +15,10 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	in := core.JobInput{Kind: q.Get("kind"), Model: q.Get("model"), Resolution: q.Get("resolution"), Ratio: q.Get("ratio"), Quality: q.Get("quality"),
 		Mode: core.NormalizeGenerationMode(q.Get("mode"))} // a video edit carries no reference video charge
-	if in.Kind != "image" && in.Kind != "video" {
+	// AI混剪 (mix): only the models it calls (mix_price.go); tts is the voice
+	// model of its 配音, style "auto" a film AI plans, board=1 one cut to a
+	// chosen plan, preview=n the plan previews themselves.
+	if in.Kind != "image" && in.Kind != "video" && in.Kind != "mix" {
 		fail(w, 400, "该类型暂不支持预估")
 		return
 	}
@@ -50,7 +54,7 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		(len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, in.Resolution)) ||
 		(in.Mode != core.VideoEdit && len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) ||
 		(len(m.Qualities) > 0 && !slices.Contains(m.Qualities, in.Quality)) ||
-		(in.Kind == "video" && !slices.Contains(m.Durations, in.Duration)) {
+		(in.Kind != "image" && !slices.Contains(m.Durations, in.Duration)) {
 		fail(w, 400, "请选择模型支持的生成参数")
 		return
 	}
@@ -64,8 +68,25 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
+	voiceUnits := int64(0)
+	if in.Kind == "mix" {
+		in.Mix = &core.MixInput{Style: q.Get("style"), TTSModel: q.Get("tts"), Narration: q.Get("tts") != ""}
+		if q.Get("board") == "1" {
+			in.Mix.Board = &mixplan.Board{}
+		}
+		if n, _ := strconv.Atoi(q.Get("preview")); n > 0 {
+			units, err = a.askHold(r.Context(), 2*min(n, core.MixMaxVariants)) // a version may take a second call
+		} else {
+			units, voiceUnits, err = a.mixHold(r.Context(), in)
+		}
+		if err != nil {
+			quoteError(w, err)
+			return
+		}
+		perSecond = false
+	}
 	if !settings.BillingEnabled {
-		units = 0
+		units, voiceUnits = 0, 0
 	}
 	referenceUnits := int64(0)
 	// Priced as the confirmation (priceInput) prices it: 火山方舟 Seedance
@@ -94,6 +115,6 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 	}
 	// perSecond: video priced by duration (按秒); perToken: 火山方舟 Seedance /
 	// Seedream, units is the most it can cost (按量); otherwise a flat 按次 price.
-	perToken := core.ArkDirect(m.Key)
-	reply(w, 200, map[string]any{"units": units, "billingEnabled": settings.BillingEnabled, "perSecond": perSecond, "perToken": perToken, "referenceUnits": referenceUnits})
+	perToken := core.ArkDirect(m.Key) || in.Kind == "mix"
+	reply(w, 200, map[string]any{"units": units, "billingEnabled": settings.BillingEnabled, "perSecond": perSecond, "perToken": perToken, "referenceUnits": referenceUnits, "voiceUnits": voiceUnits})
 }

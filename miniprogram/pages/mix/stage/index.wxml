@@ -1,0 +1,21 @@
+<view class="stage {{size}} {{frame}} {{paused||held?'paused':''}}" bindtap="toggle" aria-role="button" aria-label="{{paused?'继续播放预览':'混剪预览'}}">
+  <image wx:if="{{layers[layers.length-1].src}}" class="backdrop" src="{{layers[layers.length-1].src}}" mode="aspectFill" />
+  <view class="frame {{frame}}">
+    <view class="shots look-{{look}}">
+      <view wx:for="{{layers}}" wx:key="key" class="layer fx-{{item.fx}}">
+        <image wx:if="{{item.src}}" class="shot" src="{{item.src}}" mode="aspectFill" style="animation-duration: {{item.seconds + 0.5}}s" />
+      </view>
+    </view>
+    <view wx:for="{{flashes}}" wx:key="*this" class="flash" />
+    <view wx:if="{{caption&&text&&!scanning}}" class="words words-{{caption}} {{size}}"><text>{{text}}</text></view>
+    <view wx:if="{{bars.length}}" class="bars">
+      <view wx:for="{{bars}}" class="bar {{index<at?'done':''}}" style="flex-grow: {{item}}" data-i="{{index}}" catchtap="seek" aria-role="button" aria-label="从第 {{index+1}} 个镜头播放">
+        <block wx:if="{{index===at}}"><view wx:for="{{[tick]}}" wx:for-item="t" wx:key="*this" class="fill" style="animation-duration: {{bars[at]}}s" /></block>
+      </view>
+    </view>
+    <view wx:if="{{scanning}}" class="scan" />
+    <view wx:if="{{paused}}" class="play"><t-icon name="play" size="26" /></view>
+  </view>
+  <view wx:if="{{scanning}}" class="reading"><text>{{note}}</text></view>
+  <slot />
+</view>

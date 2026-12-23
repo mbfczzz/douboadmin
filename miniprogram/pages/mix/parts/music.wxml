@@ -1,0 +1,7 @@
+<view class="biz-row mix-music-row" bindtap="uploadMusic" aria-role="button">
+  <text>背景音乐</text>
+  <view class="mix-music-name">
+    <text class="{{musicId?'':'biz-link'}}">{{musicIssue||(musicId?musicLabel:auto&&config.autoMusic&&musicVolume?'自动配乐，也可上传 ›':'上传 ›')}}</text>
+    <text wx:if="{{musicId}}" class="biz-link" catchtap="chooseMusic">移除</text>
+  </view>
+</view>

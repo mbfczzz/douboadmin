@@ -1,0 +1,23 @@
+<view wx:for="{{plans[plan].board.scenes}}" wx:for-item="cut" wx:for-index="i" class="board-cut {{cutAt===i?'playing':''}}">
+  <view class="board-cover" data-i="{{i}}" data-action="play" bindtap="sceneAction" aria-role="button" aria-label="查看第 {{i+1}} 个镜头的原素材">
+    <image wx:if="{{m.cover(frames,cut,assets)}}" src="{{m.cover(frames,cut,assets)}}" mode="aspectFill" data-i="{{i}}" binderror="frameGone" />
+    <text class="board-no">{{i+1}}</text>
+    <text class="board-len">{{cut.seconds}}秒</text>
+  </view>
+  <view class="board-detail">
+    <view class="board-line">
+      <text class="board-title">{{groupNames[cut.role]||'镜头'}}</text>
+      <text class="board-span">{{spans[i]}}</text>
+      <view class="board-icon {{cut.locked?'on':''}}" data-i="{{i}}" data-action="lock" bindtap="sceneAction" aria-role="button" aria-label="{{cut.locked?'已锁定，点按解锁':'锁定这个镜头'}}"><t-icon name="{{cut.locked?'lock-on':'lock-off'}}" size="18" /></view>
+      <view wx:if="{{!cut.locked}}" class="board-icon" data-i="{{i}}" bindtap="sceneMenu" aria-role="button" aria-label="更多操作"><t-icon name="ellipsis" size="18" /></view>
+    </view>
+    <input class="biz-input board-text" value="{{cut.text}}" maxlength="24" data-i="{{i}}" data-field="text" bindinput="sceneField" placeholder="这个画面说什么" disabled="{{cut.locked||busy||planning}}" />
+    <view class="board-time">
+      <picker wx:if="{{!cut.locked}}" class="board-pick" range="{{planNames}}" value="{{cut.asset-1}}" data-i="{{i}}" data-field="asset" bindchange="sceneField" disabled="{{busy||planning}}"><text>换素材 ▾</text></picker>
+      <block wx:if="{{!assets[cut.asset-1].isImage}}">
+        <text>起点</text><input type="digit" value="{{cut.start}}" data-i="{{i}}" data-field="start" bindblur="sceneField" disabled="{{cut.locked||planning||busy}}" />
+      </block>
+      <text>时长</text><input type="digit" value="{{cut.seconds}}" data-i="{{i}}" data-field="seconds" bindblur="sceneField" disabled="{{cut.locked||planning||busy}}" /><text>秒</text>
+    </view>
+  </view>
+</view>

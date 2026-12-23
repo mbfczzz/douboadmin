@@ -67,10 +67,7 @@ func TestFilmSaveInterrupted(t *testing.T) {
 		}
 		row, err := s.Get(ctx, "wallets", j.UserID)
 		var wallet core.Wallet
-		want := int64(99300)
-		if persist {
-			want = 99100
-		}
+		want := int64(100000) // the cut itself is free; these fake models cost nothing
 		if err != nil || json.Unmarshal(row.Data, &wallet) != nil || wallet.Held != 0 || wallet.Available != want {
 			t.Errorf("persisted %v, expected %d, got %+v", persist, want, wallet)
 		}
@@ -179,7 +176,7 @@ func TestFilmSaveRecoveryChecksOwnerAndExecutionVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = p.completeMix(ctx, j, stale, e, "asset:old", 27); !errors.Is(err, core.ErrConflict) {
+	if err = p.completeMix(ctx, j, stale, e, "asset:old"); !errors.Is(err, core.ErrConflict) {
 		t.Fatal("stale execution was not rejected", err)
 	}
 	rec, err := s.Get(ctx, "job_billing", j.ID)

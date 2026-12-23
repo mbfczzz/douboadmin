@@ -48,13 +48,13 @@ func TestTheDirectorKeepsEachCoatsWordsOnItsOwnPicture(t *testing.T) {
 	right := coatReply("米白毛领，衬出柔和轮廓", "系带勾出腰线")
 	f, asked := coatCompose(t, wrong, right)
 	// The second request reviews the draft itself, with the issue named.
-	if len(asked) != 2 || !strings.Contains(asked[1], "审片导演") || !strings.Contains(asked[1], "规则检查发现") ||
+	if len(asked) != 2 || !strings.Contains(asked[1], "混剪审片") || !strings.Contains(asked[1], "规则检查发现") ||
 		!strings.Contains(asked[1], "看不到") || !strings.Contains(asked[1], "随步伐") || strings.Contains(f.Script(), "随步伐") ||
 		!strings.Contains(f.PlanningNote, "结果：重排") {
 		t.Fatal(len(asked), f.Script(), f.PlanningNote)
 	}
 	f, asked = coatCompose(t, right, wrong)
-	if len(asked) != 2 || !strings.Contains(asked[1], "审片导演") || strings.Contains(f.Script(), "随步伐") ||
+	if len(asked) != 2 || !strings.Contains(asked[1], "混剪审片") || strings.Contains(f.Script(), "随步伐") ||
 		!strings.Contains(f.PlanningNote, "保留初稿") || !strings.Contains(f.PlanningNote, "结果：模型通过") {
 		t.Fatal(len(asked), f.Script(), f.PlanningNote)
 	}

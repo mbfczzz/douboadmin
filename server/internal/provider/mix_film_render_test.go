@@ -94,7 +94,7 @@ func renderFilmFixture(t *testing.T, voice, expected float64) {
 	}
 	var bill core.JobBilling
 	record, err := s.Get(ctx, "job_billing", j.ID)
-	if err != nil || json.Unmarshal(record.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != int64(expected*100) {
+	if err != nil || json.Unmarshal(record.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 0 { // the cut is free
 		t.Fatalf("%.1f-second plan, duration %.4f, billing %s", expected, a.Duration, record.Data)
 	}
 	// Decode the top half, excluding captions. Black detail, moving video,

@@ -1,0 +1,216 @@
+@import "./overlay.wxss";
+/* The preview: the picture in its frame (9:16, 16:9 or 1:1) on a blurred,
+   darkened copy of itself. Sizes assume the stage spans a card with 12px
+   padding (100vw - 64px). */
+.stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 264px;
+  border-radius: 14px;
+  background: #16171b;
+  transition: height 0.3s ease;
+}
+.stage.plan {
+  height: 372px;
+}
+/* A wide or square film needs no tall stage. */
+.stage.wide {
+  height: calc((100vw - 88px) * 0.5625 + 32px);
+}
+.stage.plan.square {
+  height: calc(100vw - 56px);
+  max-height: 372px;
+}
+.backdrop {
+  position: absolute;
+  top: -20%;
+  left: -20%;
+  width: 140%;
+  height: 140%;
+  filter: blur(24px) brightness(0.45) saturate(1.2);
+}
+.frame {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: #000;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: width 0.3s ease, height 0.3s ease;
+}
+.hero .portrait {
+  width: 130px;
+  height: 232px;
+}
+.hero .square {
+  width: 212px;
+  height: 212px;
+}
+.plan .portrait {
+  width: 190px;
+  height: 338px;
+}
+.frame.wide,
+.plan .square {
+  width: calc(100vw - 88px);
+  height: calc((100vw - 88px) * 0.5625);
+}
+.plan .square {
+  height: calc(100vw - 88px);
+  max-width: 340px;
+  max-height: 340px;
+}
+.shots,
+.layer,
+.flash {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+/* A cut without a picture is black, never the last cut showing through. */
+.layer {
+  overflow: hidden;
+  background: #000;
+}
+/* Every cut drifts a little closer, as the pictures move in the film. */
+.shot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: drift linear forwards;
+}
+.fx-fade {
+  animation: show 0.4s ease forwards;
+}
+.fx-flash {
+  animation: show 0.2s ease forwards;
+}
+.fx-left {
+  animation: in-left 0.25s ease-out forwards;
+}
+.fx-up {
+  animation: in-up 0.25s ease-out forwards;
+}
+.fx-out-left {
+  animation: out-left 0.25s ease-out forwards;
+}
+.fx-out-up {
+  animation: out-up 0.25s ease-out forwards;
+}
+.fx-punch {
+  animation: punch 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.flash {
+  background: #fff;
+  opacity: 0;
+  animation: flash 0.32s ease-out forwards;
+}
+/* The film's colour grades (mixrender grade): 踩点 brighter, 美食 warmer,
+   氛围 cooler and softer; the others keep true colours. */
+.look-beat {
+  filter: contrast(1.05) saturate(1.12);
+}
+.look-food {
+  filter: contrast(1.03) saturate(1.14) sepia(0.06);
+}
+.look-mood {
+  filter: contrast(1.05) saturate(0.88) brightness(0.96);
+}
+@keyframes drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes in-left {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes in-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes out-left {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes out-up {
+  to {
+    transform: translateY(-100%);
+  }
+}
+@keyframes punch {
+  from {
+    transform: scale(1.14);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes flash {
+  35% {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+/* Short phones keep the styles in sight under the preview. */
+@media (max-height: 700px) {
+  .stage.hero {
+    height: 224px;
+  }
+  .hero .portrait {
+    width: 108px;
+    height: 192px;
+  }
+  .hero .square {
+    width: 180px;
+    height: 180px;
+  }
+}
+/* Reduced motion: plain cuts, no sweeps (last, so it wins). */
+@media (prefers-reduced-motion: reduce) {
+  .stage .shot,
+  .stage .layer,
+  .stage .flash,
+  .stage .scan,
+  .stage .reading text {
+    animation: none;
+  }
+  .stage .flash {
+    opacity: 0;
+  }
+  .stage .fill {
+    animation: none;
+    width: 100%;
+  }
+  .frame,
+  .stage {
+    transition: none;
+  }
+}

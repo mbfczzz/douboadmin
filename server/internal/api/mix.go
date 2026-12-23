@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
+	"doubo/server/internal/mixplan"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"fmt"
@@ -36,7 +37,10 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	mix := in.Mix
 	auto := mix != nil && mix.Style == core.AutoFilm
 	if mix != nil && mix.Board != nil && !auto {
-		return fmt.Errorf("分镜仅适用于一键成片")
+		return fmt.Errorf("混剪方案仅适用于 AI 自动混剪")
+	}
+	if mix != nil && mix.Look != "" && (!auto || mixplan.Looks[mix.Look].Name == "") {
+		return fmt.Errorf("请重新选择混剪风格")
 	}
 	if mix != nil && mix.Unique && (mix.Batch == "" || mix.Subtitles != nil || mix.RemoveSubtitles != nil || mix.Sound != nil) {
 		return fmt.Errorf("请重新确认混剪批次")
@@ -46,11 +50,11 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	}
 	if auto {
 		if !a.autoFilmReady() {
-			return fmt.Errorf("一键成片暂不可用，请切换手动混剪")
+			return fmt.Errorf("AI 自动混剪暂不可用，请改用手动混剪")
 		}
 		if mix.Sound != nil || mix.Subtitles != nil || mix.RemoveSubtitles != nil ||
 			mix.Transcribe || mix.Trim || mix.Arrange || (mix.Batch != "" || mix.Variant != 0) && (mix.Board == nil || !mix.Unique) {
-			return fmt.Errorf("一键成片请单独提交")
+			return fmt.Errorf("AI 自动混剪请单独提交")
 		}
 	}
 	if mix != nil && (mix.RemoveSubtitles != nil || mix.Style == "remove-subtitles") {
@@ -207,6 +211,7 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	out["voiceModels"] = voices
 	out["autoFilm"] = a.autoFilmReady()
+	out["looks"] = mixplan.LookNames
 	out["storyboard"] = a.Media != nil && a.autoFilmReady()
 	out["distinctBatch"] = a.mixBatchReady(ctx)
 	out["autoMusic"] = a.MixMusic

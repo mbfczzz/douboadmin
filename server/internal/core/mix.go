@@ -61,6 +61,9 @@ var MixStyles = []string{"clean", "rhythm", "cinematic"}
 // target length, Voice the 配音 voice).
 type MixInput struct {
 	Style string `json:"style"`
+	// Look is the kind of mix an automatic film is to be (mixplan.Looks);
+	// "": chosen from the materials.
+	Look string `json:"look,omitempty"`
 	// KeepOriginalAudio keeps the videos' own sound (under any 配音 / music).
 	KeepOriginalAudio bool `json:"keepOriginalAudio"`
 	// Narration reads Prompt aloud with TTSModel (a relay tts-* model).

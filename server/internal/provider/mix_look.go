@@ -45,7 +45,9 @@ func (p *Mix) look(ctx context.Context, j core.Job, row *core.Record, e *Executi
 	}
 	if p.Vision.Ready() && p.Ask != nil {
 		_ = p.Store.Progress(ctx, j, 8, "正在看素材…")
-		out, picks = p.score(ctx, j)
+		tally := &AskTally{}
+		out, picks = p.score(WithAskTally(ctx, tally), j)
+		e.MixAskUnits += tally.Units()
 		if ctx.Err() != nil {
 			return nil, nil, false
 		}

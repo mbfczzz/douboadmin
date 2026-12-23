@@ -23,7 +23,11 @@ func filmIssues(f mixplan.Film, clips []mixplan.Clip, shots map[int][]mixplanSho
 		out = append(out, issue)
 	}
 	for i, s := range f.Scenes {
-		if word := foreignWords(s.Text, shotOf(s, clips, shots), otherShots(s, clips, shots)); word != "" {
+		var own strings.Builder // everything shown while the line is said
+		for _, under := range f.Under(i) {
+			own.WriteString(shotOf(under, clips, shots) + "\n")
+		}
+		if word := foreignWords(s.Text, own.String(), otherShots(s, clips, shots)); word != "" {
 			out = append(out, fmt.Sprintf("第%d段文案“%s”在该镜头画面里看不到，可能写成了另一款", i+1, word))
 			if len(out) >= 4 {
 				break

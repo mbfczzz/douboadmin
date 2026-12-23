@@ -55,7 +55,7 @@ func TestDirectorReview(t *testing.T) {
 		if calls == 1 {
 			return directorExample, nil
 		}
-		if !strings.Contains(input, "审片导演") || !strings.Contains(input, "一杯奶茶") || !strings.Contains(system, "歌词") {
+		if !strings.Contains(input, "混剪审片") || !strings.Contains(input, "一杯奶茶") || !strings.Contains(system, "歌词") {
 			t.Fatal(input)
 		}
 		return `{"approve":true}`, nil
