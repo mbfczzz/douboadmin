@@ -3,8 +3,10 @@ import type { MixEditor as Page } from "../../services/page-contracts";
 import { request, error, sessionUserId, cancelled, chooseReferenceFile, upload } from "../../utils/api";
 import { ask } from "../../services/dialog";
 import { playVideo } from "../../utils/play-video";
+import { queuePlans } from "./plans";
 
 export type Option = { board: MixBoard; voice: string; name: string; selected: boolean };
+export type Sent = Option & { frames?: string[] }; // as the server gives a plan: each cut's own picture too
 export const boardState = {
   plans: [] as Option[], plan: 0, planCount: 1, planTotal: 0, choosing: false, change: "",
   preset: 0, groupNames: ["自动", "开场", "展示", "细节", "反馈", "收尾"], roles: {} as Record<string, number>,
@@ -49,6 +51,23 @@ function view(page: Page, plans: Option[], plan = 0, frames = page.data.frames) 
   return { ...present(plans, plan), frames, shots: planShots({ ...page.data, frames }, plans[plan]?.board) };
 }
 
+function framesOf(page: Page, versions: Sent[], ids: string[]) {
+  const frames = { ...page.data.frames };
+  for (const v of versions) v.board.scenes.forEach((s, k) => {
+    const id = ids[s.asset - 1], f = v.frames?.[k];
+    if (id && f) frames[id + ":" + s.start] = f;
+  });
+  return frames;
+}
+
+// A fresh set of plans, all chosen, the first one shown.
+export function showPlans(page: Page, versions: Sent[], assets: string[], notice?: string) {
+  const plans = versions.map(({ frames: _sent, ...p }) => ({ ...p, selected: true }));
+  page.setData({ ...view(page, plans, 0, framesOf(page, versions, assets)), cutAt: 0, planNames: fileNames(page.data),
+    planAssets: assets, planOwner: sessionUserId() });
+  if (notice) wx.showToast({ title: notice, icon: "none", duration: 3000 }); // fewer versions than asked: why
+}
+
 export function resumeBoard(input: Input) {
   const board = input.mix?.board;
   return {
@@ -83,26 +102,20 @@ export async function makeBoards(page: Page, base: Input) {
   const revise = previous && !!d.change.trim();
   const count = revise ? 1 : d.planCount;
   const groups = d.assets.map(a => d.roles[a.id] || 0);
+  if (d.config.planQueue && !revise) return queuePlans(page, { input, count, groups });
   page.setData({ planning: true });
   wx.pageScrollTo?.({ scrollTop: 0, duration: 200 }); // the preview shows it reading
   try {
-    const { versions, notice } = await request<{versions: (Option & { frames?: string[] })[]; notice?: string}>("/mix/boards", "POST", { input, count, groups });
+    const { versions, notice } = await request<{ versions: Sent[]; notice?: string }>("/mix/boards", "POST", { input, count, groups });
     if (!page.visible || page.destroyed || rev !== page.revision || owner && owner !== sessionUserId()) return;
     if (!d.auto || JSON.stringify(d.assets.map(a => a.id)) !== JSON.stringify(base.assets)) return;
     if (!versions?.length) throw new Error("没有剪出可用的方案，请调整素材");
-    const frames = { ...d.frames };
-    for (const v of versions) v.board.scenes.forEach((s, k) => {
-      const a = d.assets[s.asset - 1], f = v.frames?.[k];
-      if (a && f) frames[a.id + ":" + s.start] = f;
-    });
     if (revise) {
       const plans = d.plans.slice();
       plans[d.plan] = { ...plans[d.plan], board: versions[0].board };
-      page.setData({ ...view(page, plans, d.plan, frames), change: "", cutAt: 0 });
+      page.setData({ ...view(page, plans, d.plan, framesOf(page, versions, base.assets)), change: "", cutAt: 0 });
     } else {
-      const plans = versions.map(({ frames: _sent, ...p }) => ({ ...p, selected: true }));
-      page.setData({ ...view(page, plans, 0, frames), cutAt: 0, planNames: fileNames(d), planAssets: base.assets, planOwner: sessionUserId() });
-      if (notice) wx.showToast({ title: notice, icon: "none", duration: 3000 }); // fewer versions than asked: why
+      showPlans(page, versions, base.assets, notice);
     }
     wx.pageScrollTo?.({ scrollTop: 0, duration: 180 });
   } catch (e) {

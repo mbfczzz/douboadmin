@@ -3,6 +3,7 @@ export interface MixConfig {
   enabled: boolean;
   autoFilm?: boolean;
   storyboard?: boolean;
+  planQueue?: boolean; // 看方案 runs as a task (任务队列)
   looks?: string[]; // 混剪风格 offered
   distinctBatch?: boolean;
   autoMusic?: boolean;

@@ -221,9 +221,10 @@ Page({
     if (input.mix?.sound) return openPage(this, { url: "/pages/mix/sound?job=" + encodeURIComponent(this.data.job!.id) });
     if (input.templateId && !input.prompt)
       return openPage(this, { url: "/pages/template-detail/index?id=" + encodeURIComponent(input.templateId) });
-    const mix = input.kind === "mix";
+    const plan = input.purpose === "mixplan", mix = input.kind === "mix" || plan;
     wx.setStorageSync(mix ? "mix-draft" : "edit-draft", input);
-    openPage(this, { url: mix ? "/pages/mix/index" : "/pages/create/index" });
+    const plans = plan && this.data.job!.status === "succeeded" ? "?plans=" + encodeURIComponent(this.data.job!.id) : "";
+    openPage(this, { url: mix ? "/pages/mix/index" + plans : "/pages/create/index" });
   },
   continueCreate() {
     if (this.data.job?.input.mix?.subtitles) return openPage(this, { url: "/pages/mix/subtitles" });
@@ -231,7 +232,7 @@ Page({
     const action = this.data.job?.input.mix?.sound?.action;
     if (action) return openPage(this, { url: "/pages/mix/sound?action=" + encodeURIComponent(action) });
     const kind = this.data.job?.input.kind;
-    openPage(this, { url: kind === "mix" ? "/pages/mix/index" : "/pages/create/index?kind=" + (kind === "image" ? "image" : "video") });
+    openPage(this, { url: kind === "mix" || this.data.job?.input.purpose === "mixplan" ? "/pages/mix/index" : "/pages/create/index?kind=" + (kind === "image" ? "image" : "video") });
   },
   save(e?: WechatMiniprogram.CustomEvent<{ index?: number }>) {
     return saveResults(this, e?.detail?.index);

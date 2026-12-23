@@ -38,7 +38,7 @@
         <view class="task-top"><text class="task-title">{{item.shortTitle||'未命名任务'}}</text><text class="task-pill {{item.status}}">{{item.stateText}}</text></view>
         <view class="task-chips"><text>{{item.modelName}}</text><text wx:if="{{item.input.ratio}}">{{item.input.ratio}}</text><text wx:if="{{item.input.resolution}}">{{item.input.resolution}}</text><text wx:if="{{item.input.duration}}">{{item.input.duration}} 秒</text></view>
         <view wx:if="{{item.status==='running'}}" class="queue-progress"><view class="queue-bar"><view style="width:{{item.progress||4}}%" /></view><text>{{item.stage||'生成中'}}{{item.progress?' · '+item.progress+'%':''}}</text></view>
-        <view class="task-foot"><text>{{item.elapsed||item.time+' 提交'}}</text><text class="task-go {{item.status}}">{{item.status==='failed'?(item.retryable?'重新生成 ›':'查看原因 ›'):item.status==='succeeded'?'查看作品 ›':'查看进度 ›'}}</text></view>
+        <view class="task-foot"><text>{{item.elapsed||item.time+' 提交'}}</text><text class="task-go {{item.status}}">{{item.status==='failed'?(item.retryable?'重新生成 ›':'查看原因 ›'):item.status==='succeeded'?(item.input.purpose==='mixplan'?'看方案 ›':'查看作品 ›'):'查看进度 ›'}}</text></view>
       </view>
     </view></block>
     <view class="inspire-head"><text>灵感 · 做同款</text><text class="completed-more" bindtap="templates">全部模板 ›</text></view>

@@ -49,9 +49,6 @@ type boardRequest struct {
 }
 
 func (a *Server) validBoardRequest(w http.ResponseWriter, r *http.Request, v *boardRequest) bool {
-	if !decode(w, r, v) {
-		return false
-	}
 	in := &v.Input
 	if a.Media == nil || in.Kind != "mix" || in.Mix == nil || in.Mix.Sound != nil || in.Mix.Subtitles != nil ||
 		in.Mix.RemoveSubtitles != nil || in.Mix.Batch != "" || in.Mix.Variant != 0 || v.Count < 1 || v.Count > core.MixMaxVariants {
@@ -69,53 +66,54 @@ func (a *Server) validBoardRequest(w http.ResponseWriter, r *http.Request, v *bo
 	return true
 }
 
-// This endpoint produces editable instructions only. Submissions and holds
-// still go through /jobs/quote and /jobs and never trust a preview.
-func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
-	var v boardRequest
-	if !a.validBoardRequest(w, r, &v) {
-		return
+// planRequest checks what 看方案 is asked for (both ways of asking).
+func (a *Server) planRequest(w http.ResponseWriter, r *http.Request, v *boardRequest) bool {
+	if !a.validBoardRequest(w, r, v) {
+		return false
 	}
 	user, in := identity(r).ID, v.Input
 	if in.Mix.Style != core.AutoFilm || len(v.Groups) > 0 && len(v.Groups) != len(in.Assets) {
 		fail(w, 400, "请重新选择分镜素材")
-		return
+		return false
 	}
-	groups := []string{"自动", "开场", "展示", "细节", "反馈", "收尾"}
-	var notes strings.Builder
-	for i, g := range v.Groups {
-		if g < 0 || g >= len(groups) {
-			fail(w, 400, "分组无效")
-			return
-		}
-		if g > 0 {
-			fmt.Fprintf(&notes, "素材%d用于%s。", i+1, groups[g])
-		}
+	if slices.ContainsFunc(v.Groups, func(g int) bool { return g < 0 || g > 5 }) {
+		fail(w, 400, "分组无效")
+		return false
 	}
 	if !a.boardLimit.allow(user, time.Now()) {
 		fail(w, 429, "生成方案过于频繁，请稍后再试")
+		return false
+	}
+	if a.textRisky(r, wechat.SceneForum, in.Prompt) {
+		fail(w, 400, unsafeText)
+		return false
+	}
+	if in.Mix.Board != nil {
+		f, err := a.boardPlanner().BoardFilm(r.Context(), user, in)
+		if err != nil || a.textRisky(r, wechat.SceneForum, f.Script()) {
+			fail(w, 400, "请检查分镜文案")
+			return false
+		}
+	}
+	return true
+}
+
+// This endpoint produces editable instructions only. Submissions and holds
+// still go through /jobs/quote and /jobs and never trust a preview. Newer
+// clients use it for changing one plan; a set of plans is made in the task
+// queue (mix_plans.go).
+func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
+	var v boardRequest
+	if !decode(w, r, &v) || !a.planRequest(w, r, &v) {
 		return
 	}
+	user, in := identity(r).ID, v.Input
 	select {
 	case a.boardSlots <- struct{}{}:
 		defer func() { <-a.boardSlots }()
 	default:
 		fail(w, 429, "正在分析其他素材，请稍后再试")
 		return
-	}
-	if a.textRisky(r, wechat.SceneForum, in.Prompt) {
-		fail(w, 400, unsafeText)
-		return
-	}
-	if in.Mix.Board != nil {
-		f, err := a.boardPlanner().BoardFilm(r.Context(), user, in)
-		if err != nil || a.textRisky(r, wechat.SceneForum, f.Script()) {
-			fail(w, 400, "请检查分镜文案")
-			return
-		}
-	}
-	if notes.Len() > 0 {
-		in.Prompt += "\n按开场、展示、细节、反馈、收尾的顺序组织，组内可替换。" + notes.String()
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 70*time.Second)
 	defer cancel()
@@ -159,7 +157,7 @@ func (a *Server) mixBoards(w http.ResponseWriter, r *http.Request) {
 // again on the worker, after scoring, speech and beat adjustments.
 func (a *Server) mixVariants(w http.ResponseWriter, r *http.Request) {
 	var v boardRequest
-	if !a.validBoardRequest(w, r, &v) {
+	if !decode(w, r, &v) || !a.validBoardRequest(w, r, &v) {
 		return
 	}
 	user, in := identity(r).ID, v.Input

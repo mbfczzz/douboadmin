@@ -30,6 +30,20 @@ func MixModel(key string) bool { return key == MixKey }
 // never retried, resumed or cut again.
 func RetiredMix(in JobInput) bool { return in.Kind == "mix" && in.Model != MixModelID }
 
+// MixPlanPurpose marks an import task that drafts AI混剪 plans to choose
+// from (看方案): never a work, so it is kept out of works and statistics.
+const MixPlanPurpose = "mixplan"
+
+// PlansMix reports a 看方案 task.
+func (in JobInput) PlansMix() bool { return in.Kind == "import" && in.Purpose == MixPlanPurpose }
+
+// MixPlanRequest is how many plans to draft, and each material's place
+// (0 自动, 1 开场, 2 展示, 3 细节, 4 反馈, 5 收尾; none: all 自动).
+type MixPlanRequest struct {
+	Count  int   `json:"count"`
+	Groups []int `json:"groups,omitempty"`
+}
+
 // MixCaptionStyles: 白字黑边, 黑底白字, 黄色大字.
 var MixCaptionStyles = []string{"classic", "box", "bold"}
 
@@ -96,6 +110,8 @@ type MixInput struct {
 	// Optional on new clients only. Old job JSON and request hashes stay unchanged.
 	Board  *mixplan.Board `json:"board,omitempty"`
 	Unique bool           `json:"unique,omitempty"`
+	// Plans is set only on a 看方案 task, by its own endpoint.
+	Plans *MixPlanRequest `json:"plans,omitempty"`
 }
 
 // MusicAsset is the music file's asset id, "" for none.

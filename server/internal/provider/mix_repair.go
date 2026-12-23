@@ -193,7 +193,7 @@ func (a *filmAttempts) outcome() string {
 }
 
 // Parse automatic cuts individually: a malformed field in one shot should
-// not discard the valid shots around it. Board previews stay all-or-nothing.
+// not discard the valid shots around it.
 func decodeFilm(reply string, automatic bool) (filmReply, bool) {
 	var draft filmReply
 	first, last := strings.IndexByte(reply, '{'), strings.LastIndexByte(reply, '}')
@@ -212,11 +212,13 @@ func decodeFilm(reply string, automatic bool) (filmReply, bool) {
 		Voice int
 		Mood  string
 		Cuts  []json.RawMessage
+		Roles json.RawMessage
 	}
 	if json.Unmarshal(body, &raw) != nil && json.Unmarshal([]byte(wholeCuts(reply[first:])), &raw) != nil {
 		return draft, false
 	}
 	draft.Style, draft.Voice, draft.Mood = raw.Style, raw.Voice, raw.Mood
+	_ = json.Unmarshal(raw.Roles, &draft.Roles) // a storyboard's labels: unreadable ones are left out
 	for _, cut := range raw.Cuts {
 		var c mixplan.Selection
 		if json.Unmarshal(cut, &c) != nil {

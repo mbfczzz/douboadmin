@@ -135,6 +135,7 @@ var ops = map[string]op{
 	"POST /api/jobs/{id}/retry":              {label: "重试生成任务", target: "job"},
 	"POST /api/hot/videos/{id}/import":       {label: "导入热门视频", target: "video"},
 	"POST /api/hot/link":                     {label: "提取视频文案"},
+	"POST /api/mix/plans":                    {creates: "job", label: "AI混剪看方案"},
 	"POST /api/mix/rewrite":                  {label: "AI 改写文案"},
 	"POST /api/mix/transcript":               {label: "识别视频字幕"},
 	"POST /api/extract/audio":                {label: "音频转文字"},

@@ -13,6 +13,7 @@ import { cancelPrice, updatePrice } from "./price";
 import { addAssets, uploadMusic, restoreMusic } from "./assets";
 import { startMix, mixInput } from "./submit";
 import { boardHandlers, fileNames, makeBoards, planShots, resumeBoard } from "./boards";
+import { openPlans, planSettings } from "./plan-open";
 import { rewriteScript, undoRewrite } from "./rewrite";
 
 Page({
@@ -24,6 +25,10 @@ Page({
   restored: false,
   visible: true,
   destroyed: false,
+  planJob: "", // a finished 看方案 task, opened from 任务详情
+  onLoad(query?: { plans?: string }) {
+    this.planJob = query?.plans || "";
+  },
   onShow() {
     this.visible = true;
     if (this.data.planOwner && this.data.planOwner !== sessionUserId()) {
@@ -67,6 +72,7 @@ Page({
       };
       this.setData({
         ...resumeBoard(draft),
+        ...planSettings(draft),
         auto,
         brief: auto ? draft.prompt : "",
         script: auto ? "" : draft.prompt || "",
@@ -91,6 +97,8 @@ Page({
         selectedVoice: draft.voice || "",
       });
       void this.restoreAssets(draft.assets);
+      if (this.planJob) void openPlans(this, this.planJob, draft);
+      this.planJob = "";
     }
   },
   create() {

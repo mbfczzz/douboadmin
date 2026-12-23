@@ -104,6 +104,9 @@ func (a *Server) generationLines(ctx context.Context, owner, title string, jobs 
 	for i, g := range jobs {
 		a.hideTemplateRecipe(user, &g) // a template's hidden prompt stays hidden
 		kind := map[string]string{"image": "图片", "video": "视频", "mix": "AI混剪", "import": "一键复刻读取视频"}[g.Input.Kind]
+		if g.Input.PlansMix() {
+			kind = "AI混剪出方案"
+		}
 		if kind == "" {
 			kind = "生成"
 		}

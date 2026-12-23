@@ -19,6 +19,12 @@ type Router struct {
 }
 
 func (p Router) Generate(ctx context.Context, j core.Job) (string, error) {
+	if j.Input.PlansMix() {
+		if p.Mix == nil {
+			return "", fmt.Errorf("AI混剪尚未配置")
+		}
+		return p.Mix.PlanBoards(ctx, j)
+	}
 	if j.Input.Kind == "import" {
 		if p.Import == nil {
 			return "", fmt.Errorf("素材导入服务尚未配置")

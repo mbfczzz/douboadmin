@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"cmp"
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
@@ -44,7 +43,7 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		var ok bool
 		voices, ok = p.Voices(ctx, mix.TTSModel)
 		if !ok || len(voices) == 0 {
-			return empty, errors.New("配音模型已不可用")
+			return empty, planError("配音模型已不可用，请重新选择")
 		}
 		voices = voices[:min(32, len(voices))]
 	}
@@ -65,7 +64,7 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		}
 		asset, err := p.Media.MixAsset(ctx, j.UserID, id, "image", "video")
 		if err != nil {
-			return empty, errMaterialGone
+			return empty, planError("有素材已删除或无法读取，请重新选择素材")
 		}
 		seen[id] = true
 		c := mixplan.Clip{Seconds: asset.Seconds, Image: asset.Image}
@@ -93,7 +92,7 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 		clips[i] = c
 	}
 	if len(seen) == 0 {
-		return empty, errors.New("未能识别素材，请换一段清晰的素材重试")
+		return empty, planError("未能识别素材，请换几个清晰的素材再试")
 	}
 	if mix.Music != "" {
 		input.WriteString("用户已选背景音乐，画面会卡在它的节拍上。\n")
@@ -138,6 +137,9 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 				plans.notes = append(plans.notes, "第二次请求出错")
 				break
 			}
+			if preview != nil && len(preview.best.Scenes) > 0 && ctx.Err() == nil {
+				break // the first draft, without its bad cuts
+			}
 			return empty, err
 		}
 		if preview == nil {
@@ -169,32 +171,19 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 			}
 			break
 		}
-		// Preview roles correspond one-to-one with cuts, never drop or reorder them.
-		draft, ok := decodeFilm(reply, false)
-		if ok && (len(voices) == 0 || draft.Voice >= 0 && draft.Voice <= len(voices)) {
-			f := mixplan.Sequence(clips, draft.Cuts, float64(j.Input.Duration))
-			if issue := coverageIssue(f, required); issue != "" {
-				input.WriteString(issue + "。请重新编排。\n")
-				continue
-			}
-			if len(f.Scenes) > 0 && len(f.Scenes) == len(draft.Cuts) {
-				if draft.Voice > 0 && draft.Voice <= len(voices) {
-					f.Voice = voices[draft.Voice-1]
-				}
-				if mix.Music == "" && mix.MusicVolume > 0 && p.soundtrack(draft.Mood) != "" {
-					f.Mood = draft.Mood
-				}
-				preview.roles = draft.Roles
-				f.Look = cmp.Or(look, lookOf(draft.Style))
-				return f, nil
-			}
+		f, issue := preview.consider(p, mix, reply, clips, voices, required, j.Input.Duration, look)
+		if issue == "" {
+			return f, nil
 		}
-		input.WriteString("上次方案无效，请重新检查镜头编号、时间范围、文案长度和重复片段，减少镜头数量。\n")
+		input.WriteString(issue + "。请修正后重新输出完整方案。\n")
 	}
 	if preview == nil {
 		return plans.finish(p, j, clips, shots, voices)
 	}
-	return empty, errors.New("无法按素材生成可用的剪辑方案")
+	if len(preview.best.Scenes) > 0 {
+		return preview.best, nil
+	}
+	return empty, errNoPlan
 }
 
 // Auto and manual jobs use disjoint styles. The same JSON column holds a

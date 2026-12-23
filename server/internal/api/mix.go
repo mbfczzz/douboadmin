@@ -36,6 +36,9 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	}
 	mix := in.Mix
 	auto := mix != nil && mix.Style == core.AutoFilm
+	if mix != nil && mix.Plans != nil {
+		return fmt.Errorf("请从 AI混剪 重新看方案")
+	}
 	if mix != nil && mix.Board != nil && !auto {
 		return fmt.Errorf("混剪方案仅适用于 AI 自动混剪")
 	}
@@ -213,6 +216,7 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	out["autoFilm"] = a.autoFilmReady()
 	out["looks"] = mixplan.LookNames
 	out["storyboard"] = a.Media != nil && a.autoFilmReady()
+	out["planQueue"] = out["storyboard"] // 看方案 as a task (mix_plans.go)
 	out["distinctBatch"] = a.mixBatchReady(ctx)
 	out["autoMusic"] = a.MixMusic
 	out["soundSkills"] = a.soundSkills(len(voices) > 0)

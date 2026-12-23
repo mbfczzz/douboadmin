@@ -61,7 +61,9 @@ export const states: Record<string, string> = {
   failed: "生成失败",
 };
 // A 一键复刻 task prepares the original rather than generating.
+// So does a 看方案 task of AI混剪.
 const remakeStates: Record<string, string> = { running: "准备中", succeeded: "已就绪" };
+const preparing = ["remake", "mixplan"];
 export const kinds: Record<string, string> = {
   video: "视频",
   image: "图片",
@@ -76,18 +78,19 @@ export function jobView(j: Job) {
   };
   const suffix = j.errorCode ? `（错误码 ${j.errorCode}）` : "";
   const failure = suffix && !j.error?.endsWith(suffix) ? (j.error || "生成失败") + suffix : j.error;
+  const plan = j.input.purpose === "mixplan";
   return {
     ...j,
     // Import jobs come without reference assets (null from older servers).
     input: { ...j.input, assets: j.input.assets || [] },
-    stateText: (j.input.purpose === "remake" && remakeStates[j.status]) || states[j.status],
+    stateText: (preparing.includes(j.input.purpose || "") && remakeStates[j.status]) || states[j.status],
     // An import that prepares a 一键复刻 (task queue) or a plain material import.
-    kindText: j.input.mix?.removeSubtitles ? "视频去字幕" : soundNames[j.input.mix?.sound?.action || ""] || (j.input.mix?.subtitles ? "一键配字幕" : j.input.purpose === "remake" ? "一键复刻" : kinds[j.input.kind] || "素材导入"),
+    kindText: j.input.mix?.removeSubtitles ? "视频去字幕" : soundNames[j.input.mix?.sound?.action || ""] || (j.input.mix?.subtitles ? "一键配字幕" : j.input.purpose === "remake" ? "一键复刻" : plan ? "混剪方案" : kinds[j.input.kind] || "素材导入"),
     modelName: j.modelName || "模型信息暂缺",
     time: date(j.createdAt),
     result: j.result && j.input.kind !== "chat" ? media(j.result) : j.result,
     results: j.input.kind === "image" ? resultImages(j) : [],
-    shortTitle: (j.templateTitle || j.input.prompt).split("\n")[0].slice(0, 24),
+    shortTitle: (j.templateTitle || j.input.prompt || (plan ? "AI混剪方案" : "")).split("\n")[0].slice(0, 24),
     error: failure,
     editable: j.errorCode ? !!j.editable : true,
   };

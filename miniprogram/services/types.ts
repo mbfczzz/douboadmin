@@ -132,6 +132,7 @@ export interface Input {
     variant?: number; // this version's place in it, from 0
     board?: MixBoard;
     unique?: boolean;
+    plans?: { count: number; groups?: number[] }; // a 看方案 task (kind "import", purpose "mixplan")
   };
   quality?: string;
   mode?: string;

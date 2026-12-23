@@ -143,6 +143,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 			j.Results = nil
 		}
 	}
+	hinted = hinted || j.Input.PlansMix() // its reasons are written for the user (provider/mix_plans.go)
 	if adminFailed {
 		j.Error, hinted = adminReason, true
 	}
