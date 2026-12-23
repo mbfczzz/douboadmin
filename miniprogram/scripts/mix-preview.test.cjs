@@ -97,6 +97,7 @@ test("the price beside the button is what its models cost, asked once each", asy
   const plan = (selected, voice) => ({ selected, voice });
   assert.deepEqual([wxs.chosen(500, [plan(true, "a"), plan(true, "a"), plan(true, ""), plan(false, "a")], true), wxs.chosen(500, [plan(true, "")], true)],
     ["最多 10 积分", "本次不扣积分"], "each chosen plan reads its own script");
+  assert.equal(wxs.chosen(800, [plan(true, "a"), plan(true, ""), plan(false, "a")], true, 300), "最多 11 积分", "and has its own AI 配乐");
   assert.deepEqual([wxs.preview(144), wxs.preview(0), wxs.preview(-1)], ["看方案最多 1.44 积分", "看方案不扣积分", ""]);
   assert.deepEqual([wxs.len(75), wxs.len(9.6)], ["1:15", "0:10"]);
 });

@@ -10,6 +10,9 @@ export interface MixConfig {
   message?: string;
   model?: { id: string; durations: number[]; resolutions: string[]; ratios: string[] };
   voiceModels?: { id: string; name: string; voices: string[] }[];
+  soundModel?: { id: string; name: string; rate: number; watchRate: number; effectSeconds: number; cutSeconds: number }; // AI 配乐 / 音效 offered; points a second
+  soundTools?: Record<string, { id: string; name: string; rate: number }>; // translate / separate by AI
+  translateLanguages?: string[]; // of translate by AI, soundLanguages first
   scriptLimit?: number;
   transcribe?: boolean; // 语音转文字 offered (火山语音识别 set up)
   subtitles?: boolean;

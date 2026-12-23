@@ -45,11 +45,14 @@ export const mixState = {
   lookInView: "", // the restored look's card, scrolled to
   demo: [] as string[], // the look's photos, played before materials are added
   aiDemo: [] as string[], // AI 来选's card without materials
-  // The most one mix costs, its 配音's part and 看方案's (hundredths of a
-  // point; -1 unknown, price.ts).
-  unit: -1, voiceUnit: -1, previewUnit: -1,
+  // The most one mix costs, its audio's part (配音 and what score.ts asks
+  // for), the latter's and 看方案's (hundredths of a point; -1 unknown, price.ts).
+  unit: -1, voiceUnit: -1, musicUnit: -1, previewUnit: -1,
   advanced: false,
   autoVoice: true,
+  autoScore: false, // AI 配乐, when no music is uploaded (score.ts)
+  autoCuts: false, // 转场音效
+  musicNote: "",
   autoCaptions: true,
   script: "",
   scriptBefore: "", // what AI 改写 replaced, for 撤销

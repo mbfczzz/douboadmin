@@ -125,6 +125,7 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix.RemoveSubtitles != nil {
 		return p.removeSubtitles(ctx, j, &row, e)
 	}
+	brief := j.Input.Prompt
 	var film mixplan.Film
 	if j.Input.Mix.Style == core.AutoFilm {
 		if e.Phase == "rendering" {
@@ -148,7 +149,7 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", ErrPending
 		}
 		ref, err := p.Narrate(ctx, Narration(j))
-		if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.narrationSending(ctx, j) {
+		if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.audioSending(ctx, Narration(j).ID) {
 			return "", ErrPending // another version of the batch is sending it
 		}
 		if errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain) {
@@ -161,6 +162,9 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", p.fail(ctx, &row, e, 0, "未收到配音文件，请重试", "")
 		}
 		voice = ref
+	}
+	if j, err = p.makeSounds(ctx, j, &row, e, film, brief); err != nil { // AI 配乐, 转场音效
+		return "", err
 	}
 	shots, picks, ok := p.look(ctx, j, &row, &e) // network, not CPU: before a slot too
 	if !ok {
@@ -247,6 +251,9 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	}
 	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
 		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
+	}
+	if err := p.layCutSound(ctx, j, pieces, &job); err != nil {
+		return "", p.fail(ctx, row, e, 0, "转场音效无法读取，请重试", err.Error())
 	}
 	if err := p.prepareCut(ctx, j, row, e, pieces, assets, &job); err != nil {
 		return "", err

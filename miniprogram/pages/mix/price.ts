@@ -1,16 +1,18 @@
 import { estimateCost } from "../../services/estimate";
 import { sessionToken } from "../../services/session";
 import type { MixEditor as Page } from "../../services/page-contracts";
+import { madeSounds } from "./score";
 
 // The prices beside the buttons (GET /jobs/estimate, priced as the
 // confirmation prices it). AI混剪 is paid only by the models it calls: its
-// 配音 (voiceUnit, once a batch) and AI's planning (按量), so each is the most
-// it can cost. previewUnit: 看方案 for the versions asked. -1 while unknown:
+// 配音, AI 配乐 and 转场音效 (voiceUnit, once a batch; musicUnit is the last two)
+// and AI's planning (按量), so each is the most it can cost. previewUnit:
+// 看方案 for the versions asked. -1 while unknown:
 // asking, signed out, or an older server.
-type Price = { units: number; voice: number };
+type Price = { units: number; voice: number; music: number };
 type Asked = { keys: Record<string, string>; aborts: Record<string, () => void>; known: Record<string, Price> };
 const asked = new WeakMap<object, Asked>();
-const UNKNOWN: Price = { units: -1, voice: -1 };
+const UNKNOWN: Price = { units: -1, voice: -1, music: -1 };
 
 // The voice model a mix of the page would read its script with ("": none).
 function voiceModel(d: Page["data"]) {
@@ -21,9 +23,11 @@ function voiceModel(d: Page["data"]) {
 export function updatePrice(page: Page) {
   const d = page.data, model = d.config?.model?.id, owner = sessionToken();
   const base = { kind: "mix", model: model || "", resolution: d.resolution, ratio: d.ratio, quality: "", duration: d.duration };
-  const mix = { ...base, tts: voiceModel(d), style: d.auto ? "auto" : d.style };
+  const made = madeSounds(d);
+  const sounds = made.soundModel ? { sound: made.soundModel, ...(made.aiMusic ? { music: 1 } : {}), ...(made.cutSounds ? { cuts: 1 } : {}) } : {};
+  const mix = { ...base, ...sounds, tts: voiceModel(d), style: d.auto ? "auto" : d.style };
   const ready = !!model && !!d.config?.enabled && !!owner;
-  ask(page, "job", ready ? mix : null, owner, (p) => ({ unit: p.units, voiceUnit: p.voice }));
+  ask(page, "job", ready ? mix : null, owner, (p) => ({ unit: p.units, voiceUnit: p.voice, musicUnit: p.music }));
   const preview = ready && d.auto && d.config?.storyboard ? { ...base, preview: d.planCount || 1 } : null;
   ask(page, "preview", preview, owner, (p) => ({ previewUnit: p.units }));
 }
@@ -50,7 +54,7 @@ function ask(page: Page, slot: string, query: Record<string, unknown> | null, ow
   request.promise.then(
     (q) => {
       const free = !q.billingEnabled;
-      s.known[key] = { units: free ? 0 : q.units, voice: free ? 0 : q.voiceUnits || 0 };
+      s.known[key] = { units: free ? 0 : q.units, voice: free ? 0 : q.voiceUnits || 0, music: free ? 0 : q.musicUnits || 0 };
       if (s.keys[slot] === key) set(s.known[key]);
     },
     () => {

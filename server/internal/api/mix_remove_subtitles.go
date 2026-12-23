@@ -37,6 +37,7 @@ func (a *Server) validateSubtitleRemoval(ctx context.Context, user string, model
 	}
 	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
 	m.TTSModel, m.MusicVolume = "", 0
+	noMadeSound(m)
 	return nil
 }
 

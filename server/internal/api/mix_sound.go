@@ -70,7 +70,13 @@ func (a *Server) validateSound(ctx context.Context, user string, model core.Mode
 	if strings.TrimSpace(in.Prompt) == "" || utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit || strings.ContainsRune(in.Prompt, 0) {
 		return fmt.Errorf("请填写 1 至 %d 字的内容", core.MixScriptLimit)
 	}
+	if mix.AIMusic || mix.CutSounds || mix.MusicNote != "" || track.Full && mix.SoundModel == "" {
+		return fmt.Errorf("请检查声音编辑设置")
+	}
 	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
+	if mix.SoundModel != "" {
+		return a.validateSoundEdit(ctx, in, seconds)
+	}
 	switch track.Action {
 	case "redub", "cast", "translate":
 		if mix.Music != "" || mix.KeepOriginalAudio || track.Stem != "" || track.Start != 0 {

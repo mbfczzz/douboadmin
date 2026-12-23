@@ -28,7 +28,7 @@ compiled = compiled.replace(
   '"./parameter-options"',
   JSON.stringify(optionsURL),
 );
-const { modelDraft, rebaseDraft, effectiveModel, officialModel, modelSource } =
+const { modelDraft, rebaseDraft, effectiveModel, officialModel, modelSource, supportedModel } =
   await import(
     `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
   );
@@ -152,4 +152,19 @@ test("new video duration choices stop at 60; existing longer selections survive"
   assert.deepEqual(durationChoices([], [90, 120]).slice(-3), [60, 90, 120]);
   assert.ok(!choices.includes(121) && !choices.includes(0));
   assert.deepEqual(choices, [...choices].sort((a, b) => a - b));
+});
+
+test("sound prices rebase one function at a time", () => {
+  const at = (soundPrices) => modelDraft({ kind: "audio", key: "seed-audio-1.5", settings: { soundPrices } });
+  const out = rebaseDraft(at({}), at({ video_translation: 0.5 }), at({ audio_separation: 0.1 }));
+  assert.deepEqual(out.settings.soundPrices, { audio_separation: 0.1, video_translation: 0.5 });
+});
+
+test("a relay sound model is known by its key or its modes", () => {
+  const audio = (key, modes) => supportedModel({ kind: "audio", key, modes });
+  assert.equal(audio("tts-1"), true);
+  assert.equal(audio("bytedance/seed-audio-1.5"), true);
+  assert.equal(audio("my-card", ["video_translation"]), true);
+  assert.equal(audio("suno", ["generation"]), false);
+  assert.equal(audio("suno"), false);
 });

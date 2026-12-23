@@ -96,6 +96,8 @@ func (p *Mix) compose(ctx context.Context, j core.Job, shots map[int][]mixplanSh
 	}
 	if mix.Music != "" {
 		input.WriteString("用户已选背景音乐，画面会卡在它的节拍上。\n")
+	} else if mix.AIMusic {
+		input.WriteString("会按成片时长另外配一段背景音乐，画面会卡在它的节拍上。\n")
 	} else if len(voices) == 0 && (mix.MusicVolume <= 0 || len(p.MusicChoices()) == 0) {
 		input.WriteString("没有背景音乐。\n")
 	}

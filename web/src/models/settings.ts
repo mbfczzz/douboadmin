@@ -42,8 +42,16 @@ export function modelSource(m: Pick<Model, "key">) {
   return "中转站模型目录；同步上游只新增模型，不改已有模型";
 }
 
+// Seed Audio, by its key or the modes the relay lists (core/sound_model.go):
+// it makes AI混剪's music and effects, translates and separates.
+const soundModes = ["omni_dubbing", "tts", "video_translation", "audio_separation"];
+export const soundModel = (m: Pick<Model, "key" | "kind"> & { modes?: string[] | null }) =>
+  m.kind === "audio" && !m.key.startsWith("tts-") &&
+  (/seed-audio/i.test(m.key) || !!m.modes?.some((v) => soundModes.includes(v)));
+
 export const supportedModel = (m: Model) =>
   ["chat", "image", "video"].includes(m.kind) ||
+  soundModel(m) ||
   (m.kind === "audio" && m.key.startsWith("tts-")) ||
   mixModel(m);
 export const modeLabels: Record<string, string> = {
@@ -57,6 +65,10 @@ export const modeLabels: Record<string, string> = {
   agentic: "智能视频",
   t2a: "音乐生成",
   sfx: "音效生成",
+  omni_dubbing: "全能配音",
+  tts: "文本朗读",
+  video_translation: "视频翻译",
+  audio_separation: "声音分离",
   t2_3d: "3D 生成",
   v_upscale: "视频超分",
 };
@@ -140,7 +152,7 @@ export function rebaseDraft(
   for (const [key, value] of Object.entries(edited.settings))
     if (!same(value, base.settings[key as keyof ModelSettings]))
       settings[key] =
-        key === "priceMatrix" || key === "pricePerRequestByResolution"
+        key === "priceMatrix" || key === "soundPrices" || key === "pricePerRequestByResolution"
           ? mergePriceChanges(base.settings[key], value, latest.settings[key])
           : value;
   if (latest.kind === "video" && !same(base.settings.durations, edited.settings.durations)) {

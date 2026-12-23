@@ -4,6 +4,7 @@ import (
 	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
+	"doubo/server/internal/provider"
 	"net/http"
 	"slices"
 	"strconv"
@@ -68,9 +69,10 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		dbError(w, err)
 		return
 	}
-	voiceUnits := int64(0)
+	voiceUnits, musicUnits := int64(0), int64(0)
 	if in.Kind == "mix" {
-		in.Mix = &core.MixInput{Style: q.Get("style"), TTSModel: q.Get("tts"), Narration: q.Get("tts") != ""}
+		in.Mix = &core.MixInput{Style: q.Get("style"), TTSModel: q.Get("tts"), Narration: q.Get("tts") != "", SoundModel: q.Get("sound"),
+			AIMusic: q.Get("music") == "1", CutSounds: q.Get("cuts") == "1"}
 		if q.Get("board") == "1" {
 			in.Mix.Board = &mixplan.Board{}
 		}
@@ -78,6 +80,9 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 			units, err = a.askHold(r.Context(), 2*min(n, core.MixMaxVariants)) // a version may take a second call
 		} else {
 			units, voiceUnits, err = a.mixHold(r.Context(), in)
+			if err == nil {
+				musicUnits, err = provider.MixSoundUnits(r.Context(), a.Store, in)
+			}
 		}
 		if err != nil {
 			quoteError(w, err)
@@ -86,7 +91,7 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		perSecond = false
 	}
 	if !settings.BillingEnabled {
-		units, voiceUnits = 0, 0
+		units, voiceUnits, musicUnits = 0, 0, 0
 	}
 	referenceUnits := int64(0)
 	// Priced as the confirmation (priceInput) prices it: 火山方舟 Seedance
@@ -116,5 +121,5 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 	// perSecond: video priced by duration (按秒); perToken: 火山方舟 Seedance /
 	// Seedream, units is the most it can cost (按量); otherwise a flat 按次 price.
 	perToken := core.ArkDirect(m.Key) || in.Kind == "mix"
-	reply(w, 200, map[string]any{"units": units, "billingEnabled": settings.BillingEnabled, "perSecond": perSecond, "perToken": perToken, "referenceUnits": referenceUnits, "voiceUnits": voiceUnits})
+	reply(w, 200, map[string]any{"units": units, "billingEnabled": settings.BillingEnabled, "perSecond": perSecond, "perToken": perToken, "referenceUnits": referenceUnits, "voiceUnits": voiceUnits, "musicUnits": musicUnits})
 }

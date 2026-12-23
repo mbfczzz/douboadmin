@@ -36,7 +36,7 @@ type Model struct {
 }
 
 func (m Model) Supported() bool {
-	return slices.Contains([]string{"image", "video", "chat"}, m.Kind) || (m.Kind == "audio" && strings.HasPrefix(m.Key, "tts-")) ||
+	return slices.Contains([]string{"image", "video", "chat"}, m.Kind) || (m.Kind == "audio" && strings.HasPrefix(m.Key, "tts-")) || m.Sounds() ||
 		(m.Kind == "mix" && MixModel(m.Key)) // the fixed AI混剪 row
 }
 func (m Model) Usable() bool {

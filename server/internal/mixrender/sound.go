@@ -27,8 +27,16 @@ func (t Tools) EditSound(ctx context.Context, source string, inputs []string, ou
 		args = append(args, "-i", path)
 	}
 	var graph string
+	made := mix.SoundModel != ""
+	if made && (len(inputs) != 1 || !t.HasAudio(ctx, inputs[0])) {
+		return 0, &InputError{Cause: "生成的内容没有声音，请重试"}
+	}
 	switch action {
 	case "redub", "translate", "cast":
+		if made { // already timed to the picture: any change of speed would shift it
+			graph = "[1:a:0]" + stereo + "[sound]"
+			break
+		}
 		graph, err = t.dialogue(ctx, inputs, seconds)
 	case "effects", "music":
 		if len(inputs) != 1 || !t.HasAudio(ctx, inputs[0]) {
@@ -36,6 +44,10 @@ func (t Tools) EditSound(ctx context.Context, source string, inputs []string, ou
 		}
 		graph = soundtrack(mix, seconds, mix.KeepOriginalAudio && t.HasAudio(ctx, source))
 	case "separate":
+		if made { // the part kept, as the sound model made it
+			graph = "[1:a:0]" + stereo + "[sound]"
+			break
+		}
 		channels, probeErr := t.probe(ctx, "-select_streams", "a:0", "-show_entries", "stream=channels", "-of", "csv=p=0", source)
 		if probeErr != nil || channels != "2" {
 			return 0, &InputError{Cause: "分离需要双声道立体声视频"}
@@ -54,6 +66,9 @@ func (t Tools) EditSound(ctx context.Context, source string, inputs []string, ou
 		return 0, err
 	}
 	if action == "separate" && !t.audible(ctx, out) {
+		if made {
+			return 0, &InputError{Cause: "没有分离出有效声音，请换一段视频"}
+		}
 		return 0, &InputError{Cause: "没有分离出有效声音，请换一段立体声视频"}
 	}
 	return t.Duration(ctx, out)
@@ -85,7 +100,11 @@ func (t Tools) dialogue(ctx context.Context, inputs []string, seconds float64) (
 
 func soundtrack(mix *core.MixInput, seconds float64, original bool) string {
 	delay := int(math.Round(mix.Sound.Start * 1000))
-	added := fmt.Sprintf("[1:a:0]%s,adelay=%d|%d,atrim=duration=%s,volume=%s", stereo, delay, delay, num(seconds), num(mix.MusicVolume))
+	source := "[1:a:0]" + stereo
+	if mix.SoundModel != "" && mix.Sound.Action == "effects" && !mix.Sound.Full {
+		source += leadIn // heard at the time chosen, not after the model's own pause
+	}
+	added := fmt.Sprintf("%s,adelay=%d|%d,asetpts=N/SR/TB,atrim=duration=%s,volume=%s", source, delay, delay, num(seconds), num(mix.MusicVolume))
 	music := mix.Sound.Action == "music"
 	if music {
 		fade := math.Min(0.5, (seconds-mix.Sound.Start)/2)

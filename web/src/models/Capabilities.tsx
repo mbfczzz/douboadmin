@@ -2,6 +2,7 @@ import RemakeFields from "./RemakeFields";
 import { Card, Chips, NumberField, Section } from "./fields";
 import DurationChoices from "./DurationChoices";
 import RefVideoTotal from "./RefVideoTotal";
+import SoundModes from "./SoundModes";
 import {
   imageQualities,
   imageResolutions,
@@ -14,6 +15,7 @@ import {
   effectiveModel,
   modeLabels,
   qualityLabels,
+  soundModel,
   type SettingsProps,
 } from "./settings";
 
@@ -112,6 +114,7 @@ export default function Capabilities({ model: m, onChange, savedDurations }: Set
     s = m.settings,
     image = m.kind === "image",
     video = m.kind === "video";
+  if (soundModel(m)) return <SoundModes model={m} onChange={onChange} />;
   if (!image && !video) return null;
   const acceptsVideo = acceptsRemake(m);
   const editOnly = video && e.modes.length === 1 && e.modes[0] === "video_edit";

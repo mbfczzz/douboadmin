@@ -1,7 +1,18 @@
+<block wx:if="{{config.soundModel}}">
+  <view wx:if="{{!musicId}}" class="biz-row mix-choose">
+    <view><text>AI 配乐</text><text class="mix-sub">按成片时长和节奏配一段{{m.each(config.soundModel.rate)}}</text></view>
+    <switch checked="{{autoScore}}" disabled="{{planning}}" color="#00c8dc" data-field="autoScore" bindchange="toggle" />
+  </view>
+  <input wx:if="{{autoScore&&!musicId}}" class="biz-input" value="{{musicNote}}" maxlength="100" disabled="{{planning}}" bindinput="musicNote" placeholder="想要什么音乐，不写就按画面风格来配" />
+  <view class="biz-row mix-choose">
+    <view><text>转场音效</text><text class="mix-sub">切换画面时配上声音{{m.each(config.soundModel.rate,config.soundModel.cutSeconds)}}</text></view>
+    <switch checked="{{autoCuts}}" disabled="{{planning}}" color="#00c8dc" data-field="autoCuts" bindchange="toggle" />
+  </view>
+</block>
 <view class="biz-row mix-music-row" bindtap="uploadMusic" aria-role="button">
   <text>背景音乐</text>
   <view class="mix-music-name">
-    <text class="{{musicId?'':'biz-link'}}">{{musicIssue||(musicId?musicLabel:auto&&config.autoMusic&&musicVolume?'自动配乐，也可上传 ›':'上传 ›')}}</text>
+    <text class="{{musicId?'':'biz-link'}}">{{musicIssue||(musicId?musicLabel:auto&&config.autoMusic&&musicVolume&&!(autoScore&&config.soundModel)?'自动配乐，也可上传 ›':'上传 ›')}}</text>
     <text wx:if="{{musicId}}" class="biz-link" catchtap="chooseMusic">移除</text>
   </view>
 </view>

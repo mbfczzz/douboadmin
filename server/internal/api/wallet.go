@@ -127,7 +127,7 @@ func (a *Server) adjustWallet(w http.ResponseWriter, r *http.Request) {
 // jobPrice is what a job costs: the generation plus any 参考视频计费.
 type jobPrice struct {
 	Units, ReferenceUnits int64
-	SharedUnits           int64 // the part a batch's versions pay once (its 配音)
+	SharedUnits           int64 // the part a batch's versions pay once (its 配音 and AI 配乐)
 	Estimated             *int64
 	Enabled, PerSecond    bool
 	PerToken              bool

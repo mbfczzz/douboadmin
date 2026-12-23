@@ -25,6 +25,7 @@ type catalogEntry struct {
 
 type Schema struct {
 	Modes            []string                   `json:"modes"`
+	AudioModes       []string                   `json:"audio_modes"` // a sound model's (core.SoundModes)
 	Aspect           []string                   `json:"aspect"`
 	Resolution       []string                   `json:"resolution"`
 	Quality          []string                   `json:"quality"`
@@ -113,6 +114,9 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 		if len(schema.Resolution) == 0 {
 			schema.Resolution = r.ResolutionOptions
 		}
+		if r.Modality == "audio" && len(schema.AudioModes) > 0 {
+			schema.Modes = r.soundModes(schema.AudioModes)
+		}
 		durations := schema.durations()
 		refs := []string{}
 		if slices.Contains(schema.Modes, "i2i") || slices.Contains(schema.Modes, "i2v") || slices.Contains(schema.Modes, "keyframe") {
@@ -134,6 +138,20 @@ func (c *Client) Catalog(ctx context.Context) ([]core.Model, error) {
 			Operations: nonNil(r.Operations), ParamsSchema: r.Schema, PriceModifiers: r.Prices, SyncedAt: time.Now().UTC().Format(time.RFC3339)})
 	}
 	return out, nil
+}
+
+// soundModes are the model's sound modes the relay's operator left open
+// (Managed: none ticked is all of them).
+func (r catalogEntry) soundModes(modes []string) []string {
+	var open struct {
+		Modes []string `json:"modes"`
+	}
+	_ = json.Unmarshal(r.Constraints, &open)
+	modes = slices.DeleteFunc(slices.Clone(modes), func(m string) bool { return !core.IsSoundMode(m) })
+	if chosen := slices.DeleteFunc(slices.Clone(modes), func(m string) bool { return !slices.Contains(open.Modes, m) }); len(chosen) > 0 {
+		return chosen
+	}
+	return modes
 }
 
 func (schema Schema) durations() []int {

@@ -125,9 +125,13 @@ export interface Input {
     captionStyle?: string; // classic | box | bold
     subtitles?: { position: string; size: string; times?: [number, number][] };
     removeSubtitles?: { trackOnly: true } | { x: number; y: number; width: number; height: number; start: number; end: number; trackOnly?: false };
-    sound?: { action: string; voices?: string[]; language?: string; start?: number; stem?: string };
+    sound?: { action: string; voices?: string[]; language?: string; start?: number; stem?: string; full?: boolean };
     music?: string; // "asset:<id>", the user's own audio file
     musicVolume: number; // 0–1
+    soundModel?: string; // makes what follows, or a sound edit's effect or music
+    aiMusic?: boolean; // instead of music
+    musicNote?: string;
+    cutSounds?: boolean; // 转场音效
     batch?: string; // 批量多版本: the submission's versions share it (one 配音)
     variant?: number; // this version's place in it, from 0
     board?: MixBoard;

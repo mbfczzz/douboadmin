@@ -34,6 +34,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if err != nil || !m.Usable() || m.Kind != in.Kind {
 		return fmt.Errorf("请选择已上架的有效模型")
 	}
+	if m.Sounds() { // used only within AI混剪, which checks what it is given
+		return fmt.Errorf("请在 AI混剪 或视频声音里使用此模型")
+	}
 	in.VideoTimeoutMinutes = 0
 	if in.Kind == "video" && m.Settings.VideoTimeoutMinutes != nil {
 		in.VideoTimeoutMinutes = *m.Settings.VideoTimeoutMinutes

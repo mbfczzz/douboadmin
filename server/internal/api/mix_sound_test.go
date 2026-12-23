@@ -124,6 +124,9 @@ func TestSoundPlanUsesOwnVideoAndReturnsOnlyEditableAdvice(t *testing.T) {
 		if !strings.Contains(user, "第3秒开门") {
 			t.Fatal("missing scene", user)
 		}
+		if strings.Contains(system, "写声音安排") {
+			return "[3-4秒] 木门推开", nil
+		}
 		return `{"start":3,"volume":35,"hint":"与开门动作对齐"}`, nil
 	}
 	post := func(action, id string) *httptest.ResponseRecorder {
@@ -133,6 +136,9 @@ func TestSoundPlanUsesOwnVideoAndReturnsOnlyEditableAdvice(t *testing.T) {
 		t.Fatal(w.Code, calls)
 	}
 	if w := post("translate", "clip"); w.Code != 200 || !strings.Contains(w.Body.String(), "Hello") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := post("scene", "clip"); w.Code != 200 || !strings.Contains(w.Body.String(), "木门推开") {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	if w := post("effects", "clip"); w.Code != 200 || !strings.Contains(w.Body.String(), `"start":3`) {

@@ -36,6 +36,11 @@ func (p *Mix) recoverFilm(ctx context.Context, j core.Job, row core.Record, e Ex
 		options.Narration = false
 		j.Input.Mix = &options
 	}
+	if len(film.Scenes) < 2 && j.Input.Mix.CutSounds { // nor a 转场音效 with no cut to lay it on
+		options := *j.Input.Mix
+		options.CutSounds = false
+		j.Input.Mix = &options
+	}
 	ref := "asset:" + id
 	if err := p.completeMix(ctx, j, row, e, ref); err != nil {
 		return "", ErrPending

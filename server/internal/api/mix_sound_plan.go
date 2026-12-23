@@ -46,7 +46,7 @@ func (a *Server) soundPlan(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, "请填写原文并选择目标语言")
 			return
 		}
-	case "effects", "music":
+	case "effects", "music", "scene", "score":
 		if !a.arrangeReady() || a.Media == nil {
 			fail(w, 503, "暂时无法分析视频，请手动设置")
 			return
@@ -78,6 +78,15 @@ func (a *Server) soundPlan(w http.ResponseWriter, r *http.Request) {
 	note, err := mixer.SoundScene(ctx, user, v.AssetID)
 	if err != nil {
 		fail(w, 502, "画面分析未完成，可手动设置时间和音量")
+		return
+	}
+	if soundDrafts[v.Action] != "" {
+		text, err := a.draftSound(ctx, r, v.Action, v.Text, note, seconds)
+		if err != nil {
+			fail(w, 502, err.Error())
+			return
+		}
+		reply(w, 200, map[string]string{"text": text})
 		return
 	}
 	goal := "根据画面动作和用户描述的音效，选一个最合适的音效触发点。碰撞对准首次接触，开合对准机构到位，掠过声跟随经过镜头的瞬间。优先匹配声源与可见动作，避开对白重点。只有粗略时间时给近似值并提醒试听微调。"

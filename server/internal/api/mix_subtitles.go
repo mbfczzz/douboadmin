@@ -101,6 +101,7 @@ func (a *Server) validateSubtitles(ctx context.Context, user string, m core.Mode
 	}
 	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
 	mix.TTSModel, mix.MusicVolume = "", 0
+	noMadeSound(mix)
 	return nil
 }
 

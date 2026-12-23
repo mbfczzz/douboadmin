@@ -49,7 +49,7 @@
 </view>
 <view class="mix-submit">
   <view class="mix-summary">
-    <text wx:if="{{picked&&m.chosen(voiceUnit,plans,autoVoice)}}" class="mix-price">{{m.chosen(voiceUnit,plans,autoVoice)}}</text>
+    <text wx:if="{{picked&&m.chosen(voiceUnit,plans,autoVoice,musicUnit)}}" class="mix-price">{{m.chosen(voiceUnit,plans,autoVoice,musicUnit)}}</text>
     <text>已选 {{picked}} 版 · {{resolution}}</text>
   </view>
   <button class="biz-action" loading="{{busy}}" disabled="{{!picked||busy||planning||uploading||restoring}}" bindtap="generate">{{picked>1?'剪这 '+picked+' 版':'就剪这版'}}</button>

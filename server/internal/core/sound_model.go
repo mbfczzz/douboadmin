@@ -1,0 +1,66 @@
+package core
+
+import (
+	"slices"
+	"strings"
+)
+
+// What a relay sound model (Seed Audio) can do, as the relay names it.
+const (
+	SoundDub       = "omni_dubbing"      // music, effects or a whole track from words, with or without the video
+	SoundSpeak     = "tts"               // needs a voice id the relay does not list: not used
+	SoundTranslate = "video_translation" // the video spoken in another language
+	SoundSeparate  = "audio_separation"  // one part of the video's sound
+)
+
+var SoundModes = []string{SoundDub, SoundSpeak, SoundTranslate, SoundSeparate}
+
+// SoundLanguage is a language of 视频翻译: as shown, and as the relay takes it.
+type SoundLanguage struct{ Name, Code string }
+
+// The first ones are those the voice models read too (api soundLanguages).
+var SoundLanguages = []SoundLanguage{
+	{"普通话", "zh"}, {"英语", "en"}, {"日语", "ja"}, {"韩语", "ko"}, {"法语", "fr"}, {"西班牙语", "es-ES"}, {"德语", "de"}, {"泰语", "th"},
+	{"葡萄牙语", "pt-BR"}, {"意大利语", "it"}, {"俄语", "ru"}, {"阿拉伯语", "ar"}, {"越南语", "vi"}, {"印尼语", "id"}, {"马来语", "ms"},
+}
+
+func SoundLanguageCode(name string) string {
+	for _, l := range SoundLanguages {
+		if l.Name == name {
+			return l.Code
+		}
+	}
+	return ""
+}
+
+// Sounds reports a relay sound model: one that lists sound modes, or Seed
+// Audio by its key (a relay may offer it under another).
+func (m Model) Sounds() bool {
+	if m.Kind != "audio" || ArkDirect(m.Key) || strings.HasPrefix(m.Key, "tts-") {
+		return false
+	}
+	return strings.Contains(strings.ToLower(m.Key), "seed-audio") || slices.ContainsFunc(m.Modes, IsSoundMode)
+}
+
+// MakesSound: with no modes listed, all of them.
+func (m Model) MakesSound(mode string) bool {
+	return m.Sounds() && (len(m.Modes) == 0 || slices.Contains(m.Modes, mode))
+}
+
+func IsSoundMode(mode string) bool { return slices.Contains(SoundModes, mode) }
+
+// SoundVideo: a sound model takes videos of 4–360 seconds, 200 MB at most.
+func SoundVideo(seconds float64, size int64) bool {
+	return seconds >= 4 && seconds <= 360 && size <= 200<<20
+}
+
+// SoundMode is what a sound edit asks of its SoundModel.
+func (t SoundTrack) SoundMode() string {
+	switch t.Action {
+	case "translate":
+		return SoundTranslate
+	case "separate":
+		return SoundSeparate
+	}
+	return SoundDub
+}

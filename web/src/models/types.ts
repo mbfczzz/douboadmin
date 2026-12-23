@@ -32,6 +32,8 @@ export interface ModelSettings {
   videoTokenPrices?: Record<string, { plain: number; withVideo: number }>;
   // 火山方舟 Seedream: points per input (reference) picture.
   refImagePrice?: number;
+  // Seed Audio: points per second of each function.
+  soundPrices?: Record<string, number>;
   priceMatrix?: Record<string, Record<string, number>>;
   pricePerRequestByResolution?: Record<string, number>;
   tokenInputPrice?: number;

@@ -14,10 +14,12 @@ import { addAssets, uploadMusic, restoreMusic } from "./assets";
 import { startMix, mixInput } from "./submit";
 import { boardHandlers, fileNames, makeBoards, planShots, resumeBoard } from "./boards";
 import { openPlans, planSettings } from "./plan-open";
+import { savedSounds, scoreHandlers } from "./score";
 import { rewriteScript, undoRewrite } from "./rewrite";
 
 Page({
   ...boardHandlers,
+  ...scoreHandlers,
   data: mixState,
   assetRevision: 0,
   restoreIds: [] as string[],
@@ -89,10 +91,11 @@ Page({
         trim: !!mix?.trim,
         captionStyle: mix?.captionStyle || "classic",
         musicId: mix?.music || "",
+        ...savedSounds(mix),
         musicIssue: mix?.music ? "正在核对配乐" : "",
         musicLabel: mixState.musicLabel,
         // A job without music kept 0: its volume starts at the default again.
-        musicVolume: mix?.music || auto ? Math.round((mix?.musicVolume ?? 0.2) * 100) : 20,
+        musicVolume: mix?.music || mix?.aiMusic || auto ? Math.round((mix?.musicVolume ?? 0.2) * 100) : 20,
         ttsModel: mix?.ttsModel || "",
         selectedVoice: draft.voice || "",
       });
@@ -200,6 +203,8 @@ Page({
     const field = e.currentTarget.dataset.field;
     if (field === "choosing" || field.startsWith("auto")) this.setData({ [field]: e.detail.value });
     else this.setFeature(field, e.detail.value);
+    // A removed track left the volume at 0: AI 配乐 would not be heard.
+    if (field === "autoScore" && !this.data.musicVolume) this.setData({ musicVolume: 20 });
     updatePrice(this);
   },
   flip(e: WechatMiniprogram.TouchEvent) {
@@ -233,6 +238,7 @@ Page({
   },
   volume(e: WechatMiniprogram.SliderChange) {
     this.setData({ musicVolume: e.detail.value });
+    updatePrice(this); // no AI 配乐 at 0
   },
   model(e: WechatMiniprogram.PickerChange) {
     const i = Number(e.detail.value), m = this.data.config?.voiceModels?.[i];
@@ -244,7 +250,8 @@ Page({
     this.setData({ voiceIndex: i, selectedVoice: this.data.voices[i] || "" });
   },
   chooseMusic() {
-    this.setData({ musicId: "", musicIssue: "", musicLabel: mixState.musicLabel, musicVolume: this.data.auto ? 0 : this.data.musicVolume });
+    this.setData({ musicId: "", musicIssue: "", musicLabel: mixState.musicLabel, musicVolume: this.data.auto && !(this.data.autoScore && this.data.config?.soundModel) ? 0 : this.data.musicVolume });
+    updatePrice(this);
   },
   async add() {
     if (this.data.planning) return;

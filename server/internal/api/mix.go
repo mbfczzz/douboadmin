@@ -116,10 +116,13 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 			return err
 		}
 	}
-	if mix.Music == "" && !auto {
+	if mix.Music == "" && !mix.AIMusic && !auto {
 		mix.MusicVolume = 0
 	} else {
 		mix.MusicVolume = math.Max(0, math.Min(1, mix.MusicVolume))
+	}
+	if err := a.validateMadeSound(ctx, mix); err != nil {
+		return err
 	}
 	if mix.Narration {
 		voices, ok := a.MixVoiceOptions(ctx, mix.TTSModel)
@@ -177,7 +180,7 @@ func (a *Server) mixAsset(ctx context.Context, user, id string, kinds ...string)
 // MixVoiceOptions: a usable relay 配音 model and its voices.
 func (a *Server) MixVoiceOptions(ctx context.Context, id string) ([]string, bool) {
 	m, err := a.model(ctx, id)
-	if err != nil || m.Kind != "audio" || !m.Usable() || !a.Relay.Ready() || core.ArkDirect(m.Key) {
+	if err != nil || m.Kind != "audio" || !m.Usable() || !a.Relay.Ready() || core.ArkDirect(m.Key) || m.Sounds() {
 		return nil, false
 	}
 	var schema struct {
@@ -219,6 +222,7 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	out["planQueue"] = out["storyboard"] // 看方案 as a task (mix_plans.go)
 	out["distinctBatch"] = a.mixBatchReady(ctx)
 	out["autoMusic"] = a.MixMusic
+	a.offerSounds(ctx, out)
 	out["soundSkills"] = a.soundSkills(len(voices) > 0)
 	out["soundLanguages"] = soundLanguages
 	out["maxDialogueLines"] = core.MaxDialogueLines

@@ -45,8 +45,13 @@ func (s *Service) storeResult(ctx context.Context, j core.Job, file io.ReadSeeke
 	n, _ := file.Read(head)
 	_, _ = file.Seek(0, 0)
 	typ := http.DetectContentType(head[:n])
+	if j.Input.Kind == "audio" && n > 1 && head[0] == 0xff && head[1]&0xe6 == 0xe2 {
+		typ = "audio/mpeg" // MP3 frames with no ID3 tag, which the sniffer does not know
+	}
+	// A sound model shown a video may return a video: its sound is used.
+	dubbed := typ == "video/mp4" && core.IsSoundMode(j.Input.Mode) && len(j.Input.Assets) > 0
 	ext := map[string]string{"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "video/mp4": ".mp4", "audio/mpeg": ".mp3", "audio/wave": ".wav", "audio/x-wav": ".wav", "audio/ogg": ".ogg", "application/ogg": ".ogg"}[typ]
-	if ext == "" || (j.Input.Kind == "image" && !strings.HasPrefix(typ, "image/")) || ((j.Input.Kind == "video" || j.Input.Kind == "mix") && typ != "video/mp4") || (j.Input.Kind == "audio" && !strings.HasPrefix(typ, "audio/") && typ != "application/ogg") {
+	if ext == "" || (j.Input.Kind == "image" && !strings.HasPrefix(typ, "image/")) || ((j.Input.Kind == "video" || j.Input.Kind == "mix") && typ != "video/mp4") || (j.Input.Kind == "audio" && !dubbed && !strings.HasPrefix(typ, "audio/") && typ != "application/ogg") {
 		return "", ErrResultType
 	}
 	key := "results/" + j.UserID + "/" + id + ext

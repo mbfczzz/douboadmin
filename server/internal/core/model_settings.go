@@ -60,6 +60,8 @@ type ModelSettings struct {
 	// RefImagePrice: 火山方舟 Seedream (arkimage:) also charges each input
 	// (reference) picture; points per picture on top of the per-image price.
 	RefImagePrice *float64 `json:"refImagePrice,omitempty"`
+	// SoundPrices: a sound model's points per second by SoundPriceDefaults' keys.
+	SoundPrices map[string]float64 `json:"soundPrices,omitempty"`
 	// 按量计费 for chat: points per 1,000 input / output tokens.
 	TokenInputPrice  float64 `json:"tokenInputPrice,omitempty"`
 	TokenOutputPrice float64 `json:"tokenOutputPrice,omitempty"`

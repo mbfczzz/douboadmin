@@ -73,7 +73,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	if in.AgentTurn != nil && !clientCapability(r, capabilityAgentSkills) {
 		in.AgentTurn.Plain = true // its reply is shown as text: no 「已使用」「接下来」 lines
 	}
-	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, in.Prompt) {
+	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, append([]string{in.Prompt}, musicNotes(in)...)...) {
 		fail(w, 400, unsafeText)
 		return
 	}

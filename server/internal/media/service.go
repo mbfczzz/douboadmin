@@ -62,8 +62,10 @@ func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, err
 // RelayInputs is Inputs plus the relay's reference-image compatibility
 // layer. Official Ark generation keeps its own documented input contract.
 func (s *Service) RelayInputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
-	if err := s.validateRelayInputs(ctx, j); err != nil {
-		return nil, err
+	if j.Input.Kind != "audio" { // a sound model's video has its own limits (core.SoundVideo)
+		if err := s.validateRelayInputs(ctx, j); err != nil {
+			return nil, err
+		}
 	}
 	return s.inputs(ctx, j, false, true)
 }

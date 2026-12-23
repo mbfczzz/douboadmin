@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/media"
 	"doubo/server/internal/mixrender"
 	"errors"
 	"fmt"
@@ -31,8 +32,12 @@ type soundRenderer interface {
 
 // Each line has its own durable relay execution. Pending lines resume on
 // the next round without regenerating any of the preceding voices.
-func (p *Mix) soundVoices(ctx context.Context, j core.Job, row *core.Record, e Execution) ([]string, error) {
+func (p *Mix) soundVoices(ctx context.Context, j core.Job, video media.MixAsset, row *core.Record, e Execution) ([]string, error) {
 	track := j.Input.Mix.Sound
+	if j.Input.Mix.SoundModel != "" {
+		ref, err := p.makeSound(ctx, j, soundPart(track), soundAsk(j, video), row, e)
+		return []string{ref}, err
+	}
 	switch track.Action {
 	case "effects", "music":
 		return []string{j.Input.Mix.MusicAsset()}, nil
@@ -76,7 +81,7 @@ func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Ex
 	if err != nil || video.Seconds <= 0 || video.Seconds > float64(j.Input.Duration) {
 		return "", p.fail(ctx, row, e, 5103, "请重新选择原视频", "")
 	}
-	refs, err := p.soundVoices(ctx, j, row, e)
+	refs, err := p.soundVoices(ctx, j, video, row, e)
 	if err != nil {
 		return "", err
 	}
@@ -103,7 +108,7 @@ func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Ex
 	}
 	var tracks []string
 	for _, ref := range refs {
-		file, err := p.fetch(run, j, ref, dir, "audio")
+		file, err := p.fetch(run, j, ref, dir, "audio", "video") // a video for its sound: soundRequest
 		if err != nil {
 			return "", p.fail(ctx, row, e, 5103, "音频无法读取，请重新选择", err.Error())
 		}
@@ -125,7 +130,7 @@ func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Ex
 
 func soundInputMessage(cause string) string {
 	switch cause {
-	case "分离需要双声道立体声视频", "没有分离出有效声音，请换一段立体声视频", "台词超出原片时长，请精简后再试", "请添加有声音的音频":
+	case "分离需要双声道立体声视频", "没有分离出有效声音，请换一段立体声视频", "没有分离出有效声音，请换一段视频", "生成的内容没有声音，请重试", "台词超出原片时长，请精简后再试", "请添加有声音的音频":
 		return cause
 	}
 	return "无法处理这段声音，请检查视频和配音文件"

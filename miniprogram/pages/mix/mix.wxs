@@ -35,10 +35,20 @@ function preview(unit) {
   if (unit < 0) return "";
   return unit ? "看方案" + price(unit, 1, 0) : "看方案不扣积分";
 }
-// The chosen plans: each reads its own script, if it has a voice.
-function chosen(unit, plans, voiced) {
-  var n = 0;
-  for (var i = 0; i < plans.length; i++) if (voiced && plans[i].selected && plans[i].voice) n++;
-  return price(unit, n, 0);
+// The chosen plans: each reads its own script, if it has a voice, and has
+// its own AI 配乐 (music, a part of unit).
+function chosen(unit, plans, voiced, music) {
+  if (unit < 0) return "";
+  var part = music > 0 ? music : 0, total = 0;
+  for (var i = 0; i < plans.length; i++) if (plans[i].selected) {
+    total += part;
+    if (voiced && plans[i].voice) total += unit - part;
+  }
+  return price(total, 1, 0);
 }
-module.exports = { chosen: chosen, len: len, price: price, preview: preview, cover: cover, pics: pics };
+// What a made sound costs: rate points a second, or for seconds in all.
+function each(rate, seconds) {
+  if (!(rate > 0)) return "";
+  return seconds ? "，每次 " + Math.ceil(rate * seconds * 100 - 0.000001) / 100 + " 积分" : "，每秒 " + Math.round(rate * 10000) / 10000 + " 积分";
+}
+module.exports = { each: each, chosen: chosen, len: len, price: price, preview: preview, cover: cover, pics: pics };

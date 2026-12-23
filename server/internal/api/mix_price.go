@@ -10,7 +10,7 @@ import (
 )
 
 // AI混剪 is charged only for the models it calls, each by its price in 模型管理:
-// the 配音 by its voice model, the planning by the chat model (按量, held
+// the 配音 by its voice model, AI 配乐 by its sound model, the planning by the chat model (按量, held
 // at most and settled on use). Cutting on this server is free, and so are
 // 视频理解 and 语音转文字, as for the Agent's materials.
 
@@ -44,7 +44,8 @@ func (a *Server) askHold(ctx context.Context, calls int) (int64, error) {
 	return billing.AskHold(m, calls)
 }
 
-// mixHold is the most a mix job costs, and the part of it its 配音 is.
+// mixHold is the most a mix job costs, and the part of it its
+// 配音 and AI 配乐 are.
 func (a *Server) mixHold(ctx context.Context, in core.JobInput) (total, voice int64, err error) {
 	if voice, err = provider.MixVoiceUnits(ctx, a.Store, in); err != nil {
 		return 0, 0, err

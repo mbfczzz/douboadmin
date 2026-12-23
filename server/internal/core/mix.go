@@ -8,7 +8,7 @@ import (
 // AI混剪 cuts the user's own pictures and videos into one video on this
 // server (FFmpeg, mixrender); nothing is generated and no third party is
 // called. Users reach it only through /api/jobs (kind "mix"); its 配音 is
-// made by a relay tts-* model. The relay catalog sync never lists, changes
+// made by a relay tts-* model, its AI 配乐 by a relay Seed Audio one. The relay catalog sync never lists, changes
 // or hides its row.
 const (
 	MixKey     = "local:mix"
@@ -63,9 +63,15 @@ type SoundTrack struct {
 	Language string   `json:"language,omitempty"`
 	Start    float64  `json:"start,omitempty"`
 	Stem     string   `json:"stem,omitempty"`
+	// Full (effects by a SoundModel): the whole video's sound, as the
+	// prompt times it, not one effect.
+	Full bool `json:"full,omitempty"`
 }
 
-const MaxDialogueLines = 6
+const (
+	MaxDialogueLines = 6
+	MaxMusicNote     = 100 // characters
+)
 
 // MixStyles: 自然剪辑, 快节奏, 电影色调 (mixplan.Styles).
 var MixStyles = []string{"clean", "rhythm", "cinematic"}
@@ -102,6 +108,15 @@ type MixInput struct {
 	// Music is the user's own audio file ("asset:<id>"), looped under the cut.
 	Music       string  `json:"music,omitempty"`
 	MusicVolume float64 `json:"musicVolume"` // 0–1
+	// SoundModel is the relay model (Model.Sounds) that makes what the user
+	// asked for below, or a sound edit's effect or music. Each costs its price.
+	SoundModel string `json:"soundModel,omitempty"`
+	// AIMusic makes the music instead of an uploaded file, as MusicNote says.
+	AIMusic   bool   `json:"aiMusic,omitempty"`
+	MusicNote string `json:"musicNote,omitempty"`
+	// CutSounds makes one short sound, laid on the cuts (转场音效).
+	CutSounds bool   `json:"cutSounds,omitempty"`
+	CutSound  string `json:"-"` // that sound's file, while the worker renders
 	// Batch groups the versions of one 批量多版本 submission (several jobs,
 	// one 配音 between them); Variant is this one's place in it, from 0:
 	// each starts from another material.

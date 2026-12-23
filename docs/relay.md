@@ -12,6 +12,7 @@
 - 参考素材类型由模型目录推断：`i2v`/`i2i` 表示可传参考图；视频模型带 `omni_ref` 时，全能参考同时接收图片、视频、音频（即使上游只列 `t2v` + `omni_ref`，如 Seedance S10），除非 `ref_limits` 把对应类型设为 0。
 - `POST /v1/chat/completions`：Agent 文本回复；历史由后端按当前用户读取最近成功对话。
 - `POST /v1/audio/speech`：已支持的 `tts-*` 配音模型，传 model/input/voice，支持异步任务与 audio.url。
+- `POST /v1/audio/generations`：声音模型（Seed Audio），按 `mode` 传参，见 `docs/ai-mix.md`。
 - `GET /v1/tasks/{id}`：查询异步任务。
 
 模型 ID 使用上游 key 的确定性散列作为数据库唯一键，多个 API 实例同时同步不会插入重复模型。

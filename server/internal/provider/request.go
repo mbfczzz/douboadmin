@@ -26,6 +26,9 @@ func Request(in core.JobInput, key string, assets []core.Reference) (string, map
 	}
 	switch in.Kind {
 	case "audio":
+		if core.IsSoundMode(in.Mode) {
+			return soundRequest(in, key, videos)
+		}
 		body := map[string]any{"model": key, "input": in.Prompt}
 		if in.Voice != "" {
 			body["voice"] = in.Voice

@@ -2,6 +2,7 @@ package billing
 
 import (
 	"doubo/server/internal/core"
+	"math"
 	"time"
 )
 
@@ -47,4 +48,10 @@ func AskUnits(chat core.Model, used Tokens, at time.Time) int64 {
 // VoiceUnits is one 配音 by a voice model (按次, its price).
 func VoiceUnits(voice core.Model) (int64, error) {
 	return Quote(voice, core.JobInput{Kind: "audio", Model: voice.ID})
+}
+
+// SoundUnits is seconds (rounded up) of a sound model's work of a kind
+// (core.SoundPriceDefaults), as its supplier bills it.
+func SoundUnits(m core.Model, kind string, seconds float64) (int64, error) {
+	return core.PointUnits(m.SoundPrice(kind) * math.Max(1, math.Ceil(seconds-1e-6)))
 }

@@ -2,6 +2,7 @@ import { error, sessionUserId, submitInput, submitBatch, openTask, openPage, isN
 import type { Input } from "../../services/types";
 import { submitMixVersions } from "./variants";
 import { boardInputs } from "./boards";
+import { madeSounds } from "./score";
 import type { mixState, MixConfig } from "./state";
 
 import type { MixEditor as Page } from "../../services/page-contracts";
@@ -33,6 +34,7 @@ export function mixInput(d: typeof mixState): Input {
       ...(!d.auto && d.transcribe ? { transcribe: true, ...(d.trim ? { trim: true } : {}) } : {}),
       ...(!d.auto && d.captions && config.captionStyles ? { captionStyle: d.captionStyle } : {}),
       ...(!d.auto && d.arrange ? { arrange: true } : {}),
+      ...madeSounds(d),
       music: d.musicId,
       musicVolume: d.musicVolume / 100,
     },

@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
@@ -11,9 +10,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"time"
 )
@@ -21,7 +20,16 @@ import (
 // Set the usage and success together only after storage accepted the video.
 // ProgressJob locks the running job and checks the active worker lease.
 func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Execution, result string) error {
-	used := p.voiceUnits(ctx, j) + e.MixAskUnits
+	in := j.Input
+	var film mixplan.Film
+	if in.Mix.Style == core.AutoFilm && json.Unmarshal(e.MixPicks, &film) == nil && film.Duration() > 0 {
+		in.Duration = min(in.Duration, int(math.Ceil(film.Duration()))) // its music is as long as it came out
+	}
+	used, err := MixVoiceUnits(ctx, p.Store, in)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return err // prices unreadable for now: never settled as free
+	}
+	used += e.MixAskUnits
 	return p.Store.Atomic(ctx, func(tx store.Transaction) error {
 		if j.Input.Mix.Style == core.AutoFilm {
 			if err := tx.ProgressJob(j, 99); err != nil {
@@ -66,6 +74,10 @@ func (p *Mix) narrationFailed(ctx context.Context, j core.Job, row *core.Record,
 }
 
 func (p *Mix) voiceFailed(ctx context.Context, id string, row *core.Record, e Execution, err error) error {
+	return p.audioFailed(ctx, id, row, e, "配音生成失败，请修改文案或换个音色后再试", "配音："+err.Error())
+}
+
+func (p *Mix) audioFailed(ctx context.Context, id string, row *core.Record, e Execution, message, cause string) error {
 	code := 0
 	if r, e2 := p.Store.Get(ctx, "executions", id); e2 == nil {
 		var tts Execution
@@ -73,14 +85,14 @@ func (p *Mix) voiceFailed(ctx context.Context, id string, row *core.Record, e Ex
 			code = tts.ErrorCode
 		}
 	}
-	return p.fail(ctx, row, e, code, "配音生成失败，请修改文案或换个音色后再试", "配音："+err.Error())
+	return p.fail(ctx, row, e, code, message, cause)
 }
 
-// narrationSending: the batch's shared 配音 is being sent by another of its
+// audioSending: a batch's shared 配音 or AI 配乐 (its turn's id) is being sent by another of its
 // versions (not yet known to the relay): this one waits for it, a few
 // minutes at most (that worker may have stopped: then it ends as uncertain).
-func (p *Mix) narrationSending(ctx context.Context, j core.Job) bool {
-	r, err := p.Store.Get(ctx, "executions", Narration(j).ID)
+func (p *Mix) audioSending(ctx context.Context, id string) bool {
+	r, err := p.Store.Get(ctx, "executions", id)
 	var tts Execution
 	return err == nil && json.Unmarshal(r.Data, &tts) == nil && tts.Phase == "submitting" && time.Since(tts.StartedAt) < narrationSend
 }
@@ -228,44 +240,4 @@ func (p *Mix) beats(ctx context.Context, music string, length float64) []float64
 		return nil
 	}
 	return mixplan.Loop(beats, once, length+1)
-}
-
-// voiceUnits is what the mix's 配音 costs by its voice model's price: once
-// a batch sharing one (its first version), once a line of a voice edit. 0 without one, or when the model cannot be read.
-func (p *Mix) voiceUnits(ctx context.Context, j core.Job) int64 {
-	units, _ := MixVoiceUnits(ctx, p.Store, j.Input)
-	return units
-}
-
-// MixSharesVoice: the versions of a batch read one script in one voice, so
-// one 配音 serves them all. Automatic films each write (and read) their own.
-func MixSharesVoice(in core.JobInput) bool {
-	return in.Mix != nil && in.Mix.Narration && in.Mix.Sound == nil && in.Mix.Style != core.AutoFilm
-}
-
-// MixVoiceUnits prices a mix's 配音 (the hold and the settlement alike).
-func MixVoiceUnits(ctx context.Context, s store.Store, in core.JobInput) (int64, error) {
-	mix, reads := in.Mix, 0
-	switch {
-	case mix == nil || mix.TTSModel == "":
-	case mix.Sound != nil:
-		if slices.Contains([]string{"cast", "redub", "translate"}, mix.Sound.Action) {
-			reads = len(mix.Sound.Voices)
-		}
-	case mix.Narration && !(MixSharesVoice(in) && mix.Batch != "" && mix.Variant != 0):
-		reads = 1
-	}
-	if reads == 0 {
-		return 0, nil
-	}
-	row, err := s.Get(ctx, "models", mix.TTSModel)
-	var m core.Model
-	if err == nil {
-		err = json.Unmarshal(row.Data, &m)
-	}
-	if err != nil {
-		return 0, err
-	}
-	units, err := billing.VoiceUnits(m.Effective())
-	return units * int64(reads), err
 }

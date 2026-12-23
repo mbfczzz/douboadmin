@@ -2,8 +2,9 @@ import { Card } from "./fields";
 import PriceMatrix from "./PriceMatrix";
 import ReferenceBilling from "./ReferenceBilling";
 import RefImagePrice from "./RefImagePrice";
-import { effectiveModel, qualityLabels, type SettingsProps } from "./settings";
+import { effectiveModel, qualityLabels, soundModel, type SettingsProps } from "./settings";
 import { imageResolutions, videoResolutions } from "./parameter-options";
+import SoundPricing from "./SoundPricing";
 import TokenPricing from "./TokenPricing";
 import VideoTokenPricing from "./VideoTokenPricing";
 
@@ -21,6 +22,7 @@ export default function PricingFields({ model: m, onChange }: SettingsProps) {
         ),
     qualities = s.hideQuality ? [] : e.qualities;
   if (m.kind === "chat") return <TokenPricing model={m} onChange={onChange} />;
+  if (soundModel(m)) return <SoundPricing model={m} onChange={onChange} />;
   if (m.key.startsWith("arkvideo:"))
     return <VideoTokenPricing model={m} onChange={onChange} />;
   if (m.kind !== "image" && !video) return null;

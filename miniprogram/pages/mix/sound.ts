@@ -3,7 +3,7 @@ import type { Asset, Row } from "../../services/types";
 import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
 import { recognize, tier } from "./subtitle-data";
-import { settings, soundInput } from "./sound-data";
+import { languagesOf, settings, soundCost, soundInput } from "./sound-data";
 import type { RoleLine } from "./sound-data";
 
 type Event = WechatMiniprogram.CustomEvent<{ value: string }>;
@@ -14,10 +14,10 @@ Page({
   data: {
     ...sourceState,
     title: "视频声音", processing: "",
-    model: 0, voices: [] as string[], voice: 0, lines: [] as RoleLine[], language: 0,
+    model: 0, voices: [] as string[], voice: 0, lines: [] as RoleLine[], language: 0, languages: [] as string[],
     script: "", translation: "", description: "", musicName: "", music: "", stem: "vocal",
     volume: 20, start: 0, keep: true, action: "", duration: 0, last: 0, suggestion: "",
-    voiceMode: false, musicMode: false, modelNames: [] as string[],
+    voiceMode: false, musicMode: false, canMake: false, made: false, full: false, cost: "", modelNames: [] as string[],
   },
   ...sourceHandlers,
   onHide() {
@@ -39,6 +39,7 @@ Page({
     const duration = file.data.duration!;
     this.setData({ source: editorAsset(file), duration: Math.round(duration * 100) / 100,
       last: Math.max(0, Math.ceil(duration * 10) - 1), loadError: "" });
+    this.price();
   },
   async pick(e: Tap) {
     if (this.data.processing || this.data.busy || this.data.loading) return;
@@ -55,6 +56,7 @@ Page({
       if (!row || this.destroyed || row.id === this.data.source?.id) return;
       this.useFile(row);
       this.setData({ start: 0, suggestion: "", script: "", translation: "", lines: this.data.lines.map((l: RoleLine) => ({ ...l, text: "" })) });
+      this.price();
     } catch (e) {
       if (!this.destroyed && !cancelled(e)) error(e);
     } finally {
@@ -81,12 +83,23 @@ Page({
       case "translation": this.setData({ translation: value }); break;
       case "description": this.setData({ description: value, suggestion: "" }); break;
       case "volume": this.setData({ volume: n }); break;
-      case "start": this.setData({ start: n / 10 }); break;
+      case "start": this.setData({ start: n / 10 }); this.price(); break;
       case "keep": this.setData({ keep: !!value }); break;
     }
   },
+  price() {
+    this.setData({ cost: soundCost(this.data) });
+  },
   stem(e: Tap) {
     if (!this.data.busy) this.setData({ stem: e.currentTarget.dataset.stem });
+  },
+  source(e: Tap) {
+    const { made, full } = e.currentTarget.dataset;
+    const { busy, processing, config, action, language } = this.data;
+    if (busy || processing || !config) return;
+    const languages = languagesOf(config, action, !!made);
+    this.setData({ made: !!made, full: !!full, suggestion: "", languages, language: language < languages.length ? language : 0 });
+    this.price();
   },
   line(e: Tap) {
     if (this.data.busy || this.data.processing) return;
@@ -104,7 +117,7 @@ Page({
   async plan(e: Tap) {
     const { source, action, script, language, config, description } = this.data;
     if (!source || this.data.processing || this.data.busy) return;
-    const read = e.currentTarget.dataset.read;
+    const { read, draft } = e.currentTarget.dataset; // draft: AI writes the sound's description
     const run = ++this.revision;
     const active = () => !this.destroyed && this.visible && this.revision === run && this.data.source?.id === source.id;
     this.setData({ processing: read ? "识别中" : "分析中" });
@@ -117,12 +130,14 @@ Page({
         return;
       }
       const result = await request<Advice>("/mix/sound-plan", "POST", {
-        action, assetId: source.id, text: action === "translate" ? script : description,
+        action: draft || action, assetId: source.id, text: action === "translate" ? script : description,
         language: config?.soundLanguages?.[language],
       });
       if (!active()) return;
-      if (action === "translate") this.setData({ translation: result.text });
+      if (draft) this.setData({ description: result.text });
+      else if (action === "translate") this.setData({ translation: result.text });
       else this.setData({ start: result.start, volume: result.volume, suggestion: result.hint });
+      this.price();
     } catch (e) {
       if (active() && !cancelled(e)) error(e);
     } finally {

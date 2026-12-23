@@ -27,6 +27,8 @@ type Job struct {
 	NarrationSpeed float64           // a slightly long read must finish before the last frame
 	Music          string            // looped under the whole cut
 	MusicVolume    float64           // 0–1
+	CutSound       string            // 转场音效, laid on each of CutAt (cut_sound.go)
+	CutAt          []float64         // seconds
 	Captions       []mixplan.Caption // subtitle lines and their times
 	CaptionStyle   string            // classic (""), box or bold (subtitles.go)
 	Logo           string            // local image fetched from the owner's approved assets
@@ -237,6 +239,10 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 			fmt.Sprintf("[base][logo]overlay=main_w-overlay_w-%d:%d:repeatlast=1[vout]", pad, pad))
 		next++
 	}
+	if j.CutSound != "" && len(j.CutAt) > 0 {
+		args = append(args, "-i", j.CutSound)
+		graph, mix, next = append(graph, cutSounds(j, next)...), append(mix, "[cuts]"), next+1
+	}
 	// A film ducks its music under the 配音 (smoothly back up after each line)
 	// and limits the final mix so loud parts never clip.
 	film := j.Style == "auto" && j.Narration != "" && j.Music != ""
@@ -282,7 +288,7 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 		graph = append(graph, mix[0]+"anull[aout]")
 	} else {
 		limit := ""
-		if j.Style == "auto" {
+		if j.Style == "auto" || j.CutSound != "" {
 			limit = ",alimiter=limit=0.95:level=false"
 		}
 		graph = append(graph, fmt.Sprintf("%samix=inputs=%d:duration=first:normalize=0%s[aout]", strings.Join(mix, ""), len(mix), limit))

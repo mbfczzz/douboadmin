@@ -1,4 +1,5 @@
 import type { Model } from "../api";
+import { soundModel } from "./settings";
 
 // The model's settings are edited one part at a time, each from its own row
 // button, so a dialog only ever shows one concern.
@@ -11,13 +12,14 @@ export const modelSections = {
 } as const;
 export type ModelSection = keyof typeof modelSections;
 
-// Chat models are priced per token; audio has no pricing of its own;
+// Chat models are priced per token; 配音 has no pricing of its own, Seed Audio is priced per second;
 // AI混剪 by the second of the cut (a row per target length).
 export const sectionsFor = (model: Model) =>
   (Object.keys(modelSections) as ModelSection[]).filter(
     (key) =>
       key !== "pricing" ||
-      ["image", "video", "chat", "mix"].includes(model.kind),
+      ["image", "video", "chat", "mix"].includes(model.kind) ||
+      soundModel(model),
   );
 
 // Labels for the change summary of a model save.
@@ -52,6 +54,7 @@ export const modelFieldLabels: Record<string, string> = {
   referenceVideoTotalSeconds: "参考视频总时长上限（秒）",
   videoTokenPrices: "视频 token 单价（积分/百万 token）",
   priceMatrix: "积分定价",
+  soundPrices: "声音单价（积分/秒）",
   pricePerRequestByResolution: "按次定价",
   tokenInputPrice: "输入单价（积分/千 token）",
   tokenOutputPrice: "输出单价（积分/千 token）",

@@ -42,7 +42,7 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 		// (Available only while its key is set).
 		if json.Unmarshal(row.Data, &m) == nil && m.Usable() && (a.Relay.Ready() || directChat(m) || core.ArkDirect(m.Key)) {
 			m = m.Effective()
-			if !m.Usable() || !clientSupportsModel(r, m) || core.MixModel(m.Key) {
+			if !m.Usable() || !clientSupportsModel(r, m) || core.MixModel(m.Key) || m.Sounds() {
 				continue
 			}
 			m.Settings.CostUSD = ""

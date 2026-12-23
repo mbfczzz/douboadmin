@@ -55,6 +55,9 @@ func (s ModelSettings) Validate(m Model) error {
 			return fmt.Errorf("成本价无效")
 		}
 	}
+	if len(s.SoundPrices) > 0 && (!m.Sounds() || !validSoundPrices(s.SoundPrices)) {
+		return fmt.Errorf("声音单价应大于 0 且不超过 1000 积分/秒；不想开放的功能请在「生成能力」里关闭")
+	}
 	if !validRate(s.TokenInputPrice) || !validRate(s.TokenOutputPrice) || s.TokenInputPrice > 1000 || s.TokenOutputPrice > 1000 || s.MaxOutputTokens < 0 || s.MaxOutputTokens > 32768 {
 		return fmt.Errorf("按量价格应为 0–1000 积分/千 token，最大回复长度为 0–32768 token")
 	}
