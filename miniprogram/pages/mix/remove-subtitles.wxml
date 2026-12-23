@@ -1,11 +1,11 @@
 <nav-bar title="视频去字幕" back />
-<view class="page removal-page">
+<view class="page tool-page removal-page">
   <page-loading wx:if="{{loading}}" show mode="inline" text="正在读取视频…" />
   <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
   <block wx:if="{{!loading&&config.removeSubtitles}}">
-    <view wx:if="{{!source}}" class="pick-source" bindtap="pick" aria-role="button">
+    <view wx:if="{{!source}}" class="tool-pick" bindtap="pick" aria-role="button">
       <t-icon name="video-camera" size="36" />
-      <text>{{picking?'正在添加…':'选择视频'}}</text>
+      <text class="tool-title">{{picking?'正在添加…':'选择视频'}}</text>
       <text class="biz-small">从我的作品或手机相册添加视频</text>
     </view>
     <block wx:else>
@@ -15,7 +15,7 @@
         </view>
         <view class="biz-link" bindtap="pick" aria-role="button">{{picking?'正在添加…':'更换视频'}}</view>
       </view>
-      <view wx:if="{{hasTrack}}" class="biz-tabs options">
+      <view wx:if="{{hasTrack}}" class="biz-tabs tool-tabs options">
         <view class="{{trackOnly?'selected':''}}" data-mode="track" bindtap="select">仅移除字幕轨</view>
         <view class="{{trackOnly?'':'selected'}}" data-mode="patch" bindtap="select">框选修补</view>
       </view>
@@ -69,15 +69,15 @@
             </view>
           </block>
           <text class="biz-label">输出清晰度</text>
-          <view class="biz-tabs options">
+          <view class="biz-tabs tool-tabs options">
             <view wx:for="{{config.model.resolutions}}" wx:key="*this" class="{{resolution===item?'selected':''}}" data-resolution="{{item}}" bindtap="select" aria-role="button">{{item}}</view>
           </view>
           <text wx:if="{{hasTrack}}" class="biz-note">合成时会同时移除独立字幕轨。</text>
         </view>
       </block>
-      <view class="removal-footer">
-        <text class="biz-small">{{trackOnly?'仅移除字幕轨':partial?'仅修补所选时段':'全片修补同一区域'}} · 保留原声，另存新作品</text>
-        <button class="biz-action" bindtap="generate" loading="{{busy}}" disabled="{{busy||fetching||picking||!image}}">确认去字幕</button>
+      <view class="tool-footer">
+        <view class="tool-sum"><text>{{trackOnly?'仅移除字幕轨':partial?'修补所选时段':'修补全片'}}</text><text>保留原声，另存到我的作品</text></view>
+        <button class="biz-action" bindtap="generate" loading="{{busy}}" disabled="{{busy||fetching||picking||!image}}">去字幕</button>
       </view>
     </block>
   </block>

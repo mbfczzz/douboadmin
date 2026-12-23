@@ -43,7 +43,7 @@ func init() {
 			c("estimatedCostMicros", Int), c("result", Long), c("error", Text), c("errorCause", Text), c("note", Text),
 			c("errorCode", Int), c("errorType", Key), c("errorAction", Text), c("upstreamCode", Short), c("upstreamType", Short), c("errorRetryable", Bool), c("errorEditable", Bool),
 			c("inputTokens", Int), c("outputTokens", Int), c("cachedTokens", Int), c("partial", Long),
-			c("images", Int), c("inputImages", Int), c("mixShots", JSON), c("mixWords", JSON), c("mixPicks", JSON), c("mixFocus", JSON), c("mixAskUnits", Int), c("soundSeconds", Float),
+			c("images", Int), c("inputImages", Int), c("mixShots", JSON), c("mixWords", JSON), c("mixPicks", JSON), c("mixFocus", JSON), c("mixAskUnits", Int), c("mixCharges", JSON), c("soundSeconds", Float),
 		}},
 		Table{Name: "video_notes", Comment: "对话中视频的观看结果（视频理解模型整理）；id = 素材 id", Owner: "用户", Cols: []Col{
 			c("model", Short), c("status", Key), c("note", Long), c("shots", JSON), c("error", Text), c("startedAt", Time), c("at", Time),

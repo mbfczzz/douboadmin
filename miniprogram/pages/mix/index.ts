@@ -1,7 +1,7 @@
 import { mixConfig, sourceFile } from "./source";
 import { showArtFiles } from "../../utils/ui-art";
 import { playVideo } from "../../utils/play-video";
-import { error, enterPage, openPage, openTab, sessionUserId } from "../../utils/api";
+import { error, enterPage, openTab, sessionUserId } from "../../utils/api";
 import type { Row, Asset, Input } from "../../services/types";
 import {
   restoreEditorAssets,
@@ -275,9 +275,6 @@ Page({
   async uploadMusic() {
     if (this.data.planning) return;
     if (!this.closed()) await uploadMusic(this);
-  },
-  hot() {
-    openPage(this, { url: "/pages/hot-videos/index" });
   },
   async generate() {
     await startMix(this);

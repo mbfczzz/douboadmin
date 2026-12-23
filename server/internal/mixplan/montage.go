@@ -15,6 +15,7 @@ const (
 	minCut       = 0.6 // planned; a beat or the 配音 may shorten it to leastCut
 	leastCut     = 0.45
 	leastSpoken  = 0.4
+	longestLine  = 6.0 // seconds words without a 配音 stay up
 )
 
 // line is one sentence's cuts, [from, to). The first may have no words.
@@ -108,9 +109,10 @@ func (f Film) Montage(clips []Clip, words []Word, voice float64, beats []float64
 		if s.Text == "" {
 			continue
 		}
-		// Long enough to read, over the wordless cuts that follow if need be.
+		// It stays until the next line, so no picture is left without words;
+		// one the plan never followed up goes before it outlives its pictures.
 		in := starts[l.from]
-		out := math.Min(starts[l.to], math.Max(starts[l.from+1], in+math.Max(1, float64(chars(s.Text))/5)))
+		out := math.Min(starts[l.to], math.Max(starts[l.from+1], in+longestLine))
 		caps = append(caps, Caption{Text: s.Text, Key: s.Key, In: in, Out: Round(out)})
 	}
 	return pieces, caps

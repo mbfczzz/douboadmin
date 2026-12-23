@@ -94,7 +94,7 @@ export async function openSubtitles(this: Page, e?: WechatMiniprogram.TouchEvent
   let id = remove ? "remove-subtitles" : data?.id || "subtitles";
   if (id === "subtitle-menu" && this.data.removalAvailable) {
     id = await choose("处理字幕", [
-      { key: "subtitles", title: "一键配字幕", hint: "识别原声或手动输入", icon: "subtitle" },
+      { key: "subtitles", title: "一键配字幕", hint: "识别原声，或按画面时间加字幕", icon: "subtitle" },
       { key: "remove-subtitles", title: "视频去字幕", hint: "框选字幕，预览修补效果", icon: "brush" },
     ]);
   }

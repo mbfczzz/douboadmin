@@ -19,6 +19,15 @@ export interface GenExecution {
   errorCause?: string;
   startedAt: string;
 }
+// One line of what a mix cost (server provider/mix_bill.go).
+export interface MixCharge {
+  part: string;
+  seconds?: number;
+  atMost?: boolean;
+  times?: number;
+  units: number;
+  costFen?: number;
+}
 export interface Generation {
   job: Job & {
     input: Job["input"] & Record<string, unknown>;
@@ -29,6 +38,8 @@ export interface Generation {
   calls: LogEntry[];
   polls: number;
   morePolls: boolean;
+  mixBill?: MixCharge[] | null;
+  mixSettled?: boolean;
   // A failed job: what its user reads (错误归档 or the default).
   publicError?: { message: string; action?: string } | null;
 }

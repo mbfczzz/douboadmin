@@ -3,6 +3,7 @@
   "backgroundColor": "#0f0f11",
   "usingComponents": {
     "choice-sheet": "/components/choice-sheet/index",
-    "t-loading": "tdesign-miniprogram/loading/loading"
+    "t-loading": "tdesign-miniprogram/loading/loading",
+    "mix-frame": "/pages/mix/frame/index"
   }
 }

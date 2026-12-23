@@ -1,0 +1,14 @@
+<view class="screen">
+  <image wx:if="{{image||source.data.thumbnailUrl}}" class="still" src="{{image||source.data.thumbnailUrl}}" mode="aspectFit" />
+  <slot />
+  <view class="play" bindtap="play" aria-role="button" aria-label="播放原视频"><t-icon name="play-circle" size="16" />播放原片</view>
+  <view wx:if="{{loading||missed}}" class="state">
+    <t-loading wx:if="{{loading}}" size="14px" /><text wx:else>这一秒的画面没读到</text>
+  </view>
+</view>
+<view class="track">
+  <view class="rail" />
+  <view wx:for="{{bars}}" wx:key="index" class="bar {{active===index?'on':''}}" style="left:{{item.left}}%;width:{{item.width}}%" data-i="{{index}}" bindtap="mark" aria-role="button" aria-label="第 {{index+1}} 段" />
+</view>
+<slider class="scrub" min="0" max="{{last}}" value="{{value}}" block-size="20" activeColor="#00c8dc" backgroundColor="#474b54" block-color="#ffffff" bindchanging="changing" bindchange="change" disabled="{{disabled}}" aria-label="选择时间" />
+<view class="clock"><text class="now">{{now}} 秒</text><text>{{seconds}} 秒</text></view>

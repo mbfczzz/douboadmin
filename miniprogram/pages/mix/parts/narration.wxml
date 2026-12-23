@@ -6,7 +6,7 @@
       <text class="biz-link" bindtap="rewrite">{{rewriting?'改写中…':'AI 改写 ›'}}</text>
     </view>
   </view>
-  <textarea class="biz-input textarea" always-embed value="{{script}}" maxlength="{{scriptLimit}}" placeholder="输入旁白或字幕文案…" bindinput="input" />
+  <textarea class="biz-input textarea" always-embed disable-default-padding placeholder-class="mix-hint" value="{{script}}" maxlength="{{scriptLimit}}" placeholder="输入旁白或字幕文案…" bindinput="input" />
   <view class="mix-features">
     <view wx:for="{{features}}" wx:key="field" class="mix-feature {{on[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="flip" aria-role="switch" aria-label="{{item.label}}">
       <image class="gl gl-22" src="/assets/glyphs/{{item.glyph}}{{on[item.field]?'':'-muted'}}.png" />

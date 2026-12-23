@@ -1,6 +1,5 @@
 <view class="mix-mat-head">
   <text class="mix-title">素材</text><text class="mix-count">{{assets.length}} / 10</text>
-  <text class="biz-link" bindtap="hot">去热门视频找 ›</text>
 </view>
 <view wx:if="{{!auto&&!assets.length}}" class="mix-empty" bindtap="add" aria-role="button">
   <image class="gl gl-24" src="/assets/glyphs/add.png" />

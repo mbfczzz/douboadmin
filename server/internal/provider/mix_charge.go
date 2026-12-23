@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"cmp"
 	"context"
 	"doubo/server/internal/billing"
 	"doubo/server/internal/core"
@@ -28,15 +27,19 @@ func laterVersion(in core.JobInput) bool {
 // MixVoiceUnits prices a mix's audio turns at most, its 配音 (once a line of
 // a voice edit) and its AI 配乐 or effect: the hold.
 func MixVoiceUnits(ctx context.Context, s store.Store, in core.JobInput) (int64, error) {
-	return voiceUnits(ctx, s, in, nil)
+	list, err := voiceCharges(ctx, s, in, nil)
+	return chargedUnits(list), err
 }
 
 // MixVoiceUsed is what they came to: each made sound by its actual seconds.
-func MixVoiceUsed(ctx context.Context, s store.Store, j core.Job, in core.JobInput) (int64, error) {
-	return voiceUnits(ctx, s, in, func(part string) (float64, error) { return madeSeconds(ctx, s, soundID(j, part)) })
+func MixVoiceUsed(ctx context.Context, s store.Store, j core.Job, in core.JobInput) ([]MixCharge, error) {
+	return voiceCharges(ctx, s, in, func(part string) (float64, error) {
+		e, err := madeSound(ctx, s, soundID(j, part))
+		return e.SoundSeconds, err
+	})
 }
 
-func voiceUnits(ctx context.Context, s store.Store, in core.JobInput, made func(string) (float64, error)) (int64, error) {
+func voiceCharges(ctx context.Context, s store.Store, in core.JobInput, made func(string) (float64, error)) ([]MixCharge, error) {
 	mix, reads := in.Mix, 0
 	switch {
 	case mix == nil || mix.TTSModel == "":
@@ -47,76 +50,80 @@ func voiceUnits(ctx context.Context, s store.Store, in core.JobInput, made func(
 	case mix.Narration && !laterVersion(in):
 		reads = 1
 	}
-	units, err := soundUnits(ctx, s, in, made)
+	list, err := soundCharges(ctx, s, in, made)
 	if err != nil || reads == 0 {
-		return units, err
+		return list, err
 	}
 	voice, err := audioUnits(ctx, s, mix.TTSModel)
-	return units + voice*int64(reads), err
+	return append(list, MixCharge{Part: "voice", Times: reads, Units: voice * int64(reads)}), err
 }
 
 // MixSoundUnits is the made sounds' part of MixVoiceUnits.
 func MixSoundUnits(ctx context.Context, s store.Store, in core.JobInput) (int64, error) {
-	return soundUnits(ctx, s, in, nil)
+	list, err := soundCharges(ctx, s, in, nil)
+	return chargedUnits(list), err
 }
 
-// soundUnits prices each made sound by its seconds: the most it may last, or
-// what made says it did. One the relay gave no length stays at the most.
-func soundUnits(ctx context.Context, s store.Store, in core.JobInput, made func(part string) (float64, error)) (int64, error) {
-	mix := in.Mix
-	if mix == nil || mix.SoundModel == "" || laterVersion(in) || mix.Sound == nil && !mix.AIMusic && !mix.CutSounds {
-		return 0, nil
+// soundCharges prices each made sound by its seconds: the most it may last,
+// or what made says it did. One the relay gave no length stays at the most.
+func soundCharges(ctx context.Context, s store.Store, in core.JobInput, made func(part string) (float64, error)) ([]MixCharge, error) {
+	list, err := soundParts(ctx, s, in)
+	if err != nil || len(list) == 0 {
+		return nil, err
 	}
-	m, err := audioModel(ctx, s, mix.SoundModel)
+	m, err := audioModel(ctx, s, in.Mix.SoundModel)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	total := int64(0)
-	add := func(part, kind string, seconds float64) {
+	for i := range list {
+		c := &list[i]
+		c.AtMost = true
 		if made != nil {
-			actual, e := made(part)
-			if err = cmp.Or(err, e); actual > 0 {
-				seconds = min(seconds, actual)
+			actual, err := made(c.Part)
+			if err != nil {
+				return nil, err
+			}
+			if actual > 0 {
+				c.Seconds, c.AtMost = min(c.Seconds, actual), false
 			}
 		}
-		units, e := billing.SoundUnits(m, kind, seconds)
-		total, err = total+units, cmp.Or(err, e)
-	}
-	if mix.Sound != nil && len(in.Assets) > 0 {
-		row, e := s.Get(ctx, "assets", strings.TrimPrefix(in.Assets[0], "asset:"))
-		var video media.Asset
-		if e == nil {
-			e = json.Unmarshal(row.Data, &video)
+		if c.Units, err = billing.SoundUnits(m, c.kind, c.Seconds); err != nil {
+			return nil, err
 		}
-		if e != nil && !errors.Is(e, core.ErrNotFound) { // deleted meanwhile: by the length paid for
-			return 0, e
+		c.CostFen = supplierFen(c.kind, c.Seconds)
+	}
+	return list, nil
+}
+
+// soundParts are the sounds a mix has made, each with the most it may last.
+func soundParts(ctx context.Context, s store.Store, in core.JobInput) ([]MixCharge, error) {
+	mix := in.Mix
+	if mix == nil || mix.SoundModel == "" || laterVersion(in) {
+		return nil, nil
+	}
+	var list []MixCharge
+	if mix.Sound != nil && len(in.Assets) > 0 {
+		row, err := s.Get(ctx, "assets", strings.TrimPrefix(in.Assets[0], "asset:"))
+		var video media.Asset
+		if err == nil {
+			err = json.Unmarshal(row.Data, &video)
+		}
+		if err != nil && !errors.Is(err, core.ErrNotFound) { // deleted meanwhile: by the length paid for
+			return nil, err
 		}
 		if video.Duration <= 0 {
 			video.Duration = float64(in.Duration)
 		}
 		kind, seconds := mix.Sound.SoundKind(video.Duration, video.Size)
-		add(soundPart(mix.Sound), kind, seconds)
+		list = append(list, MixCharge{Part: soundPart(mix.Sound), kind: kind, Seconds: seconds})
 	}
 	if mix.AIMusic {
-		add("music", core.SoundDub, core.DubSeconds(float64(in.Duration)))
+		list = append(list, MixCharge{Part: "music", kind: core.SoundDub, Seconds: core.DubSeconds(float64(in.Duration))})
 	}
 	if mix.CutSounds {
-		add("cut", core.SoundDub, core.CutSeconds)
+		list = append(list, MixCharge{Part: "cut", kind: core.SoundDub, Seconds: core.CutSeconds})
 	}
-	return total, err
-}
-
-// madeSeconds is how long the sound of a turn came out, 0 when not said.
-func madeSeconds(ctx context.Context, s store.Store, id string) (float64, error) {
-	row, err := s.Get(ctx, "executions", id)
-	if errors.Is(err, core.ErrNotFound) {
-		return 0, nil
-	}
-	var e Execution
-	if err == nil {
-		err = json.Unmarshal(row.Data, &e)
-	}
-	return e.SoundSeconds, err
+	return list, nil
 }
 
 func audioUnits(ctx context.Context, s store.Store, model string) (int64, error) {

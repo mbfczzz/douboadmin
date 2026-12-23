@@ -26,11 +26,15 @@ func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Ex
 	if in.Mix.Style == core.AutoFilm && json.Unmarshal(e.MixPicks, &film) == nil && film.Duration() > 0 {
 		in.Duration = min(in.Duration, int(math.Ceil(film.Duration()))) // its music is as long as it came out
 	}
-	used, err := MixVoiceUsed(ctx, p.Store, j, in)
+	charges, err := MixVoiceUsed(ctx, p.Store, j, in)
 	if err != nil && !errors.Is(err, core.ErrNotFound) {
 		return err // prices unreadable for now: never settled as free
 	}
-	used += e.MixAskUnits
+	if e.MixAskUnits > 0 {
+		charges = append(charges, MixCharge{Part: "plan", Units: e.MixAskUnits})
+	}
+	e.MixCharges = charges
+	used := chargedUnits(charges)
 	return p.Store.Atomic(ctx, func(tx store.Transaction) error {
 		if j.Input.Mix.Style == core.AutoFilm {
 			if err := tx.ProgressJob(j, 99); err != nil {

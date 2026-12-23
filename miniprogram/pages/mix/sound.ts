@@ -16,7 +16,7 @@ Page({
     title: "视频声音", processing: "",
     model: 0, voices: [] as string[], voice: 0, lines: [] as RoleLine[], language: 0, languages: [] as string[],
     script: "", translation: "", description: "", musicName: "", music: "", stem: "vocal",
-    volume: 20, start: 0, keep: true, action: "", duration: 0, last: 0, suggestion: "",
+    volume: 20, start: 0, marks: [] as { start: number; end: number }[], keep: true, action: "", duration: 0, suggestion: "",
     voiceMode: false, musicMode: false, canMake: false, made: false, full: false, cost: "", modelNames: [] as string[],
   },
   ...sourceHandlers,
@@ -37,8 +37,7 @@ Page({
   useFile(file: Row<Asset>) {
     tier(this.data.config!, file);
     const duration = file.data.duration!;
-    this.setData({ source: editorAsset(file), duration: Math.round(duration * 100) / 100,
-      last: Math.max(0, Math.ceil(duration * 10) - 1), loadError: "" });
+    this.setData({ source: editorAsset(file), duration: Math.round(duration * 100) / 100, loadError: "" });
     this.price();
   },
   async pick(e: Tap) {
@@ -83,12 +82,19 @@ Page({
       case "translation": this.setData({ translation: value }); break;
       case "description": this.setData({ description: value, suggestion: "" }); break;
       case "volume": this.setData({ volume: n }); break;
-      case "start": this.setData({ start: n / 10 }); this.price(); break;
       case "keep": this.setData({ keep: !!value }); break;
     }
   },
+  scrub(e: WechatMiniprogram.CustomEvent<{ at: number }>) {
+    if (this.data.busy || this.data.processing) return;
+    this.setData({ start: e.detail.at });
+    this.price();
+  },
+  // What it costs, and the stretch of the video it sounds over: music to the end, an effect as long as it may last.
   price() {
-    this.setData({ cost: soundCost(this.data) });
+    const { start, duration, action, config, made } = this.data;
+    const last = action === "music" ? duration : Math.min(duration, start + (made && config?.soundModel?.effectSeconds || 1));
+    this.setData({ cost: soundCost(this.data), marks: [{ start, end: last }] });
   },
   stem(e: Tap) {
     if (!this.data.busy) this.setData({ stem: e.currentTarget.dataset.stem });

@@ -1,11 +1,11 @@
 import { request } from "../../services/request";
 import type { Asset, Input, Row } from "../../services/types";
 import type { MixConfig } from "./state";
+import type { Line } from "./subtitle-lines";
+import { spread, textLines } from "./subtitle-lines";
 
-export type Line = { text: string; start: number; end: number };
 export type SubtitleDraft = {
-  source: Row<Asset> | null; config: MixConfig | null;
-  lines: Line[]; manual: boolean; script: string;
+  source: Row<Asset> | null; config: MixConfig | null; lines: Line[];
   size: string; position: string; style: string; resolution: string;
 };
 
@@ -21,10 +21,9 @@ export function tier(config: MixConfig, file: Row<Asset>) {
 export function subtitleInput(d: SubtitleDraft): Input {
   const { source, config } = d;
   if (!source || !config?.enabled || !config.subtitles || !config.model) throw new Error("请先选择视频");
-  const lines = d.manual ? [] : d.lines.filter((l) => l.text.trim());
-  const prompt = d.manual ? d.script.split("\n").map((s) => s.trim()).filter(Boolean).join("\n")
-    : lines.map((l) => l.text.trim()).join("\n");
-  if (!prompt) throw new Error("请先识别原声或填写字幕");
+  const lines = d.lines.filter((l) => l.text.trim());
+  const prompt = lines.map((l) => l.text.trim()).join("\n");
+  if (!prompt) throw new Error("请先添加字幕");
   const limit = config.scriptLimit || 1000;
   if (Array.from(prompt).length > limit) throw new Error(`字幕最多 ${limit} 字，请精简`);
   return {
@@ -35,7 +34,7 @@ export function subtitleInput(d: SubtitleDraft): Input {
       captions: true, captionStyle: d.style,
       subtitles: {
         position: d.position, size: d.size,
-        ...(lines.length ? { times: lines.map((l): [number, number] => [l.start, l.end]) } : {}),
+        times: lines.map((l): [number, number] => [l.start, l.end]),
       },
     },
   };
@@ -43,13 +42,18 @@ export function subtitleInput(d: SubtitleDraft): Input {
 
 export function restoreSubtitles(input?: Input) {
   const track = input?.mix?.subtitles;
-  const texts = input?.prompt.split("\n") || [];
-  const lines = (track?.times || []).map(([start, end], i) => ({ text: texts[i] || "", start, end }));
   return {
-    lines, manual: !lines.length, script: lines.length ? "" : texts.join("\n"),
     size: track?.size || "normal", position: track?.position || "bottom",
     style: input?.mix?.captionStyle || "classic",
   };
+}
+
+// The lines of a saved job. One made without times had them shared out by length.
+export function savedLines(input: Input | undefined, seconds: number): Line[] {
+  const times = input?.mix?.subtitles?.times;
+  if (!times?.length) return spread(textLines(input?.prompt || ""), seconds);
+  const texts = input!.prompt.split("\n");
+  return times.map(([start, end], i) => ({ text: texts[i] || "", start, end }));
 }
 
 // Only fetch words on explicit request. The server reuses the mix transcript.

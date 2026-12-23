@@ -67,7 +67,7 @@
             <view class="ask-act" data-id="{{item.id}}" bindtap="editMessage" hover-class="icon-pressed" aria-role="button" aria-label="编辑后重新发送"><t-icon name="edit" size="14" /><text>编辑</text></view>
           </view>
         </block>
-        <view wx:elif="{{item.role==='gen'}}" class="gen-card" data-id="{{item.text}}" bindtap="openGen" hover-class="starter-pressed" aria-role="button">
+        <view wx:elif="{{item.role==='gen'}}" class="gen-card {{item.gen.asset&&(soundSkills.length||subtitlesAvailable)?'has-actions':''}}" data-id="{{item.text}}" bindtap="openGen" hover-class="starter-pressed" aria-role="button">
           <view wx:if="{{item.gen.thumb}}" class="gen-thumb gen-done">
             <image class="gen-bg full" src="{{item.gen.thumb}}" mode="aspectFill" />
             <view wx:if="{{item.gen.kind==='video'}}" class="gen-play"><image class="gl gl-14" src="/assets/glyphs/play-muted.png" /></view>
@@ -83,8 +83,8 @@
             <text class="gen-note">{{item.gen.status==='failed'?(item.gen.error||'生成失败')+'；点开查看原因':item.gen.status==='succeeded'?'点击查看、保存或分享':item.gen.status==='queued'?'排队中，可以先继续聊':'进度 '+item.gen.progress+'%，可以先继续聊'}}</text>
           </view>
           <view wx:if="{{item.gen.asset&&(soundSkills.length||subtitlesAvailable)}}" class="post-actions">
-            <view wx:if="{{soundSkills.length}}" class="caption-entry sound-entry" data-asset="{{item.gen.asset}}" catchtap="openSound" aria-role="button">声音</view>
-            <view wx:if="{{subtitlesAvailable}}" class="caption-entry" data-id="{{removalAvailable?'subtitle-menu':'subtitles'}}" data-asset="{{item.gen.asset}}" catchtap="openSubtitles" aria-role="button">{{removalAvailable?'字幕':'配字幕'}}</view>
+            <view wx:if="{{soundSkills.length}}" class="caption-entry" data-asset="{{item.gen.asset}}" catchtap="openSound" aria-role="button"><image class="gl gl-16" src="/assets/glyphs/voice.png" />声音</view>
+            <view wx:if="{{subtitlesAvailable}}" class="caption-entry" data-id="{{removalAvailable?'subtitle-menu':'subtitles'}}" data-asset="{{item.gen.asset}}" catchtap="openSubtitles" aria-role="button"><image class="gl gl-16" src="/assets/glyphs/subtitle.png" />{{removalAvailable?'字幕':'配字幕'}}</view>
           </view>
           <image wx:else class="gl gl-16" src="/assets/glyphs/open-muted.png" />
         </view>

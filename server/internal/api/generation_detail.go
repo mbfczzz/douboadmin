@@ -137,6 +137,8 @@ func (a *Server) generationDetail(w http.ResponseWriter, r *http.Request, user s
 	}
 	a.presentJob(r.Context(), &j)
 	var exec *genExecution
+	var bill []provider.MixCharge
+	settled := false
 	if row, e := a.Store.Get(r.Context(), "executions", j.ID); e == nil {
 		var x provider.Execution
 		if json.Unmarshal(row.Data, &x) == nil {
@@ -144,6 +146,12 @@ func (a *Server) generationDetail(w http.ResponseWriter, r *http.Request, user s
 				var plan struct{ PlanningNote string }
 				if json.Unmarshal(x.MixPicks, &plan) == nil && plan.PlanningNote != "" {
 					x.Note = strings.Trim(x.Note+"；"+plan.PlanningNote, "；")
+				}
+			}
+			if j.Input.Kind == "mix" {
+				if bill, settled, e = provider.MixBill(r.Context(), a.Store, j, x); e != nil {
+					dbError(w, e)
+					return
 				}
 			}
 			exec = &genExecution{x.Phase, x.TaskID, x.ModelKey, x.Note, x.ErrorCause, x.StartedAt}
@@ -157,7 +165,7 @@ func (a *Server) generationDetail(w http.ResponseWriter, r *http.Request, user s
 		dbError(w, e)
 		return
 	}
-	reply(w, 200, map[string]any{"job": j, "inputs": inputs, "execution": exec, "calls": calls, "polls": polls, "morePolls": more, "publicError": public})
+	reply(w, 200, map[string]any{"job": j, "inputs": inputs, "execution": exec, "calls": calls, "polls": polls, "morePolls": more, "publicError": public, "mixBill": bill, "mixSettled": settled})
 }
 
 // GET /api/admin/users/{id}/jobs/{job}: from the user's 模型记录.

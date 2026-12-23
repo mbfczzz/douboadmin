@@ -34,13 +34,22 @@ func TestAMixCutsAShotApartUnderOneLine(t *testing.T) {
 		t.Fatal(s)
 	}
 	pieces, caps := f.Montage(mixClips(), nil, 0, nil)
-	if len(pieces) != 5 || len(caps) != 2 || caps[0].In != 0 || caps[0].Out <= 1 || caps[0].Out > 3 || caps[0].Key != "毛领" || caps[1].In != 3 {
+	if len(pieces) != 5 || len(caps) != 2 || caps[0].In != 0 || caps[0].Out != 3 || caps[1].Out != 6 || caps[0].Key != "毛领" || caps[1].In != 3 {
 		t.Fatal(pieces, caps)
 	}
 	// Read aloud, the first line lasts its three pictures.
 	pieces, caps = f.Montage(mixClips(), nil, 4.5, nil)
 	if len(pieces) != 5 || len(caps) != 2 || caps[1].In < 2.5 || math.Abs(pieces[0].Seconds()+pieces[1].Seconds()+pieces[2].Seconds()-caps[1].In) > 0.51 {
 		t.Fatal(pieces, caps)
+	}
+}
+
+// Words nothing follows leave after a while; over a short gap they stay.
+func TestWordsDoNotOutliveTheirPictures(t *testing.T) {
+	f := Film{Look: "mood", Scenes: []Scene{
+		{Clip: 0, Start: 0, End: 3, Seconds: 3, Score: 8, Text: "海风"}, {Clip: 0, Start: 3, End: 6, Seconds: 3, Score: 8}, {Clip: 0, Start: 6, End: 9, Seconds: 3, Score: 8}}}
+	if _, caps := f.Montage([]Clip{{Image: true}}, nil, 0, nil); len(caps) != 1 || caps[0].In != 0 || caps[0].Out != longestLine {
+		t.Fatal(caps)
 	}
 }
 

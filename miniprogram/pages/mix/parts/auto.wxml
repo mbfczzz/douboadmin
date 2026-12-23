@@ -15,7 +15,7 @@
     </scroll-view>
     <text class="mix-look-note">{{lookNote}}</text>
   </block>
-  <textarea class="biz-input textarea mix-brief" always-embed value="{{brief}}" disabled="{{planning}}" maxlength="{{scriptLimit}}" placeholder="想突出什么、要什么感觉，写在这里。不写也可以，AI 会看素材来剪" bindinput="input" />
+  <textarea class="biz-input textarea mix-brief" always-embed disable-default-padding placeholder-class="mix-hint" value="{{brief}}" disabled="{{planning}}" maxlength="{{scriptLimit}}" placeholder="想突出什么、要什么感觉，不写也可以" bindinput="input" />
 </view>
 <view class="biz-card">
   <include src="./length.wxml" />

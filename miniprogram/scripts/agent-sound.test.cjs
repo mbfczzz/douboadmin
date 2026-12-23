@@ -105,3 +105,14 @@ test("cancelling analysis keeps manual audio settings", async () => {
   assert.equal(p.data.volume, 31);
   assert.equal(p.data.processing, "");
 });
+
+test("the picture chosen is where the sound starts, shown with how long it lasts", () => {
+  const h = harness(), p = h.page("mix", "sound.ts");
+  const open = (action) => { p.setData({ ...h.service("../pages/mix/sound-data").settings(config, action), config }); p.useFile(video); p.scrub({ detail: { at: 3.2 } }); };
+  open("music");
+  assert.deepEqual([p.data.start, plain(p.data.marks)], [3.2, [{ start: 3.2, end: 11.3 }]]);
+  open("effects");
+  assert.deepEqual(plain(p.data.marks), [{ start: 3.2, end: 4.2 }]);
+  p.setData({ music: "asset:bgm" });
+  assert.equal(h.service("../pages/mix/sound-data").soundInput(p.data).mix.sound.start, 3.2);
+});

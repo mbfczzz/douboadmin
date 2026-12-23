@@ -112,8 +112,29 @@
   color: var(--ui-muted);
 }
 .biz-input.textarea.mix-brief {
-  height: 84px;
-  margin-top: 16px;
+  height: 76px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.mix-hint {
+  color: var(--ui-placeholder);
+}
+/* A switched-on row and its input read as one item, divided from the next. */
+.biz-row.mix-open {
+  padding-bottom: 10px;
+  border-bottom: 0;
+}
+.biz-input.mix-note {
+  height: 44px;
+  min-height: 44px;
+  margin-bottom: 14px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.mix-note + .biz-row {
+  border-top: 1px solid var(--ui-border);
 }
 .biz-input.textarea.mix-brief:first-child {
   margin-top: 0;

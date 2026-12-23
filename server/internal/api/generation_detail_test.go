@@ -79,13 +79,18 @@ func TestGenerationDetailShowsFilmPlanningNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := mixplan.Film{PlanningNote: "第1次镜头编号越界；已使用本地混剪"}
-	e := provider.Execution{Phase: "succeeded", MixPicks: core.Data(f)}
+	e := provider.Execution{Phase: "succeeded", MixPicks: core.Data(f), MixCharges: []provider.MixCharge{{Part: "music", Seconds: 19, Units: 100, CostFen: 10}}}
 	if _, err := a.Store.Put(ctx, "executions", core.Record{ID: j.ID, Data: core.Data(e)}, 0); err != nil {
 		t.Fatal(err)
 	}
 	w := call(a, "GET", "/api/admin/jobs/"+j.ID+"/detail", admin, "", nil)
-	var out struct{ Execution genExecution }
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Execution.Note != f.PlanningNote {
+	var out struct {
+		Execution  genExecution
+		MixBill    []provider.MixCharge
+		MixSettled bool
+	}
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Execution.Note != f.PlanningNote ||
+		!out.MixSettled || len(out.MixBill) != 1 || out.MixBill[0].CostFen != 10 {
 		t.Fatal(w.Body.String())
 	}
 }

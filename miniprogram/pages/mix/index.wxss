@@ -43,9 +43,6 @@
 .mix-hero > .mix-mat-head:first-child {
   margin-top: 4px;
 }
-.mix-mat-head .biz-link {
-  margin-left: auto;
-}
 .mix-count {
   font-size: 12px;
   color: var(--ui-muted);

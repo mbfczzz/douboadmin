@@ -74,6 +74,9 @@ func (p Mix) PlanBoards(ctx context.Context, j core.Job) (string, error) {
 		return "", p.fail(ctx, &row, e, 5003, "方案文案未通过内容安全检测，请调整要求", "")
 	}
 	e.Phase, e.MixPicks, e.MixAskUnits = "succeeded", core.Data(plans), tally.Units()
+	if e.MixAskUnits > 0 {
+		e.MixCharges = []MixCharge{{Part: "plan", Units: e.MixAskUnits}}
+	}
 	err = p.Store.Atomic(ctx, func(tx store.Transaction) error {
 		if err := tx.ProgressJob(j, 99); err != nil {
 			return err

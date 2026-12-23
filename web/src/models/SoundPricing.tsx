@@ -4,7 +4,7 @@ import type { SettingsProps } from "./settings";
 // The supplier's prices a second (2026-12) at 1 元 = 10 积分, used where the
 // operator sets none; keep in step with server core/sound_price.go.
 const functions = [
-  { key: "omni_dubbing", label: "配乐、音效", yuan: 0.005, note: "单个音效按 10 秒，转场音效按 5 秒" },
+  { key: "omni_dubbing", label: "配乐、音效", yuan: 0.005, note: "单个音效最多 10 秒，转场音效最多 5 秒" },
   { key: "omni_dubbing_video", label: "AI 配全片", yuan: 0.024, note: "看着视频配音" },
   { key: "video_translation", label: "AI 整段翻译", yuan: 0.02, note: "" },
   { key: "audio_separation", label: "AI 分离", yuan: 0.002, note: "" },

@@ -9,6 +9,7 @@ import DetailCard, { Field } from "../components/DetailCard";
 import { kindNames, points } from "../business/types";
 import Inputs from "./Inputs";
 import Calls from "./Calls";
+import MixBill from "./MixBill";
 import Result from "./Result";
 import UserFailure from "../errors/UserFailure";
 import type { Notify } from "../navigation";
@@ -145,6 +146,9 @@ export default function GenerationDetail({
                 ))}
               </dl>
             </section>
+            {!!g.mixBill?.length && (
+              <MixBill bill={g.mixBill} settled={!!g.mixSettled} />
+            )}
             <section aria-label="模型调用">
               <h4>模型调用（请求与响应）</h4>
               <Calls calls={g.calls} polls={g.polls} more={g.morePolls} />

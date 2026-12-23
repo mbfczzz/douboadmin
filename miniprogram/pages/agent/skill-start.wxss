@@ -91,23 +91,24 @@
   .agent-bar { margin-top: 4px; }
   .skill-action { margin-top: 4px; }
 }
-.caption-entry {
-  flex: none;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--ui-on-brand);
-  background: var(--ui-primary);
-  border-radius: var(--ui-radius-pill);
+/* What a finished video can still be given, in a row under it. */
+.gen-card.has-actions {
+  flex-wrap: wrap;
 }
 .post-actions {
-  flex: none;
+  width: 100%;
   display: flex;
+  gap: 8px;
+}
+.caption-entry {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-}
-.sound-entry {
-  background: var(--ui-field);
+  height: 40px;
+  font-size: 13px;
   color: var(--ui-text);
-}
-@media (max-width: 375px) {
-  .post-actions { flex-direction: column; text-align: center; }
+  background: var(--ui-field);
+  border-radius: 10px;
 }
