@@ -1,5 +1,7 @@
 package core
 
+import "math"
+
 // A sound model is priced by the second, one price for each thing it does,
 // as its supplier bills it.
 const SoundDubVideo = "omni_dubbing_video" // SoundDub shown the video
@@ -8,11 +10,17 @@ const SoundDubVideo = "omni_dubbing_video" // SoundDub shown the video
 // 0.02 and 0.002 a second) at 1 元 = 10 积分; operators set their own.
 var SoundPriceDefaults = map[string]float64{SoundDub: 0.05, SoundDubVideo: 0.24, SoundTranslate: 0.2, SoundSeparate: 0.02}
 
-// What a single effect and a 转场音效 may last, and are charged as.
+// The most a sound made without the video may last: what the supplier is
+// told (max_duration_seconds) and what is held.
 const (
 	EffectSeconds = 10
 	CutSeconds    = 5
+	SoundTail     = 3 // over the length asked, so an ending is not cut
+	soundLimit    = 360
 )
+
+// DubSeconds is that cap for a sound asked to last seconds.
+func DubSeconds(seconds float64) float64 { return min(math.Ceil(seconds+SoundTail), soundLimit) }
 
 // SoundPrice is points a second for kind (a mode, or SoundDubVideo).
 func (m Model) SoundPrice(kind string) float64 {
@@ -32,7 +40,7 @@ func validSoundPrices(prices map[string]float64) bool {
 }
 
 // SoundKind is what a sound edit of a video this long and large is priced
-// as, and for how many seconds.
+// as, and the most seconds it may come to.
 func (t SoundTrack) SoundKind(seconds float64, size int64) (string, float64) {
 	switch {
 	case t.SoundMode() != SoundDub:
@@ -42,5 +50,5 @@ func (t SoundTrack) SoundKind(seconds float64, size int64) (string, float64) {
 	case t.Action == "effects" && !t.Full:
 		return SoundDub, EffectSeconds
 	}
-	return SoundDub, seconds - t.Start
+	return SoundDub, DubSeconds(seconds - t.Start)
 }

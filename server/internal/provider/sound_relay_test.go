@@ -21,6 +21,7 @@ import (
 type soundRelay struct {
 	posts  []string // mode, or "speech"
 	broken bool     // tasks fail
+	length string   // of the result, when the relay says it
 }
 
 func (s *soundRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +34,7 @@ func (s *soundRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			send(200, `{"id":"task_1","status":"failed","error":{"code":5001,"type":"task_failed","message":"x"}}`)
 			return
 		}
-		send(200, `{"id":"task_1","status":"succeeded","data":[{"url":"https://cdn.test/made.mp4"},{"url":"https://cdn.test/voice.mp3"}]}`)
+		send(200, `{"id":"task_1","status":"succeeded","data":[{"url":"https://cdn.test/made.mp4"},{"url":"https://cdn.test/voice.mp3"}]`+s.length+`}`)
 		return
 	}
 	var body map[string]any
@@ -66,7 +67,8 @@ func (s *soundRelay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // From submission to the wallet, through the real relay client: each sound
-// is sent once, charged once at its price, and given back when it fails.
+// is sent once, held at the most it may last, settled on the seconds it did,
+// and given back when it fails.
 func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 	sound := func(track core.SoundTrack) core.JobInput {
 		return core.JobInput{Kind: "mix", Model: core.MixModelID, Duration: 20, Assets: []string{"v"}, Prompt: "开门声",
@@ -82,18 +84,20 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 	for name, tc := range map[string]struct {
 		in    core.JobInput
 		posts []string
-		cost  int64
+		cost  int64 // held, and charged when the relay gives no length
+		used  int64 // charged for 7.9 seconds
 	}{
-		"music":     {sound(core.SoundTrack{Action: "music"}), []string{dub}, 100},
-		"effect":    {sound(core.SoundTrack{Action: "effects", Start: 2}), []string{dub}, 50},
-		"whole":     {sound(core.SoundTrack{Action: "effects", Full: true}), []string{dub}, 480},
-		"translate": {sound(core.SoundTrack{Action: "translate", Language: "英语"}), []string{core.SoundTranslate}, 400},
-		"separate":  {sound(core.SoundTrack{Action: "separate", Stem: "vocal"}), []string{core.SoundSeparate}, 40},
-		"redub":     {voiced, []string{"speech"}, 200},
-		"mix":       {film, []string{"speech", dub, dub}, 375},
-		"plain mix": {plain, nil, 0},
+		"music":     {sound(core.SoundTrack{Action: "music"}), []string{dub}, 120, 40},
+		"effect":    {sound(core.SoundTrack{Action: "effects", Start: 2}), []string{dub}, 50, 40},
+		"whole":     {sound(core.SoundTrack{Action: "effects", Full: true}), []string{dub}, 480, 190},
+		"translate": {sound(core.SoundTrack{Action: "translate", Language: "英语"}), []string{core.SoundTranslate}, 400, 160},
+		"separate":  {sound(core.SoundTrack{Action: "separate", Stem: "vocal"}), []string{core.SoundSeparate}, 40, 20},
+		"redub":     {voiced, []string{"speech"}, 200, 200},
+		"mix":       {film, []string{"speech", dub, dub}, 400, 270},
+		"plain mix": {plain, nil, 0, 0},
 	} {
-		for _, broken := range []bool{false, true} {
+		for _, length := range []string{"", `,"audio_seconds":7.9`, "broken"} {
+			broken := length == "broken"
 			if broken && tc.cost == 0 {
 				continue
 			}
@@ -114,7 +118,7 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 				t.Fatal(name, hold, err)
 			}
 			j := claimPricedMix(t, s, tc.in, hold)
-			up := &soundRelay{broken: broken}
+			up := &soundRelay{broken: broken, length: length}
 			srv := httptest.NewServer(up)
 			files := &fakeMixMedia{}
 			ai := &Relay{Client: relay.New(srv.URL, "key"), Store: s,
@@ -152,13 +156,16 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 			var wallet core.Wallet
 			_ = json.Unmarshal(row.Data, &wallet)
 			want := int64(100000) - tc.cost
+			if length != "" {
+				want = 100000 - tc.used
+			}
 			if broken {
 				want = 100000
 			} else if slices.Sort(up.posts); !slices.Equal(up.posts, sorted(tc.posts)) {
 				t.Error(name, "sent", up.posts)
 			}
 			if wallet.Available != want || wallet.Held != 0 {
-				t.Errorf("%s broken=%v: available %d held %d, want %d", name, broken, wallet.Available, wallet.Held, want)
+				t.Errorf("%s %s: available %d held %d, want %d", name, length, wallet.Available, wallet.Held, want)
 			}
 		}
 	}

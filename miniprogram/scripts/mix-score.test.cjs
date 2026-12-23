@@ -114,12 +114,19 @@ test("AI 配全片 sees the video, so nothing need be described", () => {
   assert.throws(() => soundInput(at(3)), /请描述/);
 });
 
-test("a made sound is priced by its seconds, as the server does", () => {
+test("a made sound shows the most it costs, as the server holds it", () => {
   const { soundCost } = harness().service("../pages/mix/sound-data");
   const config = { ...sounds, soundTools: { translate: { id: "seed", rate: 0.2 }, separate: { id: "seed", rate: 0.02 } } };
   const cost = (action, more = {}, duration = 11.2) =>
     soundCost({ config, action, made: true, full: false, start: 0, source: { id: "v", data: { duration } }, ...more });
   assert.deepEqual([cost("music"), cost("music", { start: 6 }), cost("effects"), cost("effects", { full: true }), cost("effects", { full: true }, 3)],
-    ["0.60", "0.30", "0.50", "2.88", "0.15"]);
-  assert.deepEqual([cost("translate"), cost("separate"), cost("separate", { made: false }), cost("music", { source: null })], ["2.40", "0.24", "", ""]);
+    ["0.80", "0.50", "0.50", "2.70", "0.30"]);
+  assert.deepEqual([cost("translate"), cost("separate"), cost("separate", { made: false }), cost("music", { source: null })], ["2.30", "0.30", "", ""]);
+});
+
+test("a 转场音效 shows the most it costs, up to 0.1", () => {
+  const wxs = { exports: {} };
+  new Function("module", require("node:fs").readFileSync(require("node:path").join(__dirname, "../pages/mix/mix.wxs"), "utf8"))(wxs);
+  const { each } = wxs.exports;
+  assert.deepEqual([each(0.05, 5), each(0.06, 5), each(0.05), each(0, 5)], ["，每次最多 0.3 积分", "，每次最多 0.3 积分", "，每秒 0.05 积分", ""]);
 });

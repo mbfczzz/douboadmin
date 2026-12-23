@@ -25,7 +25,7 @@
           <view class="{{made?'':'selected'}}" bindtap="source" aria-role="button">{{action==='translate'?'逐句翻译':'普通分离'}}</view>
           <view data-made="{{true}}" class="{{made?'selected':''}}" bindtap="source" aria-role="button">{{action==='translate'?'AI 整段翻译':'AI 分离'}}</view>
         </view>
-        <text wx:if="{{made}}" class="biz-note">{{cost?'本次 '+cost+' 积分。':''}}需要 4 秒以上的视频</text>
+        <text wx:if="{{made}}" class="biz-note">{{cost?'最多 '+cost+' 积分，按成品时长多退。':''}}需要 4 秒以上的视频</text>
         <picker wx:if="{{made&&action==='translate'}}" range="{{languages}}" value="{{language}}" data-field="language" bindchange="change" disabled="{{busy}}">
           <view class="biz-row biz-picker-row"><text>目标语言</text><text class="selected-value">{{languages[language]}} ›</text></view>
         </picker>
@@ -80,7 +80,7 @@
           <view data-made="{{true}}" class="{{made&&!full?'selected':''}}" bindtap="source" aria-role="button">{{action==='music'?'AI 生成':'AI 单个音效'}}</view>
           <view wx:if="{{action==='effects'}}" data-made="{{true}}" data-full="{{true}}" class="{{made&&full?'selected':''}}" bindtap="source" aria-role="button">AI 配全片</view>
         </view>
-        <text wx:if="{{made&&cost}}" class="biz-note">本次 {{cost}} 积分</text>
+        <text wx:if="{{made&&cost}}" class="biz-note">最多 {{cost}} 积分，按成品时长多退</text>
         <view wx:if="{{!made}}" class="row biz-title-row">
           <text class="biz-heading">{{action==='music'?'背景音乐':'音效文件'}}</text>
           <view class="biz-link" bindtap="pick" data-kind="audio" aria-role="button">{{music?'更换音频':'上传音频'}}</view>

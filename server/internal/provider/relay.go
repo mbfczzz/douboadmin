@@ -218,7 +218,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		return "", ErrPending
 	}
 	e.Phase, e.Note = "output", ""
-	e.Result = res.Result
+	e.Result, e.SoundSeconds = res.Result, res.Seconds
 	if err = p.checkpoint(ctx, &row, e); err != nil {
 		return "", ErrPending
 	}

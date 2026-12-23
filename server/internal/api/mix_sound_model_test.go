@@ -58,7 +58,7 @@ func TestMadeSoundNeedsASoundModel(t *testing.T) {
 	if !offered() {
 		t.Fatal("not offered")
 	}
-	if code, units := quote(film); code != 200 || units != 650 {
+	if code, units := quote(film); code != 200 || units != 670 {
 		t.Fatal(code, units)
 	}
 	if code, units := quote(effect); code != 200 || units != 50 {
@@ -74,7 +74,7 @@ func TestMadeSoundNeedsASoundModel(t *testing.T) {
 		}
 	}
 	cuts := mixInput(func(in *core.JobInput) { in.Mix.SoundModel, in.Mix.CutSounds = "seed", true })
-	if code, units := quote(cuts); code != 200 || units != 525 {
+	if code, units := quote(cuts); code != 200 || units != 530 {
 		t.Fatal("转场音效 goes with an uploaded track", code, units)
 	}
 	long := mixInput(func(in *core.JobInput) {
@@ -88,11 +88,11 @@ func TestMadeSoundNeedsASoundModel(t *testing.T) {
 		}
 	}
 	full.Mix.Sound.Start = 0
-	if code, units := quote(full); code != 200 || units != 312 { // 13 seconds seen
+	if code, units := quote(full); code != 200 || units != 300 { // 12.5 seconds seen
 		t.Fatal(code, units)
 	}
 	w := call(a, "GET", "/api/jobs/estimate?kind=mix&model=ai-mix&resolution=720p&ratio=9:16&duration=30&style=clean&tts=tts&sound=seed&music=1&cuts=1", user, "", nil)
-	if !strings.Contains(w.Body.String(), `"musicUnits":175`) || !strings.Contains(w.Body.String(), `"voiceUnits":675`) {
+	if !strings.Contains(w.Body.String(), `"musicUnits":200`) || !strings.Contains(w.Body.String(), `"voiceUnits":700`) {
 		t.Fatal(w.Body.String())
 	}
 	if strings.Contains(call(a, "GET", "/api/config", user, "", nil).Body.String(), "seed-audio") {

@@ -57,7 +57,7 @@ func (p *Mix) makeSounds(ctx context.Context, j core.Job, row *core.Record, e Ex
 	}
 	var waiting error
 	if mix.AIMusic && mix.Music == "" && mix.MusicVolume > 0 {
-		ref, err := p.makeSound(ctx, j, "music", dubAsk(scorePrompt(seconds, scoreFeel[look], brief, &mix), seconds+soundTail), row, e)
+		ref, err := p.makeSound(ctx, j, "music", dubAsk(scorePrompt(seconds, scoreFeel[look], brief, &mix), core.DubSeconds(seconds)), row, e)
 		if err != nil && !errors.Is(err, ErrPending) {
 			return j, err
 		}

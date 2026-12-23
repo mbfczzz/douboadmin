@@ -11,6 +11,7 @@ import (
 type Response struct {
 	TaskID, Result, Status string
 	Pending                bool
+	Seconds                float64 // a sound model's result
 }
 
 type Rejected struct {
@@ -28,6 +29,7 @@ func Parse(raw []byte, kind string) (Response, error) {
 		ErrorMessage string          `json:"error_message"`
 		OutputURL    string          `json:"output_url"`
 		OutputURLs   []string        `json:"output_urls"`
+		AudioSeconds float64         `json:"audio_seconds"`
 		Data         json.RawMessage `json:"data"`
 		Audio        *struct {
 			URL string `json:"url"`
@@ -41,7 +43,7 @@ func Parse(raw []byte, kind string) (Response, error) {
 	if json.Unmarshal(raw, &v) != nil {
 		return Response{}, fmt.Errorf("上游响应格式异常，请核实任务状态")
 	}
-	r := Response{TaskID: v.ID, Status: v.Status}
+	r := Response{TaskID: v.ID, Status: v.Status, Seconds: v.AudioSeconds}
 	state := strings.ToLower(v.Status)
 	if (len(v.Error) > 0 && string(v.Error) != "null") || slices.Contains([]string{"failed", "error", "cancelled", "canceled"}, state) {
 		// Keep upstream payloads and possible credentials out of user-visible messages.

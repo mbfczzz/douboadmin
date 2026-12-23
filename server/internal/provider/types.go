@@ -76,4 +76,7 @@ type Execution struct {
 	// MixAskUnits: what the mix's planning calls to the chat model cost
 	// (按量), kept with the plan they made and charged when it succeeds.
 	MixAskUnits int64 `json:"mixAskUnits,omitempty"`
+	// SoundSeconds: how long a sound model's result is, as the supplier
+	// billed it (0: not said).
+	SoundSeconds float64 `json:"soundSeconds,omitempty"`
 }

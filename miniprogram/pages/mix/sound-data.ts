@@ -45,15 +45,16 @@ export function settings(config: MixConfig, action: string, input?: Input) {
   };
 }
 
-// Priced as the server prices it (core/sound_price.go): by the second of
-// what is made. "": nothing made, or free.
+// The most it costs, as the server holds it (core/sound_price.go): by the
+// longest it may last, up to 0.1. Settled on what it did. "": nothing made, or free.
 export function soundCost(d: Pick<SoundDraft, "config" | "source" | "action" | "made" | "full" | "start">) {
   const { config, action, made, full, start } = d, length = d.source?.data.duration || 0;
   if (!config || !made || !length) return "";
   const model = config.soundModel, single = action === "effects" && !full;
   const rate = (full && length >= minMade ? model?.watchRate : maker(config, action)?.rate) || 0;
-  const seconds = single ? model?.effectSeconds || 0 : action === "music" ? length - start : length;
-  return rate ? points(Math.ceil(rate * Math.max(1, Math.ceil(seconds - 1e-6)) * 100 - 1e-6)) : "";
+  const seen = action === "translate" || action === "separate" || full && length >= minMade;
+  const seconds = single ? model?.effectSeconds || 0 : seen ? length : Math.min(360, Math.ceil((full ? length : length - start) + 3));
+  return rate ? points(Math.ceil(rate * seconds * 10 - 1e-6) * 10) : "";
 }
 
 type SoundDraft = ReturnType<typeof settings> & { config: MixConfig | null; source: Row<Asset> | null };

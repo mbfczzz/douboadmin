@@ -26,7 +26,7 @@ func (p *Mix) completeMix(ctx context.Context, j core.Job, row core.Record, e Ex
 	if in.Mix.Style == core.AutoFilm && json.Unmarshal(e.MixPicks, &film) == nil && film.Duration() > 0 {
 		in.Duration = min(in.Duration, int(math.Ceil(film.Duration()))) // its music is as long as it came out
 	}
-	used, err := MixVoiceUnits(ctx, p.Store, in)
+	used, err := MixVoiceUsed(ctx, p.Store, j, in)
 	if err != nil && !errors.Is(err, core.ErrNotFound) {
 		return err // prices unreadable for now: never settled as free
 	}

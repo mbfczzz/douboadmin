@@ -19,7 +19,7 @@ func TestAMixPaysForItsVoiceOnce(t *testing.T) {
 	if _, err := s.Put(t.Context(), "models", core.Record{ID: "seed", Data: core.Data(core.Model{ID: "seed", Key: "seed-audio-1.5", Kind: "audio", Points: 9})}, 0); err != nil {
 		t.Fatal(err)
 	}
-	video := media.Asset{Type: "video/mp4", Duration: 11.3, Size: 1 << 20} // 12 seconds, as billed
+	video := media.Asset{Type: "video/mp4", Duration: 11.3, Size: 1 << 20}
 	if _, err := s.Put(t.Context(), "assets", core.Record{ID: "v", Owner: "u", Data: core.Data(video)}, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -37,15 +37,15 @@ func TestAMixPaysForItsVoiceOnce(t *testing.T) {
 		"no voice":         {voiced(core.MixInput{TTSModel: "tts"}), 0},
 		"cast of three":    {voiced(core.MixInput{TTSModel: "tts", Sound: &core.SoundTrack{Action: "cast", Voices: []string{"a", "b", "c"}}}), 600},
 		"music only":       {voiced(core.MixInput{TTSModel: "tts", Sound: &core.SoundTrack{Action: "music"}}), 0},
-		"voice and music":  {voiced(core.MixInput{Narration: true, TTSModel: "tts", SoundModel: "seed", AIMusic: true}), 350},
+		"voice and music":  {voiced(core.MixInput{Narration: true, TTSModel: "tts", SoundModel: "seed", AIMusic: true}), 370},
 		"later with music": {voiced(core.MixInput{SoundModel: "seed", AIMusic: true, Batch: "b", Variant: 1}), 0},
-		"film with music":  {voiced(core.MixInput{Style: core.AutoFilm, SoundModel: "seed", AIMusic: true, Batch: "b", Variant: 1}), 150},
+		"film with music":  {voiced(core.MixInput{Style: core.AutoFilm, SoundModel: "seed", AIMusic: true, Batch: "b", Variant: 1}), 170},
 		"made effect":      {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "effects"}}), 50},
-		"music and cuts":   {voiced(core.MixInput{SoundModel: "seed", AIMusic: true, CutSounds: true}), 175},
-		"music edit":       {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "music", Start: 2}}), 50},
-		"whole track":      {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "effects", Full: true}}), 288},
-		"translated":       {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "translate"}}), 240},
-		"separated":        {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "separate"}}), 24},
+		"music and cuts":   {voiced(core.MixInput{SoundModel: "seed", AIMusic: true, CutSounds: true}), 200},
+		"music edit":       {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "music", Start: 2}}), 70},
+		"whole track":      {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "effects", Full: true}}), 280},
+		"translated":       {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "translate"}}), 230},
+		"separated":        {voiced(core.MixInput{SoundModel: "seed", Sound: &core.SoundTrack{Action: "separate"}}), 30},
 		"nothing made":     {voiced(core.MixInput{SoundModel: "seed"}), 0},
 	} {
 		if got, err := MixVoiceUnits(t.Context(), s, c.in); err != nil || got != c.want {
@@ -74,7 +74,7 @@ func TestAFilmsMusicIsSettledOnItsLength(t *testing.T) {
 	s := store.NewMemory()
 	_, _ = s.Put(t.Context(), "models", core.Record{ID: "seed", Data: core.Data(core.Model{ID: "seed", Key: "seed-audio-1.5", Kind: "audio"})}, 0)
 	in := core.JobInput{Kind: "mix", Model: core.MixModelID, Duration: 30, Mix: &core.MixInput{Style: core.AutoFilm, SoundModel: "seed", AIMusic: true}}
-	j := claimPricedMix(t, s, in, 150)
+	j := claimPricedMix(t, s, in, 170)
 	row, err := s.Put(t.Context(), "executions", core.Record{ID: j.ID, Data: core.Data(Execution{})}, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func TestAFilmsMusicIsSettledOnItsLength(t *testing.T) {
 	}
 	bill, _ := s.Get(t.Context(), "job_billing", j.ID)
 	var b core.JobBilling
-	if json.Unmarshal(bill.Data, &b) != nil || b.UsedUnits == nil || *b.UsedUnits != 60 {
+	if json.Unmarshal(bill.Data, &b) != nil || b.UsedUnits == nil || *b.UsedUnits != 80 {
 		t.Fatal(string(bill.Data))
 	}
 }

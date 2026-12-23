@@ -50,8 +50,11 @@ func VoiceUnits(voice core.Model) (int64, error) {
 	return Quote(voice, core.JobInput{Kind: "audio", Model: voice.ID})
 }
 
-// SoundUnits is seconds (rounded up) of a sound model's work of a kind
-// (core.SoundPriceDefaults), as its supplier bills it.
+// SoundUnits is seconds of a sound model's work of a kind by the supplier's
+// rule: the actual seconds, each sound rounded up to 1 分 (0.1 积分). The
+// price itself is the operator's (core.SoundPriceDefaults).
 func SoundUnits(m core.Model, kind string, seconds float64) (int64, error) {
-	return core.PointUnits(m.SoundPrice(kind) * math.Max(1, math.Ceil(seconds-1e-6)))
+	const fen = float64(core.PointScale) / 10
+	units, err := core.PointUnits(m.SoundPrice(kind) * seconds)
+	return int64(math.Ceil(float64(units)/fen) * fen), err
 }

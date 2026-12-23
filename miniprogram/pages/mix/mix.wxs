@@ -46,9 +46,10 @@ function chosen(unit, plans, voiced, music) {
   }
   return price(total, 1, 0);
 }
-// What a made sound costs: rate points a second, or for seconds in all.
+// What a made sound costs: rate points a second, or at most for seconds in
+// all (settled on what it lasted, up to 0.1: core/sound_price.go).
 function each(rate, seconds) {
   if (!(rate > 0)) return "";
-  return seconds ? "，每次 " + Math.ceil(rate * seconds * 100 - 0.000001) / 100 + " 积分" : "，每秒 " + Math.round(rate * 10000) / 10000 + " 积分";
+  return seconds ? "，每次最多 " + Math.ceil(rate * seconds * 10 - 0.000001) / 10 + " 积分" : "，每秒 " + Math.round(rate * 10000) / 10000 + " 积分";
 }
 module.exports = { each: each, chosen: chosen, len: len, price: price, preview: preview, cover: cover, pics: pics };

@@ -147,7 +147,7 @@ func TestAFilmGoesOnWithoutItsCutSound(t *testing.T) {
 	}
 	row, _ := s.Get(t.Context(), "job_billing", j.ID)
 	var bill core.JobBilling
-	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 200+150 {
-		t.Fatal(string(row.Data)) // 配音, 30 seconds of 配乐 and no 转场音效
+	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 200+170 {
+		t.Fatal(string(row.Data)) // 配音, 配乐 of at most 33 seconds and no 转场音效
 	}
 }

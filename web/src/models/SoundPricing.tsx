@@ -15,7 +15,7 @@ export default function SoundPricing({ model: m, onChange }: SettingsProps) {
   return (
     <Card title="积分定价（按秒）">
       <p className="config-hint">
-        用户每次扣除：秒数 × 每秒积分，不足 1 秒按 1 秒算。默认值等于供应商原价（1 元 = 10 积分），没有利润，请按需要调高。
+        用户每次扣除：成品实际秒数 × 每秒积分，向上取整到 0.1 积分（1 分钱），与供应商规则相同。提交时按最长秒数预扣，完成后退回差额。默认值等于供应商原价（1 元 = 10 积分），没有利润，请按需要调高。
       </p>
       <div className="config-grid">
         {functions.map(({ key, label, yuan, note }) => {
@@ -27,7 +27,7 @@ export default function SoundPricing({ model: m, onChange }: SettingsProps) {
               span={2}
               max={1000}
               value={price}
-              hint={`供应商 ¥${yuan} / 秒；60 秒收 ${Math.round(price * 6000) / 100} 积分。${note}`}
+              hint={`供应商 ¥${yuan} / 秒；60 秒收 ${Math.ceil(price * 600 - 1e-6) / 10} 积分。${note}`}
               onChange={(n) => onChange({ soundPrices: { ...prices, [key]: n } })}
             />
           );
