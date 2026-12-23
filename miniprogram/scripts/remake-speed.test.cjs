@@ -50,7 +50,8 @@ test("switch to reference immediately while editor capabilities are still pendin
     new Promise((resolve) => {
       finish = resolve;
     });
-  const opening = task.loadRemakeModels();
+  await task.loadRemakeModels();
+  const opening = chooseSpec(task, "method", 0);
   await tick();
   assert.equal(task.data.draftLoading, true);
   await chooseSpec(task, "method", 1);
@@ -72,6 +73,7 @@ test("switching back to editing reuses the draft and the selected subtitle setti
     return { prompt: args[6] ? "编辑视频1。" : "参考@视频1。", edit: args[6] };
   };
   await task.loadRemakeModels();
+  await chooseSpec(task, "method", 0);
   task.toggleCaptions({ detail: { value: true } });
   const before = task.data.remakePrompt;
   await chooseSpec(task, "method", 1);
@@ -119,7 +121,8 @@ async function slowEditors() {
     prompt: args[6] ? "编辑视频1" : "参考视频1",
     edit: args[6],
   });
-  const opening = task.loadRemakeModels();
+  await task.loadRemakeModels();
+  const opening = chooseSpec(task, "method", 0);
   await tick();
   return {
     ...f,
@@ -131,7 +134,7 @@ async function slowEditors() {
   };
 }
 
-test("the method sheet remains actionable when the default editor finishes loading", async () => {
+test("the method sheet remains actionable when the editor finishes loading", async () => {
   const { task, finish, videos } = await slowEditors();
   task.openRemakeSpec({ currentTarget: { dataset: { key: "method" } } });
   await finish();

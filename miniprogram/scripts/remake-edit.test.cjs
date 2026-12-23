@@ -31,9 +31,16 @@ async function setup(agent = false, options = { seconds: 10, models: { video: 2 
   return { ...f, requests, spec, select };
 }
 
+// 参考复刻 is the default, so an edit is chosen by hand.
+async function editing(...args) {
+  const f = await setup(...args);
+  await f.select("method", 0);
+  return f;
+}
+
 for (const agent of [false, true]) {
-  test((agent ? "Agent" : "standalone") + " prefers editing and respects a switch to reference on return", async () => {
-    const { task, videos, requests, open, spec, select } = await setup(agent);
+  test((agent ? "Agent" : "standalone") + " keeps a switch from editing to reference on return", async () => {
+    const { task, videos, requests, open, spec, select } = await editing(agent);
     assert.equal(spec("method").value, "video_edit");
     assert.equal(requests.length, 1);
     await select("method", 1);
@@ -48,7 +55,7 @@ for (const agent of [false, true]) {
   });
 
   test((agent ? "Agent" : "standalone") + " edits the full original with selected image order and measured duration", async () => {
-    const { task, videos, requests, spec, open, h } = await setup(agent);
+    const { task, videos, requests, spec, open, h } = await editing(agent);
     h.service("reference-clip").referenceClip = () => { throw Error("must not mute"); };
     assert.equal(spec("method").text, "视频编辑");
     assert.equal(spec("duration").value, 10);
@@ -89,8 +96,8 @@ test("switching back restores normal reference mode, duration and muted input", 
   assert.equal(spec("duration").text, "5秒");
 });
 
-test("no replacement also prefers editing for a timed instruction", async () => {
-  const { task, videos, spec } = await setup();
+test("an edit without replacements takes a timed instruction", async () => {
+  const { task, videos, spec } = await editing();
   task.data.swaps = [];
   task.data.assets = [];
   await task.refreshRemake();
@@ -117,7 +124,7 @@ test("no editing on unsupported cards, disallowed picture counts or unpriced len
 });
 
 test("losing capability on revalidation never submits a different generation", async () => {
-  const { task, h, models, videos } = await setup();
+  const { task, h, models, videos } = await editing();
   h.service("../utils/config-cache").loadConfig = async () => ({ models });
   await task.generateRemake();
   assert.equal(videos.length, 0);
@@ -125,7 +132,7 @@ test("losing capability on revalidation never submits a different generation", a
 });
 
 test("the confirmed edit matches the priced request, with no chat or fallback post", async () => {
-  const { h, task, models, dialogs, spec } = await setup(false, {
+  const { h, task, models, dialogs, spec } = await editing(false, {
     seconds: 10, models: { video: 2 }, resolutions: { video: ["720p"] },
   });
   models[0].resolutions = ["1080p", "720p"];
@@ -154,7 +161,7 @@ test("the confirmed edit matches the priced request, with no chat or fallback po
 });
 
 test("returning to a manual edit cannot silently downgrade and overwrite it", async () => {
-  const { task, h, models, open, videos } = await setup();
+  const { task, h, models, open, videos } = await editing();
   const text = "仅第3秒替换@图片1，保留@图片2";
   task.editRemakePrompt({ detail: { value: text } });
   h.service("../utils/config-cache").loadConfig = async () => ({ models });
@@ -166,7 +173,7 @@ test("returning to a manual edit cannot silently downgrade and overwrite it", as
 });
 
 test("edit capability cannot widen a newly restricted local resolution list", async () => {
-  const { models, task, videos } = await setup(false, {
+  const { models, task, videos } = await editing(false, {
     seconds: 10, models: { video: 2 }, resolutions: { video: ["720p"] },
   });
   models[0].resolutions = ["1080p"];
@@ -175,7 +182,7 @@ test("edit capability cannot widen a newly restricted local resolution list", as
 });
 
 test("a failed edit brief leaves the reference selector accessible", async () => {
-  const { h, task, spec, select } = await setup();
+  const { h, task, spec, select } = await editing();
   const read = h.service("hot-import").remakeBrief;
   h.service("hot-import").remakeBrief = async (...args) => {
     if (args[6]) throw Error("编辑提示词超过模型字数限制");
@@ -190,7 +197,7 @@ test("a failed edit brief leaves the reference selector accessible", async () =>
 });
 
 test("changing the selected method after a stale confirmation cannot affect a different original", async () => {
-  const { task, select, dialogs } = await setup();
+  const { task, select, dialogs } = await editing();
   task.editRemakePrompt({ detail: { value: "只改最后一秒" } });
   const pending = select("method", 1);
   await tick();
@@ -202,7 +209,7 @@ test("changing the selected method after a stale confirmation cannot affect a di
 });
 
 test("a manual edit with full-width references reaches Managed in numbered form", async () => {
-  const { task, videos } = await setup();
+  const { task, videos } = await editing();
   task.editRemakePrompt({ detail: { value: "编辑＠视频１，＠图２替换人物，@图片 1替换杯子" } });
   await task.generateRemake();
   assert.equal(videos[0].prompt, "编辑@视频1，@图片2替换人物，@图片1替换杯子");
@@ -230,7 +237,7 @@ test("two interrupted edits in different tasks keep separate retry keys", async 
 });
 
 test("adding too many replacements to an active edit requires an explicit switch", async () => {
-  const { task, videos, select, spec } = await setup();
+  const { task, videos, select, spec } = await editing();
   task.data.swaps.push({ name: "背景", kind: "other", pick: "sky" });
   task.data.assets.push({ id: "sky", isImage: true, data: { type: "image/jpeg", size: 20 } });
   await task.refreshRemake();
@@ -244,7 +251,7 @@ test("adding too many replacements to an active edit requires an explicit switch
 });
 
 test("a temporary capability outage can be retried without losing the hand-edited prompt", async () => {
-  const { task, h, videos } = await setup();
+  const { task, h, videos } = await editing();
   const text = "最后一秒将杯子换成@图片1";
   task.editRemakePrompt({ detail: { value: text } });
   task.editorReadAt = 1;

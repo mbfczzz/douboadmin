@@ -61,9 +61,9 @@ test("Agent full width and short image references bind to the right file in both
   h.service("hot-import").remakeBrief = async (...args) => ({ prompt: "原稿", edit: args[6] });
   await task.loadRemakeModels(true);
   await task.generateRemake();
-  await chooseSpec(task, "method", 1);
+  await chooseSpec(task, "method", 0);
   await task.generateRemake();
-  assert.equal(videos.length, 2);
+  assert.deepEqual(videos.map(v => v.mode), ["omni_ref", "video_edit"]);
   for (const input of videos) {
     assert.match(input.prompt, /把@视频1中的主角换成@图片2，手提包换成@图片1/);
     assert.deepEqual(Array.from(input.assets).slice(1), ["bag", "face"]);

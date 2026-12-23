@@ -37,6 +37,8 @@ async function setup(preferred = false) {
 
 test("a reference-only selection can enter editing and each method remembers its own model", async () => {
   const { task, h, videos, ids, method, pick } = await setup();
+  assert.equal(task.data.remakeModel, "video");
+  await method(true);
   assert.equal(task.data.remakeModel, "editor");
   await method(false);
   assert.equal(task.data.remakeModel, "video");
@@ -194,12 +196,13 @@ test("legacy remake drafts and upload limits respect the flags without hiding re
   assert.equal(await longestReference(), 10);
 });
 
-test("first open with a transient catalog failure waits for retry or an explicit reference choice", async () => {
+test("a transient catalog failure in editing waits for retry or an explicit reference choice", async () => {
   const { task, h, models, videos } = await prepare();
   require("./remake-fixture.cjs").splitModels(models);
   h.service("../utils/config-cache").loadConfig = async () => ({ models, remakeVideoEdit: true });
   h.service("hot-import").editOptions = async () => { throw Error("network"); };
   await task.loadRemakeModels();
+  await chooseSpec(task, "method", 0);
   assert.equal(task.data.remakeSpecs[0].value, "video_edit");
   assert.match(task.data.draftError, /重试/);
   await task.generateRemake();
@@ -225,6 +228,7 @@ test("confirmation checks a refreshed catalog for a reference moved to editing",
 
 test("compatible recommendations precede remembered choices in each mode", async () => {
   const { task, ids, pick, method, videos } = await setup(true);
+  await method(true);
   assert.equal(task.data.remakeModel, "editor2");
   assert.equal(ids()[0], "editor2");
   assert.ok(!ids().includes("wrong-length"));
@@ -239,6 +243,7 @@ test("compatible recommendations precede remembered choices in each mode", async
 
 test("priority cannot select an editor or reference with no matching mode resolution", async () => {
   const { task, models, ids, method, options } = await setup(true);
+  await method(true);
   models.find(m => m.id === "editor2").resolutionByMode = { omni_ref: [] };
   models.find(m => m.id === "ref2").resolutionByMode = { omni_ref: ["1080p"] };
   options.resolutions = { editor: ["720P"] };

@@ -103,7 +103,8 @@ export const remakeHandlers = {
     const active = () => current() && this.draftLoad === rev;
     const editable = canEdit(this.remakeConfig);
     const initial = editable && !this.prefs?.method && !this.dirtyDraft;
-    const editing = initial || this.prefs?.method === "video_edit";
+    // 参考复刻 comes first; an edit only when no reference model fits.
+    const editing = initial ? !choicesFor(this, job, this.remakeConfig).model : this.prefs?.method === "video_edit";
     let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, editable)];
     try {
       const source = job.id + ":" + job.resultAssetId;
@@ -136,7 +137,7 @@ export const remakeHandlers = {
         if (!active()) return;
       }
       // Pin the first choice; never downgrade a reviewed edit.
-      if (initial) this.prefs = { ...this.prefs, method: "video_edit" };
+      if (initial) this.prefs = { ...this.prefs, method: editing ? "video_edit" : "omni_ref" };
       let choices = choicesFor(this, job, this.remakeConfig);
       if (initial && !choices.model && (this.editors || this.editError)) {
         this.prefs = { ...this.prefs, method: "omni_ref" };
