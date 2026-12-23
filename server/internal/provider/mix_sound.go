@@ -26,7 +26,37 @@ func (p *Mix) SoundScene(ctx context.Context, user, id string) (string, error) {
 	return note.Note, err
 }
 
+// speaks refuses a silent video before AI 翻译 or 分离 is paid for: nothing
+// could come of it. Looked at once, before the turn is first sent.
+func (p *Mix) speaks(ctx context.Context, j core.Job, video media.MixAsset, row *core.Record, e Execution) error {
+	part := soundPart(j.Input.Mix.Sound)
+	if j.Input.Mix.SoundModel == "" || part == "sound" {
+		return nil
+	}
+	if _, err := p.Store.Get(ctx, "executions", soundID(j, part)); err == nil {
+		return nil
+	} else if !errors.Is(err, core.ErrNotFound) {
+		return ErrRetryLater
+	}
+	dir, err := os.MkdirTemp("", "sound-")
+	if err != nil {
+		return ErrRetryLater
+	}
+	defer os.RemoveAll(dir)
+	src, _, err := p.Media.MixFetch(ctx, video, dir)
+	if err != nil {
+		return ErrRetryLater
+	}
+	if heard := p.Renderer.(soundRenderer).Audible(ctx, src); ctx.Err() != nil {
+		return ErrRetryLater
+	} else if !heard {
+		return p.fail(ctx, row, e, 5103, "原视频没有声音，请换一段有声音的视频", "")
+	}
+	return nil
+}
+
 type soundRenderer interface {
+	Audible(context.Context, string) bool
 	EditSound(context.Context, string, []string, string, core.JobInput) (float64, error)
 }
 
@@ -60,7 +90,7 @@ func (p *Mix) soundVoices(ctx context.Context, j core.Job, video media.MixAsset,
 		tts.ID = fmt.Sprintf("%s-tts-%d", j.ID, i)
 		tts.Input.Prompt, tts.Input.Voice = line, track.Voices[i]
 		_ = p.Store.Progress(ctx, j, 5+i*40/len(lines), fmt.Sprintf("正在配音 %d/%d", i+1, len(lines)))
-		ref, err := p.Narrate(ctx, tts)
+		ref, err := p.narrate(ctx, j, tts)
 		if errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain) || errors.Is(err, ErrRetryLater) {
 			return nil, err
 		}
@@ -80,6 +110,9 @@ func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Ex
 	video, err := p.Media.MixAsset(ctx, j.UserID, j.Input.Assets[0], "video")
 	if err != nil || video.Seconds <= 0 || video.Seconds > float64(j.Input.Duration) {
 		return "", p.fail(ctx, row, e, 5103, "请重新选择原视频", "")
+	}
+	if err := p.speaks(ctx, j, video, row, e); err != nil {
+		return "", err
 	}
 	refs, err := p.soundVoices(ctx, j, video, row, e)
 	if err != nil {

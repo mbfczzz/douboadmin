@@ -24,18 +24,18 @@ func (a *Server) soundSkills(voices bool) []core.AgentSkill {
 		add("redub", "一键重新配音", "换音色读新台词，保留画面", "microphone")
 		add("cast", "多角色配音", "逐句选音色，合成多人对白", "usergroup")
 		if a.Ask != nil && a.ChatReady {
-			add("translate", "视频翻译配音", "翻译台词，校对后重新配音", "translate")
+			add("translate", "视频翻译配音", "把视频里的话换成另一种语言，画面不变", "translate")
 		}
 	}
 	if a.arrangeReady() && a.Ask != nil {
-		add("effects", "视频智能配音效", "上传音效，按画面推荐插入时间", "sound")
-		add("music", "AI 背景音乐", "上传配乐，按画面推荐混音设置", "music")
+		add("effects", "视频智能配音效", "给视频加音效，对准画面里的动作", "sound")
+		add("music", "AI 背景音乐", "给视频加配乐，有人声时自动压低", "music")
 	} else {
-		add("effects", "视频配音效", "上传音效，指定插入时间", "sound")
-		add("music", "背景音乐", "上传配乐，调节音量并循环铺满", "music")
+		add("effects", "视频配音效", "给视频加音效，指定出现时间", "sound")
+		add("music", "背景音乐", "给视频加配乐，铺满整条视频", "music")
 	}
 	if a.MixTools.CanSeparate {
-		add("separate", "人声伴奏分离", "从立体声视频中选留人声或伴奏", "control-platform")
+		add("separate", "人声伴奏分离", "只留人声，或只留伴奏", "control-platform")
 	}
 	return out
 }

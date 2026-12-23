@@ -153,6 +153,9 @@ func TestAMadeTranslationOrStemReplacesTheSound(t *testing.T) {
 			t.Fatal(path, err)
 		}
 	}
+	if !tools.Audible(ctx, src) || tools.Audible(ctx, mute) {
+		t.Fatal("silence not told from sound")
+	}
 	for _, track := range []core.SoundTrack{{Action: "translate"}, {Action: "separate", Stem: "backing"}} {
 		out := filepath.Join(dir, track.Action+".mp4")
 		in := core.JobInput{Duration: 10, Mix: &core.MixInput{SoundModel: "seed", Sound: &track}}

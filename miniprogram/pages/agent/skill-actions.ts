@@ -107,7 +107,7 @@ export async function openSubtitles(this: Page, e?: WechatMiniprogram.TouchEvent
 
 const commands: Record<string, string> = {
   重新配音: "redub", 换配音: "redub", 配音效: "effects", 加音效: "effects", 加背景音乐: "music",
-  分离人声和伴奏: "separate", 翻译配音: "translate", 多角色配音: "cast",
+  分离人声和伴奏: "separate", 人声分离: "separate", 翻译配音: "translate", 翻译视频: "translate", 加配乐: "music", 多角色配音: "cast",
 };
 
 export function soundCommand(text: string, skills: Skill[]) {

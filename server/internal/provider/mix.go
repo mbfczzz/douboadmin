@@ -148,7 +148,7 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 		if err := p.Store.Progress(ctx, j, 5, "正在配音…"); err != nil && j.Input.Mix.Style == core.AutoFilm {
 			return "", ErrPending
 		}
-		ref, err := p.Narrate(ctx, Narration(j))
+		ref, err := p.narrate(ctx, j, Narration(j))
 		if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.audioSending(ctx, Narration(j).ID) {
 			return "", ErrPending // another version of the batch is sending it
 		}

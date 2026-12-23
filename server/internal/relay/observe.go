@@ -28,3 +28,19 @@ func JobFrom(ctx context.Context) (Job, bool) {
 	j, ok := ctx.Value(jobKey{}).(Job)
 	return j, ok
 }
+
+type parentKey struct{}
+
+// WithParent files the calls of a job's own turns (a mix's 配音 and made
+// sounds, each with an id of its own) under that job in the model log.
+func WithParent(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, parentKey{}, id)
+}
+
+// LoggedAs is the job id the calls made for id are filed under.
+func LoggedAs(ctx context.Context, id string) string {
+	if parent, ok := ctx.Value(parentKey{}).(string); ok {
+		return parent
+	}
+	return id
+}

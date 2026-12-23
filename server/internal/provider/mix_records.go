@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/media"
 	"doubo/server/internal/mixplan"
 	"doubo/server/internal/mixrender"
+	"doubo/server/internal/relay"
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
@@ -86,6 +87,11 @@ func (p *Mix) audioFailed(ctx context.Context, id string, row *core.Record, e Ex
 		}
 	}
 	return p.fail(ctx, row, e, code, message, cause)
+}
+
+// narrate makes one of the mix's audio turns, its calls logged as the mix's.
+func (p *Mix) narrate(ctx context.Context, j, turn core.Job) (string, error) {
+	return p.Narrate(relay.WithParent(ctx, j.ID), turn)
 }
 
 // audioSending: a batch's shared 配音 or AI 配乐 (its turn's id) is being sent by another of its

@@ -32,7 +32,6 @@ const (
 // soundFailed is what the user can do when a sound could not be made.
 var soundFailed = map[string]string{
 	"music":     "AI 配乐生成失败，请修改配乐要求或关闭 AI 配乐后再试",
-	"cut":       "转场音效生成失败，请稍后再试或关闭转场音效",
 	"translate": "AI 翻译配音失败，请换一段人声清楚的视频，或改用逐句翻译",
 	"separate":  "AI 分离声音失败，请换一段视频，或改用普通分离",
 	"sound":     "AI 生成声音失败，请修改描述，或改用上传的音频后再试",
@@ -66,11 +65,13 @@ func (p *Mix) makeSounds(ctx context.Context, j core.Job, row *core.Record, e Ex
 	}
 	if mix.CutSounds {
 		prompt := "生成一个短视频转场音效：" + cmp.Or(cutFeel[look], "轻快干净的呼声划过") + "。只响一次，约0.5秒，一开始就出声，结尾干脆，不要音乐、人声和环境声。"
-		ref, err := p.makeSound(ctx, j, "cut", dubAsk(prompt, core.CutSeconds), row, e)
-		if err != nil && !errors.Is(err, ErrPending) {
-			return j, err
+		ref, err := p.askSound(ctx, j, "cut", dubAsk(prompt, core.CutSeconds))
+		if errors.Is(err, ErrPending) {
+			waiting = cmp.Or(waiting, err)
+		} else if mix.CutSounds = err == nil; !mix.CutSounds {
+			p.note(ctx, row, e, "转场音效没有生成，成片不带转场音效，不收这一项的积分")
 		}
-		waiting, mix.CutSound = cmp.Or(waiting, err), ref
+		mix.CutSound = ref
 	}
 	if waiting != nil {
 		return j, waiting
@@ -80,7 +81,8 @@ func (p *Mix) makeSounds(ctx context.Context, j core.Job, row *core.Record, e Ex
 }
 
 // layCutSound puts the 转场音效 on the cuts as they ended up. A mix that
-// came out as one shot has none, and does not pay for it.
+// came out as one shot, or whose sound could not be made, has none and does
+// not pay for it: a film with its 配音 and 配乐 made is not lost over it.
 func (p *Mix) layCutSound(ctx context.Context, j core.Job, pieces []mixplan.Piece, job *mixrender.Job) (err error) {
 	mix := j.Input.Mix // makeSounds' copy
 	if mix.CutSound == "" {
@@ -121,9 +123,18 @@ func soundID(j core.Job, part string) string {
 	return "mix-" + part + "-" + core.Digest(strings.Join([]string{j.UserID, mix.Batch, mix.SoundModel, mix.Style, fmt.Sprint(j.Input.Duration), mix.MusicNote, j.Input.Prompt}, "\x00"))[:24]
 }
 
+// makeSound is askSound for a sound the job cannot do without.
 func (p *Mix) makeSound(ctx context.Context, j core.Job, part string, ask core.JobInput, row *core.Record, e Execution) (string, error) {
+	ref, err := p.askSound(ctx, j, part, ask)
+	if err == nil || errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain) {
+		return ref, err
+	}
+	return "", p.audioFailed(ctx, soundID(j, part), row, e, soundFailed[part], "声音："+err.Error())
+}
+
+func (p *Mix) askSound(ctx context.Context, j core.Job, part string, ask core.JobInput) (string, error) {
 	if p.Narrate == nil {
-		return "", p.fail(ctx, row, e, 0, "AI 生成声音暂不可用", "")
+		return "", errors.New("声音模型未配置")
 	}
 	if left(ctx) < soundRound { // cut off midway, it would be paid for and lost: the next round has time
 		return "", ErrPending
@@ -134,16 +145,12 @@ func (p *Mix) makeSound(ctx context.Context, j core.Job, part string, ask core.J
 	if err := p.Store.Progress(ctx, j, 8, "正在生成声音…"); err != nil && j.Input.Mix.Style == core.AutoFilm {
 		return "", ErrPending
 	}
-	ref, err := p.Narrate(ctx, turn)
-	switch {
-	case errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.audioSending(ctx, id):
+	ref, err := p.narrate(ctx, j, turn)
+	if errors.Is(err, ErrUncertain) && j.Input.Mix.Batch != "" && p.audioSending(ctx, id) {
 		return "", ErrPending // another version of the batch is sending it
-	case errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain):
-		return "", err
-	case err != nil:
-		return "", p.audioFailed(ctx, id, row, e, soundFailed[part], "声音："+err.Error())
-	case strings.TrimSpace(ref) == "":
-		return "", p.fail(ctx, row, e, 0, "未收到生成的声音，请重试", "")
 	}
-	return ref, nil
+	if err == nil && strings.TrimSpace(ref) == "" {
+		err = errors.New("未收到生成的声音")
+	}
+	return ref, err
 }

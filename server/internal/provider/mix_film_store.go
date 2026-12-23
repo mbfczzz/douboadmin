@@ -36,7 +36,7 @@ func (p *Mix) recoverFilm(ctx context.Context, j core.Job, row core.Record, e Ex
 		options.Narration = false
 		j.Input.Mix = &options
 	}
-	if len(film.Scenes) < 2 && j.Input.Mix.CutSounds { // nor a 转场音效 with no cut to lay it on
+	if j.Input.Mix.CutSounds && (len(film.Scenes) < 2 || !p.made(ctx, soundID(j, "cut"))) { // nor a 转场音效 with no cut to lay it on, or not made
 		options := *j.Input.Mix
 		options.CutSounds = false
 		j.Input.Mix = &options
@@ -63,4 +63,11 @@ func (p *Mix) saveFilmState(ctx context.Context, j core.Job, row *core.Record, e
 		*row = updated
 	}
 	return err
+}
+
+// made: that audio turn succeeded.
+func (p *Mix) made(ctx context.Context, id string) bool {
+	r, err := p.Store.Get(ctx, "executions", id)
+	var turn Execution
+	return err == nil && json.Unmarshal(r.Data, &turn) == nil && turn.Phase == "succeeded"
 }

@@ -4,7 +4,9 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
+	"doubo/server/internal/relay"
 	"doubo/server/internal/store"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -115,5 +117,37 @@ func TestASoundWaitsForARoundWithTime(t *testing.T) {
 	p := &Mix{Store: store.NewMemory(), Narrate: func(context.Context, core.Job) (string, error) { t.Fatal("sent"); return "", nil }}
 	if _, err := p.makeSounds(ctx, j, &core.Record{}, Execution{}, mixplan.Film{}, ""); !errors.Is(err, ErrPending) {
 		t.Fatal(err)
+	}
+}
+
+// The 配音 and 配乐 already made are not thrown away over a 转场音效.
+func TestAFilmGoesOnWithoutItsCutSound(t *testing.T) {
+	s := store.NewMemory()
+	for id, key := range map[string]string{"tts": "tts-1", "seed": "seed-audio-1.5"} {
+		m := core.Model{ID: id, Key: key, Kind: "audio", Points: 2}
+		if _, err := s.Put(t.Context(), "models", core.Record{ID: id, Data: core.Data(m)}, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j := mixJob(t, s)
+	mix := j.Input.Mix
+	mix.Music, mix.SoundModel, mix.AIMusic, mix.CutSounds = "", "seed", true, true
+	r := &fakeRenderer{}
+	p := &Mix{Store: s, Renderer: r, Media: &fakeMixMedia{}, Narrate: func(ctx context.Context, turn core.Job) (string, error) {
+		if relay.LoggedAs(ctx, turn.ID) != j.ID {
+			t.Error("its calls are not found under the job")
+		}
+		if strings.HasSuffix(turn.ID, "-cut") {
+			return "", errors.New("上游拒绝")
+		}
+		return "asset:bgm", nil
+	}}
+	if _, err := p.Generate(t.Context(), j); err != nil || r.renders != 1 || r.got.CutSound != "" {
+		t.Fatal(err, r.renders)
+	}
+	row, _ := s.Get(t.Context(), "job_billing", j.ID)
+	var bill core.JobBilling
+	if json.Unmarshal(row.Data, &bill) != nil || bill.UsedUnits == nil || *bill.UsedUnits != 200+150 {
+		t.Fatal(string(row.Data)) // 配音, 30 seconds of 配乐 and no 转场音效
 	}
 }

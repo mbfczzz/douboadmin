@@ -12,7 +12,10 @@ import (
 type soundTestRenderer struct {
 	fakeRenderer
 	tracks []string
+	silent bool
 }
+
+func (r *soundTestRenderer) Audible(context.Context, string) bool { return !r.silent }
 
 func (r *soundTestRenderer) EditSound(_ context.Context, _ string, tracks []string, _ string, _ core.JobInput) (float64, error) {
 	r.tracks = tracks
@@ -51,5 +54,19 @@ func TestDialogueResumesWithStableLineIDsAndSavesOnce(t *testing.T) {
 	want := map[string]string{j.ID + "-tts-0": "甲你好", j.ID + "-tts-1": "乙再见"}
 	if !reflect.DeepEqual(requests, want) || media.saved != 1 || r.renders != 1 || len(r.tracks) != 2 || len(r.pieces) > 0 {
 		t.Fatal(requests, media.saved, r)
+	}
+}
+
+// A silent video is refused before anything is sent and paid for.
+func TestASilentVideoIsNotSentToAI(t *testing.T) {
+	for _, track := range []core.SoundTrack{{Action: "translate", Language: "英语"}, {Action: "separate", Stem: "vocal"}} {
+		s := store.NewMemory()
+		j := claimMix(t, s, core.JobInput{Kind: "mix", Model: core.MixModelID, Duration: 20, Assets: []string{"v"}, Prompt: "翻译",
+			Mix: &core.MixInput{Style: "sound", SoundModel: "seed", Sound: &track}})
+		p := &Mix{Store: s, Renderer: &soundTestRenderer{silent: true}, Media: &fakeMixMedia{},
+			Narrate: func(context.Context, core.Job) (string, error) { t.Fatal("sent"); return "", nil }}
+		if _, err := p.Generate(t.Context(), j); err == nil || err.Error() != "原视频没有声音，请换一段有声音的视频" {
+			t.Fatal(track.Action, err)
+		}
 	}
 }

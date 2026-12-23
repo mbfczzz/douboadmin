@@ -65,7 +65,7 @@ func (t Tools) EditSound(ctx context.Context, source string, inputs []string, ou
 	if err = t.run(ctx, args...); err != nil {
 		return 0, err
 	}
-	if action == "separate" && !t.audible(ctx, out) {
+	if action == "separate" && !t.Audible(ctx, out) {
 		if made {
 			return 0, &InputError{Cause: "没有分离出有效声音，请换一段视频"}
 		}
@@ -135,7 +135,8 @@ func centerFilter(vocal bool) string {
 	return "afftfilt=win_size=2048:overlap=0.75:real='" + part("real", "re") + "':imag='" + part("imag", "im") + "'"
 }
 
-func (t Tools) audible(ctx context.Context, path string) bool {
+// Audible: the file has sound, and it is not silence.
+func (t Tools) Audible(ctx context.Context, path string) bool {
 	// At 8 kHz the entire check is under 2 MiB for a minute of stereo.
 	data, err := exec.CommandContext(ctx, t.FFmpeg, "-nostdin", "-v", "error", "-i", path, "-vn", "-ar", "8000", "-f", "s16le", "-").Output()
 	if err != nil {
