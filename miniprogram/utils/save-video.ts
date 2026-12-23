@@ -52,6 +52,18 @@ async function download(url: string, path?: string) {
   return { src: file.filePath || file.tempFilePath, length: length || expected };
 }
 
+function sizeOf(path: string) {
+  const stat = wx.getFileSystemManager().statSync(path);
+  return Array.isArray(stat) ? 0 : stat.size;
+}
+
+// The whole file arrived: as many bytes as the server has.
+function complete(path: string, expected: number) {
+  try {
+    return expected > 0 && sizeOf(path) === expected;
+  } catch { return false; }
+}
+
 export async function saveToAlbum(url: string, image = false, active = () => true, assetId = "") {
   if (!active()) return false;
   if (image) {
@@ -79,16 +91,19 @@ export async function saveToAlbum(url: string, image = false, active = () => tru
       if (android) {
         stage = "size";
         expected = data?.size || length;
-        const stat = wx.getFileSystemManager().statSync(src);
-        actual = Array.isArray(stat) ? 0 : stat.size;
+        actual = sizeOf(src);
         if (!actual || actual !== expected || (length && length !== actual))
           throw new Error("视频下载不完整，请重试");
       }
       stage = "video";
       if (wx.getVideoInfo) {
         const v = await wx.getVideoInfo({ src }).catch(() => null);
-        if (!v || ![v.duration, v.size, v.width, v.height].every(n => n > 0))
-          throw new Error("视频无法读取，请重试");
+        // Some phones cannot read a good video's details here, yet their
+        // album takes it: only a file not known to be whole is refused.
+        if (!v || ![v.duration, v.size, v.width, v.height].every(n => n > 0)) {
+          if (!android && !complete(src, data?.size || length)) throw new Error("视频无法读取，请重试");
+          if (android) log("unreadable", assetId, expected, actual);
+        }
       }
       if (!active()) return false;
       stage = "album";
@@ -99,9 +114,12 @@ export async function saveToAlbum(url: string, image = false, active = () => tru
     } catch (e) {
       if (cancelled(e) || e instanceof AuthCancelledError) return false;
       if (android) log(stage, assetId, expected, actual);
-      if (stage === "album" || attempt) throw e;
+      const message = (e as { errMsg?: string })?.errMsg || (e as Error)?.message || "";
+      // An album that cannot take the staged file may take WeChat's own copy.
+      const refused = stage === "album" && (!path || /auth|permission|den(y|ied)/i.test(message));
+      if (refused || attempt) throw e;
+      if (stage === "album") useTemp = true;
       // A large file may exceed the user directory quota.
-      const message = (e as { errMsg?: string })?.errMsg || "";
       if (path && stage === "download" && /quota|storage|space|limit|exceed|size|enospc/i.test(message))
         useTemp = true;
     } finally {

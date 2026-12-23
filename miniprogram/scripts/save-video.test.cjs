@@ -160,3 +160,35 @@ test("Android refuses unverifiable downloads and does not retry album rejection"
   assert.equal(a.downloads.length, 3);
   assert.equal(a.removed.length, 3);
 });
+
+test("a whole video is saved even when the phone cannot read its details", async () => {
+  for (const info of [async () => { throw Error("getVideoInfo:fail"); }, async () => ({ ...valid, width: 0 })]) {
+    const a = android([1000]);
+    a.wx.getVideoInfo = info;
+    assert.equal(await a.save(), true);
+    assert.deepEqual([a.saved.length, a.downloads.length], [1, 1]);
+    assert.equal(a.logs[0][1], "unreadable");
+  }
+  const b = setup();
+  b.wx.getDeviceInfo = () => ({ platform: "ios" });
+  b.wx.getVideoInfo = async () => { throw Error("getVideoInfo:fail"); };
+  b.wx.getFileSystemManager = () => ({ statSync: () => ({ size: 1000 }) });
+  b.wx.downloadFile = o => ({ onHeadersReceived(fn) {
+    fn({ header: { "Content-Length": "1000" } });
+    o.success({ statusCode: 200, tempFilePath: "tmp.mp4" });
+  } });
+  assert.equal(await b.saveToAlbum("video.mp4"), true);
+  assert.deepEqual(b.saved, ["tmp.mp4"]);
+});
+
+test("an album that fails on the staged file is given WeChat's own copy once", async () => {
+  const a = android([1000, 1000]), tried = [];
+  a.wx.downloadFile = o => o.success({ statusCode: 200, filePath: o.filePath, tempFilePath: "tmp.mp4" });
+  a.wx.saveVideoToPhotosAlbum = async o => {
+    tried.push(o.filePath);
+    if (tried.length === 1) throw { errMsg: "saveVideoToPhotosAlbum:fail invalid file" };
+  };
+  assert.equal(await a.save(), true);
+  assert.equal(tried.length, 2);
+  assert.equal(tried[1], "tmp.mp4");
+});
