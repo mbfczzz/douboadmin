@@ -84,7 +84,7 @@ const subjectSeparators = "，,。；;！？!?\n"
 func keepOriginalPerson(directions, target string) bool {
 	target = leadRole.Replace(strings.Trim(target, "【】 "))
 	for _, part := range splitOutsideQuotes(directions, subjectSeparators) {
-		part = leadRole.Replace(strings.Join(strings.Fields(part), ""))
+		part = leadRole.Replace(Compact(part))
 		if target != "" && target != "主体" {
 			part = strings.ReplaceAll(part, target+"主体", target)
 		}

@@ -2,6 +2,7 @@ package hotvideo
 
 import (
 	"doubo/server/internal/core"
+	"doubo/server/internal/vision"
 	"strings"
 	"testing"
 )
@@ -82,6 +83,75 @@ func TestFullRemakeUsesVideoAudio(t *testing.T) {
 			prompt = RemakePrompt(b, Original{Request: "完整复刻，台词改成“欢迎”"}, 9, limit, len(swaps), swaps)
 			if !strings.Contains(prompt, "欢迎") || containsAny(prompt, core.RemakeOriginalAudio, "把好运打包", "眼镜女生要开心") {
 				t.Fatal(prompt)
+			}
+		}
+	}
+}
+
+// Other music leaves what is said, and another tone the words.
+func TestRemakeKeepsTheRestOfTheSound(t *testing.T) {
+	b := remakeFixture()
+	all := []string{core.RemakeOriginalAudio, "人声和台词沿用原片。", "台词沿用原片。"}
+	for request, want := range map[string]string{
+		"背景换成海边": all[0], "音乐换成轻快的": all[1], "女主说话温柔一点": all[2], "只要背景音乐": "", "女主说：“你好”": "", "不要旁白": "",
+	} {
+		for _, swaps := range [][]Swap{nil, {{Name: "口红", Picture: 1}}, {{Name: "眼镜女生", Picture: 1}}} {
+			prompt := strings.NewReplacer("声音和台词沿用", "1", "人声和台词沿用", "2", "台词沿用", "3").Replace(RemakePrompt(b, Original{Request: request}, 9, 2000, len(swaps), swaps))
+			for i, kept := range all {
+				if (kept == want) != strings.Contains(prompt, string(rune('1'+i))+"原片。") {
+					t.Errorf("%s: want %q\n%s", request, want, prompt)
+				}
+			}
+		}
+	}
+}
+
+// A place never brings back who or what is replaced: their name, or the
+// clothes and hair in it.
+func TestPlacesLeaveOutWhatIsReplaced(t *testing.T) {
+	b := &vision.Breakdown{Subjects: []vision.Subject{{Name: "大衣女生", Kind: "person"}, {Name: "口红", Kind: "product"}}}
+	for _, scene := range []string{"【挂着【米色风衣】的衣帽间】，全景", "白裙女生站在海边，中景", "放着【口红】的梳妆台，特写", "服装店，全景", "大衣女生在走廊，中景", "客厅，近景"} {
+		b.Shots = append(b.Shots, vision.Shot{Scene: scene})
+	}
+	for want, replaced := range map[string][]string{
+		"（服装店、客厅）":          {"大衣女生", "口红"},
+		"（放着口红的梳妆台、服装店、客厅）": {"大衣女生"},
+	} {
+		if got := placesOf(b, replaced...); got != want {
+			t.Errorf("%v: %s, want %s", replaced, got, want)
+		}
+	}
+	if got := placesOf(b); !strings.Contains(got, "挂着米色风衣的衣帽间") { // nobody is replaced
+		t.Error(got)
+	}
+}
+
+// The breakdown calls her "大衣女生", the user "女主": what they keep of her
+// look holds, and what they say of the others stays theirs.
+func TestRemakeRequestFindsItsPerson(t *testing.T) {
+	b := &vision.Breakdown{Shots: []vision.Shot{{Scene: "客厅，中景", Action: "说话"}}}
+	for _, name := range []string{"大衣女生", "眼镜男生", "口罩女生"} {
+		b.Subjects = append(b.Subjects, vision.Subject{Name: name, Kind: "person"})
+	}
+	her, him := Swap{Name: "大衣女生", Picture: 1}, Swap{Name: "眼镜男生", Picture: 2}
+	for _, tc := range []struct {
+		request string
+		swaps   []Swap
+		has     []string
+	}{
+		{"女主的衣服不变", []Swap{her}, []string{"保留原片服装，不得融合原脸。"}},
+		{"女主的衣服不变", []Swap{her, him}, []string{"大衣女生保留原片服装，其余造型按各自人物图"}},
+		{"她的头发不变，男生只换脸", []Swap{her, him}, []string{"大衣女生保留原片发型，眼镜男生保留原片发型、身形、服装，"}},
+		{"口罩女生的衣服不变", []Swap{her}, []string{"、整套穿着和配饰全部换成", "口罩女生的衣服不变"}},
+		{"口罩女生换上西装", []Swap{her, him}, []string{"、整套穿着和配饰全部换成", "口罩女生换上西装"}},
+	} {
+		edit, err := EditPromptFor(b, len(tc.swaps), 2000, tc.swaps, tc.request)
+		ref := RemakePrompt(b, Original{Duration: 3, Request: tc.request}, 3, 2000, len(tc.swaps), tc.swaps)
+		for _, got := range []string{ref, edit} {
+			for _, want := range tc.has {
+				if err != nil || !strings.Contains(got, want) {
+					t.Errorf("%s: no %s\n%s\n%v", tc.request, want, got, err)
+				}
 			}
 		}
 	}

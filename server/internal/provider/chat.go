@@ -57,7 +57,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 			return core.ErrNotFound
 		}
 		memory = projectMemory(ctx, s, j, names)
-		if core.NewMemoryBrief(j.Input, names) {
+		if memory.NewBrief(j.Input, names) {
 			turns = nil
 			session.Summary = ""
 		} else if !memory.Since.IsZero() {
@@ -220,11 +220,11 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	}
 	system += memory.DirectionFor(pinned, j.Input.Prompt, history)
 
-	if picture := core.SingleTurnPicture(j.Input, names); picture != "" {
+	if picture := memory.TurnPicture(j.Input, names); picture != "" {
 		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
 	}
 	editors, editable := turnEdit(j)
-	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"])
+	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"], core.TurnFiles(j.Input, names, materialWords["video"])...)
 	system += "\n回答时区分用户说法和已核实的结果。无法查看成片或调用记录时，不声称看过，不断言失败原因。不保证换脸成功或哪个模式一定更好。模型可用性、费用以当前方案卡为准，不虚构模型、价格或执行状态。"
 	if counts["video"] > 0 && (len(editable) == 0 || len(editors) == 0) {
 		system += "\n本轮未确认有可编辑的原片和模型，不要宣称可以直接编辑、推荐具体编辑模型或断定平台不支持。"

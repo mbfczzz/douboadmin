@@ -13,7 +13,8 @@ import (
 	"testing"
 )
 
-// Both modes use the bound photo directly, even if an old look is cached.
+// Both modes use the bound photo directly, even if an old look is cached. A
+// note the Agent kept on the user's own photo is said too; nothing is looked at.
 func TestRemakePersonUsesPictureWithoutVisionCall(t *testing.T) {
 	a, one, _ := setup(t)
 	ctx := t.Context()
@@ -75,6 +76,19 @@ func TestRemakePersonUsesPictureWithoutVisionCall(t *testing.T) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 		if got := read([]string{"theirs"}, edit); !strings.Contains(got, "女主主体替换为@图片1") {
+			t.Fatal(got)
+		}
+	}
+	for _, id := range []string{"mine", "stranger"} {
+		owner := map[string]string{"mine": "user-a", "stranger": "user-b"}[id]
+		_, _ = a.Store.Put(ctx, "assets", core.Record{ID: id, Owner: owner, Data: core.Data(map[string]any{"key": "uploads/" + id + ".png", "type": "image/png", "size": 1024})}, 0)
+		_, _ = a.Store.Put(ctx, "picture_notes", core.Record{ID: id, Owner: owner, Data: core.Data(map[string]string{"status": "done", "kind": "人物照", "note": "年轻女性，发型：棕色卷发，穿着：米色风衣"})}, 0)
+	}
+	for _, edit := range []bool{true, false} {
+		if got := read([]string{"mine"}, edit); strings.Count(got, "人物图里的样子（棕色卷发，米色风衣）。") != 1 || strings.Contains(got, "灰色蕾丝领大衣") {
+			t.Fatal(got)
+		}
+		if got := read([]string{"stranger"}, edit); strings.Contains(got, "风衣") || !strings.Contains(got, "人物图里的样子。") {
 			t.Fatal(got)
 		}
 	}

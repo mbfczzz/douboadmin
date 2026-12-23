@@ -37,14 +37,6 @@ func (m AgentMemory) empty() bool {
 	return m.Active().JobID == "" && len(m.Files) == 0 && len(m.Rules) == 0 && m.Settings == (MemorySpec{}) && m.Subtitle == 0 && !m.WithoutVideo && !m.WithoutImage && !m.WithoutAudio && m.Analysis == ""
 }
 
-func (m AgentMemory) follows(q string) bool {
-	if m.Active().Kind == "video" && (q == "不移除字幕" || q == "保留字幕") {
-		return true
-	}
-	return !freshBrief(instructions(q)) && (memoryFollow.MatchString(q) || directionRevision.MatchString(q) || wantsNewConcept(q) ||
-		startsWithAny(q, "不要", "禁止", "必须", "只要", "只用", "只使用", "仅用", "只保留", "恢复", "不带", "不用", "不引用", "不使用", "移除", "删除", "取消", "其他不变", "改一下", "缩短", "加长", "更", "加上", "去掉", "按", "再", "还是", "短点", "短一点", "长一点", "长点", "横屏", "竖屏", "选第", "就第", "用第", "清晰度", "就用", "用刚", "上版", "换个", "出一版", "改", "时长", "比例", "分辨率", "把它", "用它", "好的", "可以了", "确定", "照着"))
-}
-
 func (m *AgentMemory) updateRules(q string) {
 	if choice := subtitlePreference(instructions(q)); choice != 0 {
 		m.Subtitle = choice
@@ -55,7 +47,7 @@ func (m *AgentMemory) updateRules(q string) {
 		if !containsAny(line, "保留", "保持", "不改", "不变", "不要", "不得", "不能", "禁止", "必须", "务必", "只允许", "原话", "原声", "不加", "不出现", "不显示") {
 			continue
 		}
-		if subtitlePreference(line) != 0 || storyboardOnly(line) || containsAny(line, "不要生成", "不要出方案", "不用生成", "不要出图", "先不生成", "不要回答") {
+		if subtitlePreference(line) != 0 || m.storyboardOnly(line) || containsAny(line, "不要生成", "不要出方案", "不用生成", "不要出图", "先不生成", "不要回答") {
 			continue
 		}
 		r := shortMemory(line, 160)

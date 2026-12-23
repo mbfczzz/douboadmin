@@ -27,10 +27,10 @@ func TestEditPromptFollowsTheTemplate(t *testing.T) {
 	if err != nil || strings.Contains(short, "【约束】") || !strings.HasPrefix(short, "编辑@视频1。将桌上的白色杯子替换为@图片1") {
 		t.Fatal("no room: the compact form", short, err)
 	}
-	// A person swap is an edit too: template C, the person in 【位置】.
+	// A person swap is an edit too, told by the swap and never by what stays.
 	p := EditInstructions{Source: "@视频1"}
 	p.AddPerson("女主", "图片1")
-	if got, _ := p.Prompt(2000); !strings.HasPrefix(got, "编辑@视频1，") || !strings.Contains(got, "\n【主体】将@视频1中的女主主体替换为@图片1中的人物。") || !strings.Contains(got, "\n【位置】全片中每次出镜的女主。\n【修改】") {
+	if got, _ := p.Prompt(2000); !strings.HasPrefix(got, "编辑@视频1，主体替换。\n【主体】将@视频1中的女主主体替换为@图片1中的人物。") || !strings.Contains(got, "\n【修改】脸型") || strings.Contains(got, "其余") || strings.Contains(got, "照原片") {
 		t.Fatal(got)
 	}
 }

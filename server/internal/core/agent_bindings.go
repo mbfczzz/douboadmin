@@ -29,7 +29,9 @@ func canonicalFiles(text string) string {
 var (
 	namedCommand = regexp.MustCompile(`(?:用|参考|采用|沿用|编辑|保留|剪辑|换成|换为|改为|引用|复刻|按照|根据)$`)
 	// “分别用” introduces an ordered list, while “别用” excludes a file.
-	omitNamed  = regexp.MustCompile(`(?:(?:不|(?:^|[^分])别|无需|不要|不用)(?:再)?(?:用|采用|使用|参考|保留|带|引用|加)?|去掉|移除|删除|取消)$`)
+	omitNamed = regexp.MustCompile(`(?:(?:不|(?:^|[^分])别|无需|不要|不用)(?:再)?(?:用|采用|使用|参考|保留|带|引用|加|(?:替?换|改)[成为])?|去掉|移除|删除|取消)$`)
+	// orElse proposes a file ("要不用图片2").
+	orElse     = regexp.MustCompile(`(?:^|[^只主需重])要不(?:然|就|还是)*(?:采?用|使用|参考|(?:替?换|改)[成为])$`)
 	imageUse   = regexp.MustCompile(`(?:^|请|帮我|[，。；,：\s])(?:用|参考|使用|根据|按照|沿用)(?:我上传的|上传的)?(?:这张图|这张照片|这只猫|这张人像|这张脸|这张相片|这张参考图|这张商品图)`)
 	joinedFile = regexp.MustCompile(`^(?:和|与|及|以及|、|\+|配|或|或者)$`)
 )
@@ -50,7 +52,7 @@ func sourceRequests(q string) []sourceRequest {
 	}
 	var refs []sourceRequest
 	for _, part := range memoryClause.Split(q, -1) {
-		part = strings.Join(strings.Fields(part), "")
+		part = Compact(part)
 		var last, group int
 		var omit, required bool
 		for _, ix := range explicitFile.FindAllStringSubmatchIndex(part, -1) {
@@ -59,7 +61,7 @@ func sourceRequests(q string) []sourceRequest {
 			before, after := part[:ix[0]], part[ix[1]:]
 			if last == 0 || !joinedFile.MatchString(part[last:ix[0]]) {
 				group = len(refs)
-				omit = omitNamed.MatchString(before)
+				omit = omitNamed.MatchString(before) && !orElse.MatchString(before)
 				required = namedCommand.MatchString(before)
 			}
 			last = ix[1]
@@ -77,7 +79,38 @@ func sourceRequests(q string) []sourceRequest {
 			refs = append(refs, sourceRequest{name, kind, excluded, needed})
 		}
 	}
+	for i, ref := range refs { // "女主不用图片2，男主用图片2"
+		used := slices.ContainsFunc(refs, func(r sourceRequest) bool { return r.name == ref.name && !r.exclude })
+		refs[i].exclude = ref.exclude && !(used && ref.kind == "图片")
+	}
 	return refs
+}
+
+// pictureChoice is the pictures a request leaves out ("不要图片2了"), or the only
+// ones it uses ("只用图片1").
+type pictureChoice struct{ off, only []string }
+
+var onlyPictures = regexp.MustCompile(`^(?:请|这次|本次|现在|改[成为]|就|还是|我?要)*(?:只|仅|光)(?:使用|用|要|参考|保留|留)@图片[0-9]+(?:(?:和|与|跟|及|、)@图片[0-9]+)*(?:就?[行好]|就?可以|即可|[了吧啊])*$`)
+
+func choosesPictures(request string) (c pictureChoice) {
+	var used []string
+	request = currentAssignments(request)
+	for _, ref := range sourceRequests(request) {
+		if ref.kind == "图片" && ref.exclude {
+			c.off = append(c.off, ref.name)
+		} else if ref.kind == "图片" {
+			used = append(used, ref.name)
+		}
+	}
+	if slices.ContainsFunc(clauses(request), func(line string) bool { return onlyPictures.MatchString(Compact(line)) }) {
+		c.only = used
+	}
+	return c
+}
+
+func (c pictureChoice) leavesOut(picture string) bool {
+	picture = strings.TrimPrefix(picture, "@")
+	return slices.Contains(c.off, picture) || len(c.only) > 0 && !slices.Contains(c.only, picture)
 }
 
 func requestedVideos(question string) []string {

@@ -25,8 +25,8 @@ func (m AgentMemory) FaceRetryTip(text string, editors, videos []string, count i
 	if len(editors) == 0 || len(videos) == 0 {
 		return ""
 	}
-	q := strings.Join(strings.Fields(instructions(text)), "")
-	if storyboardOnly(q) || declinedEdit.MatchString(q) ||
+	q := Compact(instructions(text))
+	if m.storyboardOnly(q) || declinedEdit.MatchString(q) ||
 		containsAny(q, "如果", "假如", "假设", "不是换脸失败", "不要参考模式", "不用参考模式", "别推荐", "不要编辑", "不用编辑", "不想编辑", "不编辑", "别用编辑", "不要用编辑", "不要推荐", "只用参考", "只要参考", "继续用参考") ||
 		containsAny(q, "只要原因", "只说原因", "只分析", "只诊断", "只优化", "只要提示词", "写提示词", "优化提示词", "写文案", "写台词", "生成图片", "海报") {
 		return ""

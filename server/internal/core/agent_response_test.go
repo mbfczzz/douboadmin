@@ -30,6 +30,22 @@ func TestAdaptiveDelivery(t *testing.T) {
 		{"adfilm", "不要生成视频，改做一张主图", false},
 		{"adfilm", "为什么只换衣服没换脸，先别改", true},
 		{"poster", "帮我写一句海报标题", true},
+		// a film that keeps or changes its words is no request for words
+		{"remake", "把女主换成@图片1，只需要换人，台词不变", false},
+		{"remake", "只要换人，结尾不变", false},
+		{"remake", "给我把女主换成@图片1，台词改成“你好”", false},
+		{"remake", "只需要把台词改成“你好”", false},
+		{"remake", "只要改开头，其他不变", false},
+		{"remake", "把女主换成@图片1，字幕不要做，背景换成海边", false},
+		{"remake", "把女主换成@图片1，给我加一段开场白“大家好”", false},
+		{"remake", "把女主换成@图片1，给我改一下台词", false},
+		{"remake", "视频里的人换成了@图片1，只给我改过的文案", true},
+		{"remake", "视频里的人换成了@图片1，给我改写后的文案", true},
+		{"remake", "把女主换成@图片1，给我写一段新的台词", true},
+		{"remake", "把女主换成@图片1，写字楼当背景，结尾淡出", false},
+		{"remake", "把女主换成@图片1，先别做", true},
+		{"copy", "先给我三个，标题要短一点", true},
+		{"copy", "给我把文案改成三个版本", true},
 	} {
 		if got := AgentTextOnly(AgentSkillQuestion([]string{tc.id}, tc.q)); got != tc.words {
 			t.Errorf("%s %q expected text=%t", tc.id, tc.q, tc.words)

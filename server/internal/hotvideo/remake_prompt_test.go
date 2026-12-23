@@ -37,7 +37,7 @@ func TestShortPersonTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, text := range []string{got, edit} {
-		for _, want := range []string{"女主主体替换为@图片1中的人物", "男主角、眼镜女生保持原样", "【素材分工】", "唯一身份来源", "被替换角色不能出现原脸", "服装款式、颜色及配饰", core.PersonTimeline} {
+		for _, want := range []string{"女主主体替换为@图片1中的人物", "男主角、眼镜女生保持原样", "【素材分工】", "唯一身份来源", "被替换角色不能出现原脸", "整套穿着和配饰", core.PersonTimeline} {
 			if strings.Count(text, want) != 1 {
 				t.Fatal(want, text)
 			}
@@ -46,8 +46,27 @@ func TestShortPersonTemplate(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
-	if !strings.HasPrefix(got, "参考@视频1的镜头顺序") || !strings.Contains(got, "【动作】") || !strings.HasPrefix(edit, "编辑@视频1，") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") {
+	// The remake is made anew, so it is told the places; the edit has them.
+	if !strings.HasPrefix(got, "参考@视频1的场景、镜头顺序") || !strings.Contains(got, "场景（投影幕布前、夜晚户外、餐厅）、道具") || !strings.HasPrefix(edit, "编辑@视频1，主体替换。") || strings.Contains(edit, "餐厅") {
 		t.Fatal(got, edit)
+	}
+	// A new background, or a place told by the one replaced, names none.
+	if got = RemakePrompt(b, Original{Request: "背景换成海边"}, 9, 2000, 1, swaps); strings.Contains(got, "餐厅") || strings.Contains(got, "的场景、") || !strings.Contains(got, "【修改】背景换成海边。") {
+		t.Fatal(got)
+	}
+	for scene, want := range map[string]string{
+		"【女主】家的餐厅":      "投影幕布前、夜晚户外",
+		"穿米色大衣的年轻女子在街边": "投影幕布前、夜晚户外", // the original's clothes are never said again
+		"客厅沙发旁，灯光温暖":    "投影幕布前、夜晚户外、客厅沙发旁",
+	} {
+		b.Shots[2].Scene = scene
+		if got = RemakePrompt(b, Original{}, 9, 2000, 1, swaps); !strings.Contains(got, "场景（"+want+"）、道具") {
+			t.Fatal(scene, got)
+		}
+	}
+	b.Shots[2].Scene = "穿米色大衣的年轻女子在街边" // nobody replaced: as before
+	if got = placesOf(b); !strings.HasSuffix(got, "、穿米色大衣的年轻女子在街边）") {
+		t.Fatal(got)
 	}
 }
 
@@ -207,7 +226,7 @@ func TestMultiPersonSwapKeepsOnlyBindings(t *testing.T) {
 			t.Fatal(want, got)
 		}
 	}
-	if strings.Contains(got, "分镜") || strings.Contains(got, "餐厅") {
+	if strings.Contains(got, "分镜") || strings.Contains(got, "拿起") || strings.Contains(got, "特写") {
 		t.Fatal(got)
 	}
 }

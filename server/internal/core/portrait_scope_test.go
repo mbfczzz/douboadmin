@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -35,8 +36,9 @@ func TestPortraitScopeChecksBothEntryPointsAndAppendedNotes(t *testing.T) {
 				t.Error("accepted conflicting appended note", q)
 			}
 		}
-		if got := PrepareAgentVideoPlan(card, q+editMark, have); planFence.MatchString(got) {
-			t.Error("agent accepted extra role", q)
+		// The Agent leaves out whom the plan puts in too many.
+		if got := PrepareAgentVideoPlan(card, q+editMark, have); !strings.Contains(got, "将@视频1中的女主主体替换为@图片1") || strings.Contains(got, "@图片2") {
+			t.Error("agent accepted extra role", q, got)
 		}
 		if got := PrepareAgentVideoPlan(portraitCard("", woman), q+editMark, have); !planFence.MatchString(got) {
 			t.Error("allowed actor rejected", q, got)
@@ -115,13 +117,15 @@ func TestPortraitTimingRevisionComparesStructuredCast(t *testing.T) {
 		restore := func(card string) string {
 			return m.RestorePlan(card, JobInput{Kind: "chat", Prompt: q}, q)
 		}
-		for _, bad := range []string{portraitCard("", woman), portraitCard("", faceReference{"女主", "@图片1"}, faceReference{"男主", "@图片2"})} {
-			if got := restore(bad); planFence.MatchString(got) {
-				t.Error(got)
-			}
+		if got := restore(portraitCard("", faceReference{"女主", "@图片1"}, faceReference{"男主", "@图片2"})); planFence.MatchString(got) {
+			t.Error(got)
 		}
-		if got := restore(portraitCard("", man, woman)); !planFence.MatchString(got) {
-			t.Error("row order changed", got)
+		for _, card := range []string{portraitCard("", man, woman), portraitCard("", woman)} { // another order, or one forgotten
+			var plan struct{ FaceReplacement faceReplacement }
+			block := planFence.FindStringSubmatch(restore(card))
+			if block == nil || json.Unmarshal([]byte(block[2]), &plan) != nil || !samePortraitCast(plan.FaceReplacement.Faces, []faceReference{woman, man}) {
+				t.Error(card, block)
+			}
 		}
 		q = "改成8秒，只换女主"
 		if got := restore(portraitCard("", woman)); !planFence.MatchString(got) {

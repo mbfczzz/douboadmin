@@ -89,8 +89,7 @@ func pictureRefs(text string) []string {
 func conflictingPicture(prompt, name, want string) bool {
 	role := regexp.QuoteMeta(name)
 	assign := regexp.MustCompile(role + `】?(?:主体)?(?:的)?(?:脸部|人脸|面部|五官|脸)?(?:也)?(?:替换为|替换成|换成|换为|改为|改成|使用|采用|用|以|参考|[:：→])@?(图片[0-9]+)`)
-	compact := strings.Join(strings.Fields(prompt), "")
-	for _, m := range assign.FindAllStringSubmatch(compact, -1) {
+	for _, m := range assign.FindAllStringSubmatch(Compact(prompt), -1) {
 		if m[1] != want {
 			return true
 		}

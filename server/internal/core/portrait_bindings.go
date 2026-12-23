@@ -15,7 +15,7 @@ type PortraitOwners struct {
 }
 
 func (owners *PortraitOwners) Bind(role, photo string) error {
-	name := portraitRole(strings.Trim(strings.Join(strings.Fields(role), ""), "【】"))
+	name := portraitRole(strings.Trim(Compact(role), "【】"))
 	if groupPortrait.MatchString(name) {
 		return fmt.Errorf("「%s」包含多个人物，请拆分角色并分别选择不同的人物图", role)
 	}
@@ -120,7 +120,7 @@ func checkPortraitFiles(faces []faceReference, pictures []string) error {
 // The same assignment checks apply whether the app sent directions with
 // the swaps or appended them to the rendered prompt.
 func checkRemakePortraits(note string, faces []faceReference) error {
-	directions := scopeDirections(note)
+	directions := scopeDirections(bothToo(note))
 	for _, face := range faces {
 		if err := checkPortraitScope(directions, face.Role, len(faces)); err != nil {
 			return err
@@ -135,12 +135,16 @@ func checkRemakePortraits(note string, faces []faceReference) error {
 // At quote and submission only the rendered text and ordered files remain.
 // Older clients append the request after the server generated the template.
 func CheckReplacementPhotos(prompt string, pictures []string) error {
+	prompt, alias := hideIn(prompt)
 	base, note, _ := strings.Cut(prompt, remakeNoteMarker)
 	faces := renderedPortraits(base)
 	if len(faces) > 0 && note != "" {
 		if err := checkRemakePortraits(note, faces); err != nil {
-			return err
+			return alias.named(err)
 		}
 	}
-	return checkPortraitFiles(faces, pictures)
+	if err := checkPortraitFiles(faces, pictures); err != nil {
+		return alias.named(err)
+	}
+	return nil
 }

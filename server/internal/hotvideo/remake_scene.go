@@ -87,7 +87,7 @@ func (s scene) head(req core.EditInstructions) string {
 	var setting, look, other []string
 	for _, n := range changes {
 		switch {
-		case containsAny(n, "背景", "场景", "环境", "地点", "室内", "室外"):
+		case core.SceneNote(n):
 			setting = append(setting, n)
 		case containsAny(n, "色调", "风格", "滤镜", "黑白", "画风", "光线", "质感", "胶片", "复古"):
 			look = append(look, n)
@@ -95,10 +95,7 @@ func (s scene) head(req core.EditInstructions) string {
 			other = append(other, n)
 		}
 	}
-	rules := s.rules + core.SteadyFrame
-	if len(sound) == 0 {
-		rules += core.RemakeOriginalAudio
-	}
+	rules := s.rules + core.SteadyFrame + req.SoundKept()
 	rows := []string{s.source, "【约束】" + rules + listed(kept, "，") + core.RemakeCleanFrame}
 	if change := s.change + listed(other, "；"); change != "" {
 		rows = append(rows, "【修改】"+change)

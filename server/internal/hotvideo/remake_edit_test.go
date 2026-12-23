@@ -82,12 +82,12 @@ func TestEditPromptPreservesAssignmentsWithoutRetellingShots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"编辑@视频1", "主角主体替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3", "保留原片的镜头顺序"} {
+	for _, want := range []string{"编辑@视频1", "主角主体替换为@图片2中的人物", "将连衣裙替换为@图片3中的商品", "将水杯替换为@图片1中的商品", "衣着以@图片3"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
 	}
-	for _, word := range []string{"衣着以@图片1", "分镜", "背景是卧室", "原片台词", "生成一条"} {
+	for _, word := range []string{"衣着以@图片1", "分镜", "背景是卧室", "原片台词", "生成一条", "照原片"} {
 		if strings.Contains(text, word) {
 			t.Fatal(word, text)
 		}

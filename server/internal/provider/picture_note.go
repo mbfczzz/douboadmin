@@ -20,11 +20,12 @@ import (
 // what each one is, as a video's note does.
 
 const (
-	pictureAsk = "这张图片是用户上传的创作素材。只输出一行：先写类别（人物照、商品图、场景图、其他，四选一，按画面主体），再写全角冒号和不超过 30 字的主要内容：人物写性别、年龄段和穿着，商品写品类、颜色和包装；画面里手持或摆放的商品也写上。不写其他内容。"
+	pictureAsk = "这张图片是用户上传的创作素材。只输出一行：先写类别（人物照、商品图、场景图、其他，四选一，按画面主体），再写全角冒号和不超过 35 字的主要内容：人物写成「性别年龄段，手持或旁边的商品，发型：长短和颜色，穿着：衣服款式和颜色」，没有或看不清的项不写，多人合照只写人数；商品写品类、颜色和包装；画面里摆放的商品也写上。不写其他内容。"
 	// pictureNotesMax bounds what the notes add to the system prompt (held
 	// for in billing.ChatSystemChars).
 	pictureNotesMax  = 700
-	pictureNoteRunes = 40
+	pictureNoteRunes = 40               // of each there
+	pictureKeptRunes = 60               // of each kept: a person's clothes come last
 	picturesLooked   = 12               // looked at in one turn, at most
 	pictureLookWait  = 20 * time.Second // the turn waits no longer for them
 )
@@ -186,10 +187,7 @@ func readPicture(answer string) pictureNote {
 		kind = "其他"
 	}
 	note = strings.Trim(strings.TrimSpace(note), "。.\"“”")
-	if r := []rune(note); len(r) > pictureNoteRunes {
-		note = string(r[:pictureNoteRunes])
-	}
-	n := pictureNote{Status: "done", Kind: kind, Note: note}
+	n := pictureNote{Status: "done", Kind: kind, Note: clipRunes(note, pictureKeptRunes)}
 	if note == "" {
 		n.Status = "failed"
 	}
@@ -214,7 +212,7 @@ func renderPictureNotes(seen map[string]pictureNote) string {
 	rule := "。图片按实际内容使用：人物照只作人物的长相、发型和穿着，商品图只作商品外观，场景图只作场景；用户要的用途和图片内容不符或没说清时先问用户，不要把人物照当商品，也不要把商品图当人物。"
 	var list []string
 	for _, name := range names {
-		item := name + "：" + seen[name].Kind + "（" + seen[name].Note + "）"
+		item := name + "：" + seen[name].Kind + "（" + clipRunes(seen[name].Note, pictureNoteRunes) + "）"
 		if len([]rune(head+strings.Join(append(list, item), "；")+rule)) > pictureNotesMax {
 			break
 		}

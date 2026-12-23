@@ -24,17 +24,15 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 			at += i + 1
 		}
 	}
-	if !strings.HasPrefix(ref, "参考@视频1的镜头顺序、运镜、构图与节奏复刻成片，不参考其中被替换人物的长相和服装。") {
-		t.Fatal(ref)
+	if !strings.HasPrefix(ref, "参考@视频1的场景、镜头顺序、运镜、构图与节奏复刻成片，不参考其中被替换人物的长相和服装。") || !strings.HasPrefix(edit, "编辑@视频1，主体替换。") {
+		t.Fatal(ref, edit)
 	}
-	order(ref, "【约束】", "【动作】", "【声音】静音。", "【重申】女主"+PersonTimeline)
-	if !strings.HasPrefix(edit, "编辑@视频1，保留原片的") {
-		t.Fatal(edit)
-	}
-	order(edit, "【约束】", "【位置】全片中每次出镜的女主。", "【修改】", "【声音】静音。", "【重申】")
+	// The swap and all it changes first; only a remake is told what stays.
+	order(ref, "【主体】", "【约束】脸型", "【素材分工】", "【动作】", "【声音】静音。", "【重申】女主"+PersonTimeline)
+	order(edit, "【主体】", "【修改】脸型", "【素材分工】", "【约束】", "【声音】静音。", "【重申】女主"+PersonTimeline)
 	for _, text := range []string{ref, edit} {
 		// Hair kept: the picture decides the face and figure, not the hair.
-		if !strings.Contains(text, "身形、服装款式、颜色及配饰以对应图中可见细节为准") || strings.Contains(text, "发型、身形") || !strings.Contains(text, "保留原片发型") || !strings.Contains(text, "男顾客保持原样") ||
+		if !strings.Contains(text, photoFace+"、身形、整套穿着和配饰全部换成人物图里的样子。") || !strings.Contains(text, "保留原片发型") || !strings.Contains(text, "男顾客保持原样") ||
 			strings.Contains(text, "@视频1中的原人物") || strings.Contains(text, "保留原声") || strings.Contains(text, "字幕") {
 			t.Fatal(text)
 		}
@@ -45,7 +43,7 @@ func TestPersonSwapFollowsTheTemplates(t *testing.T) {
 	f.Request("只换脸")
 	ref, _ = f.PersonPrompt(true, 0)
 	edit, _ = f.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中被替换人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") ||
+	if !strings.Contains(ref, "不参考其中被替换人物的长相。") || strings.Contains(ref+edit, "体型") || !strings.Contains(edit, photoFace+"全部换成人物图里的样子。") ||
 		!strings.Contains(edit, "将@视频1中的女主主体替换为@图片2中的人物") || !strings.Contains(ref, "保留原片服装") || strings.Contains(ref, "【声音】") {
 		t.Fatal(ref, edit)
 	}
@@ -114,9 +112,9 @@ func TestSubjectPriorityRecognizesOldAndNewPlans(t *testing.T) {
 			t.Fatal(prompt)
 		}
 	}
-	for _, row := range []string{legacyEditRest + "男主保持原样。" + legacyEditBlend, editRest + "男主保持原样。" + editBlend} {
-		if kept := draftKept(row); len(kept) != 1 || kept[0] != "男主保持原样" {
-			t.Fatal(kept)
+	for _, around := range keptBetween {
+		if kept := draftKept(around[0] + "男主保持原样。" + around[1]); len(kept) != 1 || kept[0] != "男主保持原样" {
+			t.Fatal(around, kept)
 		}
 	}
 }

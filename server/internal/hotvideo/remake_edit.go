@@ -32,11 +32,15 @@ func EditPromptFor(b *vision.Breakdown, images, limit int, swaps []Swap, request
 // so), then the user's request.
 func swapInstructions(b *vision.Breakdown, images int, unique []Swap, request string) (core.EditInstructions, error) {
 	e := core.EditInstructions{Source: "视频1"}
+	var replaced []string
 	for _, s := range unique {
 		change := "将" + s.Name + "替换为" + pictureOf(b, s)
+		replaced = append(replaced, s.Name)
 		switch kindOf(b, s.Name) {
 		case "person":
-			e.AddPerson(s.Name, fmt.Sprintf("图片%d", s.Picture))
+			photo := fmt.Sprintf("图片%d", s.Picture)
+			e.AddPerson(s.Name, photo)
+			e.SetLook(photo, s.Look)
 			continue
 		case "product":
 			e.Product = true
@@ -44,6 +48,7 @@ func swapInstructions(b *vision.Breakdown, images int, unique []Swap, request st
 		e.Changes = append(e.Changes, change)
 	}
 	e.Wardrobe = strings.Join(wardrobeRefs(b, unique), "、")
+	e.Places = placesOf(b, replaced...)
 	if len(unique) == 0 {
 		for i := 1; i <= images; i++ {
 			e.Changes = append(e.Changes, fmt.Sprintf("用@图片%d替换原片中对应的主体", i))

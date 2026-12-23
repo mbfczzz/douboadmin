@@ -11,7 +11,10 @@ import (
 var (
 	aspectChoice   = regexp.MustCompile(`9:16|16:9|1:1|3:4|4:3|21:9|横屏|竖屏|横版|竖版`)
 	flexibleLength = regexp.MustCompile(`(?:时长|长度|秒数|片长)(?:就|由|交给|让|都|还是|你来|你|自己|重新|灵活|自行|帮我|按内容|看情况)*(?:定|决定|选|安排|调整|不限|随意|自动|看着办|自由发挥|按需|看内容)|(?:整条|整体|视频|成片|片子|时长|再|^)(?:再|稍微|更)?(?:短一点|短点|长点|长一点|缩短|加长|延长)`)
-	rejectSetting  = regexp.MustCompile(`(?:不要|不想|不用|别|不再|不做|取消|放弃|去掉)(?:再|用|做|设为|做成|改成|设置为|选|拍成|原来的|之前的|这个|这次|按)*$`)
+	// exactCopy is "1:1" for a true copy, which is no frame ("1:1复刻", "动作跟
+	// 原片1:1").
+	exactCopy     = regexp.MustCompile(`1:1(?:[的地来去]|直接|完整|完全|高度|精准|全部)*(?:还原|复刻|复制|复原|重现|照[搬抄着做拍]|模仿|仿|翻拍|同款|一样|一致|跟拍)|(?:原[片视]频?|动作|表情|镜头|运镜|场景|完全|严格|高度)[^` + clauseEnd + `]{0,3}1:1[来做拍]?$`)
+	rejectSetting = regexp.MustCompile(`(?:不要|不想|不用|别|不再|不做|取消|放弃|去掉)(?:再|用|做|设为|做成|改成|设置为|选|拍成|原来的|之前的|这个|这次|按)*$`)
 )
 
 // Numbers inside dialogue, titles and captions describe the content.
@@ -56,6 +59,7 @@ func (s *MemorySpec) adjust(q string) {
 				s.Duration = n
 			}
 		}
+		part = exactCopy.ReplaceAllString(part, "")
 		for _, ix := range aspectChoice.FindAllStringIndex(part, -1) {
 			if strings.Contains(part[ix[0]:ix[1]], ":") && (digitAt(part, ix[0]-1) || digitAt(part, ix[1])) {
 				continue
@@ -89,4 +93,17 @@ func (s *MemorySpec) adjust(q string) {
 			}
 		}
 	}
+}
+
+var (
+	aSetting = regexp.MustCompile(`(?i)[0-9一二两三四五六七八九十半]+(?:秒钟?|s$|分钟)|` + aspectChoice.String() + `|[0-9]{3,4}p|[124]k|(?:时长|长度|片长|视频|成片|片子|整[条体]|^)[再稍微更]*(?:[长短]一?点|缩短|加长|延长)|(?:时长|长度|片长)[再稍微更]*(?:缩短|加长|延长)`)
+	settles  = regexp.MustCompile(`时长|长度|片长|秒数|比例|画幅|尺寸|清晰度|分辨率|画质|高清|超清|画面|视频|成片|片子|整[条体]|全片|[改换调变设做弄剪压缩延加控拍生][成为到在至短长制]*|[不别][要用]?|左右|以内|就?[行好]|可以|还是|稍微|一?[个条段版]|[把将给帮我的请要用是就也都再还吧了一点些先按出到至成为]`)
+)
+
+// setsOnly is a direction that only sets what the card has fields for ("改成10
+// 秒", "竖屏"). In a prompt it would contradict the next one, and an edit, which
+// goes by the original's length and frame.
+func setsOnly(line string) bool {
+	line = strings.ToLower(strings.ReplaceAll(Compact(line), "：", ":"))
+	return aSetting.MatchString(line) && settles.ReplaceAllString(aSetting.ReplaceAllString(line, ""), "") == ""
 }

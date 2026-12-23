@@ -22,9 +22,16 @@ type EditInstructions struct {
 	Product                        bool
 	Wardrobe                       string
 	KeepHair, KeepOutfit, KeepBody bool
-	Notes                          []string // further directions, as the user gave them
-	Dialogue                       string   // the confirmed lines, quoted
-	NoCaptions                     bool     // the caption-removal line, last (clients toggle it there)
+	Notes                          []string          // further directions, as the user gave them
+	Dialogue                       string            // the confirmed lines, quoted
+	NoCaptions                     bool              // the caption-removal line, last (clients toggle it there)
+	Places                         string            // the original's places, "（餐厅、客厅）", when a breakdown names them
+	looks                          map[string]string // by photo, see SetLook
+	others                         []string          // names by look for people not replaced, see strangers
+	speakers                       []string          // names no list has, see speakers.go
+	several                        bool              // pictures in the message: "照片里的包" may be in any
+	alias                          castAlias
+	alone                          bool // nobody else is in the breakdown
 }
 
 // extra is the further directions in the compact forms.

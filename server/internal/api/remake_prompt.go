@@ -68,7 +68,7 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(v.Pictures) == v.Images {
 		owners := core.PortraitOwners{}
-		for _, swap := range v.Swaps {
+		for i, swap := range v.Swaps {
 			id := v.Pictures[swap.Picture-1]
 			kind := hotvideo.SubjectKind(breakdown, swap.Name)
 			if kind == "person" && len(v.Swaps) > 1 && id != "" {
@@ -84,6 +84,9 @@ func (a *Server) remakeBrief(w http.ResponseWriter, r *http.Request) {
 			if issue := provider.CachedSwapIssue(r.Context(), a.Store, j.UserID, id, swap.Picture, kind, swap.Name, note); issue != "" {
 				fail(w, 400, issue)
 				return
+			}
+			if kind == "person" {
+				v.Swaps[i].Look = provider.CachedPersonLook(r.Context(), a.Store, j.UserID, id)
 			}
 		}
 	}

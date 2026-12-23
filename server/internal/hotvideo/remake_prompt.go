@@ -15,7 +15,8 @@ import (
 // pacing and camera work: a description that still describes the original
 // people next to their full video makes the model copy them.
 
-// Look is optional server-side context for product-only remakes.
+// Look is optional server-side context: a product's description, or the
+// note kept on a person's photo (core.EditInstructions.SetLook).
 type Swap struct {
 	Name    string `json:"name"`
 	Picture int    `json:"picture"`
@@ -67,8 +68,8 @@ func scenePrompt(b *vision.Breakdown, o Original, seconds, limit, images int, sw
 	lock := images > 0 || len(swaps) > 0
 	compact := func() string {
 		head := strings.TrimSuffix(compactSwapHead(b, seconds, swaps), "\n分镜：")
-		if _, sound, _ := req.SortedNotes(); len(sound) == 0 {
-			head += core.RemakeOriginalAudio
+		if kept := req.SoundKept(); kept == core.RemakeOriginalAudio {
+			head += kept
 		}
 		if notes := req.Notes; len(notes) > 0 {
 			head += "补充要求：" + strings.Join(notes, "；") + "。"

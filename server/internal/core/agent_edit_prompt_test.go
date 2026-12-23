@@ -21,13 +21,13 @@ func TestAgentIdentityTimeline(t *testing.T) {
 			t.Fatal(got)
 		}
 		edit := result.EditPrompt
-		for _, s := range []string{GroupTimeline, "@图片18", "@图片19", "背景改为海边", "编辑@视频9", "不得串脸", "【位置】全片中"} {
+		for _, s := range []string{GroupTimeline, "@图片18", "@图片19", "背景改为海边", "编辑@视频9，主体替换。", "不得串脸", "全部换成各自人物图里的样子"} {
 			if strings.Count(edit, s) != 1 {
 				t.Fatal(s, edit)
 			}
 		}
-		// Each role: once in 【位置】, once bound in the priority line.
-		if strings.Count(edit, "卷发女生") != 2 || strings.Count(edit, "男生") != 2 {
+		// Each role is named once, where it is bound to its photo.
+		if strings.Count(edit, "卷发女生") != 1 || strings.Count(edit, "男生") != 1 {
 			t.Fatal(edit)
 		}
 		if containsAny(edit, "错误绑定", "0–7秒", "【人脸参考】", "两人走开") || strings.Contains(edit, "保留原片发型") != only || strings.Contains(edit, "字幕") != only {
@@ -81,8 +81,8 @@ func TestAgentOutfitAcrossModes(t *testing.T) {
 			t.Fatal(q, got)
 		}
 		keep := containsAny(q, "只换脸", "保留原片服装")
-		for _, text := range []string{result.Prompt, result.EditPrompt} {
-			if strings.Count(text, PersonTimeline) != 1 || !strings.Contains(text, ShotOrder) || strings.Contains(text, "保留原片服装") != keep || strings.Contains(text, "不能穿原片服装") == keep || strings.Contains(text, "只替换面部") || !strings.Contains(text, "将@视频1中的女主主体替换为@图片1中的人物") || strings.Contains(text, "保留原片身形") != strings.Contains(q, "只换脸") {
+		for i, text := range []string{result.Prompt, result.EditPrompt} { // only a remake is told the original's order
+			if strings.Count(text, PersonTimeline) != 1 || strings.Contains(text, ShotOrder) != (i == 0) || strings.Contains(text, "保留原片服装") != keep || strings.Contains(text, "不能穿原片服装") == keep || strings.Contains(text, "只替换面部") || !strings.Contains(text, "将@视频1中的女主主体替换为@图片1中的人物") || strings.Contains(text, "保留原片身形") != strings.Contains(q, "只换脸") {
 				t.Fatal(q, text)
 			}
 		}

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/store"
 	"doubo/server/internal/vision"
 	"encoding/json"
 	"io"
@@ -77,6 +78,23 @@ func TestProjectPicturesAreSeenOnceAndTold(t *testing.T) {
 	}
 }
 
+// A talkative note keeps the product in hand and the clothes, while the Agent
+// is told no more of it than before.
+const longPerson = "人物照：二十多岁年轻女性，手持玻璃罐香薰蜡烛，发型：黑色中长发半扎，穿着：米白色高领针织毛衣外搭深棕色羊毛大衣"
+
+func TestALongNoteKeepsTheProductInHand(t *testing.T) {
+	n := readPicture(longPerson)
+	if told := renderPictureNotes(map[string]pictureNote{"图片1": n}); !strings.HasSuffix(n.Note, "羊毛大衣") || !strings.Contains(told, "香薰蜡烛") || strings.Contains(told, "羊毛大衣") {
+		t.Fatal(n.Note, told)
+	}
+	if long := readPicture(longPerson + strings.Repeat("鞋", 20)).Note; len([]rune(long)) != pictureKeptRunes+1 || !strings.HasSuffix(long, "鞋…") {
+		t.Fatal(long)
+	}
+	if at := strings.Index(pictureAsk, "手持"); at < 0 || at > strings.Index(pictureAsk, "发型：") {
+		t.Fatal("the product goes before the clothes, which may be cut", pictureAsk)
+	}
+}
+
 // A person photo is not a product's look, nor a product picture a person:
 // the plan becomes a question, unless the user said so this turn.
 func TestPlansUsePicturesForWhatTheyAre(t *testing.T) {
@@ -132,5 +150,34 @@ func TestRepliesAreCheckedAgainstWhatPicturesAre(t *testing.T) {
 	j.Input.Prompt = "参考@视频1做一条香薰蜡烛广告，@图片1 就是这款蜡烛"
 	if got := markedPlan(ctx, s, j, reply); !strings.Contains(got, "```plan") {
 		t.Fatal("the user said what the picture is:", got)
+	}
+}
+
+// A person swap says the photo's hair and clothes from the kept note, only
+// for the photo it is about, and the note asks for them by label.
+func TestSwapPlanSaysTheNotedLook(t *testing.T) {
+	s, ctx := store.NewMemory(), t.Context()
+	for id, kind := range map[string]string{"p1": "image/jpeg", "p2": "image/jpeg", "v1": "video/mp4"} {
+		_, _ = s.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(map[string]string{"type": kind})}, 0)
+	}
+	_, _ = s.Put(ctx, "agent_sessions", core.Record{ID: "proj", Owner: "u", Data: core.Data(core.AgentSession{Assets: []string{"p1", "v1", "p2"}})}, 0)
+	for id, answer := range map[string]string{"p1": "人物照：男性，发型：短发，穿着：灰色西装", "p2": "人物照:年轻女性，发型：黑色长直发，穿着：白色高领毛衣，手持：香薰蜡烛"} {
+		note := readPicture(answer)
+		if note.Kind != "人物照" || note.Status != "done" {
+			t.Fatal(note)
+		}
+		_, _ = s.Put(ctx, "picture_notes", core.Record{ID: id, Owner: "u", Data: core.Data(note)}, 0)
+	}
+	j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "复刻这条视频，把女主换成图片2的人"})
+	plan := "```plan\n" + `{"kind":"video","prompt":"女主走进来。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"图片2"}]}}` + "\n```"
+	got := markedPlan(ctx, s, j, plan)
+	if !strings.Contains(got, "女主主体替换为@图片2") || !strings.Contains(got, "（黑色长直发，白色高领毛衣）") || strings.Contains(got, "灰色西装") || strings.Contains(got, "香薰") {
+		t.Fatal(got)
+	}
+	if !strings.Contains(pictureAsk, "发型：") || !strings.Contains(pictureAsk, "穿着：") {
+		t.Fatal(pictureAsk)
+	}
+	if looks := personLooks(map[string]pictureNote{"图片1": {Kind: "商品图", Note: "穿着：红裙的玩偶"}}); len(looks) != 0 {
+		t.Fatal(looks)
 	}
 }

@@ -23,7 +23,7 @@ func TestNamedCastAppearanceStaysWithItsActor(t *testing.T) {
 		for _, e := range []EditInstructions{remake, agent} {
 			for _, reference := range []bool{true, false} {
 				text, err := e.PersonPrompt(reference, 2000)
-				if err != nil || !strings.Contains(text, castStyleStart+tc.want+castStyleEnd) || containsAny(text, "不能穿原片服装", "被替换人物的长相和服装", "服装款式、颜色及配饰以对应图", "只换脸") {
+				if err != nil || !strings.Contains(text, castStyleStart+tc.want+castStyleEnd) || containsAny(text, "不能穿原片服装", "被替换人物的长相、发型和服装", "整套穿着和配饰全部换成", "只换脸") {
 					t.Errorf("%s: %s %v", q, text, err)
 					continue
 				}
@@ -44,8 +44,8 @@ func TestMultiPortraitMatchingDoesNotBorrowOtherStyles(t *testing.T) {
 	if err := e.Request("眼镜女生保留原片发型，台词：“女生保留原片服装。”"); err != nil {
 		t.Fatal(err)
 	}
-	if e.castStyle != castStyleStart+"眼镜女生保留原片发型"+castStyleEnd {
-		t.Fatal(e.castStyle)
+	if style := e.alias.shown(e.castStyle); style != castStyleStart+"眼镜女生保留原片发型"+castStyleEnd {
+		t.Fatal(style)
 	}
 }
 
@@ -66,7 +66,7 @@ func TestAppendedCastStyleOnlyReplacesGeneratedDefaults(t *testing.T) {
 			once := in.Prompt
 			PrepareVideoPrompt(&in)
 			if once != in.Prompt || !strings.Contains(once, "女主保留原片服装，男主保留原片发型，店员保留原片发型、身形、服装"+castStyleEnd) ||
-				!strings.Contains(once, "店员换主体，"+words) || !strings.Contains(once, "顾客保持原样") || containsAny(once, defaultPersonRule, "不参考其中被替换人物的长相和服装", "服装款式、颜色及配饰以对应图") {
+				!strings.Contains(once, "店员换主体，"+words) || !strings.Contains(once, "顾客保持原样") || containsAny(once, defaultPersonRule, "不参考其中被替换人物的长相、", "整套穿着和配饰全部换成") {
 				t.Fatal(limit, reference, in.Prompt)
 			}
 			manual := strings.Replace(p, defaultPersonRule, "女主穿蓝色夹克。", 1) + remakeNoteMarker + "男主保留原片发型"

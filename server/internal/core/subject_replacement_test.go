@@ -17,7 +17,7 @@ func TestAlwaysReplaceSubjectInEveryModeAndSize(t *testing.T) {
 					containsAny(text, "只换脸", "只替换面部", "仅修改面部", "女主的面部", "五官以@", "不参考其中人物的五官") {
 					t.Fatal(q, ref, limit, text, err)
 				}
-				if limit == 2000 && !ref && !strings.Contains(text, "【位置】全片中每次出镜的女主。") {
+				if limit >= 330 && !strings.Contains(text, photoFace) {
 					t.Fatal(text)
 				}
 				if q != "整个人按图片来" && !strings.Contains(text, "保留原片身形。") {

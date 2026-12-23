@@ -55,7 +55,7 @@ func reviewAgentPlan(ctx context.Context, s store.Store, j core.Job, memory core
 	}
 	patch, hint, conflict := r.Assess(answer)
 	if conflict != nil {
-		return "", "", reviewQuestion(conflict, core.MaterialQuestion(j.Input, files.names), seen)
+		return "", "", reviewQuestion(conflict, core.MaterialQuestion(j.Input, files.names)+"\n"+memory.Heard(), seen)
 	}
 	return patch, hint, ""
 }

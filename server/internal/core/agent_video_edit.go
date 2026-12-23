@@ -8,11 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-func storyboardOnly(question string) bool {
-	var m MaterialUse
-	m.materialRules(question)
-	return m.WithoutVideo
-}
+func storyboardOnly(question string) bool { return AgentMemory{}.storyboardOnly(question) }
 
 // A quoted draft may itself contain commands to remake a video. The
 // instruction preceding it controls whether this turn asks for a plan.
@@ -44,7 +40,7 @@ func AgentTextOnly(question string) bool {
 	if nextAction.MatchString(lead) && wantsCard(lead) {
 		return false
 	}
-	if textRequest.MatchString(lead) || ((askWords.MatchString(lead) || promptObject.MatchString(lead)) && !wantsCard(lead)) {
+	if textRequest.MatchString(lead) || ((asksWords(lead) || promptObject.MatchString(lead)) && !wantsCard(lead)) {
 		return true
 	}
 	// “生成一段视频提示词” asks for copy. “优化提示词，再出方案” also
@@ -86,11 +82,17 @@ func (m AgentMemory) VideoQuestion(pinned []string, text string) string {
 		containsAny(text, "延长", "续写", "再延", "生成图片", "做一张", "海报", "主图", "写真") {
 		return q
 	}
-	if AgentTextOnly(q) || storyboardOnly(q) || explicitVideoEdit(q) || AgentReferenceRemake(q) || declinesRemake(q) || reportedFaceMiss(q) {
+	if AgentTextOnly(q) || m.storyboardOnly(q) || explicitVideoEdit(q) || AgentReferenceRemake(q) || declinesRemake(q) || reportedFaceMiss(q) {
 		return q
 	}
-	return "复刻原片：" + q
+	return remakeLead + q
 }
+
+// The lead a short follow-up gets, so that it keeps its project's mode.
+const (
+	remakeLead = "复刻原片："
+	editLead   = "编辑原片："
+)
 
 // AgentRemakeEdit recognizes requests to reuse an actual project video.
 func AgentRemakeEdit(question string, hasVideo bool) bool {
@@ -127,9 +129,9 @@ func AgentSkillQuestion(pinned []string, question string) string {
 	}
 	if AgentRemakeEdit(question, true) || containsAny(question, "原片", "原视频", "这段视频", "这个视频", "这条视频", "@视频", "改成", "改为", "换成", "换掉", "改一下", "延长", "续写", "再延", "运镜再", "只改") {
 		if slices.Contains(pinned, "remake") && !containsAny(question, "延长", "续写", "再延") {
-			return "复刻原片：" + question
+			return remakeLead + question
 		}
-		return "编辑原片：" + question
+		return editLead + question
 	}
 	return question
 }

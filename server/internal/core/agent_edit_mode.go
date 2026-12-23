@@ -14,14 +14,14 @@ const editMark = "（编辑原片）"
 // follow-up of a plan made in 编辑模式. A reshoot, a reference remake (asked
 // now or as the project's brief), a text-only storyboard, "no edit", a
 // sound to put in, or a video no model can edit keeps the old way. count is
-// how many videos the project has.
-func (m AgentMemory) EditTurn(question, text string, editors, videos []string, count int) string {
+// how many videos the project has, attached those of this message.
+func (m AgentMemory) EditTurn(question, text string, editors, videos []string, count int, attached ...string) string {
 	question = strings.ReplaceAll(question, editMark, "") // typed by a user, it means nothing
 	if (m.FaceRetryTip(text, editors, videos, count) != "" || faceMissFeedback.MatchString(instructions(text))) && !AgentTextOnly(question) && !wantsCard(requestLead(text)) &&
 		!containsAny(strings.ReplaceAll(text, "换成功", ""), "重来", "重做", "再试", "重试", "再来", "重写", "重新生成", "重新做", "换成", "替换为", "出方案") && !explicitVideoEdit(text) {
 		return "只分析：" + text
 	}
-	if len(editors) == 0 || len(videos) == 0 || excludesVideoEdit(text) || containsAny(m.Brief, "参考复刻", "参考模式") {
+	if len(editors) == 0 || len(videos) == 0 || m.excludesVideoEdit(text) || containsAny(m.Brief, "参考复刻", "参考模式") {
 		return question
 	}
 	if m.EditAdvice(text, editors, videos, count) {
@@ -39,34 +39,45 @@ func (m AgentMemory) EditTurn(question, text string, editors, videos []string, c
 	}
 	w := m.Active()
 	follow := w.EditMode && w.Kind == "video" && m.follows(text)
-	if !follow && !swap {
+	if !follow && !swap && !m.replaces {
 		return question
 	}
-	target := videoMentions(question)
+	target, known := videoMentions(question), m.ofKind("视频")
 	switch {
 	case len(target) > 0:
+	case len(attached) == 1:
+		target = attached
 	case follow && w.Edit != "":
 		target = []string{w.Edit}
 	case count == 1:
 		target = []string{"视频1"}
+	case len(attached) == 0 && len(known) == 1: // the one spoken of before
+		target = known
 	default:
 		return question // several videos, none named: the Agent asks which
 	}
 	if len(target) != 1 || !slices.Contains(videos, target[0]) {
 		return question
 	}
-	return unmarked(question) + editMark
+	return strings.ReplaceAll(question, editMark, "") + editMark
 }
 
 // AgentEditing means the card may offer editing, independent of the recommendation.
 func AgentEditing(question string) bool { return strings.Contains(question, editMark) }
 
-// unmarked is the question as the user asked it (for reading their words).
-func unmarked(question string) string { return strings.ReplaceAll(question, editMark, "") }
+// unmarked is the question as the user asked it (for reading their words),
+// without the mark or the lead we add to a follow-up.
+func unmarked(question string) string {
+	question = strings.ReplaceAll(question, editMark, "")
+	for _, lead := range []string{remakeLead, editLead} {
+		question = strings.TrimPrefix(question, lead)
+	}
+	return question
+}
 
 // PreferReference recommends a mode without changing the card's capabilities.
 func (m AgentMemory) PreferReference(text string) bool {
-	q := strings.Join(strings.Fields(instructions(unmarked(text))), "")
+	q := Compact(instructions(unmarked(text)))
 	if containsAny(q, "只用参考模式", "使用参考模式", "用参考复刻", "不要编辑模式", "不用编辑模式") {
 		return true
 	}
@@ -84,7 +95,7 @@ func (m AgentMemory) PreferReference(text string) bool {
 	if containsAny(q, "只改", "仅改", "只替换局部") {
 		return false
 	}
-	if AgentFaceIntent(q, true) || (containsAny(q, "换人") && !containsAny(q, "换人物", "换人脸")) {
+	if m.replaces || AgentFaceIntent(q, true) || (containsAny(q, "换人") && !containsAny(q, "换人物", "换人脸")) {
 		return true
 	}
 	if visualChange.MatchString(q) || !m.follows(q) {

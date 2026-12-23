@@ -28,7 +28,8 @@ func TestMultiPortraitListsFollowNamedOrder(t *testing.T) {
 				t.Errorf("submission case %d: %s %v", i, q, err)
 			}
 			reply := PrepareAgentVideoPlan(portraitCard("", faces...), q+editMark, have)
-			if planFence.MatchString(reply) != ok {
+			// The list tells the Agent whom a plan forgot.
+			if planFence.MatchString(reply) != (ok || i == 2) || i == 2 && !strings.Contains(reply, "女主主体替换为@图片3") {
 				t.Errorf("agent case %d: %s", i, q)
 			}
 		}
@@ -87,6 +88,10 @@ func TestMultiPortraitCountAndTurnOrder(t *testing.T) {
 		if planFence.MatchString(PrepareAgentVideoPlan(plain, q, have)) {
 			t.Error("cast omitted", q)
 		}
+	}
+	// Words to be said name no material, even between mistyped quotes.
+	if q := MaterialQuestion(JobInput{Prompt: "女主说：“图片2是女主“，女主换成第一张图"}, nil); q != "女主说：“图片2是女主”，女主换成@图片1" {
+		t.Error(q)
 	}
 	input := JobInput{Prompt: "女主、男主、店员分别用第一张图、第二张图、第三张图", Assets: []string{"c", "a", "b"}}
 	input.Prompt = MaterialQuestion(input, map[string]string{"a": "图片1", "b": "图片2", "c": "图片3"})

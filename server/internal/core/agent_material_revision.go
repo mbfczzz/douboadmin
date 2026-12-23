@@ -20,14 +20,13 @@ func currentAssignments(text string) string {
 		counts[name]++
 	}
 	parts := memoryClause.Split(q, -1)
-	compact := func(text string) string { return strings.Join(strings.Fields(text), "") }
 	for i := 1; i+1 < len(parts); i++ {
-		switch compact(parts[i]) {
+		switch Compact(parts[i]) {
 		case "不对", "说错了", "更正一下", "写错了":
 		default:
 			continue
 		}
-		before, after := compact(parts[i-1]), compact(parts[i+1])
+		before, after := Compact(parts[i-1]), Compact(parts[i+1])
 		old := roleFirst.FindStringSubmatch(before)
 		if old == nil || old[0] != before {
 			continue

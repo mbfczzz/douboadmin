@@ -31,6 +31,8 @@ const materialItem = `(?:[@＠]\s*)?` + materialObject + `(?:\s*[0-9]+)?`
 var (
 	materialCommand = regexp.MustCompile(`(只用|只使用|仅用|仅使用|只参考|仅参考|只保留|不带|不引用|不再使用|不再引用|不再用|不要|不用|无需|不使用|去掉|移除|删除|取消|恢复|重新使用|继续使用|保留|引用|参考|用|使用|编辑|别用|不加)(?:再|任何|全部|所有|引用|使用|之前的|原来的|上传的|添加|带上|的|\s)*(` + materialItem + `(?:\s*(?:和|与|、|及|以及|加|配|\+)\s*` + materialItem + `)*)`)
 	materialNames   = regexp.MustCompile(materialObject)
+	onePicture      = regexp.MustCompile(`(?:图|图片|照片)\s*[0-9]+$`)
+	itsMusic        = regexp.MustCompile(`^(?:(?:背景)?音乐|配乐|BGM)$`)
 )
 
 func (m *MaterialUse) materialRules(q string) {
@@ -48,8 +50,6 @@ func (m *MaterialUse) materialRules(q string) {
 			continue
 		}
 		switch ref.kind {
-		case "图片":
-			m.WithoutImage = true
 		case "视频":
 			m.WithoutVideo = true
 		case "音频":
@@ -71,11 +71,15 @@ func (m *MaterialUse) materialRules(q string) {
 			}
 			only := startsWithAny(verb, "只", "仅") && !startsWithAny(tail, "和", "与", "、", "及", "加", "配")
 			omit := startsWithAny(verb, "不", "别", "无", "去", "移", "删", "取消")
-			// Excluding one numbered file does not exclude its whole type.
+			// Excluding one numbered file does not exclude its whole type, and
+			// a project has more pictures than the one it names.
 			if omit {
-				if ref := explicitFile.FindStringSubmatch(object); ref != nil && counts[ref[1]] > 1 {
+				if ref := explicitFile.FindStringSubmatch(object); ref != nil && counts[ref[1]] > 1 || onePicture.MatchString(object) {
 					continue
 				}
+			}
+			if only && itsMusic.MatchString(object) { // of the video's own sound
+				continue
 			}
 			if only && !containsAny(object, "分镜") {
 				m.WithoutImage, m.WithoutVideo, m.WithoutAudio = true, true, true
@@ -100,6 +104,24 @@ func (m *MaterialUse) materialRules(q string) {
 			}
 		}
 	}
+}
+
+// onlyThese is a picture chosen, by its number, among others.
+var onlyThese = regexp.MustCompile(`(?:只|仅)(?:使用|用|参考|保留)(\s*[@＠]?\s*(?:图片?|照片)\s*[0-9０-９]+)`)
+
+// materialRules of a project: where someone in a video is replaced, "只用图片1"
+// leaves out other pictures, not the video.
+func (m *AgentMemory) materialRules(q string) {
+	if onlyThese.MatchString(q) && (len(m.lastCast()) > 0 || AgentEditing(q) || AgentFaceIntent(q, true)) {
+		q = onlyThese.ReplaceAllString(q, "用$1")
+	}
+	m.MaterialUse.materialRules(q)
+}
+
+func (m AgentMemory) storyboardOnly(question string) bool {
+	m.MaterialUse = MaterialUse{}
+	m.materialRules(question)
+	return m.WithoutVideo
 }
 
 func (m MaterialUse) excluded(ref string) bool {

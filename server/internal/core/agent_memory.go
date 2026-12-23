@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,12 +13,15 @@ import (
 type AgentMemory struct {
 	Since                      time.Time
 	Draft, Confirmed           MemoryWork
-	ConfirmedRules             []string
+	Rules, ConfirmedRules      []string
 	ConfirmedSubtitle          int
 	Settings                   MemorySpec
 	Files                      map[string]string // project label -> stable file ID, never a signed URL
-	Rules                      []string
+	Looks                      map[string]string // project label -> what a person's photo was seen to show
+	Pictures                   []string          // those this message carries, in order
+	revised, replaces          bool              // see Answered
 	Analysis, Direction, Brief string
+	Pending                    bool // a turn since the last draft gave none
 	Subtitle                   int
 	MaterialUse
 	ConfirmedUse MaterialUse
@@ -112,12 +114,6 @@ func shortMemory(s string, n int) string {
 	return string(r[:n*2/3]) + "…" + string(r[len(r)-n/3:])
 }
 
-var memoryFollow = regexp.MustCompile(`继续|接着|上一[条轮版次个张段]|上次|刚才|之前|上面|原片|原视频|这[条张段版个]|同一个|保持|沿用|保留|调整|修改|改为|改成|只改|换成|换掉|替换|换脸|优化|再做|再生成|再来|再拍|按.{0,14}(?:方案|改|生成|做|拍)|确认生成|按此|在此基础|就这样|出方案|直接生成|开始生成|(?:^|帮我|可以|就)(?:生成|出片|做一条|出图)(?:吧|了|一下|就行)?[。！! ]*$`)
-
-func freshBrief(q string) bool {
-	return changesSubject(q) || containsAny(q, "重新创作", "新作品", "新任务", "另做", "另拍", "清空记忆", "忘掉之前", "不用之前", "不要沿用", "从头开始", "换一个主题", "重新开始", "只用本次", "只用新图")
-}
-
 func (m AgentMemory) Active() MemoryWork {
 	if m.Draft.JobID != "" {
 		return m.Draft
@@ -125,36 +121,9 @@ func (m AgentMemory) Active() MemoryWork {
 	return m.Confirmed
 }
 
-// NewMemoryBrief keeps new uploads separate unless they modify an existing work.
-func NewMemoryBrief(in JobInput, names map[string]string) bool {
-	q := strings.TrimSpace(in.Prompt)
-	if freshBrief(instructions(q)) {
-		return true
-	}
-	if len(in.Assets) == 0 {
-		return false
-	}
-	if !containsAny(q, "原片", "原视频", "刚才", "上一", "之前", "替换", "换成", "换脸", "换掉", "加到", "沿用", "接着", "继续", "一起用", "原来的", "刚上传的那", "视频里", "视频中") {
-		for _, label := range AgentReferencedNames(q, "") {
-			for id, name := range names {
-				if label == name && !slices.Contains(in.Assets, id) {
-					return false
-				}
-			}
-		}
-		return true
-	}
-	for _, id := range in.Assets {
-		if strings.HasPrefix(names[id], "视频") {
-			return true
-		}
-	}
-	return false
-}
-
 func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
 	q := strings.TrimSpace(in.Prompt)
-	if NewMemoryBrief(in, names) {
+	if m.NewBrief(in, names) {
 		return AgentMemory{}
 	}
 	for name, id := range m.Files {
@@ -208,7 +177,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		}
 		w.Title = m.Active().Title
 		m.Draft, m.Confirmed, m.Files = MemoryWork{}, w, files
-		m.Direction = ""
+		m.Direction, m.Pending = "", false
 		m.Settings = MemorySpec{w.Duration, w.Ratio, w.Resolution}
 		for label := range files {
 			m.allow(label)
@@ -227,13 +196,14 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 	}
 	q := strings.TrimSpace(in.Prompt)
 	if len(in.Assets) == 0 && sideRequest(q) {
+		m.Pending = true
 		return
 	}
 	*m = m.ForTurn(in, names)
-	if NewMemoryBrief(in, names) {
+	if m.NewBrief(in, names) {
 		m.Since = j.CreatedAt
 	}
-	plan := planWork(j)
+	plan, follows := planWork(j), m.Answered(j.Result).follows(q)
 	// A request for a copyable prompt can be followed by "按这个生成"
 	// long after the original text has left the ordinary context window.
 	if plan.JobID == "" && (strings.Contains(q, "提示词") || in.AgentTurn != nil && slices.Contains(in.AgentTurn.Skills, "optimize")) &&
@@ -245,10 +215,10 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		}
 		plan = MemoryWork{JobID: j.ID, Kind: kind, Title: "提示词草稿", Prompt: shortMemory(j.Result, MaxPlanPromptChars)}
 	}
-	if plan.JobID != "" && m.Active().JobID != "" && !m.follows(q) && len(in.Assets) == 0 {
+	if plan.JobID != "" && m.Active().JobID != "" && !follows && len(in.Assets) == 0 {
 		*m = AgentMemory{Since: j.CreatedAt}
 	}
-	if m.Files == nil {
+	if m.Pending = plan.JobID == ""; m.Files == nil {
 		m.Files = map[string]string{}
 	}
 	for _, id := range in.Assets {
@@ -261,7 +231,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		m.Settings = MemorySpec{}
 	}
 	m.updateRules(q)
-	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !m.follows(q) || materialDetail(q) != "") {
+	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows || materialDetail(q) != "") {
 		m.Brief = shortMemory(q, 480)
 	}
 	if plan.JobID != "" {
@@ -290,7 +260,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		m.Direction = ""
 	} else if len(in.Assets) > 0 {
 		m.Analysis = shortMemory(j.Result, 900)
-	} else if m.follows(q) {
+	} else if follows {
 		m.Direction = shortMemory(q, 320)
 		if AgentTextOnly(q) || (m.Draft.JobID == "" && m.Confirmed.JobID == "" && len(m.Files) > 0) {
 			m.Direction += "\n调整稿：" + shortMemory(j.Result, 1200)

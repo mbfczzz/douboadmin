@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -15,11 +16,35 @@ var (
 	nextAction   = regexp.MustCompile(`(?:然后|接着|再|并|确认|直接|就按|照着)(?:帮我|给我|按.{0,8})?(?:出(?:一版)?方案|生成(?:视频|图片|广告片|宣传片|海报|一张|一条|吧|$)|做一条|做一张|出图|出片)`)
 	promptObject = regexp.MustCompile(`(?:写|改写|优化|生成|出|给|做)[^，。；,]{0,15}提示词(?:[，,。！!？?\s]|$)`)
 	noCard       = regexp.MustCompile(`(?:先不|暂不|先别|别|不要|不用|无需|只讨论)[再直接帮我]*(?:生成|制作|做|出)(?:图片|视频|图|片|成片|方案|作品|创作方案)?(?:[，,。！!？?\s]|$)`)
+	// partOfFilm before that is what not to make ("字幕不要做").
+	partOfFilm = regexp.MustCompile(`(?:字幕|水印|文字|音乐|配音|音效|旁白|动作|表情|特效|转场|片[头尾])[都也就]?$`)
+
+	// What a film with such words says of them, or changes besides.
+	wordsGiven = regexp.MustCompile(`…|不变|不改|不动|照旧|保留|保持|去掉|删|剪|特写|镜头|画面|(?:给我|帮我)[再也都先]*(?:[加添配]|改写?(?:$|[^写过好完后的]))`) // not "给我改过的文案"
+	filmAlters = regexp.MustCompile(`[换替改剪]|特写|不变|不动|别动|照旧|保留|保持|去掉|[@＠]`)
+	restStays  = regexp.MustCompile(`(?:其[他它余]|别的|剩下)[^，,。；;]{0,4}(?:不变|不动|不改|别动|别改|照旧|一样|保[留持])`)
 )
+
+// asksWords: words are all that is wanted ("给我三个标题"), not a film with
+// them ("只要换人，台词不变", "只需要把台词改成“你好”").
+func asksWords(lead string) bool {
+	if !askWords.MatchString(lead) || !filmAlters.MatchString(lead) {
+		return askWords.MatchString(lead)
+	}
+	for i, part := range partsOf(lead, "，,。；;！!？?") {
+		if i > 0 {
+			part = "，" + part // "写" and "来" only open a request
+		}
+		if askWords.MatchString(part) && !wordsGiven.MatchString(part) {
+			return !restStays.MatchString(lead)
+		}
+	}
+	return false
+}
 
 // "不要生成视频，改做一张海报" cancels only the first medium.
 func stopsCreation(lead string) bool {
-	matches := noCard.FindAllStringIndex(lead, -1)
+	matches := slices.DeleteFunc(noCard.FindAllStringIndex(lead, -1), func(at []int) bool { return partOfFilm.MatchString(lead[:at[0]]) })
 	if len(matches) == 0 {
 		return false
 	}
@@ -59,7 +84,7 @@ func sideRequest(q string) bool {
 		return true
 	}
 	lead := requestLead(q)
-	return !wantsCard(lead) && !strings.Contains(lead, "提示词") && askWords.MatchString(lead) &&
+	return !wantsCard(lead) && !strings.Contains(lead, "提示词") && asksWords(lead) &&
 		containsAny(lead, "标题", "配文", "话题", "文案", "建议", "思路", "创意方向", "卖点")
 }
 

@@ -36,24 +36,19 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	for _, name := range names {
 		have[name] = true
 	}
-	var attached []string
-	for _, id := range j.Input.Assets {
-		if name := names[id]; strings.HasPrefix(name, materialWords["video"]) {
-			attached = append(attached, name)
-		}
-	}
+	attached := core.TurnFiles(j.Input, names, materialWords["video"])
 	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
 	editors, editable := turnEdit(j)
 	var memory core.AgentMemory
 	if len(editors) > 0 || strings.Contains(reply, "```") {
-		memory = projectMemory(ctx, s, j, names)
+		memory = projectMemory(ctx, s, j, names).Answered(reply)
 	}
-	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have))
+	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have), attached...)
 	retry := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	validation := j.Input
 	validation.Prompt = core.MaterialQuestion(j.Input, names)
-	current := core.SingleTurnPicture(j.Input, names)
+	current := memory.TurnPicture(j.Input, names)
 	if current != "" && !core.AgentTextOnly(question) {
 		reply = core.RepairSharedPicture(reply, current, false)
 		// If roles differ, never silently substitute the new picture for a
@@ -65,6 +60,11 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		}
 	}
 	var draft string
+	var seen map[string]pictureNote // what the pictures were seen to be
+	if strings.Contains(reply, "```") {
+		seen = seenPictures(ctx, s, j.UserID, names)
+		memory.Looks, memory.Pictures = personLooks(seen), core.TurnFiles(j.Input, names, materialWords["image"])
+	}
 	reviewedScope := false
 	advice := memory.EditAdvice(j.Input.Prompt, editors, editable, videosIn(have))
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
@@ -74,9 +74,9 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		reply = memory.PrepareVideoPlan(draft, question, have, attached...)
 		reply = memory.CheckPlanSources(reply, validation, have, current, files.pictureKeys...)
 	}
-	if planBlock.MatchString(reply) { // what the pictures were seen to be
-		seen := seenPictures(ctx, s, j.UserID, names)
-		if issue := pictureMisuse(reply, validation.Prompt, seen); issue != "" {
+	if planBlock.MatchString(reply) {
+		said := validation.Prompt + "\n" + memory.Heard() // now or earlier, of what a picture is for
+		if issue := pictureMisuse(reply, said, seen); issue != "" {
 			return issue
 		}
 		if draft != "" && ask != nil {
@@ -88,7 +88,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 				change = memory.PrepareVideoPlan(draft, question+"，"+scope, have, attached...)
 			}
 			if planBlock.MatchString(change) && memory.CheckPlanSources(change, validation, have, current, files.pictureKeys...) == change &&
-				pictureMisuse(change, validation.Prompt, seen) == "" {
+				pictureMisuse(change, said, seen) == "" {
 				reply = change
 				reviewedScope = scope != ""
 			}

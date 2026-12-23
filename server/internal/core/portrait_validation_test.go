@@ -64,8 +64,8 @@ func TestPortraitSpokenShorthandAndSettings(t *testing.T) {
 	f, m := faceReference{"女主", "@图片1"}, faceReference{"男主", "@图片2"}
 	card := portraitCard("", f, m)
 	for _, q := range []string{"只把女主换成图1", "只把女主换成图片１", "只将视频里的女主换成图1"} {
-		if planFence.MatchString(PrepareAgentVideoPlan(card, q+editMark, have)) {
-			t.Error("extra replacement", q)
+		if got := PrepareAgentVideoPlan(card, q+editMark, have); !planFence.MatchString(got) || strings.Contains(got, "@图片2") {
+			t.Error("extra replacement", q, got)
 		}
 		if !planFence.MatchString(PrepareAgentVideoPlan(portraitCard("", f), q+editMark, have)) {
 			t.Error("correct replacement blocked", q)

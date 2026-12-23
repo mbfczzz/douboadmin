@@ -11,11 +11,11 @@ func TestProductionPersonCases(t *testing.T) {
 		question    string
 		want, avoid []string
 	}{
-		{"整个人按图片来", []string{"服装款式、颜色及配饰", "侧脸", "不得变回原人物"}, []string{"保留原片服装", "保留原片发型"}},
-		{"只替换画面中说话人物的面部，其他一律保持原样", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式", "体型"}},
-		{"不要只换脸，整个人按图片来", []string{"服装款式、颜色及配饰"}, []string{"保留原片服装", "只替换面部"}},
-		{"保留原片的发型，原片的服装不变", []string{"保留原片发型", "保留原片服装"}, []string{"服装款式", "不能出现原片服装"}},
-		{"只换视频人物头像，切记衣服不换", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "服装款式"}},
+		{"整个人按图片来", []string{"整套穿着和配饰", "侧脸", "不得变回原人物", "原片角色称呼只用于定位"}, []string{"保留原片服装", "保留原片发型"}},
+		{"只替换画面中说话人物的面部，其他一律保持原样", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "整套穿着", "体型"}},
+		{"不要只换脸，整个人按图片来", []string{"整套穿着和配饰", "原片角色称呼只用于定位"}, []string{"保留原片服装", "只替换面部"}},
+		{"保留原片的发型，原片的服装不变", []string{"保留原片发型", "保留原片服装"}, []string{"整套穿着", "不能出现原片服装"}},
+		{"只换视频人物头像，切记衣服不换", []string{"保留原片身形", "保留原片发型", "保留原片服装"}, []string{"不能出现原片服装", "不能穿原片服装", "整套穿着"}},
 	} {
 		e := EditInstructions{Source: "视频1"}
 		e.AddPerson("短发西装女", "图片1")
@@ -28,7 +28,7 @@ func TestProductionPersonCases(t *testing.T) {
 				if err != nil || utf8.RuneCountInString(text) > 400 || strings.Count(text, "@图片1") != 1 {
 					t.Fatal(text, err)
 				}
-				for _, required := range append(tc.want, "唯一身份来源", "原片角色称呼只用于定位", "多视角图只生成一个角色") {
+				for _, required := range append(tc.want, "唯一身份来源", "多视角图只生成一个角色") {
 					if strings.Count(text, required) != 1 {
 						t.Fatal(tc.question, required, text)
 					}
@@ -53,7 +53,7 @@ func TestAvatarOnlyRequestKeepsAppearanceAndRemovesText(t *testing.T) {
 		t.Fatalf("scope=%+v", e)
 	}
 	text, err := e.PersonPrompt(false, 2000)
-	if err != nil || !strings.Contains(text, "保留原片服装") || !strings.Contains(text, RemoveCaptionLine) || strings.Contains(text, "不能出现原片服装") || strings.Contains(text, "服装款式") {
+	if err != nil || !strings.Contains(text, "保留原片服装") || !strings.Contains(text, RemoveCaptionLine) || strings.Contains(text, "不能出现原片服装") || strings.Contains(text, "整套穿着") {
 		t.Fatal(text, err)
 	}
 }
@@ -109,7 +109,7 @@ func TestFaceOnlyFollowUpKeepsOriginalOutfit(t *testing.T) {
 		}
 		next := agentIdentityInstructions(p, faces, "整个人换成@图片1，服装也换", false)
 		text, err = next.PersonPrompt(ref, 0)
-		if err != nil || strings.Contains(text, "保留原片服装") || !strings.Contains(text, "服装款式") {
+		if err != nil || strings.Contains(text, "保留原片服装") || !strings.Contains(text, "整套穿着") {
 			t.Fatal(text, err)
 		}
 	}

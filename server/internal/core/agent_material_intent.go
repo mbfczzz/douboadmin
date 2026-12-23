@@ -14,22 +14,18 @@ var (
 	allPictures    = regexp.MustCompile(`(?:用|参考|将|把)(?:本次|这次|刚刚|我)?(?:上传的?|附带的?)?(?:这|那)?([0-9０-９一二两三四五六七八九十]+|全部|所有|几)张(?:图片?|照片|相片)`)
 	ordinalPicture = regexp.MustCompile(`第\s*([0-9０-９一二三四五六七八九十]+)\s*张(?:图片?|照片|相片)`)
 	bindingFile    = regexp.MustCompile(`(@?)(图片?|视频|音频)\s*([0-9０-９]+)([张个幅份条段秒组套]?)`)
-	afterExclusion = regexp.MustCompile(`^(?:这次|本次)?(?:都|均|全部)?(?:不用|别用|不要用|不使用|不引用|不参与生成|排除|去掉|移除|删除|仅供分析|只用于分析)[了吧]?[！!？?；;]*$`)
+	afterExclusion = regexp.MustCompile(`^(?:这次|本次)?(?:都|均|全部)?(?:不用|别用|不要用?|不需要|不想要|不使用|不引用|不参与生成|排除|去掉|移除|删除|删掉|撤掉|取消|仅供分析|只用于分析)[了吧]?[！!？?；;]*$`)
 	roleAlias      = strings.NewReplacer("女主角", "女主", "男主角", "男主", "产品", "商品", "背景音乐", "配乐", "起始帧", "首帧", "结束帧", "尾帧")
 )
 
 // An ordinal explicitly used by the user refers to this turn's pictures
 // when present. Their stable project numbers may be different.
 func MaterialQuestion(in JobInput, names map[string]string) string {
+	in.Prompt = bothToo(wellQuoted(in.Prompt))
 	if !ordinalPicture.MatchString(in.Prompt) && !allPictures.MatchString(in.Prompt) {
 		return in.Prompt
 	}
-	var pictures []string
-	for _, id := range in.Assets {
-		if name := names[id]; strings.HasPrefix(name, "图片") {
-			pictures = append(pictures, name)
-		}
-	}
+	pictures := TurnFiles(in, names, "图片")
 	q := in.Prompt
 	if len(pictures) > 1 && !containsAny(q, "任意", "任选", "选一", "挑一", "其中", "不用", "只用一", "仅供", "只供", "不要用", "只用于", "分析", "理解", "二选一") {
 		if group := allPictures.FindStringSubmatch(scopeDirections(q)); group != nil {
@@ -62,7 +58,7 @@ func MaterialQuestion(in JobInput, names map[string]string) string {
 // but leave counts like "图片2张" and numbers inside dialogue alone.
 func MaterialDirections(text string) string {
 	q := canonicalFiles(scopeDirections(text))
-	return bindingFile.ReplaceAllStringFunc(q, func(token string) string {
+	return respectively(bindingFile.ReplaceAllStringFunc(q, func(token string) string {
 		m := bindingFile.FindStringSubmatch(token)
 		if m[1] == "" && m[4] != "" {
 			return token
@@ -72,7 +68,7 @@ func MaterialDirections(text string) string {
 			kind = "图片"
 		}
 		return "@" + kind + strconv.Itoa(materialNumber(m[3], "")) + m[4]
-	})
+	}))
 }
 
 const roleName = `(女主角|男主角|男主|女主|主角|主体|背景音乐|背景|人物|模特|商品|产品|服装|配乐|音色|动作|运镜|首帧|尾帧|起始帧|结束帧)`
@@ -87,7 +83,7 @@ var (
 // Explicit assignments only. "女主使用@图片2中的衣服" binds the clothes,
 // not the woman's identity.
 func MaterialRoles(text string) map[string][]string {
-	text = strings.Join(strings.Fields(MaterialDirections(text)), "")
+	text = Compact(MaterialDirections(text))
 	roles := map[string][]string{}
 	add := func(role, file string) {
 		role = roleAlias.Replace(role)
@@ -170,6 +166,9 @@ func otherUse(actual map[string][]string, role, ref string) string {
 	var others []string
 	switch role {
 	case "女主", "男主", "主角", "模特", "人物":
+		if slices.Contains(actual["主体"], ref) {
+			return "" // the swap puts them in by another name, "大衣女生主体替换为@图片1"
+		}
 		others = []string{"背景", "服装", "商品"}
 	case "首帧":
 		others = []string{"尾帧"}

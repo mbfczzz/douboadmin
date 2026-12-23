@@ -28,7 +28,7 @@ func TestModelConstraintsAreNotKeptPeople(t *testing.T) {
 			t.Fatal(s)
 		}
 	}
-	if !strings.Contains(ref, "不参考其中被替换人物的长相和服装") {
+	if !strings.Contains(ref, "不参考其中被替换人物的长相、发型和服装。") {
 		t.Fatal(ref)
 	}
 }
@@ -57,13 +57,13 @@ func TestPersonDraftRowsOnTheNextTurn(t *testing.T) {
 	}
 }
 
-// A 【声音】 row with a speaker: its lines are dialogue, not a direction.
-func TestSoundRowSpeakerIsNotANote(t *testing.T) {
-	ref := faceReplacement{Faces: []faceReference{{Role: "女主", Image: "@图片1"}}}
-	plan := facePlan{EditVideo: "@视频1", Prompt: "参考@视频1复刻。\n【声音】保留原声，女主台词：“欢迎光临”"}
-	e := agentIdentityInstructions(plan, ref, "把女主换成@图片1", false)
-	if len(e.Notes) != 1 || e.Notes[0] != "保留原声" || e.Dialogue != "“欢迎光临”" {
-		t.Fatal(e.Notes, e.Dialogue)
+// A model's own 【声音】 row: its lines are the original's unless the request
+// is on them, and who says them stays.
+func TestSoundRowOfTheModel(t *testing.T) {
+	for q, want := range map[string]string{"把女主换成@图片1": "", "把女主换成@图片1，台词改短一点": "女主台词：“欢迎光临”"} {
+		if got := saidIn(t, &AgentMemory{}, q, "参考@视频1复刻。\n【声音】女主台词：“欢迎光临”", "", ""); got != want {
+			t.Errorf("%s: %q", q, got)
+		}
 	}
 	// Memory restores a material from our 【声音】 row, without the tag.
 	if got := referenceClause("参考@视频1复刻。\n【声音】背景音乐使用@音频1。", "音频1"); got != "背景音乐使用@音频1。" {
@@ -78,7 +78,7 @@ func TestFaceOnlyWithWardrobe(t *testing.T) {
 	e.Request("只换脸")
 	ref, _ := e.PersonPrompt(true, 0)
 	edit, _ := e.PersonPrompt(false, 0)
-	if !strings.Contains(ref, "不参考其中被替换人物的长相和服装。") || !strings.Contains(edit, "【位置】全片中每次出镜的女主。") || !strings.Contains(edit, "衣着以@图片3为准") {
+	if !strings.Contains(ref, "不参考其中被替换人物的长相和服装。") || !strings.HasPrefix(edit, "编辑@视频1，主体替换。") || !strings.Contains(edit, "衣着以@图片3为准") {
 		t.Fatal(ref, edit)
 	}
 }

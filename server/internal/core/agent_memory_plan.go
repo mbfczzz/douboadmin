@@ -38,11 +38,11 @@ func (m AgentMemory) RestorePlan(reply string, in JobInput, question string) str
 	m.updateRules(in.Prompt)
 	// Keeping the same set of files is insufficient if their roles were swapped.
 	if len(in.Assets) == 0 && len(appendMaterialNames(nil, canonicalFiles(in.Prompt), false)) == 0 &&
-		!containsAny(in.Prompt, "互换", "对调", "交换", "调换", "反过来") && !roleChange.MatchString(in.Prompt) {
+		!exchanges.MatchString(in.Prompt) && !roleChange.MatchString(in.Prompt) {
 		if issue := changedRoles(w.Prompt, p.Prompt); issue != "" {
 			return issue
 		}
-		if kind == "video" && changedPortraits(w.Prompt, in.Prompt, p) {
+		if kind == "video" && m.changedPortraits(in.Prompt, &p) {
 			return "这版的人物或对应照片与上一版不一致，请让我沿用原有替换关系重新调整。"
 		}
 	}
@@ -64,6 +64,9 @@ func (m AgentMemory) RestorePlan(reply string, in JobInput, question string) str
 	if kind == "video" {
 		if issue := m.bindVideo(&p, in, question); issue != "" {
 			return issue
+		}
+		if len(p.FaceReplacement) > 0 {
+			set("faceReplacement", p.FaceReplacement)
 		}
 		if p.EditVideo != "" {
 			set("editVideo", p.EditVideo)
@@ -167,7 +170,7 @@ func referenceClause(prompt, name string) string {
 func (m AgentMemory) bindVideo(p *facePlan, in JobInput, question string) string {
 	const ambiguous = "这版还不能确定用哪条原视频，请说明要沿用的视频编号或重新附上原片。"
 	got := videoMentions(p.Prompt + "\n" + p.EditVideo + "\n" + shotText(*p))
-	if m.WithoutVideo || storyboardOnly(question) {
+	if m.WithoutVideo || m.storyboardOnly(question) {
 		if len(got) > 0 {
 			return "你要求不带原视频，这版仍引用了视频，请让我按纯文字分镜重写。"
 		}

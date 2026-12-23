@@ -31,7 +31,7 @@ func TestRemakeAtRestaurantKeepsTheOtherRoles(t *testing.T) {
 				t.Fatal(text)
 			}
 			only := strings.HasPrefix(q, "只替换")
-			if strings.Contains(text, "保留原片服装") != only || strings.Contains(text, "不能穿原片服装") == only || strings.Contains(text, "服装款式") == only {
+			if strings.Contains(text, "保留原片服装") != only || strings.Contains(text, "不能穿原片服装") == only || strings.Contains(text, "整套穿着") == only {
 				t.Fatal(q, text)
 			}
 		}

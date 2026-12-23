@@ -85,14 +85,11 @@ func (e *EditInstructions) restorePersonScope(prompt string) {
 		return
 	}
 	row, _, _ := strings.Cut(tail, "\n")
-	if strings.HasPrefix(prompt, "编辑"+source+"，") {
-		_, changes, ok := strings.Cut(tail, "\n【修改】")
-		if !ok {
-			return
-		}
+	// Older edits opened with what stays and kept the styling in 【修改】.
+	if _, changes, ok := strings.Cut(tail, "\n【修改】"); ok && strings.HasPrefix(row, "【约束】除") {
 		row, _, _ = strings.Cut(changes, "\n")
 	}
-	rule := strings.TrimPrefix(row, "【约束】")
+	rule := featuresLine.ReplaceAllString(strings.TrimPrefix(strings.TrimPrefix(row, "【约束】"), "【修改】"), "")
 	if style, _ := splitCastStyle(rule); style != "" {
 		e.castStyle = style
 		return
@@ -130,84 +127,69 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	owners := PortraitOwners{}
 	for _, person := range e.people {
 		if err := owners.Bind(person.Role, person.Image); err != nil {
-			return "", err
+			return "", e.alias.named(err)
 		}
 		for _, note := range e.Notes {
 			if keepOriginalPerson(scopeDirections(note), person.Role) {
-				return "", fmt.Errorf("方案同时要求替换和保留「%s」，请确认这个角色是否要替换", person.Role)
+				return "", fmt.Errorf("方案同时要求替换和保留「%s」，请确认这个角色是否要替换", e.alias.shown(person.Role))
 			}
 		}
 	}
 	source := "@" + strings.TrimPrefix(e.Source, "@")
-	intro := "编辑" + source + "，保留原片的" + ShotOrder + "。"
-	if reference {
-		intro = "参考" + source + "的" + ShotOrder + "复刻成片。"
-	} else if e.wholePersonEdit() {
-		intro = "编辑" + source + "，整人替换，沿用" + ShotOrder + "。"
-	}
 	assignment := e.subjectLine(source, subjectPriority)
-	rule := e.appearanceRule()
-	timeline := GroupTimeline
+	rule, audio := e.appearanceRule(), e.SoundKept()
+	timeline, tail := GroupTimeline, "不得串脸。"+e.extra()
 	if len(e.people) == 1 {
-		timeline = e.people[0].Role + PersonTimeline
-		if !reference && e.wholePersonEdit() && e.outfitLabel() {
+		timeline, tail = e.people[0].Role+PersonTimeline, e.extra()
+		if e.looksLabel() {
 			timeline = "指定人物" + PersonTimeline
 		}
 	}
-	if _, sound, _ := e.sortedNotes(); len(sound) == 0 && e.Dialogue == "" {
-		rule += RemakeOriginalAudio
-	}
 	// The Seedance template first, with room left for the caption-removal
-	// line a client may add; then the compact forms for short limits.
-	sectioned := e.sectioned(reference, source, assignment, rule, timeline)
+	// line a client may add; then the compact forms for short limits. Each
+	// keeps every role, both material references and every direction.
+	compact := assignment
+	if len(e.Changes) > 0 {
+		compact += strings.Join(e.Changes, "；") + "。"
+	}
+	bare := "编辑" + source
+	brief := bare + "，主体替换。"
+	intro := brief
+	if reference {
+		scene, _ := e.sceneOf()
+		bare = "参考" + source
+		intro, brief = bare+"的"+scene+ShotOrder+"复刻成片。", bare+"复刻。"
+	}
+	full := e.sectioned(reference, source, assignment, rule, audio, timeline)
+	if audio == RemakeOriginalAudio {
+		rule += audio
+	}
+	styled := e.photoFeatures() + rule
+	forms := []string{
+		full,
+		intro + compact + styled + e.photoUse() + timeline + e.extra(),
+		intro + compact + styled + timeline + e.extra(),
+		intro + compact + rule + timeline + e.extra(),
+		brief + compact + rule + "全片仅换指定角色，每次出镜不还原。" + tail,
+		brief + compact + rule + "仅换指定角色，出镜一致。" + tail,
+		bare + "。" + compact + rule + "仅换指定角色，出镜一致。" + tail,
+	}
 	room := 0
 	if !e.NoCaptions {
 		room = 1 + utf8.RuneCountInString(removeCaptionLine)
 	}
-	if limit <= 0 || utf8.RuneCountInString(sectioned)+room <= limit {
-		return sectioned, nil
+	for i := range forms {
+		forms[i] = e.alias.shown(forms[i])
 	}
-	// Keep the division of responsibilities when the full layout would not fit.
-	extra := e.extra()
-	if len(e.Changes) > 0 {
-		rule = strings.Join(e.Changes, "；") + "。" + rule
-	}
-	if medium := intro + assignment + rule + strings.TrimPrefix(e.sourceRoles(), "【素材分工】") + timeline + extra; utf8.RuneCountInString(medium)+room <= limit {
-		return medium, nil
-	}
-	text := intro + assignment + rule + timeline + extra
-	if utf8.RuneCountInString(text)+room <= limit {
-		return text, nil
-	}
-	// Keep each role and every explicit instruction even on short-limit models.
-	if reference {
-		intro = "参考" + source + "复刻。"
-	} else {
-		intro = "编辑" + source + "。"
-	}
-	// Shorten the reminder, never the role or either material reference.
-	tail := extra
-	if len(e.people) > 1 {
-		tail = "不得串脸。" + tail
-	}
-	short := intro + assignment + rule + "全片仅换指定角色，每次出镜不还原。" + tail
-	if utf8.RuneCountInString(short)+room > limit {
-		short = intro + assignment + rule + "仅换指定角色，出镜一致。" + tail
-	}
-	// Keep the edit objective even on short cards. Reserve room for the
-	// subtitle toggle whenever the original compact draft could fit it.
-	if !reference && e.wholePersonEdit() {
-		budget := limit - room
-		if utf8.RuneCountInString(short) > budget {
-			budget = limit
-		}
-		strong := e.editLead(source) + strings.TrimPrefix(short, intro)
-		if utf8.RuneCountInString(strong) <= budget {
-			return strong, nil
+	for _, text := range forms {
+		if limit <= 0 || utf8.RuneCountInString(text)+room <= limit {
+			return text, nil
 		}
 	}
-	if utf8.RuneCountInString(short) <= limit {
-		return short, nil
+	for _, text := range forms[5:] { // no room for that line: the swap itself still fits
+		if utf8.RuneCountInString(text) <= limit {
+			return text, nil
+		}
 	}
 	return "", fmt.Errorf("模型字数限制不足以保留全部替换关系，请更换模型或减少替换主体")
 }

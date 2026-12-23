@@ -22,6 +22,11 @@ type facePlan struct {
 	Prompt          string          `json:"prompt"`
 	EditVideo       string          `json:"editVideo"`
 	FaceReplacement json.RawMessage `json:"faceReplacement"`
+	heard, recalled string          // see last_draft.go
+	lines, asks     []string        // to be said, see plan_lines.go
+	several         bool            // pictures in the message
+	retold          bool            // see earlier_wishes.go
+	alias           castAlias
 	Shots           []struct {
 		Time     string          `json:"time"`
 		Scene    string          `json:"scene"`
@@ -37,7 +42,10 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 	return (AgentMemory{}).PrepareVideoPlan(reply, question, have, attached...)
 }
 
-func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bool, attached ...string) string {
+func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bool, attached ...string) (prepared string) {
+	question = bothToo(wellQuoted(question))
+	var alias castAlias
+	defer func() { prepared = alias.shown(prepared) }()
 	if AgentTextOnly(question) {
 		// A misplaced plan fence would otherwise turn the draft under review
 		// into a billable generation button. Keep its prompt as ordinary text.
@@ -76,6 +84,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			return reply
 		}
+		plan.EditNotes = bothToo(wellQuoted(plan.EditNotes))
 		if plan.Kind == "image" || plan.Kind == "图片" {
 			if len(selected) > 0 {
 				return "这版没有按所选主体编辑原视频，请让我重写视频方案。"
@@ -92,17 +101,17 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		// Even a plain video plan may have dropped the user's no-subtitle
 		// request. Keep its prefix outside the source and face instructions.
 		visual := plan.Prompt
-		var timingNote string
+		var cardNote string
 		var corrected map[int]string
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual = completeNumberedScenes(plan)
-			visual, timingNote, corrected = bindSceneDialogue(plan, visual, unmarked(question))
+			visual, cardNote, corrected = bindSceneDialogue(plan, visual, unmarked(question))
 		}
 		if vids := videoMentions(visual); len(vids) == 1 { // clients switch 参考/编辑 at the start
 			visual = sourceFirst(visual, vids[0])
 		}
 		full := agentSubtitleText(visual, unmarked(question))
-		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt && timingNote == "" && len(corrected) == 0 {
+		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt && cardNote == "" && len(corrected) == 0 {
 			return reply
 		}
 		var ref faceReplacement
@@ -110,10 +119,15 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
 				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
 			}
+			if ref.VideoMode == "motion" && len(selected) == 0 {
+				ref.Faces = m.wholeCast(plan, ref.Faces, unmarked(question), have)
+			}
 		}
-		for i := range ref.Faces {
-			ref.Faces[i].Role = portraitRole(ref.Faces[i].Role)
-			if err := checkPortraitScope(directions, ref.Faces[i].Role, len(ref.Faces)); err != nil {
+		told := m.nameCast(&plan, ref, unmarked(question), len(selected) > 0)
+		alias = m.hideCast(&plan, ref, selected, &question, &told, &directions)
+		plan.alias = alias
+		for _, face := range ref.Faces {
+			if err := checkPortraitScope(m.beyondLast(directions, ref.Faces, face), face.Role, len(ref.Faces)); err != nil {
 				return err.Error()
 			}
 		}
@@ -122,7 +136,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		}
 		reference := remake && AgentReferenceRemake(question)
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
-		if edit && storyboardOnly(question) {
+		if edit && m.storyboardOnly(question) {
 			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
 		}
 		binding := ""
@@ -130,10 +144,11 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			if edit && ref.VideoMode == "storyboard" {
 				return "这版用了文字重拍方案，请让我按你指定的原视频重写编辑方案。"
 			}
+			plan.Prompt = m.withoutLastSwap(plan.Prompt, unmarked(question), ref.Faces)
 			var issue string
 			binding, issue = facePlanBinding(plan, ref, have, retry && !remake)
 			if issue == "" {
-				issue = checkMotionBindings(question, plan, ref)
+				issue = m.checkCast(question, plan, ref)
 			}
 			if issue != "" {
 				return issue
@@ -151,14 +166,10 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			plan.EditVideo = "@" + source
 			if binding != "" {
-				var prior string
-				if len(ref.Faces) > 1 && m.follows(unmarked(question)) && m.Active().Kind == "video" {
-					prior = m.Active().Prompt
-				}
-				instructions = agentIdentityInstructions(plan, ref, unmarked(question), noSubtitles, prior)
-				// Shot transcripts alone do not request spoken lines in a remake.
-				if !wantsPersonDialogue(unmarked(question), plan) {
-					instructions.Dialogue = ""
+				asked := m.turn(&plan, ref.Faces, told)
+				instructions = agentIdentityInstructions(plan, ref, asked, noSubtitles, m.Active().Prompt)
+				for _, face := range ref.Faces {
+					instructions.SetLook(face.Image, m.Looks[strings.TrimPrefix(strings.TrimSpace(face.Image), "@")])
 				}
 				var err error
 				prompt, err = instructions.PersonPrompt(true, MaxPlanPromptChars)
@@ -206,6 +217,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				return "有素材未能对应到具体用途，请说明各张图片或音频的用途后再生成。"
 			}
 			fields["editPrompt"] = Data(compact)
+			cardNote = m.unused(compact, unmarked(question))
 			fields["faceReplacement"] = Data(ref)
 			// Older clients append shots to short prompts. Keep the timing in duration.
 			if seconds := memoryTimeline(plan); seconds > 0 {
@@ -224,8 +236,8 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		}
 		updated, _ := json.Marshal(fields)
 		header := reply[:b[0]]
-		if timingNote != "" && !strings.Contains(header, timingNote) {
-			header = strings.TrimSpace(strings.TrimSpace(header)+"\n\n"+timingNote) + "\n\n"
+		if cardNote != "" && !strings.Contains(header, cardNote) {
+			header = strings.TrimSpace(strings.TrimSpace(header)+"\n\n"+cardNote) + "\n\n"
 		}
 		const warning = "这版保留原视频作参考，成片可能仍带有原人物的外观特征。"
 		if face && strings.HasSuffix(strings.TrimSpace(header), warning) {
@@ -246,50 +258,4 @@ func reportedFaceMiss(question string) bool {
 		}
 	}
 	return false
-}
-
-const legacyStorySubjectLead = legacySubjectPriority + "按对应人物图替换角色。" + FaceReplacementPriority + "【人脸参考】"
-const storyFaceRule = "【人脸参考】各被替换角色每次出镜时的脸型、五官和面部轮廓均以对应人物图为准，侧脸和表情变化时保持一致。"
-
-func facePlanBinding(plan facePlan, ref faceReplacement, have map[string]bool, retry bool) (string, string) {
-	const missing = "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图，再让我按分镜重写。"
-	if strings.TrimSpace(plan.Prompt) == "" || len(ref.Faces) == 0 {
-		return "", missing
-	}
-	roles := map[string]bool{}
-	owners := PortraitOwners{}
-	var cast EditInstructions
-	for _, face := range ref.Faces {
-		role, image := strings.TrimSpace(face.Role), strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
-		if role == "" || strings.ContainsAny(role, "@\r\n") || len(videoMentions(role)) > 0 || roles[role] || !strings.HasPrefix(image, "图片") || !have[image] {
-			return "", missing
-		}
-		roles[role] = true
-		if err := owners.Bind(role, image); err != nil {
-			return "", err.Error()
-		}
-		cast.AddPerson(role, image)
-	}
-	prefix := cast.subjectLine("", subjectPriority) + storyFaceRule
-	switch ref.VideoMode {
-	case "storyboard":
-		if len(videoMentions(plan.Prompt+"\n"+shotText(plan))) > 0 {
-			return "", "这版仍把原片列为生成素材，容易沿用原人物。请让我保留人物参考图，用文字分镜重写这一版。"
-		}
-	case "motion":
-		if retry {
-			return "", "上次复刻没换成功，这版仍带着原片，可能继续沿用原人物。请让我用人物参考图和文字分镜重写。确实要保留原视频作生成素材时，也可以单独告诉我。"
-		}
-	default:
-		return "", "这版没有说清原片的用途。请让我用人物照片和文字分镜重写，或明确指定要保留作参考的视频。"
-	}
-	return prefix, ""
-}
-
-func shotText(plan facePlan) string {
-	var text strings.Builder
-	for _, shot := range plan.Shots {
-		text.WriteString(shot.Time + "\n" + shot.Scene + "\n" + shot.Asset + "\n" + shot.Line + "\n")
-	}
-	return text.String()
 }

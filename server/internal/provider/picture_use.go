@@ -22,6 +22,7 @@ var (
 	personAfter   = regexp.MustCompile(`@图片(\d+)\s*(?:中的|里的|的)?\s*(人物|女主|男主|女生|男生|女孩|男孩|女子|男子|女人|男人|模特|主角|演员)`)
 	mentionNumber = regexp.MustCompile(`@图片(\d+)`)
 	// A person, or what a person photo lends (looks, hair, clothes).
+	sceneWords  = []string{"背景", "环境", "场景", "光线", "风格", "布景"}
 	personWords = []string{"人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
 )
 
@@ -94,7 +95,7 @@ func productUse(plan, number string) string {
 		if len(what) > 6 {
 			what = what[len(what)-6:]
 		}
-		if thing := string(what); !containsWord(thing, personWords) && !containsWord(thing, []string{"背景", "环境", "场景", "光线", "风格", "布景"}) {
+		if thing := string(what); !containsWord(thing, personWords) && !containsWord(thing, sceneWords) {
 			return thing
 		}
 	}
@@ -131,8 +132,21 @@ func shows(note, thing string) bool {
 // product and a mention of another file in the same sentence are not proof.
 var pictureDeclaration = regexp.MustCompile(`^(?:就是|是|作为|用作|用于|用来做|作|做|[:：]|中的|里的|的)(.+)$`)
 
+// Named before the picture, a thing is in it ("产品用@图片1里的"), or the scene
+// is as there ("背景也用@图片1的"). "商品换成@图片1" alone does not tell so.
+var (
+	thingBefore   = regexp.MustCompile(`(\p{Han}{1,12}?)[也都就要]*(?:用|按照?|照着?|参考|换成|换为|改成|改为|替换成|替换为|跟|和|以|是|沿用)$`)
+	insidePicture = regexp.MustCompile(`^[里中上]面?的?`)
+)
+
+func declaredBefore(before, after, what string) bool {
+	m := thingBefore.FindStringSubmatch(before)
+	return m != nil && (containsWord(what, sceneWords) || insidePicture.MatchString(after)) &&
+		(shows(m[1], what) || what == "商品" && containsWord(m[1], []string{"产品", "包装"}))
+}
+
 func declaredPicture(question, name, what string) bool {
-	q := strings.Join(strings.Fields(core.MaterialDirections(question)), "")
+	q := core.Compact(core.MaterialDirections(question))
 	for _, clause := range strings.FieldsFunc(q, func(r rune) bool { return strings.ContainsRune("，,。；;！!？?\n", r) }) {
 		refs := mentionNumber.FindAllStringIndex(clause, -1)
 		for i, at := range refs {
@@ -146,6 +160,9 @@ func declaredPicture(question, name, what string) bool {
 			before, after := clause[:at[0]], clause[at[1]:end]
 			if strings.HasSuffix(before, "不用") || strings.HasSuffix(before, "不要用") || strings.HasSuffix(before, "不是") {
 				continue
+			}
+			if what != "人物" && declaredBefore(before, after, what) {
+				return true
 			}
 			match := pictureDeclaration.FindStringSubmatch(after)
 			if match == nil {
@@ -171,6 +188,27 @@ func containsWord(s string, words []string) bool {
 		}
 	}
 	return false
+}
+
+// personLooks is the notes on the person photos, by 图片N.
+func personLooks(seen map[string]pictureNote) map[string]string {
+	looks := map[string]string{}
+	for name, n := range seen {
+		if n.Kind == "人物照" {
+			looks[name] = n.Note
+		}
+	}
+	return looks
+}
+
+// CachedPersonLook is the note on a person's photo when the Agent has looked
+// at it; a remake reads no picture for this.
+func CachedPersonLook(ctx context.Context, s store.Store, owner, id string) string {
+	n, _, err := keptPicture(ctx, s, owner, id)
+	if err != nil || n.Status != "done" || n.Kind != "人物照" {
+		return ""
+	}
+	return n.Note
 }
 
 // CachedSwapIssue checks an explicit selection against an existing note.

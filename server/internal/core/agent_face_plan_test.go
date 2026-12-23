@@ -36,7 +36,7 @@ func TestPrepareAgentVideoPlanBindsFaces(t *testing.T) {
 		}
 	}
 	motion := PrepareAgentVideoPlan(makeReply("motion", "图片2", "用@图片2替换女主的脸，保留原片发型和衣服", "女主转头", ""), "脸没换，还是用原片复刻，把女主换成图片2", have)
-	if !strings.Contains(motion, "可能仍带有原人物") || !strings.Contains(motion, `"prompt":"参考@视频1的镜头顺序`) ||
+	if !strings.Contains(motion, "可能仍带有原人物") || !strings.Contains(motion, `"prompt":"参考@视频1的场景、镜头顺序`) ||
 		!strings.Contains(motion, "女主主体替换为@图片2") || strings.Contains(motion, "保留原片发型和衣服") || !strings.Contains(motion, "不能穿原片服装") {
 		t.Fatal(motion)
 	}

@@ -39,6 +39,29 @@ func TestAgentEditTurn(t *testing.T) {
 	case turn(AgentMemory{Brief: "参考复刻@视频1，动作跟随原片"}, q, editors, one, 1):
 		t.Fatal("a reference remake project stays one")
 	}
+	// Of several videos, the one this message brings or the work is on is meant.
+	known := func(videos ...string) AgentMemory {
+		m := AgentMemory{Files: map[string]string{"图片1": "p"}}
+		for _, name := range videos {
+			m.Files[name] = name
+		}
+		return m
+	}
+	for _, tc := range []struct {
+		m        AgentMemory
+		q        string
+		attached []string
+		edit     bool
+	}{
+		{known(), q, []string{"视频2"}, true}, {known("视频1"), q, []string{"视频2"}, true}, {known("视频2"), q, nil, true},
+		{known(), q, []string{"视频1", "视频2"}, false}, {known("视频1", "视频2"), q, nil, false},
+		{known(), q, []string{"视频3"}, false}, {known("视频3"), q, nil, false}, // no model can edit it
+		{known("视频2"), q, []string{"视频1", "视频2"}, false}, {known(), "把@视频1里的女主换成我", []string{"视频3"}, true},
+	} {
+		if got := AgentEditing(tc.m.EditTurn(tc.q, tc.q, editors, []string{"视频1", "视频2"}, 3, tc.attached...)); got != tc.edit {
+			t.Errorf("%s, with %v after %v: %v", tc.q, tc.attached, tc.m.Files, got)
+		}
+	}
 	// A typed marker means nothing.
 	typed := AgentMemory{}.EditTurn(q+editMark, q+editMark, nil, nil, 1)
 	if AgentEditing(typed) || strings.Contains(typed, editMark) {
@@ -98,5 +121,55 @@ func TestReplacementModeAdvice(t *testing.T) {
 		if m.PreferReference(q) {
 			t.Error("expected edit", q)
 		}
+	}
+}
+
+// What leaves the sound of the film alone is no reason against editing; only
+// a sound of its own is.
+func TestKeptSoundAllowsAnEdit(t *testing.T) {
+	keeps := "声音不变|声音不要变|声音别变|声音不要动|声音不用改|声音保持原样|声音照旧|声音保留|声音用原来的|声音还是原来的|声音跟原视频一样|声音和原来一样|声音用视频里的|声音换回原来的|声音原来的就行|" +
+		"用原声|用原来的声音|用原视频的背景音乐|保留原声|保留动作和声音|不要改声音|别换原声|声音和动作不变|声音、动作、表情都不要变|背景音乐和配音都不变|音乐不要动|配音用原来的|旁白不要改|台词改成“听听这个声音”|字幕写“好声音”"
+	gives := "不要原声|不用原声|去掉原声|声音不要原来的|不沿用原来的配音|背景音乐不要|去掉背景音乐|音乐换成轻快的|女主声音温柔一点|声音比原来大一点|加点背景音乐|旁白：“大家好”|背景音乐换成@音频1|" +
+		"声音不变，音乐换成轻快的|音乐换成轻快的声音不变|声音用视频2的|声音不要这个"
+	for _, swap := range []string{"%", "把女主换成@图片1，%", "%，把女主换成@图片1"} {
+		in := func(list string) string {
+			var out []string
+			for _, wish := range strings.Split(list, "|") {
+				out = append(out, strings.ReplaceAll(swap, "%", wish))
+			}
+			return strings.Join(out, "|")
+		}
+		everyday(t, "a sound of its own", ownSound, in(gives), in(keeps))
+	}
+}
+
+// Few words may ask for a swap ("换成这个人"): the plan tells. A later turn
+// has the last draft to go by, and what rules out an edit still does.
+func TestAPlanThatReplacesSomeoneCanBeAnEdit(t *testing.T) {
+	plan := func(mode string) string {
+		return "```plan\n" + `{"kind":"video","prompt":"编辑@视频1。","editVideo":"@视频1","faceReplacement":{"videoMode":"` + mode + `","faces":[{"role":"女主","image":"@图片1"}]}}` + "\n```"
+	}
+	edits := func(m AgentMemory, q, reply string) bool {
+		return AgentEditing(m.Answered(reply).EditTurn(q, q, []string{"sd"}, []string{"视频1"}, 1))
+	}
+	for _, q := range []string{"换成@图片1", "换成这个人", "换成我", "用@图片1", "主角用@图片1", "让@图片1来演", "换成@图片1，声音不要变"} {
+		if edits(AgentMemory{}, q, "好的") || edits(AgentMemory{}, q, plan("storyboard")) || !edits(AgentMemory{}, q, plan("motion")) {
+			t.Error(q)
+		}
+		if m := (AgentMemory{}); m.PreferReference(q) || !m.Answered(plan("motion")).PreferReference(q) {
+			t.Error("the advice for a whole person:", q)
+		}
+	}
+	for _, q := range []string{"换成@图片1，音乐换成轻快的", "用参考模式换成@图片1", "换成@图片1可以吗", "换成@图片1，先别做", "换成@图片1，重新拍"} {
+		if edits(AgentMemory{}, q, plan("motion")) {
+			t.Error("not an edit:", q)
+		}
+	}
+	last := AgentMemory{Draft: MemoryWork{JobID: "j", Kind: "video", Edit: "视频1", Prompt: "参考@视频1复刻成片。\n【主体】将@视频1中的女主主体替换为@图片1中的人物。" + FaceReplacementPriority + "\n【修改】音乐换成轻快的。"}}
+	if len(last.lastCast()) != 1 || edits(last, "戴墨镜", plan("motion")) {
+		t.Error("the last draft was no edit")
+	}
+	if last.Draft.EditMode = true; !edits(last, "戴墨镜", plan("motion")) {
+		t.Error("the last draft was an edit")
 	}
 }

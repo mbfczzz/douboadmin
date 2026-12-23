@@ -26,6 +26,37 @@ func conflictingActor(text, role, image string) bool {
 	return false
 }
 
+// swapInto is the swap of the only one replaced, and what it says of the photo
+// ("把人换成@图片2里的", "换成这个人").
+var swapInto = regexp.MustCompile(`^(?:请|帮我|麻烦|把|将|让|直接|就)*(?:视频[0-9]*[里中]的?)?(?P<who>(?:` + fullName + `|人物?|主体|[她他])?(?:的?` + faceWord + `)?)[也都全部]*(?:替换|更换|换|改)[成为]\s*` +
+	`(?:@(?P<image>图片[0-9]+)(?:[里中]?的?)|(?P<this>[这那][个张]?|(?P<whom>[这那]位|[她他我])))(?:这个|那个)?(?P<as>` + fullName + `|人物?|美女|帅哥|女孩|男孩|小姐姐|` + faceWord + `)?(?:主体|样子)?$`)
+
+// checkCast reads the request with its pictures by their labels. "换成这个人"
+// is on the only picture of this message.
+func (m AgentMemory) checkCast(question string, plan facePlan, ref faceReplacement) string {
+	question = m.labelled(question)
+	issue := checkMotionBindings(question, plan, ref)
+	if issue != "" || len(ref.Faces) != 1 {
+		return issue
+	}
+	for _, clause := range memoryClause.Split(currentAssignments(unmarked(question)), -1) {
+		into := named(swapInto, Compact(clause))
+		if into["who"]+into["whom"]+into["as"] == "" {
+			continue // of a thing named before it ("橘猫，换成@图片2中的主体")
+		}
+		image := into["image"]
+		if into["this"] != "" && len(m.Pictures) == 1 && !strings.Contains(question, m.Pictures[0]) {
+			image = m.Pictures[0]
+		}
+		if image != "" && image != strings.TrimPrefix(strings.TrimSpace(ref.Faces[0].Image), "@") {
+			return otherPhoto
+		}
+	}
+	return ""
+}
+
+const otherPhoto = "人物参考图和你指定的图片不一致，请确认要使用的图片编号。"
+
 // Check the actual roles rather than inferring identity from the order of
 // images or the thumbnails in a shot. Dialogue is not a binding instruction.
 func checkMotionBindings(question string, plan facePlan, ref faceReplacement) string {
@@ -49,14 +80,14 @@ func checkMotionBindings(question string, plan facePlan, ref faceReplacement) st
 	}
 	text := canonicalFiles(strings.Join(parts, "。"))
 	// A separate garment picture must not be mistaken for the face source.
-	text = leadRole.Replace(wardrobeAssignment.ReplaceAllString(strings.Join(strings.Fields(text), ""), "服装图"))
+	text = leadRole.Replace(wardrobeAssignment.ReplaceAllString(Compact(text), "服装图"))
 	if len(ref.Faces) == 1 {
 		image := strings.TrimPrefix(strings.TrimSpace(ref.Faces[0].Image), "@")
-		q := strings.Join(strings.Fields(canonicalFiles(instructions(question))), "")
+		q := Compact(canonicalFiles(instructions(question)))
 		q = wardrobeAssignment.ReplaceAllString(q, "服装图")
 		// “视频中的主体” can name the one actor, “海报中的主体” cannot.
 		if conflictingActor(videoSubjectAlias.ReplaceAllString(q, "人物"), "人物", image) {
-			return "人物参考图和你指定的图片不一致，请确认要使用的图片编号。"
+			return otherPhoto
 		}
 	}
 	faces := append([]faceReference(nil), ref.Faces...)

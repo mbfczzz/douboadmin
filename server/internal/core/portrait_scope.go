@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -11,19 +12,21 @@ import (
 // actor's coat, dialogue or hairstyle does not limit other replacements.
 var (
 	onlyPortrait = regexp.MustCompile(`^(?:请|帮我|我|这次|本次|全片|复刻原片：)*(?:只|仅)(?:需要|要|想)?(?:替换|更换|换掉?|把|将)` +
-		`(?:(?:@?视频[0-9]*|原片|原视频)(?:中|里)的?)?【?([^【】@]{1,30}?)】?(?:的?(?:脸|人脸|面部|五官|头像))?(?:(?:替换|换)[成为]@图片[0-9]+(?:中的人物)?)?$`)
+		`(?:(?:@?视频[0-9]*|原片|原视频)(?:中|里)的?)?【?([^【】@]{1,30}?)】?(?:的?(?:脸|人脸|面部|五官|头像))?(?:(?:替换|换)[成为]@图片[0-9]+(?:中的人物)?)?(?:就?[行好]|即可|就?可以)?了?$`)
 	leadPortrait    = regexp.MustCompile(`^[男女]主$`)
 	leadSwap        = regexp.MustCompile(`([男女]主)(?:主体)?(?:也)?(?:替换|换)[成为]@图片[0-9]+(?:中的人物)?$`)
 	reverseLeadSwap = regexp.MustCompile(`(?:用|拿)@图片[0-9]+(?:中的人物)?(?:替换|换掉)(?:@视频[0-9]+中的)?([男女]主)(?:主体)?$`)
 )
 
+// checkPortraitScope is why a request does not have this person replaced, as
+// one of count, 0 for not known yet.
 func checkPortraitScope(directions, role string, count int) error {
 	if keepOriginalPerson(directions, role) {
 		return fmt.Errorf("人物替换与保留原人物的要求冲突，请核对替换对象「%s」", role)
 	}
 	target := leadRole.Replace(strings.Trim(role, "【】 "))
 	for _, part := range splitOutsideQuotes(MaterialDirections(directions), subjectSeparators) {
-		clause := leadRole.Replace(strings.Join(strings.Fields(part), ""))
+		clause := leadRole.Replace(Compact(part))
 		if count == 1 && leadPortrait.MatchString(target) && !negativeSwap.MatchString(clause) && !containsAny(clause, "不要", "不用", "别", "不对") {
 			for _, command := range []*regexp.Regexp{leadSwap, reverseLeadSwap} {
 				if swap := command.FindStringSubmatch(clause); swap != nil && swap[1] != target {
@@ -46,21 +49,62 @@ func checkPortraitScope(directions, role string, count int) error {
 	return nil
 }
 
+// asLast keeps someone, or all but a thing, as the last version has them
+// ("人物不变", "只换背景"), which is not to keep the original's ("保留原人物").
+var asLast = regexp.MustCompile(`^(?:请|这次|本次)*(?:(?:只|仅)(?:替换|更换|换|修改|改)(?P<thing>(?:` + castActor + `的?)?(?:装|衣服|服装|穿搭|外套|产品|商品|背景))|(?:只|仅)(?:要|让)?(?:衣服|服装|产品|商品|背景)(?:换|改|变)(?:就[行好])?了?|(?:` + castActor + `|人物)(?:保持原样|保持不变|不变))$`)
+
+// beyondLast is a request without such words on this one of the people
+// replaced, when the last draft has them by the same photo.
+func (m AgentMemory) beyondLast(request string, cast []faceReference, p faceReference) string {
+	if !slices.ContainsFunc(renderedPortraits(m.Active().Prompt), func(last faceReference) bool {
+		return samePortraitCast([]faceReference{last}, []faceReference{p})
+	}) {
+		return request
+	}
+	e, only := EditInstructions{people: cast}, ""
+	return eachClause(request, func(part, _ string) string {
+		if into.MatchString(strings.TrimSpace(part)) {
+			part = only + strings.TrimSpace(part) // "只换背景，换成海边"
+		}
+		only = ""
+		if last := named(asLast, Compact(part)); last != nil && e.meant(part, p.Role) {
+			only = strings.TrimSuffix(last["thing"], "装") // "只换装，换成红裙"
+			return ""
+		}
+		return part
+	})
+}
+
 var portraitSettingChange = regexp.MustCompile(`(?i)换[成为]\s*(?:` + aspectChoice.String() + `|` + adDuration.String() + `|` + memoryResolution.String() + `)`)
 
 // A settings-only follow-up can come back with a generic prompt and the
-// wrong faces in JSON. Compare the actual cast, regardless of row order.
-func changedPortraits(previous, question string, plan facePlan) bool {
+// wrong faces in JSON. Compare the actual cast, regardless of row order, with
+// those the plan forgets put back.
+func (m AgentMemory) changedPortraits(question string, plan *facePlan) bool {
 	q := scopeDirections(question)
 	if !settingsRevision(q) || containsAny(portraitSettingChange.ReplaceAllString(q, ""), "换", "人物", "角色", "主角", "男主", "女主", "图片", "照片", "参考图", "素材") {
 		return false
 	}
-	before := renderedPortraits(previous)
+	before, photos := renderedPortraits(m.Active().Prompt), map[string]bool{}
 	if len(before) == 0 {
 		return false
 	}
-	var after faceReplacement
-	return json.Unmarshal(plan.FaceReplacement, &after) != nil || !samePortraitCast(before, after.Faces)
+	for _, p := range before {
+		photos[strings.TrimPrefix(p.Image, "@")] = true
+	}
+	var ref faceReplacement
+	if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
+		return true
+	}
+	count := len(ref.Faces)
+	ref.Faces = m.wholeCast(*plan, ref.Faces, question, photos)
+	if len(ref.Faces) > count {
+		plan.FaceReplacement = Data(ref)
+	}
+	for i, p := range ref.Faces {
+		ref.Faces[i].Role = p.knownAs(before)
+	}
+	return !samePortraitCast(before, ref.Faces)
 }
 
 func samePortraitCast(before, after []faceReference) bool {
@@ -125,7 +169,7 @@ func (e EditInstructions) reassigned(name, question string) bool {
 			continue
 		}
 		for _, clause := range splitOutsideQuotes(question, subjectSeparators) {
-			part := leadRole.Replace(strings.Join(strings.Fields(clause), ""))
+			part := leadRole.Replace(Compact(clause))
 			if startsWithAny(part, "不", "别", "禁止") || negativeSwap.MatchString(strings.ReplaceAll(part, "分别", "各自")) {
 				continue
 			}

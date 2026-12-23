@@ -6,11 +6,18 @@ import (
 	"unicode/utf8"
 )
 
+const spokenLead = `(?:台词|对白|旁白|口播|字幕|说|问|答)[：:]`
+
 var (
-	spokenInstruction = regexp.MustCompile(`(?:台词|对白|旁白|口播|字幕|说|问|答)[：:][^。！？；;\n]*`)
-	reviewRole        = regexp.MustCompile(dialogueRole)
-	negativeScope     = regexp.MustCompile(`(?:不(?:能|要|是|可|用|许)?|别|并非|禁止)(?:再)?(?:只|仅|光|保留|沿用)|(?:脸|面部|五官|长相)(?:也|都)?(?:别动|不动|不改|不变|不换|保留)`)
-	faceScopeAction   = regexp.MustCompile(`(?:换|替|变|改|动|调整|使用|参考|采用|按|来自|以|用)`)
+	spokenInstruction = regexp.MustCompile(spokenLead + `[^。！？；;\n]*`)
+	// A line in quotes ends with them: what follows is a direction again
+	// ("台词：“你好”，衣服不变"), but for more to say ("台词：“你好”，男主“再见”").
+	quotedSpeech = regexp.MustCompile(spokenLead + `[^，,。！？；;\n“”「」『』"]*(?:` + dialogueQuote.String() + `)(?:[；、，,和\s]*(?:` + castActor + `)?(?:` + dialogueQuote.String() + `))*`)
+	spokenLines  = regexp.MustCompile(quotedSpeech.String() + `|` + spokenInstruction.String())
+
+	reviewRole      = regexp.MustCompile(dialogueRole)
+	negativeScope   = regexp.MustCompile(`(?:不(?:能|要|是|可|用|许)?|别|并非|禁止)(?:再)?(?:只|仅|光|保留|沿用)|(?:脸|面部|五官|长相)(?:也|都)?(?:别动|不动|不改|不变|不换|保留)`)
+	faceScopeAction = regexp.MustCompile(`(?:换|替|变|改|动|调整|使用|参考|采用|按|来自|以|用)`)
 )
 
 func (r *PlanReview) scopeApplies(q, evidence string) bool {
@@ -33,9 +40,13 @@ func (r *PlanReview) scopeApplies(q, evidence string) bool {
 	return true
 }
 
+// unspoken is a request without its quoted lines, a "…" for each.
+func unspoken(text string) string {
+	return spokenRun.ReplaceAllString(quotedSpeech.ReplaceAllString(text, "…"), "${1}…")
+}
+
 func scopeDirections(text string) string {
-	plain := dialogueQuote.ReplaceAllString(instructions(text), "…")
-	return spokenInstruction.ReplaceAllString(plain, "…")
+	return spokenInstruction.ReplaceAllString(dialogueQuote.ReplaceAllString(unspoken(text), "…"), "…")
 }
 
 func (r *PlanReview) scopeHint(scope, evidence string) string {
