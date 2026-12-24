@@ -19,14 +19,16 @@ test("字幕: 开始 and 结束 move their own edge of the chosen line, whicheve
   on.tap("开始推后 0.1 秒");
   on.tap("结束提前 0.1 秒");
   assert.deepEqual(lines(p), [["一一", 0, 4.07], ["二二", 4.27, 8.23], ["三三", 8.33, 12.5]]);
-  p.scrub({ detail: { at: 7 } });
-  on.tap("设为当前画面", 1);
-  p.scrub({ detail: { at: 5 } });
-  on.tap("设为当前画面", 0);
+  // The picture goes with the edge moved: where the line comes on, then the last of it; a line tapped shows its own.
+  assert.equal(p.data.at, 8.1);
+  on.tap("开始推后 0.1 秒");
+  assert.deepEqual([p.data.at, p.data.preview], [4.37, "二二"]);
+  on.tap("跳到第 3 句");
+  assert.deepEqual([p.data.at, p.data.preview, /设为当前画面/.test(require("node:fs").readFileSync("pages/mix/subtitles.wxml", "utf8"))], [8.33, "三三", false]);
   on.type("input", "改过的", 1);
-  assert.deepEqual(lines(p), [["一一", 0, 4.07], ["改过的", 5, 7], ["三三", 8.33, 12.5]]);
+  assert.deepEqual(lines(p), [["一一", 0, 4.07], ["改过的", 4.37, 8.23], ["三三", 8.33, 12.5]]);
   on.tap("删除第 1 句");
-  assert.deepEqual([lines(p), p.data.active], [[["改过的", 5, 7], ["三三", 8.33, 12.5]], 0]);
+  assert.deepEqual([lines(p), p.data.active], [[["改过的", 4.37, 8.23], ["三三", 8.33, 12.5]], 1]);
 });
 
 test("字幕: words heard, a line of one's own, the looks, and what is sent", async () => {

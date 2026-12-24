@@ -65,7 +65,7 @@
   font-size: 13px;
   color: var(--ui-muted);
 }
-.edge-step, .edge-now {
+.edge-step {
   height: 36px;
   line-height: 36px;
   border-radius: 10px;
@@ -80,7 +80,6 @@
   color: var(--ui-text);
   font-variant-numeric: tabular-nums;
 }
-.edge-now { flex: 1; white-space: nowrap; }
 @media (max-width: 350px) {
   .edge-step { width: 34px; }
 }

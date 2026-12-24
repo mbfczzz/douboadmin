@@ -9,7 +9,6 @@ import { mixState } from "./state";
 import { recognize, restoreSubtitles, savedLines, shownLines, subtitleInput, tier } from "./subtitle-data";
 import type { Line } from "./subtitle-lines";
 import { insertLine, lineAt, moveEdge, parts, spread, textLines } from "./subtitle-lines";
-import { lastTick } from "./still-data";
 
 type Tap = WechatMiniprogram.TouchEvent;
 
@@ -76,7 +75,7 @@ Page({
     }
   },
   scrub(e: WechatMiniprogram.CustomEvent<{ at: number }>) {
-    // The chosen line stays chosen: its edges are set from the picture found.
+    // The chosen line stays chosen while the video is looked through.
     const { at } = e.detail, { lines, active } = this.data;
     this.setData({ at, active: active < 0 ? lineAt(lines, at) : active, focus: -1, preview: seenAt(lines, at) });
   },
@@ -136,21 +135,29 @@ Page({
     const i = Number(e.currentTarget.dataset.index ?? (e.detail as { index?: number }).index);
     const line = this.data.lines[i], { at } = this.data;
     // The picture goes to the line, unless it is there already.
-    if (line) this.show(this.data.lines, at >= line.start && at < line.end ? at : line.start, i, this.data.focus);
+    // The line being typed in is the one that has the keyboard: a line removed above it does not hand the cursor to another.
+    const focus = e.type === "focus" ? i : this.data.focus;
+    if (line) this.show(this.data.lines, at >= line.start && at < line.end ? at : line.start, i, focus);
   },
+  leaveLine(e: Tap) {
+    if (this.data.focus === Number(e.currentTarget.dataset.index)) this.setData({ focus: -1 });
+  },
+  // Only this line's words are set: writing every line back while one is typed in makes the cursor jump.
   editLine(e: WechatMiniprogram.Input) {
     const i = Number(e.currentTarget.dataset.index), text = e.detail.value.replace(/[\r\n]+/g, " ");
-    this.show(this.data.lines.map((l: Line, k: number) => (k === i ? { ...l, text } : l)), this.data.at, i, this.data.focus);
+    const line = this.data.lines[i];
+    if (!line || line.text === text) return;
+    const lines = this.data.lines.map((l: Line, k: number) => (k === i ? { ...l, text } : l));
+    this.setData({ [`lines[${i}].text`]: text, active: i, preview: seenAt(lines, this.data.at), shown: lines.filter((l: Line) => l.text.trim()).length });
   },
-  // An edge a tenth earlier or later, or at the picture now shown.
+  // An edge a tenth earlier or later. The picture goes with it: where the line now comes on, or the last of it before it goes.
   edge(e: Tap) {
-    const { index, side, step } = e.currentTarget.dataset, { lines, at, seconds, busy } = this.data;
+    const { index, side, step } = e.currentTarget.dataset, { lines, seconds, busy } = this.data;
     const line = lines[index];
     if (!line || busy) return;
     const field = side === "end" ? "end" : "start";
-    const now = field === "end" && Math.round(at * 10) >= lastTick(seconds) ? seconds : at; // the slider's last stop is the end
-    const moved = moveEdge(lines, index, field, step ? line[field] + Number(step) : now, seconds);
-    this.show(moved, at, index);
+    const moved = moveEdge(lines, index, field, line[field] + Number(step), seconds), now = moved[index];
+    this.show(moved, field === "start" ? now.start : Math.max(now.start, Math.round((now.end - 0.1) * 10) / 10), index);
   },
   removeLine(e: Tap) {
     if (!this.data.busy) this.show(this.data.lines.filter((_: Line, i: number) => i !== Number(e.currentTarget.dataset.index)), this.data.at);

@@ -45,7 +45,7 @@ module.exports = {
           <view wx:for="{{lines}}" wx:key="index" class="line {{active===index?'active':''}}">
             <view class="line-main">
               <view class="line-time" data-index="{{index}}" bindtap="selectLine" aria-role="button" aria-label="跳到第 {{index+1}} 句">{{f.at(item.start)}} – {{f.at(item.end)}}</view>
-              <input value="{{item.text}}" focus="{{focus===index}}" data-index="{{index}}" bindfocus="selectLine" bindinput="editLine" disabled="{{busy}}" maxlength="100" cursor-spacing="24" placeholder-class="tool-hint" placeholder="输入字幕，留空不显示" />
+              <input value="{{item.text}}" focus="{{focus===index}}" data-index="{{index}}" bindfocus="selectLine" bindblur="leaveLine" bindinput="editLine" disabled="{{busy}}" maxlength="100" cursor-spacing="130" placeholder-class="tool-hint" placeholder="输入字幕，留空不显示" />
               <view class="line-remove" data-index="{{index}}" bindtap="removeLine" aria-role="button" aria-label="删除第 {{index+1}} 句"><t-icon name="close" size="16" /></view>
             </view>
             <block wx:if="{{active===index}}">
@@ -54,7 +54,6 @@ module.exports = {
                 <view class="edge-step" data-index="{{index}}" data-side="{{s.key}}" data-step="-0.1" bindtap="edge" aria-role="button" aria-label="{{s.label}}提前 0.1 秒">−</view>
                 <text class="edge-at">{{f.at(item[s.key])}}</text>
                 <view class="edge-step" data-index="{{index}}" data-side="{{s.key}}" data-step="0.1" bindtap="edge" aria-role="button" aria-label="{{s.label}}推后 0.1 秒">＋</view>
-                <view class="edge-now" data-index="{{index}}" data-side="{{s.key}}" bindtap="edge" aria-role="button">设为当前画面</view>
               </view>
             </block>
           </view>

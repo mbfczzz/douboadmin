@@ -115,7 +115,7 @@ test("a line goes where the picture is, and its edges move without ever overlapp
   assert.deepEqual(times(), [[1, 3.5], [4, 5], [5, 7.5]]);
   at(5.1); page.add(); // just after its beginning: the same line
   assert.deepEqual([page.data.lines.length, page.data.active], [3, 2]);
-  at(6); page.edge(tap({ index: 0, side: "end" })); // the next gives way but stays readable
+  page.edge(tap({ index: 0, side: "end", step: "2.5" })); // the next gives way but stays readable
   assert.deepEqual(times(), [[1, 4.7], [4.7, 5], [5, 7.5]]);
   page.edge(tap({ index: 0, side: "start", step: "-0.1" }));
   assert.equal(page.data.lines[0].start, 0.9);
@@ -128,7 +128,7 @@ test("a line goes where the picture is, and its edges move without ever overlapp
   assert.deepEqual([page.data.at, page.data.preview], [4.7, "第二句"]);
   at(12.4); page.add();
   assert.match(errors[0], /片尾/);
-  page.edge(tap({ index: 2, side: "end" })); // the slider's last stop: to the very end
+  page.edge(tap({ index: 2, side: "end", step: "99" })); // no later than the very end
   assert.equal(page.data.lines[2].end, 12.5);
   page.removeLine(tap({ index: 1 }));
   const input = h.service("../pages/mix/subtitle-data").subtitleInput(page.data);

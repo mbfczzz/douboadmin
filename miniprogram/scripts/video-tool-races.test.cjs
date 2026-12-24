@@ -104,3 +104,24 @@ test("截帧: closed before the video is read it sets nothing; a picture of no k
   await p.use();
   assert.deepEqual(plain([h.wx.getStorageSync("edit-draft").ratio, h.wx.getStorageSync("edit-draft").assets, h.nav.map((n) => n.url)]), ["9:16", ["s"], ["/pages/create/index?kind=video"]]);
 });
+
+test("字幕: the keyboard stays with the line being typed in, which sits clear of the bar below; typing sets that line's words only", async () => {
+  const { p } = await open("subtitles.ts", { asset: "v" });
+  p.show([{ text: "第一句", start: 0, end: 2 }, { text: "第二句", start: 2, end: 4 }, { text: "", start: 4, end: 6 }], 0);
+  const on = (type, index, value) => ({ type, currentTarget: { dataset: { index } }, detail: { value } });
+  p.selectLine(on("focus", 2));
+  assert.deepEqual([p.data.focus, p.data.active, p.data.at], [2, 2, 4]);
+  const sets = [], set = p.setData.bind(p);
+  p.setData = (d, done) => (sets.push(Object.keys(d)), set(d, done));
+  p.editLine(on("input", 2, "第三句\n"));
+  p.editLine(on("input", 2, "第三句 ")); // the same words again: nothing is written back
+  assert.deepEqual([sets.length, sets[0].includes("lines"), sets[0].includes("lines[2].text"), p.data.lines[2].text, p.data.shown, p.data.preview], [1, false, true, "第三句 ", 3, "第三句 "]);
+  p.leaveLine(on("blur", 1)); // another line's: not the one that has it
+  assert.equal(p.data.focus, 2);
+  p.leaveLine(on("blur", 2));
+  assert.equal(p.data.focus, -1);
+  p.selectLine(on("tap", 0)); // its time tapped: the picture goes there, no keyboard comes
+  assert.deepEqual([p.data.focus, p.data.active], [-1, 0]);
+  const fs = require("node:fs");
+  assert.match(fs.readFileSync("pages/mix/subtitles.wxml", "utf8"), /bindblur="leaveLine"[^>]*cursor-spacing="130"/);
+});

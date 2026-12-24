@@ -69,7 +69,7 @@ test("a long line comes back a part at a time, with its own first and last momen
   assert.deepEqual([again.sent.length, again.sent[0].mix.post.subtitles.lines.every((l) => Array.from(l.text).length <= 100 && l.to - l.at >= 0.1)], [1, true]);
 });
 
-test("字幕: another video is taken only after saying the lines will go; 结束 set at the picture is that moment", async () => {
+test("字幕: another video is taken only after saying the lines will go; 结束 goes no later than the video ends", async () => {
   const { h, p } = await open("subtitles.ts", { asset: "v" }, { source: video(5.03) });
   const on = drawn("pages/mix/subtitles.wxml", p);
   let answer = 1, picked = 0;
@@ -85,9 +85,9 @@ test("字幕: another video is taken only after saying the lines will go; 结束
   await p.pick();
   assert.deepEqual([picked, p.data.source.id, p.data.lines.length], [2, "x", 0]);
   p.show([{ text: "第一句", start: 1, end: 3 }], 1);
-  for (const [at, end] of [[4.9, 4.9], [5, 5.03]]) { // the slider's last stop but one, then its last: the end of the video
-    p.scrub({ detail: { at } });
-    on.tap("设为当前画面", 1);
+  p.show([{ text: "第一句", start: 1, end: 4.9 }], 1, 0);
+  for (const end of [5, 5.03, 5.03]) { // a tenth later, then no later than the video's own end
+    on.tap("结束推后 0.1 秒");
     assert.equal(p.data.lines[0].end, end);
   }
 });
