@@ -75,7 +75,7 @@ func transcriptNote(shots []vision.Shot) string {
 	if len(lines) == 0 {
 		return "没有识别到台词或画面文字。"
 	}
-	return boundedNote(lines)
+	return boundedNote(lines, videoNoteRunes)
 }
 
 func videoNoteText(label, note string) string {

@@ -36,6 +36,7 @@ test("the page's own dialog shows it, but never closes a confirm waiting there",
   h.pages.push({ selectComponent: (id) => (id === "#ui-dialog" ? dialog : null) });
   h.api.error(new Error(LONG));
   assert.deepEqual([dialog.data.visible, dialog.data.title, dialog.data.content, dialog.data.showCancel], [true, "提示", LONG, false]);
+  dialog.opened = 0; // read, then closed
   dialog.confirm();
   await settle();
   let answered;

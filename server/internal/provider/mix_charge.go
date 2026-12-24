@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
-	"strings"
 )
 
 // MixSharesVoice: the versions of a batch have one script, voice and length,
@@ -35,14 +34,24 @@ func MixVoiceUnits(ctx context.Context, s store.Store, in core.JobInput) (int64,
 func MixVoiceUsed(ctx context.Context, s store.Store, j core.Job, in core.JobInput) ([]MixCharge, error) {
 	return voiceCharges(ctx, s, in, func(part string) (float64, error) {
 		e, err := madeSound(ctx, s, soundID(j, part))
+		if err == nil && in.Post() != nil && e.Phase == "" {
+			return 0, errUnmade
+		}
 		return e.SoundSeconds, err
 	})
 }
+
+// errUnmade: a 后期 job left this sound out (a silent video), so it is free.
+var errUnmade = errors.New("没有生成这段声音")
 
 func voiceCharges(ctx context.Context, s store.Store, in core.JobInput, made func(string) (float64, error)) ([]MixCharge, error) {
 	mix, reads := in.Mix, 0
 	switch {
 	case mix == nil || mix.TTSModel == "":
+	case mix.Post != nil:
+		if mix.Post.Narration != "" && mix.Post.Made["reading"] == "" {
+			reads = 1
+		}
 	case mix.Sound != nil:
 		if slices.Contains([]string{"cast", "redub", "translate"}, mix.Sound.Action) {
 			reads = len(mix.Sound.Voices)
@@ -71,15 +80,22 @@ func soundCharges(ctx context.Context, s store.Store, in core.JobInput, made fun
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
-	m, err := audioModel(ctx, s, in.Mix.SoundModel)
-	if err != nil {
-		return nil, err
-	}
-	for i := range list {
-		c := &list[i]
+	charges, models := list[:0], map[string]core.Model{}
+	for _, c := range list {
+		id := in.Mix.SoundModelOf(c.Part)
+		m, known := models[id]
+		if !known {
+			if m, err = audioModel(ctx, s, id); err != nil {
+				return nil, err
+			}
+			models[id] = m
+		}
 		c.AtMost = true
 		if made != nil {
 			actual, err := made(c.Part)
+			if errors.Is(err, errUnmade) {
+				continue
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -91,8 +107,9 @@ func soundCharges(ctx context.Context, s store.Store, in core.JobInput, made fun
 			return nil, err
 		}
 		c.CostFen = supplierFen(c.kind, c.Seconds)
+		charges = append(charges, c)
 	}
-	return list, nil
+	return charges, nil
 }
 
 // soundParts are the sounds a mix has made, each with the most it may last.
@@ -102,19 +119,24 @@ func soundParts(ctx context.Context, s store.Store, in core.JobInput) ([]MixChar
 		return nil, nil
 	}
 	var list []MixCharge
-	if mix.Sound != nil && len(in.Assets) > 0 {
-		row, err := s.Get(ctx, "assets", strings.TrimPrefix(in.Assets[0], "asset:"))
-		var video media.Asset
-		if err == nil {
-			err = json.Unmarshal(row.Data, &video)
-		}
-		if err != nil && !errors.Is(err, core.ErrNotFound) { // deleted meanwhile: by the length paid for
+	if mix.Post != nil || mix.Sound != nil && len(in.Assets) > 0 {
+		videos, err := postVideos(in, func(id string) (a media.Asset, err error) {
+			row, err := s.Get(ctx, "assets", id)
+			if err == nil {
+				err = json.Unmarshal(row.Data, &a)
+			}
+			return a, err
+		})
+		if err != nil {
 			return nil, err
 		}
-		if video.Duration <= 0 {
-			video.Duration = float64(in.Duration)
+		if mix.Post != nil {
+			for _, made := range postSounds(in, videos, "") {
+				list = append(list, MixCharge{Part: made.part, kind: made.kind, Seconds: made.seconds})
+			}
+			return list, nil
 		}
-		kind, seconds := mix.Sound.SoundKind(video.Duration, video.Size)
+		kind, seconds := mix.Sound.SoundKind(videos[0].Seconds, videos[0].Size)
 		list = append(list, MixCharge{Part: soundPart(mix.Sound), kind: kind, Seconds: seconds})
 	}
 	if mix.AIMusic {

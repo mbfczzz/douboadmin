@@ -18,7 +18,7 @@ const event = (dataset) => ({ currentTarget: { dataset } });
 const parts = "pages/agent/parts/";
 const code = wxmlToJs(process.cwd(), {
   wxmlList: ["pages/agent/index.wxml", "utils/prompt-text.wxml", ...fs.readdirSync(parts).filter((n) => n.endsWith(".wxml")).map((n) => parts + n)],
-  wxsList: ["utils/mentions.wxs", "pages/agent/skill-suggestions.wxs", "pages/agent/composer.wxs"],
+  wxsList: ["utils/mentions.wxs", "pages/agent/skill-suggestions.wxs", "pages/agent/composer.wxs", "pages/agent/gen-card.wxs"],
 });
 const ctx = vm.createContext({ window: { __webview_engine_version__: 0.02 } });
 const render = vm.runInContext("(function(){" + code + "})()", ctx)("pages/agent/index.wxml");
@@ -212,6 +212,13 @@ test("the composer suggests relevant actions only, respecting the catalog, pin l
   assert.deepEqual(show([], { prompt: "https://www.douyin.com/user/example" }), []);
   assert.deepEqual(show([], { prompt: link, ...skillState(skills.map((s) => ({ ...s, link: false }))) }), []);
   assert.deepEqual(show([image], { prompt: "帮我介绍", ...skillState(skills, ["product"]) })[0], "product");
+  // 字幕 or sound asked of a video: its one-tap tools, where they are open.
+  const tools = [...skills, { id: "subtitles", name: "AI 字幕" }];
+  for (const prompt of ["帮我配个音", "加上字幕", "换个背景音乐"]) {
+    assert.deepEqual(show([video], { prompt, ...skillState(tools) }), ["post"], prompt);
+    assert.deepEqual(show([video], { prompt, ...skillState(skills) }), [], "not open here");
+    assert.deepEqual(show([image], { prompt, ...skillState(tools) }), []);
+  }
 });
 
 test("remake guides ask for the missing reference, with either a pasted link or a video", () => {

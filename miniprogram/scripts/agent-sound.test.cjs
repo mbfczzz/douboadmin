@@ -5,7 +5,7 @@ const { harness } = require("./harness.cjs");
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const tap = (dataset) => ({ currentTarget: { dataset } });
 const names = {
-  redub: "一键重新配音", effects: "视频智能配音效", cast: "多角色配音",
+  redub: "一键重新配音", effects: "AI 配音效", cast: "多角色配音",
   translate: "视频翻译配音", separate: "人声伴奏分离", music: "AI 背景音乐",
 };
 const soundSkills = Object.entries(names).map(([action, name]) => ({ id: "sound-" + action, name, category: "视频后期", output: "视频" }));
@@ -16,10 +16,9 @@ const config = {
 };
 const video = { id: "v", isVideo: true, data: { type: "video/mp4", duration: 11.3, url: "https://example.test/v.mp4" } };
 
-test("all six menu actions open the right tool without changing pins, sending a chat or dropping a draft", async () => {
+test("all six tools of the skill menu open their page without changing pins, sending a chat or dropping a draft", async () => {
   const h = harness(), p = h.page("agent");
   const { skillState } = h.service("../pages/agent/skills");
-  const { soundCommand } = h.service("../pages/agent/skill-actions");
   const pins = ["remake", "copy", "product"];
   const skills = [...soundSkills, ...pins.map((id) => ({ id, name: id }))];
   p.setData({ ...skillState(skills, pins), skills, session: { id: "p", data: { skills: pins } }, attached: [video], prompt: "未发送的草稿" });
@@ -27,16 +26,16 @@ test("all six menu actions open the right tool without changing pins, sending a 
     h.service("../utils/navigation").resetNavigation(p);
     p.setData({ skillsOpen: true });
     await p.selectSkill(tap({ id: s.id, pin: true }));
-    assert.equal(h.nav.at(-1).url, "/pages/mix/sound?action=" + s.id.slice(6) + "&asset=v");
-    assert.equal(soundCommand(s.name, soundSkills), s.id);
+    assert.equal(h.nav.at(-1).url, "/pages/mix/sound?action=" + s.id.slice(6) + "&asset=v&session=p");
   }
   assert.equal(h.nav.length, 6);
   assert.equal(h.sent.length, 0);
   assert.equal(p.data.prompt, "未发送的草稿");
   assert.deepEqual(p.data.session.data.skills, pins);
-  for (const text of ["不要重新配音", "生成一段视频，加背景音乐", "如何翻译配音？", "做个音乐视频"]) {
-    assert.equal(soundCommand(text, soundSkills), undefined);
-  }
+  h.service("../utils/navigation").resetNavigation(p);
+  p.setData({ attached: [], messages: [{ gen: { asset: "first" } }, { gen: { asset: "last" } }, { gen: {} }] });
+  await p.selectSkill(tap({ id: "sound-music", pin: false }));
+  assert.equal(h.nav.at(-1).url, "/pages/mix/sound?action=music&asset=last&session=p", "with the video made last");
 });
 
 test("editor requests preserve video, voice order and chosen track through re-edit", () => {
@@ -73,7 +72,7 @@ test("translation is reviewed before posting exactly one approved mix job", asyn
     if (path === "/mix/sound-plan") return ok({ text: "Hi." });
     if (path === "/jobs/quote" || path === "/jobs") sent.push({ path, body: o.data });
     if (path === "/jobs/quote") return ok({ units: 0, billingEnabled: false });
-    if (path === "/jobs") return ok({ id: "made" });
+    if (path === "/jobs") return ok({ id: "made", input: o.data });
     return ok({});
   };
   page.sourceOptions = { action: "translate", asset: "v" };

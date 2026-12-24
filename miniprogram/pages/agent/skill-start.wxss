@@ -91,24 +91,3 @@
   .agent-bar { margin-top: 4px; }
   .skill-action { margin-top: 4px; }
 }
-/* What a finished video can still be given, in a row under it. */
-.gen-card.has-actions {
-  flex-wrap: wrap;
-}
-.post-actions {
-  width: 100%;
-  display: flex;
-  gap: 8px;
-}
-.caption-entry {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 40px;
-  font-size: 13px;
-  color: var(--ui-text);
-  background: var(--ui-field);
-  border-radius: 10px;
-}

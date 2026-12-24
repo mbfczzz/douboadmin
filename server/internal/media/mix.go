@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,10 +27,16 @@ type MixAsset struct {
 }
 
 // MixAsset is one of the owner's files of a kind (image, video, audio).
+// ErrBusy: the store could not be asked just now; the file may well be there.
+var ErrBusy = errors.New("素材暂时读不到")
+
 func (s *Service) MixAsset(ctx context.Context, owner, id string, kinds ...string) (MixAsset, error) {
 	id = strings.TrimPrefix(id, "asset:")
 	var a Asset
 	r, err := s.Store.Get(ctx, "assets", id)
+	if err != nil && !errors.Is(err, core.ErrNotFound) {
+		return MixAsset{}, ErrBusy
+	}
 	if err == nil && r.Owner != owner {
 		err = core.ErrNotFound
 	}

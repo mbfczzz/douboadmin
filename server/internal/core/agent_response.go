@@ -142,7 +142,7 @@ func TurnSkill(pinned []string, q string) ([]string, string) {
 	switch id {
 	case "adfilm", "product", "showcase", "unboxing":
 		hint = "只做单幅图。用主光、产品朝向和可见使用痕迹突出一个真实卖点，主体在缩略图中也要清晰。"
-	case "drama", "dramasale", "comic":
+	case "drama", "dramasale", "comic", FilmSkill:
 		hint = "只做单幅图。从故事中挑最有张力的一刻，用人物距离、视线和关键道具表现关系。"
 	case "knowledge", "talk":
 		hint = "只做单幅图。把最重要的观点变成一眼能看懂的视觉对照，文字只用用户给出的原文。"

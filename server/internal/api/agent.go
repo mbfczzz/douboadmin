@@ -21,6 +21,9 @@ func (a *Server) agentSkills(w http.ResponseWriter, r *http.Request) {
 	if clientCapability(r, capabilityAgentSkills) {
 		all := []core.AgentSkill{}
 		for _, s := range core.AgentSkillsByCategory() {
+			if s.ID == core.FilmSkill && !clientCapability(r, capabilityAgentFilm) {
+				continue // it cannot take the parts on
+			}
 			if !a.Hot.Ready() { // 抖音 data off: no account to read, a video is uploaded instead of a link
 				if s.ID == "douyin" {
 					continue
@@ -154,6 +157,10 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if in.Version != row.Version { // read again first: the Agent may have added a picture since
+		dbError(w, core.ErrConflict)
+		return
+	}
 	if in.Title != nil {
 		if s.Title = clip(strings.TrimSpace(*in.Title), 30); s.Title == "" {
 			fail(w, 400, "请输入项目名称")
@@ -247,49 +254,6 @@ func (a *Server) sessionAssets(ctx context.Context, user string, ids []string) (
 		seen[id] = true
 	}
 	return audio, nil
-}
-
-// Jobs naming a project must name one of the caller's; chat in a project is
-// always an Agent turn (its history comes from the project).
-func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInput) error {
-	in.AgentTurn = nil
-	if in.SessionID == "" {
-		return nil
-	}
-	row, err := a.Store.Get(ctx, "agent_sessions", in.SessionID)
-	var s core.AgentSession
-	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &s) != nil || s.Deleted {
-		return fmt.Errorf("创作项目不存在或已删除")
-	}
-	if in.Kind == "chat" {
-		// A stale client may still have an unsent file another device
-		// replaced. Never give that file the new one's project number.
-		for _, id := range in.Assets {
-			if !slices.Contains(s.Assets, id) {
-				return fmt.Errorf("项目素材已变更，请重新打开项目后再发送")
-			}
-		}
-		in.Purpose = "agent"
-		in.AgentTurn = &core.AgentTurn{Skills: a.activeAgentSkills(s.Skills)}
-	}
-	if len(in.Revises) > 64 || in.Revises != "" && in.Kind != "chat" {
-		return fmt.Errorf("要修改的消息无效")
-	}
-	return nil
-}
-
-// touchSession moves a project to the top of the list when it gets a job.
-func (a *Server) touchSession(ctx context.Context, id string) {
-	if id == "" {
-		return
-	}
-	row, err := a.Store.Get(ctx, "agent_sessions", id)
-	var s core.AgentSession
-	if err != nil || json.Unmarshal(row.Data, &s) != nil {
-		return
-	}
-	s.ActiveAt = time.Now().UTC()
-	_, _ = a.Store.Put(ctx, "agent_sessions", core.Record{ID: row.ID, Owner: row.Owner, Data: core.Data(s)}, row.Version)
 }
 
 func clip(s string, n int) string {

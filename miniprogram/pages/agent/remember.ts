@@ -1,8 +1,6 @@
 import { sessionUserId } from "../../services/session";
+import { PROJECT_KEY as KEY } from "../../utils/agent-project";
 
-// Which project the Agent tab opens (per account): an id, or "new" for the
-// skill picker.
-const KEY = "agent-session";
 export const remembered = () => (wx.getStorageSync(KEY) as { user?: string; id?: string }) || {};
 export function draftKey(id: string, user = sessionUserId()) {
   return user ? "agent-draft:" + user + ":" + id : "";

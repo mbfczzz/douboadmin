@@ -10,9 +10,15 @@ export type PendingJob = { fingerprint: string; key: string; input?: Input; sent
 export interface Shot { time: string; scene: string; asset: string; line: string; thumb?: string }
 // editVideo: the project video an edit plan changes (视频1), for 编辑模式;
 // faceSwap: it replaces someone's face (a model that cannot edit may miss it).
-export interface Plan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean }
+export interface Plan extends FilmPlan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean }
+// A part of a long drama (server core/agent_film.go): which one, of how many
+// (0: not said), and where its first picture was taken from the part before.
+export interface FilmPlan { part?: number; parts?: number; film?: string; from?: string; fromAt?: number }
+// A 后期 plan of videos already made: its whole job, submitted as it is.
+// said: the words of its 旁白.
+export interface PostPlan { title: string; steps: string[]; meta: string; said?: string; input: Input; made?: boolean }
 // asks: quick revisions that fit this plan (utils/agent-plan planAsks).
-export type PlanView = Plan & { meta: string; lead: string; asks: string[] };
+export type PlanView = Plan & { meta: string; lead: string; asks: string[]; join?: string };
 export interface ChatMessage {
   id: string;
   role: string;
@@ -26,13 +32,22 @@ export interface ChatMessage {
   prompt?: string; // the question a reply answers, for "重新编辑"
   lines?: { label: string; text: string }[];
   plan?: PlanView; // the reply's 创作方案 card
-  gen?: { status: string; progress: number; kind: string; thumb: string; error: string; count: number; asset?: string }; // a generation from a plan
+  post?: PostPlan; // …or its 后期 card
+  gen?: Generation; // a generation from a plan
   latest?: boolean; // the newest plan, the one that can still generate
   copy?: string; // what 复制 puts on the clipboard
   used?: string[]; // the skills a reply says it used (its 「已使用：」 line)
   next?: string[]; // its 「接下来：」 line: what the user may say next (buttons)
   version?: number; // 第 N 版 among the conversation's plans
   broken?: boolean; // the reply had a plan the app could not read (cut off or malformed)
+}
+// asset, picture: the finished video, or picture; part, parts: of a long drama;
+// steps: what 后期 did, of: to which one video; titled: it has subtitles now;
+// redo: the page that does it over (utils/reworked).
+export interface Generation {
+  status: string; progress: number; kind: string; thumb: string; error: string; count: number;
+  asset?: string; picture?: string; part?: number; parts?: number; steps?: string; of?: string; stage?: string; titled?: boolean; redo?: string;
+  unsure?: boolean; // a version of a video whose own making is not loaded: it may carry subtitles already
 }
 export interface JobPage {
   items: Job[];
@@ -85,6 +100,23 @@ export interface Asset {
   size: number;
   thumbnailUrl?: string; // signed small cover: a video's first frame, a picture scaled to 640
   duration?: number; // videos: seconds, measured on upload
+  width?: number;
+  height?: number;
+}
+// 后期 (server core/post.go): what is done to finished videos, in one job.
+export interface PostEdit {
+  clips: { asset: number; from?: number; to?: number }[];
+  joint?: string;
+  speed?: number;
+  crop?: boolean;
+  erase?: boolean;
+  voice?: string; // kept of its own sound: vocal | backing | mute
+  translate?: string;
+  effects?: string;
+  narration?: string;
+  subtitles?: { position?: string; size?: string; lines?: { text: string; at: number; to: number }[] };
+  title?: string;
+  look?: string[]; // bright, vivid, warm… (server core/post_layers.go)
 }
 export interface MixScene {
   role?: number;
@@ -104,6 +136,8 @@ export interface MixBoard {
 export interface Input {
   sessionId?: string; // Agent 创作项目
   revises?: string; // a chat turn this one edits and asks again
+  about?: string; // the finished video a chat message is about (接着拍 tapped on it)
+  part?: number; // of the project's long drama, for a video of it
 	imageSlots?: number[];
   expectedCostUnits?: number;
   voice?: string;
@@ -136,6 +170,7 @@ export interface Input {
     variant?: number; // this version's place in it, from 0
     board?: MixBoard;
     unique?: boolean;
+    post?: PostEdit;
     plans?: { count: number; groups?: number[] }; // a 看方案 task (kind "import", purpose "mixplan")
   };
   quality?: string;

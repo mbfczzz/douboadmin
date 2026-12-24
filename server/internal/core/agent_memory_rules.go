@@ -63,6 +63,13 @@ func (m *AgentMemory) updateRules(q string) {
 // Data goes in the user message; old prompts and transcripts never get
 // promoted into trusted instructions. Do not resend a plan already in history.
 func (m AgentMemory) Note(in JobInput, history []Job) string {
+	if s := in.filmStep(); s != nil {
+		return m.filmNote(s, in, history)
+	}
+	return m.workNote(in, history)
+}
+
+func (m AgentMemory) workNote(in JobInput, history []Job) string {
 	if m.empty() || !m.follows(in.Prompt) {
 		return ""
 	}

@@ -11,7 +11,7 @@ const parts = "pages/agent/parts/";
 const code = wxmlToJs(process.cwd(), {
   wxmlList: [base + ".wxml", "pages/agent/index.wxml", "utils/plan-review.wxml", "utils/prompt-text.wxml",
     ...fs.readdirSync(parts).filter(n => n.endsWith(".wxml")).map(n => parts + n)],
-  wxsList: ["utils/mentions.wxs", "pages/agent/skill-suggestions.wxs", "pages/agent/composer.wxs"],
+  wxsList: ["utils/mentions.wxs", "pages/agent/skill-suggestions.wxs", "pages/agent/composer.wxs", "pages/agent/gen-card.wxs"],
 });
 const ctx = vm.createContext({ window: { __webview_engine_version__: 0.02 } });
 const render = vm.runInContext("(function(){" + code + "})()", ctx);

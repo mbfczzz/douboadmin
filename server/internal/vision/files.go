@@ -34,19 +34,19 @@ var filePoll = 3 * time.Second
 
 // watchFile uploads the video, waits until Ark has read it, watches it and
 // deletes the upload (it would otherwise stay a day).
-func (c *Client) watchFile(ctx context.Context, v Video) (Breakdown, error) {
+func (c *Client) watchFile(ctx context.Context, v Video, ask string) (string, error) {
 	if v.Size > FileLimit {
-		return Breakdown{}, fmt.Errorf("视频超过 512 MB，无法拆解")
+		return "", fmt.Errorf("视频超过 512 MB，无法拆解")
 	}
 	id, err := c.upload(ctx, v)
 	if err != nil {
-		return Breakdown{}, err
+		return "", err
 	}
 	defer c.deleteFile(id)
 	if err := c.waitFile(ctx, id); err != nil {
-		return Breakdown{}, err
+		return "", err
 	}
-	return c.watch(ctx, map[string]any{"file_id": id})
+	return c.watch(ctx, map[string]any{"file_id": id}, ask)
 }
 
 func (c *Client) upload(ctx context.Context, v Video) (string, error) {

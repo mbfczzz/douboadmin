@@ -11,6 +11,7 @@ import {
   sessionUserId,
   login,
   openPage,
+  switchPageTab,
 } from "../../utils/api";
 import type { Job, Row, Asset } from "../../services/types";
 import { retry } from "./retry";
@@ -19,9 +20,11 @@ import { remakeHandlers } from "./remake";
 import { specHandlers, specState } from "./remake-options";
 import { draftHandlers, draftState } from "./remake-draft";
 import { swapHandlers } from "./swap";
+import { workOver } from "./post";
 import { takeRemake } from "../../services/remake-entry";
 import type { RemakeEntry } from "../../services/remake-entry";
 import type { SwapRow } from "./swap";
+import { openProject } from "../../utils/agent-project";
 
 const data = {
   ...draftState,
@@ -34,6 +37,7 @@ const data = {
   loading: true,
   loadError: "",
   busy: false,
+  working: false, // 后期 is being chosen or sent
   assets: [] as ReturnType<typeof assetViews>,
   swaps: [] as SwapRow[], // 一键复刻: which picture replaces which subject
   swapUrls: {} as Record<string, string>, // picture of each swap pick
@@ -65,6 +69,7 @@ Page({
   timer: 0,
   fetching: false,
   retry,
+  workOver,
   destroyed: false,
   visible: true,
   remakeVisit: 0,
@@ -214,11 +219,9 @@ Page({
     if (id) openPage(this, { url: "/pages/template-detail/index?id=" + encodeURIComponent(id) });
   },
   edit() {
-    const input = this.data.job?.input;
+    const { input, redo } = this.data.job || {};
     if (!input) return;
-    if (input.mix?.subtitles) return openPage(this, { url: "/pages/mix/subtitles?job=" + encodeURIComponent(this.data.job!.id) });
-    if (input.mix?.removeSubtitles) return openPage(this, { url: "/pages/mix/remove-subtitles?job=" + encodeURIComponent(this.data.job!.id) });
-    if (input.mix?.sound) return openPage(this, { url: "/pages/mix/sound?job=" + encodeURIComponent(this.data.job!.id) });
+    if (redo) return openPage(this, { url: redo });
     if (input.templateId && !input.prompt)
       return openPage(this, { url: "/pages/template-detail/index?id=" + encodeURIComponent(input.templateId) });
     const plan = input.purpose === "mixplan", mix = input.kind === "mix" || plan;
@@ -227,12 +230,14 @@ Page({
     openPage(this, { url: mix ? "/pages/mix/index" + plans : "/pages/create/index" });
   },
   continueCreate() {
-    if (this.data.job?.input.mix?.subtitles) return openPage(this, { url: "/pages/mix/subtitles" });
-    if (this.data.job?.input.mix?.removeSubtitles) return openPage(this, { url: "/pages/mix/remove-subtitles" });
-    const action = this.data.job?.input.mix?.sound?.action;
-    if (action) return openPage(this, { url: "/pages/mix/sound?action=" + encodeURIComponent(action) });
-    const kind = this.data.job?.input.kind;
-    openPage(this, { url: kind === "mix" || this.data.job?.input.purpose === "mixplan" ? "/pages/mix/index" : "/pages/create/index?kind=" + (kind === "image" ? "image" : "video") });
+    const { input, redo = "" } = this.data.job || {}, tool = redo.split("?")[0], action = input?.mix?.sound?.action;
+    if (input?.mix && (input.sessionId || input.mix.post && !tool)) {
+      if (input.sessionId) openProject(input.sessionId); // where it was made, not whichever project was open last
+      return switchPageTab(this, "/pages/agent/index");
+    }
+    if (tool) return openPage(this, { url: tool + (action ? "?action=" + encodeURIComponent(action) : "") });
+    const kind = input?.kind;
+    openPage(this, { url: kind === "mix" || input?.purpose === "mixplan" ? "/pages/mix/index" : "/pages/create/index?kind=" + (kind === "image" ? "image" : "video") });
   },
   save(e?: WechatMiniprogram.CustomEvent<{ index?: number }>) {
     return saveResults(this, e?.detail?.index);
@@ -243,6 +248,11 @@ Page({
   share() {
     if (!this.data.job || this.data.job.deleted) return;
     openPage(this, { url: "/pages/share/index?id=" + this.id });
+  },
+  // 截帧: a picture of this video, to make the next one from.
+  still() {
+    const job = this.data.job;
+    if (job?.resultAssetId && !job.deleted) openPage(this, { url: "/pages/mix/still?asset=" + encodeURIComponent(job.resultAssetId) });
   },
   async remove() {
     if (this.data.busy) return;

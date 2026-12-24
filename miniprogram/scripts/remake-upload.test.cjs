@@ -77,7 +77,7 @@ test("hot videos are offered while nothing is chosen; a tap loads one", async ()
   assert.equal(page.data.video.id, "703");
 });
 
-test("a video upload reports its progress and may take twenty minutes; other uploads keep 90 s", async () => {
+test("a video may take twenty minutes to upload and reports its progress; other files keep 90 s", async () => {
   const h = harness();
   await h.api.signIn();
   const sent = [], seen = [];
@@ -88,9 +88,9 @@ test("a video upload reports its progress and may take twenty minutes; other upl
   };
   await h.api.upload("v.mp4", false, undefined, (p) => seen.push(p));
   await h.api.upload("p.jpg");
+  await h.api.upload("wxfile://tmp_1.MOV");
   assert.deepEqual(seen, [55]);
-  assert.equal(sent[0].timeout, 1200000);
-  assert.equal(sent[1].timeout, 90000);
+  assert.deepEqual(sent.map((o) => o.timeout), [1200000, 90000, 1200000]);
 });
 
 test("a hot video longer than the longest reference says it cannot be remade and does not start", async () => {

@@ -21,6 +21,12 @@ const (
 	capabilitySubtitles       = "agent-subtitles-v1"
 	capabilityRemoveSubtitles = "agent-remove-subtitles-v1"
 	capabilitySound           = "agent-sound-v1"
+	// A long drama made part by part (core/agent_film.go): the client sends
+	// a plan's part back and re-reads a project the Agent added a picture to.
+	capabilityAgentFilm = "agent-film-v1"
+	// 后期 of finished videos planned by the Agent (core/post.go): the client
+	// shows such a plan and submits it as it is.
+	capabilityAgentPost = "agent-post-v1"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

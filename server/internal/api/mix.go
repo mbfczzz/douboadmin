@@ -35,6 +35,9 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		in.VideoTimeoutMinutes = *m.Settings.VideoTimeoutMinutes
 	}
 	mix := in.Mix
+	if mix != nil && (mix.Post != nil || mix.Style == core.PostStyle) {
+		return a.validatePost(ctx, user, in)
+	}
 	auto := mix != nil && mix.Style == core.AutoFilm
 	if mix != nil && mix.Plans != nil {
 		return fmt.Errorf("请从 AI混剪 重新看方案")
@@ -171,8 +174,11 @@ func (a *Server) mixAsset(ctx context.Context, user, id string, kinds ...string)
 			return nil
 		}
 	}
-	if slices.Contains(kinds, "audio") {
+	switch {
+	case slices.Contains(kinds, "audio"):
 		return fmt.Errorf("背景音乐需要上传音频文件")
+	case !slices.Contains(kinds, "image"):
+		return fmt.Errorf("这里只能处理视频，请重新选择")
 	}
 	return fmt.Errorf("AI混剪只能使用图片和视频素材")
 }
@@ -203,6 +209,7 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 		"captionStyles":   core.MixCaptionStyles,
 		"subtitles":       ready,
 		"removeSubtitles": ready && a.MixTools.CanErase,
+		"stills":          a.stillsReady(), // a picture out of any of the user's videos (video_frame.go)
 	}
 	if !ready {
 		out["message"] = "AI混剪暂未开放"
@@ -223,9 +230,11 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	out["distinctBatch"] = a.mixBatchReady(ctx)
 	out["autoMusic"] = a.MixMusic
 	a.offerSounds(ctx, out)
-	out["soundSkills"] = a.soundSkills(len(voices) > 0)
+	out["post"] = a.postTools(ctx) // 后期 in one job (mix_post.go)
+	out["soundSkills"] = a.soundSkills(ctx, len(voices) > 0)
 	out["soundLanguages"] = soundLanguages
 	out["maxDialogueLines"] = core.MaxDialogueLines
+	out["toolSeconds"] = core.MaxPostSeconds // the longest video 声音, 配字幕 and 去字幕 take
 	reply(w, 200, out)
 }
 

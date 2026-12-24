@@ -10,7 +10,7 @@
     <scroll-view scroll-y class="dialog-body" bindscroll="scrolled">
       <!-- What to heed first: seen without scrolling, above the panels. -->
       <view wx:if="{{notes.length}}" class="dialog-notes"><text wx:for="{{notes}}" wx:key="*this" class="dialog-notice">{{item}}</text></view>
-      <view wx:if="{{rows.length}}" class="dialog-rows"><view wx:for="{{rows}}" wx:key="label" class="dialog-row"><text>{{item.label}}</text><text class="dialog-row-value">{{item.value}}</text></view></view>
+      <view wx:if="{{rows.length}}" class="dialog-rows"><view wx:for="{{rows}}" wx:key="label" class="dialog-row"><text class="dialog-row-label">{{item.label}}</text><text class="dialog-row-value">{{item.value}}</text></view></view>
       <view wx:for="{{groups}}" wx:for-item="group" wx:for-index="g" wx:key="title" class="dialog-group">
         <text class="dialog-group-title">{{group.title}}</text>
         <view class="dialog-rows"><view wx:for="{{group.rows}}" wx:for-index="r" wx:key="label" class="dialog-row {{item.media.length?'has-media':''}}">

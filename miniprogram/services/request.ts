@@ -116,16 +116,15 @@ export function request<T>(
       })),
   );
 }
-// onProgress (0–100) is for large files such as videos; they also get twenty
-// minutes instead of ninety seconds (the server allows the same for a 500 MB
-// video).
+// A video gets twenty minutes (the server allows the same for one of 500 MB),
+// other files ninety seconds. onProgress: 0–100.
 export function upload(
   path: string,
   avatar = false,
   expectedToken?: string,
   onProgress?: (percent: number) => void,
 ): Promise<Row<Asset>> {
-  return sendFile<Row<Asset>>(path, "/api/assets" + (avatar ? "?purpose=avatar" : ""), avatar ? "profile" : "upload", onProgress ? 1200000 : 90000, (d) => {
+  return sendFile<Row<Asset>>(path, "/api/assets" + (avatar ? "?purpose=avatar" : ""), avatar ? "profile" : "upload", onProgress || /\.(mp4|mov)$/i.test(path) ? 1200000 : 90000, (d) => {
     d.data.url = media(d.data.url);
     return d;
   }, expectedToken, onProgress);

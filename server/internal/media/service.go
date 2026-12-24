@@ -34,6 +34,10 @@ type Asset struct {
 	// CoverAt is the second of a video result its cover is taken from (an
 	// AI混剪's best moment); 0: the first frame.
 	CoverAt float64 `json:"coverAt,omitempty"`
+	// FrameOf is the video a picture was cut from (截帧, or the end of a part
+	// of a long drama), or a sound for the voices in it; FrameAt the second.
+	FrameOf string  `json:"frameOf,omitempty"`
+	FrameAt float64 `json:"frameAt,omitempty"`
 }
 
 // PictureKey compares exact uploads, falling back to the selected asset

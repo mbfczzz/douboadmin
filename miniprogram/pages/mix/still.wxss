@@ -1,0 +1,21 @@
+@import "../../styles/business.wxss";
+@import "./tool.wxss";
+.still-steps {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.still-steps view {
+  flex: 1;
+  height: 44px;
+  line-height: 44px;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ui-text);
+  background: var(--ui-field);
+}
+.tool-footer.still-footer button.biz-action {
+  flex: 1;
+  width: auto;
+}

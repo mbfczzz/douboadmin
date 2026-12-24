@@ -77,7 +77,9 @@ func (m AgentMemory) PlanReviewFor(in JobInput, reply string) *PlanReview {
 		Resolution: w.Resolution, reply: reply, start: b[4], end: b[5]}
 	if m.follows(q) && m.Active().Kind == w.Kind {
 		r.Brief, r.Rules = m.Brief, m.Rules
-		r.Previous = shortMemory(m.Active().Prompt, 1800)
+		if w.Part == m.Active().Part { // not the part before it in a long drama
+			r.Previous = shortMemory(m.Active().Prompt, 1800)
+		}
 	}
 	if len(p.FaceReplacement) > 0 {
 		var ref faceReplacement

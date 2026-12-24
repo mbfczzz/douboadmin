@@ -123,9 +123,13 @@ func TestBeforeBatchMigrationOnlyOldWorkflowAvailable(t *testing.T) {
 	if json.Unmarshal(out.Body.Bytes(), &cfg) != nil || !cfg.Enabled || cfg.DistinctBatch {
 		t.Errorf("capabilities before migration: %+v", cfg)
 	}
-	in := mixInput(func(i *core.JobInput) { i.Mix.Batch = "before"; i.Mix.Variant = 1 })
-	approved := int64(0) // a later version of a batch shares the first one's 配音
-	in.ExpectedCostUnits = &approved
+	in := mixInput(func(i *core.JobInput) { i.Mix.Batch = "before" })
+	whole, approved := int64(500), int64(0) // a later version of a batch shares the first one's 配音
+	in.ExpectedCostUnits = &whole
+	if w := call(a, "POST", "/api/jobs", user, "legacy-first", in); w.Code != 202 {
+		t.Fatal(w.Body.String())
+	}
+	in.Mix.Variant, in.ExpectedCostUnits = 1, &approved
 	if w := call(a, "POST", "/api/jobs", user, "legacy-without-schema", in); w.Code != 202 {
 		t.Fatal(w.Body.String())
 	}
@@ -134,7 +138,7 @@ func TestBeforeBatchMigrationOnlyOldWorkflowAvailable(t *testing.T) {
 		t.Errorf("accepted unsupported job %d", w.Code)
 	}
 	rows, err := a.Store.Jobs(t.Context(), "user-a")
-	if err != nil || len(rows) != 1 {
+	if err != nil || len(rows) != 2 {
 		t.Fatal("unexpected hold", len(rows), err)
 	}
 }

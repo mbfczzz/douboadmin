@@ -10,6 +10,10 @@ test("the themed dialog resolves true only on confirm and never hangs", async ()
   assert.equal(dialog.data.icon, "error-circle"); // danger gets a warning glyph
   const second = dialog.open({ title: "积分说明", showCancel: false });
   assert.equal(await first, false); // a replaced dialog settles as cancelled
+  dialog.confirm(); // the finger that brought it up, landing again: neither a yes nor a no
+  dialog.cancel();
+  assert.equal(dialog.data.visible, true);
+  dialog.opened -= 400;
   dialog.mask(); // no cancel button: tapping outside does nothing
   assert.equal(dialog.data.visible, true);
   dialog.confirm();
@@ -17,10 +21,22 @@ test("the themed dialog resolves true only on confirm and never hangs", async ()
   assert.equal(dialog.data.visible, false);
   const third = dialog.open({ title: "放弃修改？" });
   dialog.mask();
+  assert.equal(dialog.data.visible, true);
+  dialog.opened = 0;
+  dialog.mask();
   assert.equal(await third, false);
   const fourth = dialog.open({ title: "x" });
   dialog.lifetimes.detached.call(dialog);
   assert.equal(await fourth, false);
+  const fifth = dialog.open({ title: "放弃这次生成？" });
+  dialog.opened = 0;
+  dialog.cancel(); // 取消, once it has been up a moment
+  assert.equal(await fifth, false);
+  assert.equal(dialog.data.visible, false);
+  const sixth = dialog.open({ title: "确认生成？" });
+  dialog.opened = Date.now() + 3600000; // the phone's clock was put back an hour while it was up: it can still be answered
+  dialog.confirm();
+  assert.equal(await sixth, true);
 });
 
 test("ask() uses the page's dialog, else falls back to the native modal", async () => {

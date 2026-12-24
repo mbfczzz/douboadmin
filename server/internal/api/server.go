@@ -113,6 +113,7 @@ type Server struct {
 	transcriptLimit visitLimit
 	transcriptSlots chan struct{}
 	frameLimit      visitLimit
+	stillLimit      visitLimit // 截帧 (video_frame.go)
 	frameSlots      chan struct{}
 }
 type ctxKey int
@@ -133,6 +134,7 @@ func New(s store.Store, sessions *Sessions, c Config) *Server {
 	a.transcriptLimit.max = 40 // includes three-second status polls
 	a.transcriptSlots = make(chan struct{}, 2)
 	a.frameLimit.max = 20
+	a.stillLimit.max = framesPerMinute
 	a.frameSlots = make(chan struct{}, 2)
 	if logs, ok := s.(store.AuditLogs); ok {
 		a.Audit = audit.NewWriter(logs, a.auditName)

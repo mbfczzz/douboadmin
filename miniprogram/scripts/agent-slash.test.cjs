@@ -95,7 +95,7 @@ test("the @ picker and slash picker stay separate, and tools keep the selected s
   assert.equal(p.data.mentionOpen, false);
   assert.equal(p.data.skillsOpen, true);
   await pick("remove-subtitles");
-  assert.equal(h.nav[0].url, "/pages/mix/remove-subtitles");
+  assert.equal(h.nav[0].url, "/pages/mix/remove-subtitles?session=p");
   assert.equal(p.data.skillsOpen, false);
   assert.equal(p.data.pinnedSkills[0].id, "portrait");
   assert.equal(p.data.prompt, "＠");

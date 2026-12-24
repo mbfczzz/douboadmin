@@ -24,4 +24,16 @@ export interface MixConfig {
   maxVariants?: number; // 批量多版本: versions per submission, at most
   arrange?: boolean; // 按文案配画面 offered (视频理解 and a chat model set up)
   captionStyles?: string[]; // 字幕样式 offered
+  post?: PostTools; // 后期 in one job; absent: not open
+  toolSeconds?: number; // the longest video 声音, 配字幕 and 去字幕 take; absent: the longest of durations
+  stills?: boolean; // a picture can be taken out of a video (POST /assets/{id}/frame); absent: an older server
+}
+// What 后期 can do besides cutting and joining (server core/post_steps.go).
+export interface PostTools {
+  erase?: boolean; // subtitles burned into the picture
+  hear?: boolean; // subtitles of what is said
+  dub?: boolean; // AI makes effects and music
+  translate?: boolean;
+  separate?: boolean;
+  voices?: string[];
 }

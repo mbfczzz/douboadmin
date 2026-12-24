@@ -3,36 +3,97 @@
 }
 .screen {
   position: relative;
-  height: 34vh;
-  min-height: 200px;
-  max-height: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
   border-radius: 16px;
   background: #050506;
 }
+.picture {
+  position: relative;
+  flex: none;
+}
 .still {
+  display: block;
   width: 100%;
   height: 100%;
 }
-.play,
-.state {
+.chips {
   position: absolute;
-  top: 10px;
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap; /* a narrow phone: the last one goes below, none is squeezed */
+  gap: 8px;
+}
+/* A subtitle at the top is seen whole. */
+.low {
+  top: auto;
+  bottom: 8px;
+}
+.chip {
   display: flex;
   align-items: center;
   gap: 5px;
-  min-height: 28px;
-  padding: 0 10px;
-  border-radius: 14px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
   background: rgba(15, 15, 17, 0.72);
   color: #fff;
   font-size: 12px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
-.play {
-  left: 10px;
+.swap {
+  margin-left: auto;
 }
-.state {
-  right: 10px;
+/* A subtitle as it is burned in (server mixrender writeASS): the picture's
+   font size is the usual one's. */
+.sample {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  text-align: center;
+  line-height: 1.45;
+  font-weight: 700;
+  color: #fff;
+}
+.top {
+  top: 12%;
+}
+.middle {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.bottom {
+  bottom: 12%;
+}
+.small {
+  font-size: 0.8em;
+}
+.large {
+  font-size: 1.2em;
+}
+.said {
+  display: inline-block;
+  white-space: pre-wrap;
+}
+.classic,
+.bold {
+  text-shadow: 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
+}
+.bold {
+  color: #ffd800;
+}
+.bold .said {
+  font-size: 1.25em;
+}
+.box .said {
+  margin: 0 -0.2em;
+  padding: 0 0.2em;
+  background: rgba(0, 0, 0, 0.5);
 }
 /* Each line's time, on the same scale as the slider under it. */
 .track {
@@ -69,11 +130,20 @@
 }
 .clock {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 0 10px;
   font-size: 12px;
   color: var(--ui-muted);
   font-variant-numeric: tabular-nums;
+}
+.watch {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 12px;
+  color: var(--ui-link);
+  font-size: 13px;
 }
 .now {
   color: var(--ui-text);

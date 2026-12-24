@@ -1,0 +1,22 @@
+// What a generation's card says (parts/gen-card.wxml).
+function title(g) {
+  var name = g.steps ? '后期处理' : g.kind === 'image' ? '图片' : '视频';
+  if (g.part) name = '第 ' + g.part + (g.parts > 1 ? '/' + g.parts : '') + ' 段' + (g.steps ? ' · 后期' : '');
+  return name + (g.count > 1 ? ' · ' + g.count + ' 张' : '');
+}
+function state(g) {
+  if (g.status === 'succeeded') return g.steps ? '已完成' : '已生成';
+  if (g.status === 'failed') return g.steps ? '处理失败' : '生成失败';
+  return g.status === 'queued' ? '排队中' : g.steps ? '处理中' : '生成中';
+}
+function note(g) {
+  if (g.status === 'failed') return g.steps && g.error ? g.error : (g.error || state(g)) + '；点开查看原因';
+  if (g.status === 'succeeded') return g.stage || g.steps || '点击查看、保存或分享';
+  if (g.status === 'queued') return '排队中，可以先继续聊';
+  return (g.stage || '进度 ' + g.progress + '%') + '，可以先继续聊';
+}
+// The drama's last part: what follows is the whole of it.
+function last(g) {
+  return !!g.part && g.parts > 1 && g.part >= g.parts;
+}
+module.exports = { title: title, state: state, note: note, last: last };

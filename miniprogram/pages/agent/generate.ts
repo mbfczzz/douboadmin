@@ -3,13 +3,13 @@ import { points } from "../../services/business";
 import { ask } from "../../services/dialog";
 import { loadConfig } from "../../utils/config-cache";
 import { rememberRows } from "../../utils/view-cache";
-import { planDetails, modePrompt } from "./plan";
+import { planDetails, planPrompt, modePrompt, sentMaterials } from "./plan";
 import { sessionToken } from "../../services/session";
 import { pickerItems, saveModel } from "../../utils/model-pick";
 import { modeOf } from "./review";
 import type { PlanPage } from "./review";
 import { patch } from "./patch";
-import type { ChatMessage, Model, Input, Row, Asset } from "../../services/types";
+import type { ChatMessage, Job, Model, Input, Row, Asset } from "../../services/types";
 import { loadEdit } from "./edit-mode";
 import type { EditLook } from "./edit-mode";
 import { autoEditPlan, pickPlanModel, pickedInput, editNote } from "./plan-pick";
@@ -17,7 +17,15 @@ import { RequestError } from "../../services/errors";
 
 function choose(page: Page, message: ChatMessage, models: Model[], look: EditLook) {
   const picked = page.picked?.plan === message.id ? page.picked.model : "";
-  return pickPlanModel(message.plan!, models, page.data.materials, picked, look.edit, page.refused?.[message.id], page.data.planModes[message.id] === "edit");
+  const plan = message.plan!, before = plan.part ? page.history.find((j) => j.input.part && j.status !== "failed")?.input.model : "";
+  return pickPlanModel(plan, models, page.data.materials, picked, look.edit, page.refused?.[message.id], page.data.planModes[message.id] === "edit", before);
+}
+
+// The server adds what was made here to the project as it plans with it (the
+// picture a part starts from, a portrait): read once, or the plan would name
+// a material this page does not have.
+function unread(page: Page, { id, plan }: ChatMessage) {
+  return !!plan && page.reread !== id && sentMaterials(planPrompt(plan), page.data.materials).missing.length > 0;
 }
 
 function activePlan(page: Page, message: ChatMessage) {
@@ -38,6 +46,9 @@ type Page = PlanPage & {
   priceLatest(refresh?: boolean): Promise<void>;
   priceRun?: number;
   priceKey?: string;
+  reread?: string; // the plan its project was read again for
+  history: Job[];
+  showSession(id: string): Promise<void>;
   picked?: { plan: string; model: string }; // the model picked on a plan's card, for that plan only
   refused?: Record<string, Record<string, string>>; // per plan: models whose edit the server refused, and why
   load(force?: boolean): Promise<void>;
@@ -79,6 +90,11 @@ export const generateHandlers = {
         planPrice: { id, text: "" }, planModels: [], planModel: "",
       });
       return;
+    }
+    if (unread(this, message)) {
+      this.reread = message.id;
+      await this.showSession(session.id).catch(() => undefined);
+      return this.destroyed ? undefined : this.priceLatest(refresh);
     }
     const materials = this.data.materials;
     const prefix = JSON.stringify([session.id, mode, message.id, message.plan, materials.map(m => m.id)]);

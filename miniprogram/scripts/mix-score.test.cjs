@@ -64,12 +64,12 @@ test("re-editing keeps AI 配乐", async () => {
   assert.deepEqual([input().mix.musicNote, input().mix.musicVolume], ["钢琴", 0.4]);
 });
 
-test("a sound edit can describe its sound instead of uploading it", () => {
+test("AI makes a sound edit's sound unless the user's own audio is chosen", () => {
   const { settings, soundInput } = harness().service("../pages/mix/sound-data");
   const source = { id: "v", data: { type: "video/mp4", duration: 11 } };
   const plain = settings(sounds, "effects");
-  assert.deepEqual([plain.made, plain.canMake], [false, true], "uploading stays the default");
-  const draft = { ...plain, config: sounds, source, made: true };
+  assert.deepEqual([plain.made, plain.canMake, plain.full], [true, true, true], "ready to go as it opens");
+  const draft = { ...plain, config: sounds, source, full: false };
   assert.throws(() => soundInput(draft), /请描述想要的音效/);
   const input = soundInput({ ...draft, description: "开门声" });
   assert.deepEqual([input.prompt, input.mix.soundModel, input.mix.music], ["开门声", "seed", undefined]);
@@ -80,28 +80,34 @@ test("a sound edit can describe its sound instead of uploading it", () => {
   assert.equal(settings(sounds, "effects", whole).full, true);
   assert.throws(() => soundInput({ ...draft, made: false }), /请先上传/);
   assert.equal(settings(sounds, "music", { prompt: "", mix: { sound: { action: "music" }, music: "asset:a", musicVolume: 0.2 } }).made, false);
-  assert.equal(settings(base, "effects").made, false);
+  assert.deepEqual([settings(base, "effects").made, settings(base, "effects").full], [false, false], "no AI here: the user's audio");
+  const music = settings(sounds, "music");
+  assert.deepEqual([music.made, music.full], [true, false]);
+  const scored = soundInput({ ...music, config: sounds, source });
+  assert.match(scored.prompt, /纯音乐/);
+  assert.equal(settings(sounds, "music", scored).description, "", "its stand-in words are not shown as the user's");
 });
 
-test("translating and separating can be handed to AI, off by default", () => {
+test("translating and separating are AI's where it can, the old ways a tab away", () => {
   const { settings, soundInput } = harness().service("../pages/mix/sound-data");
   const config = { ...sounds, soundLanguages: ["普通话", "英语"], translateLanguages: ["普通话", "英语", "越南语"],
     soundSkills: [{ id: "sound-translate", name: "翻译" }, { id: "sound-separate", name: "分离" }],
     soundTools: { translate: { id: "seed", rate: 0.2 }, separate: { id: "seed", rate: 0.02 } } };
   const source = { id: "v", data: { type: "video/mp4", duration: 11 } };
   const plain = settings(config, "translate");
-  assert.deepEqual([plain.made, plain.canMake, plain.languages.length], [false, true, 2]);
+  assert.deepEqual([plain.made, plain.canMake, plain.languages.length, plain.languages[plain.language]], [true, true, 3, "英语"]);
   const job = soundInput({ ...plain, config, source, made: true, languages: config.translateLanguages, language: 2 });
   assert.deepEqual([job.mix.soundModel, job.mix.sound.action, job.mix.sound.language, "ttsModel" in job.mix], ["seed", "translate", "越南语", false]);
   const again = settings(config, "translate", job);
   assert.deepEqual([again.made, again.languages[again.language], again.translation], [true, "越南语", ""]);
 
   const stems = settings(config, "separate");
-  assert.equal("soundModel" in soundInput({ ...stems, config, source }).mix, false, "普通分离 stays free");
+  assert.equal("soundModel" in soundInput({ ...stems, config, source, made: false }).mix, false, "普通分离 stays free");
   const split = soundInput({ ...stems, config, source, made: true, stem: "backing" });
   assert.deepEqual([split.mix.soundModel, split.mix.sound.stem], ["seed", "backing"]);
   const short = { id: "v", data: { type: "video/mp4", duration: 3 } };
-  assert.throws(() => soundInput({ ...stems, config, source: short, made: true }), /4 秒以上/);
+  const large = { id: "v", data: { type: "video/mp4", duration: 90, size: 250 * 1024 * 1024 } };
+  for (const unseen of [short, large]) assert.throws(() => soundInput({ ...stems, config, source: unseen, made: true }), /4 秒到 6 分钟之间、200 MB 以内/);
   assert.equal(settings({ ...config, soundTools: undefined }, "separate").canMake, false);
 });
 

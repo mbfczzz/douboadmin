@@ -23,6 +23,11 @@
 .tool-page .biz-input {
   font-size: 14px;
 }
+/* A finger's room round a word, in the same place. */
+.tool-page .biz-link {
+  margin: -7px -8px;
+  padding: 13px 8px;
+}
 .biz-input.tool-text {
   height: 112px;
   padding: 12px 14px;
@@ -35,6 +40,9 @@
 }
 .tool-tabs .selected {
   box-shadow: inset 0 0 0 1px var(--ui-brand);
+}
+.tool-tabs:last-child {
+  margin-bottom: 0;
 }
 /* What comes out on the left, the one action on the right. */
 .tool-footer {

@@ -43,6 +43,9 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 		}
 		if json.Unmarshal(row.Data, &progress) == nil {
 			j.Stage = progress.Stage
+			if j.Status == "succeeded" && (j.Input.Post() == nil || strings.HasPrefix(j.Stage, "正在")) {
+				j.Stage = "" // done; what 后期 left out stays (provider.leftOut)
+			}
 		}
 	}
 	if row, e := a.Store.Get(ctx, "work_meta", j.ID); e == nil {

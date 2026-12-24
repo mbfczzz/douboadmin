@@ -11,5 +11,7 @@ export const clientCapabilityHeaders = {
     "agent-remove-subtitles-v1",
     "agent-sound-v1",
     "agent-edit-v1", // 编辑模式: the Agent may plan a native edit of a project video
+    "agent-film-v1", // 长剧 in parts, each going on from the video before it
+    "agent-post-v1", // 后期 plans of videos already made
   ].join(","),
 };

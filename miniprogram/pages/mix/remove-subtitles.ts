@@ -3,8 +3,8 @@ import type { Asset, Input, Row } from "../../services/types";
 import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
 import { tier } from "./subtitle-data";
-import { clamp, defaultBox, frameSize, region, removalInput, resizeBox } from "./removal-data";
-import type { Box, Frame } from "./removal-data";
+import { clamp, defaultBox, frameSize, modesOf, region, removalInput, resizeBox } from "./removal-data";
+import type { Box, Frame, Mode } from "./removal-data";
 
 type Tap = WechatMiniprogram.TouchEvent;
 type Slider = WechatMiniprogram.CustomEvent<{ value: number }>;
@@ -12,10 +12,10 @@ type Slider = WechatMiniprogram.CustomEvent<{ value: number }>;
 Page({
   data: {
     ...sourceState,
-    picking: false, fetching: false, frameError: "",
-    frameWidth: 0, frameHeight: 0, image: "", comparing: false, resolution: "",
+    picking: "", fetching: false, frameError: "",
+    frameWidth: 0, frameHeight: 0, image: "", comparing: false,
     ticks: 1, at: 0, duration: 0, box: defaultBox, partial: false, start: 0, end: 1,
-    trackOnly: false, hasTrack: false,
+    mode: "patch" as Mode, modes: [] as ReturnType<typeof modesOf>, hasTrack: false,
   },
   ...sourceHandlers,
   original: "",
@@ -35,16 +35,14 @@ Page({
     this.original = this.repaired = "";
   },
   load() {
-    return loadSource(this, "removeSubtitles", config => {
-      this.setData({ config, resolution: config.model!.resolutions[0] });
-    }, (file, saved) => this.setSource(file, saved));
+    return loadSource(this, "removeSubtitles", config => this.setData({ config }), (file, saved) => this.setSource(file, saved));
   },
+  // What was found by itself and is done over is done by hand now.
   setSource(file: Row<Asset>, saved?: Input) {
-    tier(this.data.config!, file);
+    const config = this.data.config!;
+    tier(config, file);
     const seconds = file.data.duration!, ticks = Math.ceil(seconds * 10);
     const duration = Math.round(seconds * 100) / 100;
-    const resolutions = this.data.config!.model!.resolutions;
-    const requested = saved?.resolution || this.data.resolution;
     const area = saved?.mix?.removeSubtitles;
     const box = area && !area.trackOnly ? { x: area.x, y: area.y, width: area.width, height: area.height } : defaultBox;
     const start = area && !area.trackOnly ? Math.round(area.start * 10) || 0 : 0;
@@ -52,26 +50,25 @@ Page({
     this.ratio = 0;
     this.setData({
       source: editorAsset(file), duration, ticks, start, end, partial: start > 0 || end < ticks,
-      box, image: "", loadError: "", trackOnly: !!area?.trackOnly, hasTrack: false,
-      resolution: resolutions.includes(requested) ? requested : resolutions[0],
+      box, image: "", loadError: "", hasTrack: !!area?.trackOnly, modes: modesOf(config, !!area?.trackOnly),
+      mode: area?.trackOnly ? "track" : config.post?.erase && !saved ? "auto" : "patch",
     });
-    void this.readFrame(Math.min(start + 10, Math.floor((start + end) / 2)), false, !area);
+    void this.readFrame(Math.min(start + 10, Math.floor((start + end) / 2)), false, !saved);
   },
   async pick() {
     const d = this.data;
-    if (d.busy || d.loading || d.picking || d.fetching) return;
-    this.setData({ picking: true });
+    if (d.busy || d.loading || d.picking) return;
     try {
-      const row = await pickVideo(this);
+      const row = await pickVideo(this, (picking) => this.setData({ picking }));
       if (row && !this.destroyed && row.id !== this.data.source?.id) this.setSource(row);
     } catch (e) {
       if (!this.destroyed && !cancelled(e)) error(e);
     } finally {
-      if (!this.destroyed) this.setData({ picking: false });
+      if (!this.destroyed) this.setData({ picking: "" });
     }
   },
   async readFrame(at: number, compare = false, auto = false) {
-    const d = this.data;
+    const d = this.data, asked = d.mode;
     if (!d.source || d.busy) return;
     const run = ++this.revision;
     if (!compare) {
@@ -88,8 +85,10 @@ Page({
       if (compare) this.repaired = frame.image;
       else this.original = frame.image;
       this.ratio = frame.width / frame.height;
+      const { mode, config } = this.data;
       this.setData({ image: frame.image, comparing: compare, ...frameSize(this.ratio),
-        hasTrack: frame.hasTrack, trackOnly: frame.hasTrack && (auto || d.trackOnly) });
+        hasTrack: frame.hasTrack, modes: modesOf(config!, frame.hasTrack),
+        mode: frame.hasTrack && auto && mode === asked ? "track" : mode === "track" && !frame.hasTrack ? "patch" : mode });
     } catch (e) {
       if (run !== this.revision) return;
       if (compare) error(e);
@@ -103,7 +102,7 @@ Page({
   },
   compare() {
     const d = this.data;
-    if (d.fetching || !this.original || d.trackOnly || d.busy) return;
+    if (d.fetching || !this.original || d.mode !== "patch" || d.busy) return;
     if (!this.repaired) return this.readFrame(d.at, true);
     this.setData({ image: d.comparing ? this.original : this.repaired, comparing: !d.comparing });
   },
@@ -128,18 +127,16 @@ Page({
     this.setData({ partial: e.detail.value, start: 0, end: this.data.ticks });
   },
   select(e: Tap) {
-    if (this.data.fetching || this.data.busy) return;
-    const { mode, resolution } = e.currentTarget.dataset;
-    if (resolution) this.setData({ resolution });
-    if (mode) {
-      const { at, start, end, partial } = this.data;
-      this.setData({ trackOnly: mode === "track", image: this.original, comparing: false });
-      if (mode === "patch" && partial && (at < start || at >= end)) void this.readFrame(start);
-    }
+    if (this.data.busy) return;
+    const { mode } = e.currentTarget.dataset, { at, start, end, partial, fetching } = this.data;
+    const repairing = fetching && !!this.original; // a preview no longer asked for
+    if (repairing) this.revision++;
+    this.setData({ mode, image: this.original, comparing: false, fetching: fetching && !repairing });
+    if (mode === "patch" && partial && (at < start || at >= end)) void this.readFrame(start);
   },
   begin(e: Tap) {
     const t = e.touches[0];
-    if (!t || this.data.fetching || this.data.busy || this.data.comparing || this.data.trackOnly) return;
+    if (!t || this.data.fetching || this.data.busy || this.data.comparing || this.data.mode !== "patch") return;
     this.drag = { x: t.pageX, y: t.pageY, box: this.data.box };
   },
   move(e: Tap) {
@@ -156,7 +153,7 @@ Page({
   },
   async generate() {
     const d = this.data;
-    if (!this.original || d.busy || d.fetching || d.picking) return;
+    if (d.busy || d.picking || (d.mode !== "auto" && (d.fetching || !this.original))) return;
     await submitEdit(this, "remove-subtitles", () => removalInput(this.data));
   },
 });

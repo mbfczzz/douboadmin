@@ -140,6 +140,7 @@ var ops = map[string]op{
 	"POST /api/mix/transcript":               {label: "识别视频字幕"},
 	"POST /api/extract/audio":                {label: "音频转文字"},
 	"POST /api/mix/subtitle-frame":           {label: "预览字幕区域"},
+	"POST /api/assets/{id}/frame":            {label: "视频截帧"},
 	"POST /api/mix/sound-plan":               {label: "视频声音方案"},
 	"POST /api/agent/sessions":               {label: "新建创作项目", summary: func(q, _ map[string]any) string { return str(q, "skill") }},
 	"PUT /api/agent/sessions/{id}":           {label: "修改创作项目"},

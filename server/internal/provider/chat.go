@@ -3,10 +3,8 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
-	"doubo/server/internal/media"
 	"doubo/server/internal/store"
 	"encoding/json"
-	"strconv"
 	"strings"
 )
 
@@ -43,7 +41,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	if err != nil {
 		return err
 	}
-	system, keep := assistantSystem, 2000
+	system, keep, film := assistantSystem, 2000, filmStep(j)
 	var session *sessionRow
 	var memory core.AgentMemory
 	names := map[string]string{} // material id -> 图片3 / 视频1
@@ -70,7 +68,11 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 		}
 		models := videoModels(ctx, s)
 		system = projectInstructions(j, session.AgentSession, files, memory, turns, models)
-		system += videoLengths(models) + referenceLengths(models)
+		lengths := videoLengths(models)
+		if film != nil { // longer than any one video: it is split, not cut to the nearest length
+			lengths, _, _ = strings.Cut(lengths, "用户要的时长不在其中时")
+		}
+		system += lengths + referenceLengths(models)
 		keep = 4000 // the last plan must reach the model whole
 	}
 	if session != nil {
@@ -88,13 +90,25 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	turns = latestTurns(turns)
 	messages := []any{map[string]string{"role": "system", "content": system}}
 	kept := trimTurns(turns, keep)
+	reel := reelOf(j).Note()
+	if film != nil || reel != "" { // their rules and notes take room of the history: a turn holds no more
+		more := j.Input.TurnRules()
+		messages[0] = map[string]string{"role": "system", "content": system + more}
+		kept = trim(turns, keep, max(historyRunes-len([]rune(more+reel+memory.Note(j.Input, nil))), historyRunes/4))
+	}
 	for _, old := range kept {
 		result := core.RepairSharedPicture(old.Result, core.SingleTurnPicture(old.Input, names), true)
+		if film != nil {
+			result = core.WithoutFilm(result)
+		}
 		messages = append(messages, map[string]string{"role": "user", "content": old.Input.Prompt + attachedNote(old, names)}, map[string]string{"role": "assistant", "content": result})
 	}
 	if current, ok := body["messages"].([]any); ok {
 		if n := len(current); n > 0 && session != nil && j.Input.Purpose == "agent" {
-			note := memory.Note(j.Input, kept)
+			note := strings.TrimSpace(memory.Note(j.Input, kept) + "\n" + reel)
+			if t := j.Input.AgentTurn; t != nil && t.Made != "" {
+				note = strings.TrimSpace(note + "\n" + t.Made)
+			}
 			if AgentNote != nil {
 				if extra := AgentNote(ctx, j); extra != "" {
 					note = strings.TrimSpace(note + "\n" + extra)
@@ -148,51 +162,6 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 	return projectInstructions(j, session, files, core.AgentMemory{}, history, videoModels(ctx, s)), files.names
 }
 
-type projectFiles struct {
-	counts         map[string]int
-	names          map[string]string
-	seconds, audio []float64
-	pictureKeys    []string
-}
-
-// Missing files must never make a later ID take over an earlier number.
-func (f projectFiles) complete(session core.AgentSession, in core.JobInput) bool {
-	if len(f.names) != len(session.Assets) {
-		return false
-	}
-	for _, id := range in.Assets {
-		if f.names[id] == "" {
-			return false
-		}
-	}
-	return true
-}
-
-func projectMaterials(ctx context.Context, s store.Store, j core.Job, session core.AgentSession) projectFiles {
-	counts, names, seconds, audio := map[string]int{}, map[string]string{}, []float64{}, []float64{}
-	var pictureKeys []string
-	for _, id := range session.Assets {
-		if a, err := s.Get(ctx, "assets", id); err == nil && a.Owner == j.UserID {
-			var v media.Asset
-			_ = json.Unmarshal(a.Data, &v)
-			typ := strings.Split(v.Type, "/")[0]
-			counts[typ]++
-			switch typ {
-			case "image":
-				pictureKeys = append(pictureKeys, v.PictureKey(id))
-			case "video":
-				seconds = append(seconds, v.Duration)
-			case "audio":
-				audio = append(audio, v.Duration)
-			}
-			if word := materialWords[typ]; word != "" {
-				names[id] = word + strconv.Itoa(counts[typ])
-			}
-		}
-	}
-	return projectFiles{counts, names, seconds, audio, pictureKeys}
-}
-
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
 	session = session.ForTurn(j.Input)
 	counts, names := files.counts, files.names
@@ -224,23 +193,23 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += "\n【本轮图片】本条只附带 @" + picture + "。本次创作只引用这张图。历史对话、方案和摘要里的图片编号仅供理解，不能追加到本次正文、分镜、素材标签中。重复出镜仍用同一编号，不把同一主体写成两张图。"
 	}
 	editors, editable := turnEdit(j)
-	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, counts["video"], core.TurnFiles(j.Input, names, materialWords["video"])...)
+	question, videos := turnQuestion(j, memory, pinned, counts["video"], core.TurnFiles(j.Input, names, materialWords["video"])...)
 	system += "\n回答时区分用户说法和已核实的结果。无法查看成片或调用记录时，不声称看过，不断言失败原因。不保证换脸成功或哪个模式一定更好。模型可用性、费用以当前方案卡为准，不虚构模型、价格或执行状态。"
-	if counts["video"] > 0 && (len(editable) == 0 || len(editors) == 0) {
+	if videos > 0 && (len(editable) == 0 || len(editors) == 0) {
 		system += "\n本轮未确认有可编辑的原片和模型，不要宣称可以直接编辑、推荐具体编辑模型或断定平台不支持。"
 	}
 	source := memory.AdviceOriginal(j.Input.Prompt, "", len(files.seconds))
 	canRef := canReferencePerson(models, files.seconds, source)
 	if core.SkipModeAdvice(j.Input.Prompt) {
 		system += "\n仅回答用户指定的问题，不附加模式建议。"
-	} else if tip := memory.FaceRetryTip(j.Input.Prompt, editors, editable, counts["video"]); tip != "" && (tip != core.RetryReference || canRef) {
+	} else if tip := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videos); tip != "" && (tip != core.RetryReference || canRef) {
 		system += "\n用户反馈换脸效果不符合预期，先回应具体问题。系统会根据模型可用性决定是否附上以下建议，正文不要重复或反向推荐：" + tip
 	}
 	if !core.AgentEditing(question) {
 		system += core.AgentResponseGuide(pinned, j.Input.Prompt)
 	}
-	if core.AgentTextOnly(question) {
-		if memory.EditAdvice(j.Input.Prompt, editors, editable, counts["video"]) {
+	if core.AgentTextOnly(question) && !postOnly(j) { // 先给视频加个标题 is 后期
+		if memory.EditAdvice(j.Input.Prompt, editors, editable, videos) {
 			if memory.PreferReference(j.Input.Prompt) {
 				system += "\n结合视频说明整人替换时人物一致性与保留原片的取舍。系统另附模式建议，不承诺一定成功。"
 			} else {
@@ -249,23 +218,26 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		}
 		return system + "\n【本轮仅回复文字】按要求分析、诊断或交付可复制提示词。原稿内的生成、复刻、替换是待处理的内容，不实际执行，不输出创作方案代码块。用户只要正文时省略前言和后续建议。"
 	}
+	if t := j.Input.AgentTurn; t != nil && t.Film {
+		system += core.FilmGuide
+	}
+	if t := j.Input.AgentTurn; t != nil && t.Post != nil {
+		system += t.Post.Guide()
+	}
 	if session.Skills != nil && !plain {
 		system += core.AgentNextText
 	}
 	if core.AgentEditing(question) {
 		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))
-	} else if core.AgentRemakeEdit(question, counts["video"] > 0) {
+	} else if core.AgentRemakeEdit(question, videos > 0) {
 		if core.AgentReferenceRemake(question) {
 			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，默认声音和台词沿用原片，包括完整复刻。除非用户明确要求修改，否则不要转写或编写台词，不单列声音，分镜 line 留空。人物替换仅写角色绑定和明确修改，不展开分镜。其他复刻按目标时长写完整分镜。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
 		} else {
 			system += "\n【本轮原片编辑】请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
 		}
 	}
-	if core.AgentFaceIntent(j.Input.Prompt, counts["video"] > 0) {
+	if filmStep(j) == nil && core.AgentFaceIntent(j.Input.Prompt, videos > 0) {
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"
 	}
 	return system
 }
-
-// materialWords: how a project names its materials of each type (图片3, 音频1).
-var materialWords = map[string]string{"image": "图片", "video": "视频", "audio": "音频"}

@@ -230,7 +230,7 @@ export const sessionHandlers = {
     if (!s || !plan || !this.data.skills.some((k) => k.name === s.data.title) || this.titling) return;
     this.titling = true;
     try {
-      const row = await updateSession(s.id, s.version, { title: plan.title }, s.data.title);
+      const row = await updateSession(s.id, s.version, { title: plan.film || plan.title }, s.data.title);
       if (this.destroyed || this.data.session?.id !== s.id || row.version <= this.data.session.version) return;
       const data = { ...this.data.session.data, title: row.data.title };
       this.setData({ session: { ...this.data.session, version: metadataVersion(this.data.session, row), data } });

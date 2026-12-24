@@ -146,10 +146,11 @@ func (a *Server) validateMadeSound(ctx context.Context, mix *core.MixInput) erro
 	return nil
 }
 
-// musicNotes is text of a mix besides its prompt, for 内容安全.
-func musicNotes(in core.JobInput) []string {
-	if in.Mix == nil || in.Mix.MusicNote == "" {
-		return nil
+// mixWords is text of a mix besides its prompt, for 内容安全.
+func mixWords(in core.JobInput) []string {
+	words := in.Mix.Words()
+	if in.Post() != nil && in.Voice != "" { // a 旁白's voice may be described
+		words = append(words, in.Voice)
 	}
-	return []string{in.Mix.MusicNote}
+	return words
 }

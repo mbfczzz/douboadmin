@@ -15,9 +15,8 @@ import (
 )
 
 const (
-	listenWait  = 6 * time.Minute // a mix waits this long for a video's words, then goes on without them
-	listenRetry = time.Hour       // a failed video is not sent again sooner
-	sendWait    = 2 * time.Minute // a claim to send it this old was given up (its worker stopped)
+	listenWait = 6 * time.Minute // a mix waits this long for a video's words, then goes on without them
+	sendWait   = 2 * time.Minute // a claim to send it this old was given up (its worker stopped)
 )
 
 // speechNote is what was said in one video (speech_notes, by asset): kept,
@@ -99,8 +98,8 @@ func (p *Mix) hear(ctx context.Context, j core.Job, a media.MixAsset, dir string
 	switch {
 	case n.Status == "done":
 		return wordsOf(n.Lines), true
-	case n.Status == "failed" && time.Since(n.At) < listenRetry:
-		return nil, true
+	case n.Status == "failed" && n.At.After(j.CreatedAt):
+		return nil, true // tried for this job; one asked for later tries again
 	case n.Status == "submitted":
 		// Still asked after listenWait (a long recording heard late is kept
 		// for the next use); only a mix stops waiting for it then.
@@ -120,7 +119,7 @@ func (p *Mix) hear(ctx context.Context, j core.Job, a media.MixAsset, dir string
 	case n.Status == "sending" && time.Since(n.SubmittedAt) < sendWait:
 		return nil, false // another job is sending it
 	}
-	return nil, p.submit(ctx, j, a, dir, row.Version) // never heard, or failed long ago
+	return nil, p.submit(ctx, j, a, dir, row.Version) // never heard, or failed before
 }
 
 // submit sends a recording's sound to 语音识别 (done: nothing to wait for).

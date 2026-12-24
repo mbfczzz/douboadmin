@@ -78,7 +78,9 @@ func publicFailure(j *core.Job, hinted bool) {
 		}
 	}()
 	if hinted { // keep the operator's wording; guidance by category, not upstream's
-		j.ErrorAction = failureFor(j.ErrorCode, j.ErrorAction, j.Input.Kind).action
+		if j.ErrorAction = failureFor(j.ErrorCode, j.ErrorAction, j.Input.Kind).action; j.Input.Kind == "mix" {
+			j.ErrorAction = "" // its reasons say what to do (provider.Mix.fail)
+		}
 		j.ErrorCode, j.ErrorType = 0, ""
 		return
 	}

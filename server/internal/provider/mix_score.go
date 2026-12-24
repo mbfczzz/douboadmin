@@ -35,6 +35,8 @@ var soundFailed = map[string]string{
 	"translate": "AI 翻译配音失败，请换一段人声清楚的视频，或改用逐句翻译",
 	"separate":  "AI 分离声音失败，请换一段视频，或改用普通分离",
 	"sound":     "AI 生成声音失败，请修改描述，或改用上传的音频后再试",
+	"effects":   "AI 配音效失败，请修改音效要求后再试",
+	"reading":   "旁白生成失败，请修改旁白后再试",
 }
 
 // cutFeel is how each look's 转场音效 should sound.
@@ -129,7 +131,7 @@ func (p *Mix) makeSound(ctx context.Context, j core.Job, part string, ask core.J
 	if err == nil || errors.Is(err, ErrPending) || errors.Is(err, ErrUncertain) {
 		return ref, err
 	}
-	return "", p.audioFailed(ctx, soundID(j, part), row, e, soundFailed[part], "声音："+err.Error())
+	return "", p.audioFailed(ctx, soundID(j, part), row, e, soundFailed[strings.TrimRight(part, "-0123456789")], "声音："+err.Error())
 }
 
 func (p *Mix) askSound(ctx context.Context, j core.Job, part string, ask core.JobInput) (string, error) {
@@ -140,7 +142,7 @@ func (p *Mix) askSound(ctx context.Context, j core.Job, part string, ask core.Jo
 		return "", ErrPending
 	}
 	id := soundID(j, part)
-	ask.Kind, ask.Model = "audio", j.Input.Mix.SoundModel
+	ask.Kind, ask.Model = "audio", j.Input.Mix.SoundModelOf(part)
 	turn := core.Job{ID: id, UserID: j.UserID, CreatedAt: j.CreatedAt, Status: "running", Input: ask}
 	if err := p.Store.Progress(ctx, j, 8, "正在生成声音…"); err != nil && j.Input.Mix.Style == core.AutoFilm {
 		return "", ErrPending

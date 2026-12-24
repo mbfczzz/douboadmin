@@ -13,7 +13,7 @@ const ctx = vm.createContext({window:{__webview_engine_version__:0.02}});
 const js = wxmlToJs(process.cwd(), {
   wxmlList:[agent,input,"utils/mention-picker.wxml","utils/prompt-text.wxml","utils/plan-review.wxml",
     ...fs.readdirSync(parts).filter(f=>f.endsWith(".wxml")).map(f=>parts+f)],
-  wxsList:["utils/mentions.wxs","pages/agent/composer.wxs","pages/agent/skill-suggestions.wxs"]
+  wxsList:["utils/mentions.wxs","pages/agent/composer.wxs", "pages/agent/gen-card.wxs","pages/agent/skill-suggestions.wxs"]
 });
 const render = vm.runInContext("(function(){"+js+"})()",ctx);
 const flat = n=>[n,...Array.from(n.children||[]).flatMap(flat)];

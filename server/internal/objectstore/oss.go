@@ -111,6 +111,16 @@ func (o *OSS) ThumbnailAt(ctx context.Context, key string, ms int) (string, erro
 	return o.presign(ctx, key, process, 15*time.Minute)
 }
 
+// FrameURL is a video's exact frame at ms as JPEG: as large as the video
+// (full), or 720 wide to look at (api/video_frame.go).
+func (o *OSS) FrameURL(ctx context.Context, key string, ms int, full bool) (string, error) {
+	width := 720
+	if full {
+		width = 0
+	}
+	return o.presign(ctx, key, fmt.Sprintf("video/snapshot,t_%d,f_jpg,w_%d,h_0,ar_auto", max(ms, 0), width), 15*time.Minute)
+}
+
 // CheckURL is a file as WeChat's 内容安全 fetches it (signed for 2 hours,
 // within its size limit): an image scaled to 1280, a video's frame at ms,
 // an audio file as it is.

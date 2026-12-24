@@ -3,8 +3,8 @@ import type { MixConfig } from "./state";
 import { points } from "../../services/business";
 import { tier } from "./subtitle-data";
 
-// Asked of AI 配全片 when nothing is described: it sees the video.
-const watched = "按画面里的动作和环境配上声音";
+// Asked of AI when nothing is described: 配全片 sees the video.
+const watched = "按画面里的动作和环境配上声音", scored = "节奏自然、适合这条视频的纯音乐";
 export type RoleLine = { text: string; voice: number };
 export const actions = ["redub", "cast", "translate", "music", "effects", "separate"];
 
@@ -13,16 +13,23 @@ const maker = (config: MixConfig, action: string) =>
   action === "music" || action === "effects" ? config.soundModel : config.soundTools?.[action];
 export const languagesOf = (config: MixConfig, action: string, made: boolean) =>
   (made && action === "translate" && config.translateLanguages) || config.soundLanguages || [];
-const minMade = 4; // seconds of video AI takes
+// Where a language stands in a list; 英语 for one it does not have.
+export const languageAt = (list: string[], name = "") => Math.max(0, list.indexOf(list.includes(name) ? name : "英语"));
+// A video AI can be given whole: 4 seconds to 6 minutes, 200 MB at most (server core.SoundVideo).
+export function watchable(file?: Row<Asset> | null) {
+  const seconds = file?.data.duration || 0;
+  return seconds >= 4 && seconds <= 360 && (file?.data.size || 0) <= 200 * 1024 * 1024;
+}
 
-export function settings(config: MixConfig, action: string, input?: Input) {
+// own: to put one's own audio in, which AI is not asked for.
+export function settings(config: MixConfig, action: string, input?: Input, own = false) {
   const skill = config.soundSkills?.find((s) => s.id === "sound-" + action);
   if (!config.enabled || !config.model || !skill || !actions.includes(action)) throw new Error("该声音工具暂未开放");
   const voiceMode = ["redub", "cast", "translate"].includes(action);
   const musicMode = action === "music" || action === "effects";
   const offer = maker(config, action), canMake = !!offer;
   const mix = input?.mix, saved = mix?.sound;
-  const made = canMake && !!mix?.soundModel;
+  const made = canMake && !own && (!mix || !!mix.soundModel); // AI does it unless one's own audio was chosen
   const models = config.voiceModels || [], languages = languagesOf(config, action, made);
   const model = Math.max(0, models.findIndex((m) => m.id === mix?.ttsModel));
   const voices = models[model]?.voices || [];
@@ -32,16 +39,16 @@ export function settings(config: MixConfig, action: string, input?: Input) {
     text: line, voice: Math.max(0, voices.indexOf(saved.voices?.[i] || "")),
   })) : [{ text: "", voice: 0 }, { text: "", voice: voices.length > 1 ? 1 : 0 }];
   return {
-    canMake, made, languages, full: canMake && !!saved?.full, // AI 生成 only when chosen
-    title: skill.name, action, voiceMode, musicMode, model, voices, lines,
+    canMake, made, languages, full: made && action === "effects" && (!mix || !!saved?.full),
+    title: skill.name.replace(/^AI /, ""), action, voiceMode, musicMode, model, voices, lines,
     modelNames: models.map((m) => m.name),
     voice: Math.max(0, voices.indexOf(saved?.voices?.[0] || "")),
-    language: Math.max(0, languages.indexOf(saved?.language || "英语")),
+    language: languageAt(languages, saved?.language),
     script: action === "redub" ? text : "", translation: action === "translate" && !made ? text : "",
     stem: saved?.stem || "vocal", keep: mix?.keepOriginalAudio ?? true,
     start: saved?.start || 0, volume: mix ? Math.round(mix.musicVolume * 100) : action === "music" ? 20 : 65,
     music: mix?.music || "", musicName: mix?.music ? "已选原音频" : "",
-    description: musicMode && mix?.soundModel && text !== watched ? text : "", suggestion: "",
+    description: musicMode && mix?.soundModel && text !== watched && text !== scored ? text : "", suggestion: "",
   };
 }
 
@@ -50,9 +57,9 @@ export function settings(config: MixConfig, action: string, input?: Input) {
 export function soundCost(d: Pick<SoundDraft, "config" | "source" | "action" | "made" | "full" | "start">) {
   const { config, action, made, full, start } = d, length = d.source?.data.duration || 0;
   if (!config || !made || !length) return "";
-  const model = config.soundModel, single = action === "effects" && !full;
-  const rate = (full && length >= minMade ? model?.watchRate : maker(config, action)?.rate) || 0;
-  const seen = action === "translate" || action === "separate" || full && length >= minMade;
+  const model = config.soundModel, single = action === "effects" && !full, watched = full && watchable(d.source);
+  const rate = (watched ? model?.watchRate : maker(config, action)?.rate) || 0;
+  const seen = action === "translate" || action === "separate" || watched;
   const seconds = single ? model?.effectSeconds || 0 : seen ? length : Math.min(360, Math.ceil((full ? length : length - start) + 3));
   return rate ? points(Math.ceil(rate * seconds * 10 - 1e-6) * 10) : "";
 }
@@ -69,7 +76,7 @@ export function soundInput(d: SoundDraft): Input {
   let prompt = d.title;
   if (d.made) mix.soundModel = maker(config, action)?.id;
   if (d.made && !d.musicMode) {
-    if ((source.data.duration || 0) < minMade) throw new Error(`AI 处理的视频需在 ${minMade} 秒以上`);
+    if (!watchable(source)) throw new Error("AI 处理的视频要在 4 秒到 6 分钟之间、200 MB 以内");
     if (action === "translate") track.language = d.languages[d.language];
     else track.stem = d.stem;
     prompt = action === "translate" ? "翻译成" + track.language : d.stem === "vocal" ? "提取人声" : "提取伴奏";
@@ -88,10 +95,11 @@ export function soundInput(d: SoundDraft): Input {
       prompt = (action === "translate" ? d.translation : d.script).trim();
       track.voices = [model.voices[d.voice]];
     }
-    if (!prompt || track.voices.some((v) => !v)) throw new Error("请确认台词和音色");
+    if (!prompt) throw new Error(action === "translate" ? "请先翻译，或直接输入译文" : "请先填写台词");
+    if (track.voices.some((v) => !v)) throw new Error("请先选择音色");
   } else if (d.musicMode) {
-    const sees = d.made && d.full && (source.data.duration || 0) >= minMade;
-    if (d.made && !sees && !d.description.trim()) throw new Error(action === "music" ? "请描述想要的音乐" : "请描述想要的音效");
+    const sees = d.made && d.full && watchable(source);
+    if (d.made && !sees && action === "effects" && !d.description.trim()) throw new Error("请描述想要的音效");
     if (!d.made && !d.music) throw new Error("请先上传要使用的音频");
     if (d.start < 0 || d.start >= (source.data.duration || 0)) throw new Error("声音起点必须在视频内");
     track.start = d.made && d.full ? 0 : d.start;
@@ -99,7 +107,7 @@ export function soundInput(d: SoundDraft): Input {
     mix.keepOriginalAudio = d.keep;
     if (!d.made) mix.music = d.music;
     mix.musicVolume = d.volume / 100;
-    prompt = d.description.trim() || (sees ? watched : d.title);
+    prompt = d.description.trim() || (sees ? watched : d.made ? scored : d.title);
   } else {
     track.stem = d.stem;
     prompt = d.stem === "vocal" ? "提取人声" : "提取伴奏";

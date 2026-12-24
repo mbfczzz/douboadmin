@@ -3,7 +3,7 @@ export { draftFor, materialLabels } from "./draft-labels";
 import { chooseReferenceFiles, chooseReferenceFile, upload, cancelled, error } from "../../utils/api";
 import { pickAudio, listen } from "./audio";
 import type { AudioLimit } from "./audio";
-import { chooseSource, pickWorks } from "../../utils/work-picker";
+import { chooseSource, pickFrame, pickWorks } from "../../utils/work-picker";
 import { createSession, updateSession, sessionDetail } from "../../services/agent";
 import type { SessionDetail } from "../../services/agent";
 import { editorAsset } from "../../utils/editor-assets";
@@ -77,12 +77,20 @@ async function save(page: Page, s: SessionDetail, change: (m: Material[]) => Mat
   }
 }
 
+// How many more the message takes; 0 while busy, or full (and says so).
+function roomFor(page: Page) {
+  const { uploading, starting, choosing, busy, attached, materials } = page.data;
+  if (uploading || starting || choosing || busy) return 0;
+  const room = Math.min(MAX_ATTACHED - attached.length, MAX_MATERIALS - materials.length);
+  if (room <= 0) error(new Error(attached.length >= MAX_ATTACHED ? `每条消息最多 ${MAX_ATTACHED} 个素材` : `每个项目最多 ${MAX_MATERIALS} 个素材`));
+  return Math.max(0, room);
+}
+
 export const materialHandlers = {
   saving: undefined as Promise<void> | undefined,
   async addMaterial(this: Page, e: WechatMiniprogram.TouchEvent) {
-    if (this.data.uploading || this.data.starting || this.data.choosing || this.data.busy) return;
-    const room = Math.min(MAX_ATTACHED - this.data.attached.length, MAX_MATERIALS - this.data.materials.length);
-    if (room <= 0) return error(new Error(this.data.attached.length >= MAX_ATTACHED ? `每条消息最多 ${MAX_ATTACHED} 个素材` : `每个项目最多 ${MAX_MATERIALS} 个素材`));
+    const room = roomFor(this);
+    if (!room) return;
     this.setData({ uploading: true });
     try {
       const asked = e.currentTarget.dataset.kind;
@@ -101,6 +109,19 @@ export const materialHandlers = {
       await join(this, works.map(editorAsset), files);
     } catch (err) {
       if (!cancelled(err) && !this.destroyed) error(err);
+    } finally {
+      if (!this.destroyed) this.setData({ uploading: false });
+    }
+  },
+  // 截帧 under a finished video: the picture joins the message being written.
+  async captureFrame(this: Page, e: WechatMiniprogram.TouchEvent) {
+    if (!roomFor(this)) return;
+    this.setData({ uploading: true });
+    try {
+      const rows = await pickFrame(this, e.currentTarget.dataset.asset);
+      if (rows.length) await join(this, rows.map(editorAsset), []);
+    } catch (err) {
+      if (!this.destroyed) error(err);
     } finally {
       if (!this.destroyed) this.setData({ uploading: false });
     }

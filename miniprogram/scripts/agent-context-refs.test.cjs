@@ -184,3 +184,40 @@ test("a different file with the same project number cannot be sent during a refr
   assert.ok(p.data.prompt);
   p.onUnload();
 });
+
+// What was made in the talk is no file of the user's: the words go to the
+// Agent as they are, which attaches it (server core/agent_made.go).
+test("words for the video or picture just made are left to the Agent", async () => {
+  const { p, resolve, old, sent } = await context();
+  const card = (kind, gen = {}) => ({ role: "gen", gen: { kind, status: "succeeded", ...gen } });
+  const run = (prompt, messages, attached = []) => resolve({ ...p.data, attached, prompt, messages });
+  for (const text of ["给刚才的视频配字幕", "把上一条视频里的女主换成短发", "把刚才的两条视频拼起来", "参考之前的视频的运镜"]) {
+    assert.deepEqual({ ...run(text, [old, card("video")]) }, { prompt: text, issue: "" });
+  }
+  assert.equal(run("让刚才的图片动起来", [old, card("image")]).prompt, "让刚才的图片动起来");
+  // The user's own file, when it is the later one or is said to be meant.
+  assert.equal(run("给刚才的视频配字幕", [card("video"), old]).prompt, "给@视频2配字幕");
+  assert.equal(run("给刚才上传的视频配字幕", [old, card("video")]).prompt, "给@视频2配字幕");
+  assert.equal(run("给刚才的视频配字幕", [old, card("video", { status: "failed" })]).prompt, "给@视频2配字幕");
+  assert.equal(run("上一轮的@图片2做背景", [old, card("image")]).prompt, "@图片2做背景");
+  // A part of a drama is no uploaded video, whatever its number.
+  const drama = [old, card("video", { part: 1 }), card("video", { part: 2 })];
+  assert.deepEqual({ ...run("第一段视频重拍，第二段视频加字幕", drama) }, { prompt: "第一段视频重拍，第二段视频加字幕", issue: "" });
+  // One of the pictures drawn at once, not one sent long before.
+  const drawn = [old, card("image", { count: 4 })];
+  for (const text of ["换第2张", "把第2张做成视频", "用刚才的第三张图", "第4张动起来"]) assert.deepEqual({ ...run(text, drawn) }, { prompt: text, issue: "" });
+  assert.equal(run("把刚才的第2条视频加速", [old, card("video"), card("video")]).prompt, "把刚才的第2条视频加速");
+  for (const messages of [[old, card("image")], [...drawn, old]]) assert.equal(run("把第2张做成视频", messages).prompt, "把@图片3做成视频"); // their second file
+  // Two made at once are both meant, though the user never sent two.
+  const pair = [old, card("image", { count: 2 })];
+  assert.deepEqual({ ...run("把上一版的两张图片拼在一起", pair) }, { prompt: "把上一版的两张图片拼在一起", issue: "" });
+  assert.equal(run("把上一版的两张图片拼在一起", [old]).issue, "请指明要用的两份素材"); // no plan before, and nothing made: which two?
+  // A question edited is read as it stood then: what was made after it is not "刚才的".
+  const asked = { role: "user", id: "eu", files: [] }, then = [old, asked, card("video")];
+  assert.equal(resolve({ ...p.data, attached: [], prompt: "给刚才的视频配字幕", messages: then, editing: "e" }).prompt, "给@视频2配字幕");
+  assert.equal(resolve({ ...p.data, attached: [], prompt: "给刚才的视频配字幕", messages: then }).prompt, "给刚才的视频配字幕");
+  p.setData({ messages: [old, card("video")], attached: [], prompt: "把刚才的视频背景换成海边" });
+  await p.send();
+  assert.equal(sent.at(-1)?.prompt, "把刚才的视频背景换成海边");
+  p.onUnload();
+});

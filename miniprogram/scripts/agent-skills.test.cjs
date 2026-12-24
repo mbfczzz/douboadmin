@@ -35,6 +35,7 @@ test("each published skill and post-production tool has its own local studio ill
   const idList = (s) => Array.from(s.matchAll(/\{?ID: "([a-z-]+)"/g), (m) => m[1]);
   const ids = new Set([
     ...idList(source("core/agent_skill_list.go")),
+    /const FilmSkill = "([a-z]+)"/.exec(source("core/agent_film.go"))[1],
     ...idList(source("api/mix_subtitles.go")),
     ...Array.from(source("api/mix_sound.go").matchAll(/add\("([a-z]+)"/g), (m) => "sound-" + m[1]),
   ]);

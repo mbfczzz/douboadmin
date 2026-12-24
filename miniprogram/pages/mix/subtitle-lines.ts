@@ -22,6 +22,41 @@ export function spread(texts: string[], seconds: number): Line[] {
   });
 }
 
+// A line too long to show at once is shown in parts, as the server burns it in
+// (provider fitSubtitleLines).
+const most = 20;
+export function parts(line: Line): Line[] {
+  let rest = Array.from(line.text);
+  if (rest.length <= most) return [line];
+  const texts: string[] = [], spaced: boolean[] = []; // spaced: a space was dropped before this part (words parted, not a word or a number cut in two)
+  let gap = false;
+  while (rest.length) {
+    let n = Math.min(most, rest.length);
+    for (let i = n - 1; n < rest.length && i >= most / 2; i--) if (/[，。！？、；,.!?; ]/.test(rest[i])) {
+      n = i + 1;
+      break;
+    }
+    const raw = rest.slice(0, n).join(""), text = raw.trim();
+    if (text) {
+      texts.push(text);
+      spaced.push(gap || /^\s/.test(raw));
+    }
+    gap = !text || /\s$/.test(raw);
+    rest = rest.slice(n);
+  }
+  const cut = spread(texts, line.end - line.start);
+  // A part too short to be read (the last word of a quick line) stays with the one before it, as the two were (server rejoined).
+  for (let i = cut.length - 1; i > 0 && cut.length === spaced.length; i--) {
+    if (cut[i].end - cut[i].start < least) {
+      cut.splice(i - 1, 2, { text: cut[i - 1].text + (spaced[i] ? " " : "") + cut[i].text, start: cut[i - 1].start, end: cut[i].end });
+      spaced.splice(i, 1);
+    }
+  }
+  const last = cut.length - 1;
+  // Its own edges stay as they were given; only the cuts inside it are new.
+  return cut.map((p, i) => ({ ...p, start: i ? round(line.start + p.start) : line.start, end: i < last ? round(line.start + p.end) : line.end }));
+}
+
 export const lineAt = (lines: Line[], at: number) => lines.findIndex((l) => l.start <= at && at < l.end);
 
 // A new line from `at`. One showing then ends there; right at its beginning

@@ -21,7 +21,7 @@ const studio: [string, string][][] = [
   [["image", mint], ["poster", coral], ["portrait", violet], ["remake", aqua], ["remix", violet], ["teardown", mint]],
   [["douyin", blue], ["subtitles", blue], ["remove-subtitles", coral], ["sound-redub", mint], ["sound-cast", violet], ["sound-translate", blue]],
   [["sound-effects", gold], ["sound-music", violet], ["sound-separate", aqua], ["optimize", gold], ["review", mint], ["copy", aqua]],
-  [["thrifty", gold], ["hook", coral], ["variants", violet]],
+  [["thrifty", gold], ["hook", coral], ["variants", violet], ["series", slate]],
 ];
 export const skillIcons: Record<string, { crop: string; light: string }> = {};
 studio.forEach((row, y) => row.forEach(([id, light], x) => {

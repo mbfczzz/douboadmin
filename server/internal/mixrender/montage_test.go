@@ -100,7 +100,7 @@ func TestKeyWordsStandOut(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.ass")
 	caps := []mixplan.Caption{{Text: "毛领还是{系带}", Key: "毛领", Out: 2}, {Text: "没有重点", Out: 2}, {Text: "找不到的词", Key: "别的", Out: 2}}
 	for style, colour := range map[string]string{"": "&H0000D8FF&", "bold": "&H00FFFFFF&"} {
-		if err := writeASS(path, "Noto", style, true, caps, 720, 1280, nil); err != nil {
+		if err := (Tools{Font: "Noto"}).writeASS(path, style, true, caps, 720, 1280, nil); err != nil {
 			t.Fatal(err)
 		}
 		b, _ := os.ReadFile(path)

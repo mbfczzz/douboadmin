@@ -82,10 +82,9 @@
   height: 60vh;
   max-height: 520px;
 }
-/* Result actions: four round icons under the work, no stacked buttons. */
+/* Result actions: one row of round icons under the work, six at most. */
 .result-actions {
   display: flex;
-  justify-content: space-around;
   margin: 18px 0 8px;
 }
 .act {
@@ -93,7 +92,8 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  min-width: 64px;
+  flex: 1;
+  min-width: 0;
   font-size: 12px;
   color: var(--ui-muted);
 }
@@ -109,6 +109,9 @@
   border-radius: 50%;
   color: var(--ui-text);
   background: var(--ui-surface);
+}
+@media (max-width: 359px) {
+  .act-icon { width: 44px; height: 44px; }
 }
 .act-icon.primary {
   color: var(--ui-on-brand);
@@ -138,6 +141,8 @@ button.retry-pill::after {
   border: 0;
 }
 .edit-link {
+  margin: -12px -8px; /* a finger's room, in the same place */
+  padding: 12px 8px;
   font-size: 14px;
   color: var(--ui-text);
 }

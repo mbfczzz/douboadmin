@@ -138,8 +138,17 @@
   color: var(--ui-text, #fff);
   text-align: right;
 }
+/* A sentence breaks after its commas, not inside a phrase. */
 .dialog-note {
   font-size: 12px;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+/* A narrow phone gives the dialog more of its width. */
+@media (max-width: 350px) {
+  .dialog-mask {
+    padding: 0 20px;
+  }
 }
 .dialog-wide {
   align-self: stretch;

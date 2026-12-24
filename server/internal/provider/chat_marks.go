@@ -19,6 +19,14 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	if j.Input.SessionID == "" {
 		return reply
 	}
+	if core.HasPostPlan(reply) {
+		return postAnswer(ctx, s, j, reply)
+	}
+	return reelOf(j).Say(checkedPlan(ctx, s, j, core.OnePlan(reply), ask))
+}
+
+func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
+	j = filmAnswer(ctx, s, j, reply)
 	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
 	session, err := loadSession(ctx, s, j)
 	if err != nil {
@@ -43,7 +51,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	if len(editors) > 0 || strings.Contains(reply, "```") {
 		memory = projectMemory(ctx, s, j, names).Answered(reply)
 	}
-	question := memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videosIn(have), attached...)
+	question, _ := turnQuestion(j, memory, pinned, videosIn(have), attached...)
 	retry := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videosIn(have))
 	reply = core.MarkMaterials(reply, have)
 	validation := j.Input
@@ -70,7 +78,11 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(question) {
 		reply = memory.PrepareVideoPlan(reply, question, have, attached...)
 	} else {
-		draft = memory.RestorePlan(reply, j.Input, question)
+		if filmStep(j) != nil {
+			draft = memory.BindFilm(reply, j.Input, have)
+		} else {
+			draft = memory.RestorePlan(reply, j.Input, question)
+		}
 		reply = memory.PrepareVideoPlan(draft, question, have, attached...)
 		reply = memory.CheckPlanSources(reply, validation, have, current, files.pictureKeys...)
 	}
@@ -194,10 +206,21 @@ func nameAttachments(ctx context.Context, s store.Store, j core.Job, body map[st
 // those videos' project names, decided when the turn was sent; none for an
 // older client.
 func turnEdit(j core.Job) (editors, videos []string) {
-	if t := j.Input.AgentTurn; t != nil {
+	if t := j.Input.AgentTurn; t != nil && t.Step == nil && !postOnly(j) && coverOf(j) == nil {
 		return t.Editors, t.EditVideos
 	}
 	return nil, nil
+}
+
+// turnQuestion is what a turn asks, marked when an original is to be edited,
+// and how many it may be about: a part of a long drama is a new video, a
+// cover a picture, and 后期 edits none by generating it again.
+func turnQuestion(j core.Job, memory core.AgentMemory, pinned []string, videos int, attached ...string) (string, int) {
+	if filmStep(j) != nil || postOnly(j) || coverOf(j) != nil {
+		return j.Input.Prompt, 0
+	}
+	editors, editable := turnEdit(j)
+	return memory.EditTurn(memory.VideoQuestion(pinned, j.Input.Prompt), j.Input.Prompt, editors, editable, videos, attached...), videos
 }
 
 func videosIn(have map[string]bool) int {

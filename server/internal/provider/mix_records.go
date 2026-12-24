@@ -115,8 +115,8 @@ const narrationSend = 3 * time.Minute
 func (p *Mix) fail(ctx context.Context, row *core.Record, e Execution, code int, message, cause string) error {
 	e.Phase, e.Error, e.ErrorCode, e.ErrorCause = "failed", message, code, cause
 	e.ErrorEditable, e.ErrorRetryable = code != 0, code == 0
-	if code != 0 {
-		e.ErrorType = ChatInputError
+	if e.ErrorType = ChatInputError; code == 0 {
+		e.ErrorType = ChatNoticeError // our own words, not the cause: shown as written
 	}
 	if p.checkpoint(context.WithoutCancel(ctx), row, e) != nil {
 		return ErrPending

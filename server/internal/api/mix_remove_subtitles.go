@@ -31,14 +31,15 @@ func (a *Server) validateSubtitleRemoval(ctx context.Context, user string, model
 	if tier != in.Duration || !box.Valid(seconds) {
 		return fmt.Errorf("请检查字幕区域和处理时间范围")
 	}
+	longPicture(seconds, model, in)
 	in.Prompt = "视频去字幕"
 	if box.TrackOnly {
 		in.Prompt = "移除独立字幕轨"
 	}
-	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
+	in.Ratio, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", ""
 	m.TTSModel, m.MusicVolume = "", 0
 	noMadeSound(m)
-	return nil
+	return a.checkSession(ctx, user, in)
 }
 
 // A single, private frame for positioning and comparing the patch. No
@@ -74,10 +75,10 @@ func (a *Server) subtitleFrame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 429, "取帧太频繁，请稍后再试")
 		return
 	}
-	select {
+	select { // one at a time waits for its turn
 	case a.frameSlots <- struct{}{}:
 		defer func() { <-a.frameSlots }()
-	default:
+	case <-ctx.Done():
 		fail(w, 429, "正在处理其他画面，请稍后再试")
 		return
 	}

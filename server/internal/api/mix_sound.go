@@ -12,9 +12,11 @@ import (
 
 var soundLanguages = []string{"普通话", "英语", "日语", "韩语", "法语", "西班牙语", "德语", "泰语"}
 
-// These skills are actions, not instructions the chat model can execute.
-// Share the enabled set between the skill menu and the editor.
-func (a *Server) soundSkills(voices bool) []core.AgentSkill {
+// These skills are actions, not instructions the chat model can execute; the
+// skill menu and the editor share the enabled set. Each is named by what it
+// does here now: only what AI makes (a sound model on sale) is called AI, the
+// rest takes the user's own audio.
+func (a *Server) soundSkills(ctx context.Context, voices bool) []core.AgentSkill {
 	out := []core.AgentSkill{}
 	add := func(action, name, hint, icon string) {
 		out = append(out, core.AgentSkill{ID: "sound-" + action, Name: name, Hint: hint, Icon: icon,
@@ -27,12 +29,16 @@ func (a *Server) soundSkills(voices bool) []core.AgentSkill {
 			add("translate", "视频翻译配音", "把视频里的话换成另一种语言，画面不变", "translate")
 		}
 	}
-	if a.arrangeReady() && a.Ask != nil {
-		add("effects", "视频智能配音效", "给视频加音效，对准画面里的动作", "sound")
-		add("music", "AI 背景音乐", "给视频加配乐，有人声时自动压低", "music")
-	} else {
-		add("effects", "视频配音效", "给视频加音效，指定出现时间", "sound")
-		add("music", "背景音乐", "给视频加配乐，铺满整条视频", "music")
+	switch {
+	case a.Objects != nil && a.postSoundModel(ctx, core.SoundDub) != "":
+		add("effects", "AI 配音效", "AI 看着画面，配上动作声和环境声", "sound")
+		add("music", "AI 背景音乐", "AI 写一段配乐，有人声时自动压低", "music")
+	case a.arrangeReady() && a.Ask != nil:
+		add("effects", "视频配音效", "上传音效，AI 推荐放在第几秒", "sound")
+		add("music", "视频配乐", "上传音乐，AI 推荐起点和音量", "music")
+	default:
+		add("effects", "视频配音效", "上传音效，指定出现时间", "sound")
+		add("music", "视频配乐", "上传音乐，铺满整条视频", "music")
 	}
 	if a.MixTools.CanSeparate {
 		add("separate", "人声伴奏分离", "只留人声，或只留伴奏", "control-platform")
@@ -48,7 +54,7 @@ func (a *Server) withSoundSkills(r *http.Request, all []core.AgentSkill) []core.
 		return all
 	}
 	voices, _ := a.mixVoices(r.Context())
-	return append(all, a.soundSkills(len(voices) > 0)...)
+	return append(all, a.soundSkills(r.Context(), len(voices) > 0)...)
 }
 
 func (a *Server) validateSound(ctx context.Context, user string, model core.Model, in *core.JobInput) error {
@@ -73,7 +79,10 @@ func (a *Server) validateSound(ctx context.Context, user string, model core.Mode
 	if mix.AIMusic || mix.CutSounds || mix.MusicNote != "" || track.Full && mix.SoundModel == "" {
 		return fmt.Errorf("请检查声音编辑设置")
 	}
-	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
+	in.Ratio, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", ""
+	if err := a.checkSession(ctx, user, in); err != nil {
+		return err
+	}
 	if mix.SoundModel != "" {
 		return a.validateSoundEdit(ctx, in, seconds)
 	}

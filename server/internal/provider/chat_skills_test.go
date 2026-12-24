@@ -40,7 +40,7 @@ func TestEverySkillReachesTheChatRequestOnce(t *testing.T) {
 			t.Errorf("%s lost or duplicated its directing notes", skill.ID)
 		}
 	}
-	if len(seen) != len(core.AgentSkills) || len(seen) != 25 {
+	if len(seen) != len(core.AgentSkills) || len(seen) != 26 {
 		t.Fatal("check skill coverage", len(seen))
 	}
 }

@@ -146,8 +146,10 @@ func (a *Server) priceInput(r *http.Request, in core.JobInput) (p jobPrice, err 
 	if err != nil {
 		return p, err
 	}
-	if p.Units, p.PerSecond, err = billing.QuoteDetail(m, in); err != nil {
-		return p, err
+	if in.Post() == nil { // 后期 comes out at any length, on no price list
+		if p.Units, p.PerSecond, err = billing.QuoteDetail(m, in); err != nil {
+			return p, err
+		}
 	}
 	_, arkImage := core.ArkImage(m.Key)
 	p.PerToken = in.Kind == "chat" && m.Settings.TokenPriced() || arkImage // 按量: units is the most it can cost

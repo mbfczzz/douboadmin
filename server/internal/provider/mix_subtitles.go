@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+	"unicode"
 )
 
 type TranscriptLine struct {
@@ -20,9 +22,16 @@ type TranscriptLine struct {
 // Transcript shares the per-asset lease and recognition cache used by Mix.
 // Preserve short utterances and punctuation: there are no cuts to align.
 // Transcript is what a video or an audio file says (文案提取's 音频提取
-// takes audio), heard once by 语音识别 and kept per material.
+// takes audio), heard once by 语音识别 and kept per material. The user is
+// asking: a recording that failed before is tried again.
 func (p *Mix) Transcript(ctx context.Context, user, id string) ([]TranscriptLine, bool, error) {
-	a, err := p.Media.MixAsset(ctx, user, id, "video", "audio")
+	return p.transcript(ctx, core.Job{UserID: user, CreatedAt: time.Now()}, id)
+}
+
+var errNotHeard = errors.New("语音识别未完成")
+
+func (p *Mix) transcript(ctx context.Context, j core.Job, id string) ([]TranscriptLine, bool, error) {
+	a, err := p.Media.MixAsset(ctx, j.UserID, id, "video", "audio")
 	if err != nil {
 		return nil, false, err
 	}
@@ -31,17 +40,17 @@ func (p *Mix) Transcript(ctx context.Context, user, id string) ([]TranscriptLine
 		return nil, false, err
 	}
 	defer os.RemoveAll(dir)
-	_, done := p.hear(ctx, core.Job{UserID: user}, a, dir)
+	_, done := p.hear(ctx, j, a, dir)
 	if !done {
 		return nil, false, nil
 	}
 	row, err := p.Store.Get(ctx, "speech_notes", a.ID)
 	var note speechNote
-	if err == nil && row.Owner == user && json.Unmarshal(row.Data, &note) == nil && note.Status == "submitted" {
+	if err == nil && row.Owner == j.UserID && json.Unmarshal(row.Data, &note) == nil && note.Status == "submitted" {
 		return nil, false, nil // a long recording still being heard: asked again
 	}
-	if err != nil || row.Owner != user || note.Status != "done" {
-		return nil, false, errors.New("语音识别未完成")
+	if err != nil || row.Owner != j.UserID || note.Status != "done" {
+		return nil, false, errNotHeard
 	}
 	out := []TranscriptLine{}
 	last := 0.0
@@ -64,7 +73,8 @@ type subtitleRenderer interface {
 }
 
 // A long pasted paragraph must not cover the entire picture. Split inside
-// its own interval only, leaving any silence between utterances intact.
+// its own interval only, leaving any silence between utterances intact
+// (the mini-program shows the same parts: pages/mix/subtitle-lines.ts).
 func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
 	const maxChars = 20
 	out := make([]mixplan.Caption, 0, len(lines))
@@ -75,6 +85,8 @@ func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
 			continue
 		}
 		var parts []string
+		var spaced []bool // a space was dropped before this part: words were parted there, not a word or a number cut in two
+		gap := false
 		for len(runes) > 0 {
 			n := min(maxChars, len(runes))
 			if n < len(runes) {
@@ -86,13 +98,32 @@ func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
 				}
 			}
 			if part := strings.TrimSpace(string(runes[:n])); part != "" {
-				parts = append(parts, part)
+				parts, spaced = append(parts, part), append(spaced, gap || unicode.IsSpace(runes[0]))
+				gap = unicode.IsSpace(runes[n-1])
+			} else {
+				gap = true
 			}
 			runes = runes[n:]
 		}
-		out = append(out, mixplan.Captions(parts, line.In, line.Out-line.In)...)
+		cut := mixplan.Captions(parts, line.In, line.Out-line.In)
+		for i := len(cut) - 1; i > 0 && len(cut) == len(spaced); i-- { // too short to be read (the last word of a quick line): it stays with the part before it
+			if cut[i].Out-cut[i].In < 0.3 {
+				cut[i-1].Text, cut[i-1].Out = rejoined(cut[i-1].Text, cut[i].Text, spaced[i]), cut[i].Out
+				cut, spaced = append(cut[:i], cut[i+1:]...), append(spaced[:i], spaced[i+1:]...)
+			}
+		}
+		out = append(out, cut...)
 	}
 	return out
+}
+
+// rejoined puts two parts of a line together as they were before the cut,
+// with the space that was between them if there was one.
+func rejoined(a, b string, spaced bool) string {
+	if spaced {
+		return a + " " + b
+	}
+	return a + b
 }
 
 func (p *Mix) subtitleVideo(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
@@ -109,7 +140,7 @@ func (p *Mix) subtitleVideo(ctx context.Context, j core.Job, row *core.Record, e
 	defer cancel()
 	_ = p.Store.Progress(ctx, j, 15, "正在读取原片…")
 	a, err := p.Media.MixAsset(run, j.UserID, j.Input.Assets[0], "video")
-	if err != nil || a.Seconds <= 0 || a.Seconds > float64(j.Input.Duration) {
+	if err != nil || a.Seconds <= 0 || outruns(a.Seconds, j) {
 		return "", p.fail(ctx, row, e, 5103, "原视频已不可用，请重新选择", "")
 	}
 	source, _, err := p.Media.MixFetch(run, a, dir)

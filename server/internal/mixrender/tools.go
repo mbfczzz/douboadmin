@@ -9,10 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -29,6 +27,7 @@ type Tools struct {
 	CanInspect      bool // optional black / freeze / silence checks of a finished cut
 	FFmpeg, FFprobe string
 	Font, FontsDir  string   // family and the directory holding its file
+	cell            float64  // how high a line of it is, in ems (font.go)
 	Missing         []string // empty: ready
 }
 
@@ -65,48 +64,15 @@ func Find() Tools {
 			t.Missing = append(t.Missing, need.label)
 		}
 	}
-	if t.Font, t.FontsDir = findFont(); t.Font == "" {
+	if family, file := findFont(); family == "" {
 		t.Missing = append(t.Missing, "中文字体（fonts-noto-cjk）")
+	} else {
+		t.Font, t.FontsDir, t.cell = family, filepath.Dir(file), fontCell(file)
 	}
 	return t
 }
 
 func (t Tools) Ready() bool { return t.FFmpeg != "" && t.FFprobe != "" && len(t.Missing) == 0 }
-
-// Chinese fonts as distributions install them, by file and family. The
-// subtitles name the family and load it from its directory, so a static
-// FFmpeg without fontconfig still finds it.
-var fonts = []struct{ glob, family string }{
-	{"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
-	{"/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
-	{"/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "Noto Sans CJK SC"},
-	{"/usr/share/fonts/*/NotoSansCJK*.tt[cf]", "Noto Sans CJK SC"},
-	{"/usr/share/fonts/*/*/NotoSansCJK*.tt[cf]", "Noto Sans CJK SC"},
-	{"/usr/share/fonts/*/SourceHanSans*.ot[cf]", "Source Han Sans SC"},
-	{"/usr/share/fonts/*/wqy-microhei.ttc", "WenQuanYi Micro Hei"},
-	{"/usr/share/fonts/*/*/wqy-microhei.ttc", "WenQuanYi Micro Hei"},
-}
-
-func findFont() (family, dir string) {
-	if windows := os.Getenv("SystemRoot"); runtime.GOOS == "windows" && windows != "" {
-		dir := filepath.Join(windows, "Fonts")
-		for _, f := range []struct{ file, family string }{
-			{"msyh.ttc", "Microsoft YaHei"},
-			{"NotoSansSC-VF.ttf", "Noto Sans SC"},
-			{"simsun.ttc", "SimSun"},
-		} {
-			if info, err := os.Stat(filepath.Join(dir, f.file)); err == nil && info.Mode().IsRegular() {
-				return f.family, dir
-			}
-		}
-	}
-	for _, f := range fonts {
-		if found, _ := filepath.Glob(f.glob); len(found) > 0 {
-			return f.family, filepath.Dir(found[0])
-		}
-	}
-	return "", ""
-}
 
 // InputError is a material FFmpeg cannot read (a broken or unsupported
 // file): the user's to change. Other failures are the server's.
@@ -174,6 +140,12 @@ func tail(s string, n int) string {
 }
 
 func num(v float64) string { return strconv.FormatFloat(v, 'f', 3, 64) }
+
+// SoundClip writes a stretch of a video's sound as a WAV, which every model
+// that takes a sound reads.
+func (t Tools) SoundClip(ctx context.Context, video, out string, from, seconds float64) error {
+	return t.run(ctx, "-ss", num(from), "-t", num(seconds), "-i", video, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", out)
+}
 
 // ExtractAudio writes a video's sound as small mono AAC (16 kHz) for
 // 语音识别, which takes audio only.

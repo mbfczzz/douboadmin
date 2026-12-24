@@ -42,6 +42,21 @@ type AgentTurn struct {
 	Editors []string `json:"editors,omitempty"`
 	// EditVideos: the project names (视频N) of the videos they can edit.
 	EditVideos []string `json:"editVideos,omitempty"`
+	// Film: sent by a mini-program that can follow a long drama made part by
+	// part (agent-film-v1).
+	Film bool `json:"film,omitempty"`
+	// Post: what 后期 could do when the turn was sent, for a mini-program that
+	// takes such a plan (agent-post-v1); nil: none is offered.
+	Post *PostTools `json:"post,omitempty"`
+	// Made: which materials of the turn are works of this project, attached for
+	// the user (agent_made.go), as the Agent is told.
+	Made string `json:"made,omitempty"`
+	// Step: where the drama stands, and Reel: the project's videos, worked out
+	// as the turn is run.
+	Step *FilmStep `json:"-"`
+	Reel *Reel     `json:"-"`
+	// CoverOf: the video whose cover this turn picks another picture for.
+	CoverOf string `json:"-"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {

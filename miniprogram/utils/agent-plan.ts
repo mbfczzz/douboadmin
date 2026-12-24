@@ -1,6 +1,7 @@
-import type { Row, Asset, Plan, PlanView, Shot } from "../services/types";
+import type { Row, Asset, Plan, PlanView, PostPlan, Shot } from "../services/types";
 import { longestVideo } from "../services/model-names";
 import { collect, matches } from "./compat";
+import { isPost, joinNote, partName, readFilm, readPost } from "./post-plan";
 export type { Plan, PlanView } from "../services/types";
 
 // A reply ends with a ```plan JSON block (core.agentContract). The text
@@ -20,7 +21,7 @@ const RATIOS: Record<string, string> = { 竖屏: "9:16", 竖版: "9:16", 横屏:
 
 // An edit (编辑模式) follows the original's length and frame: not the plan's.
 export const planMeta = (p: Plan) => (p.editVideo ? ["视频", "编辑" + p.editVideo, p.resolution]
-  : [p.kind === "image" ? "图片" : "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution]).filter(Boolean).join(" · ");
+  : [p.kind === "image" ? "图片" : partName(p) || "视频", p.kind === "video" ? p.duration + " 秒" : "", p.ratio, p.resolution]).filter(Boolean).join(" · ");
 
 // Copy the same prompt used by editing and generation, including material roles.
 export function planText(p: Plan) {
@@ -54,6 +55,7 @@ export function planAsks(plan: Plan): string[] {
   const wide = plan.ratio === "16:9" || plan.ratio === "4:3" || plan.ratio === "21:9";
   if (plan.kind === "image") return ["换一个构图", "换一种画风", wide ? "改成竖版 9:16" : "改成横版 16:9"];
   if (plan.editVideo) return ["其余保持原片不变", "换一张参考图再试", "改成参考原片重拍"];
+  if (plan.part) return ["这段节奏再快一点", "台词再自然一点", "结尾留个悬念"]; // its length and frame are the drama's
   return [plan.duration > 10 ? "缩短到 10 秒" : "加长到 15 秒", "换一个开场", wide ? "改成竖屏" : "改成横屏"];
 }
 
@@ -106,18 +108,20 @@ function timeline(text: string) {
   return spans.length > 1 && spans.some(([from]) => from === 0) ? Math.ceil(Math.max(...spans.map(([, to]) => to))) : 0;
 }
 
-function parsePlan(body: string): PlanView | undefined {
-  let v: Record<string, unknown>;
+function readBody(body: string): Record<string, unknown> | undefined {
   try {
-    v = JSON.parse(body);
+    return JSON.parse(body);
   } catch {
     // Repair trailing JSON commas without changing quoted copy such as "[A,]".
     try {
-      v = JSON.parse(body.replace(/"(?:[^"\\]|\\.)*"|,\s*(?=[}\]])/g, (s) => s[0] === "," ? "" : s));
+      return JSON.parse(body.replace(/"(?:[^"\\]|\\.)*"|,\s*(?=[}\]])/g, (s) => s[0] === "," ? "" : s));
     } catch {
       return undefined;
     }
   }
+}
+
+function parsePlan(v: Record<string, unknown>): PlanView | undefined {
   const prompt = normalizeRefs(str(v?.prompt, 20000)); // core.MaxPlanPromptChars
   if (!prompt) return undefined;
   const shots: Shot[] = (Array.isArray(v.shots) ? v.shots : []).slice(0, 12).map((s: Record<string, unknown>) => ({
@@ -131,6 +135,7 @@ function parsePlan(body: string): PlanView | undefined {
   const plan: Plan = { kind, title: str(v.title, 20) || "创作方案", duration, ratio: ratioOf(v.ratio), resolution: resolutionOf(v.resolution), prompt, shots };
   // 编辑模式 (pages/agent/edit-mode): only a plan the server wrote in it.
   const edits = kind === "video" && v.editMode === true ? assetName(v.editVideo) : "";
+  if (kind === "video" && !edits) Object.assign(plan, readFilm(v));
   if (edits.startsWith("视频")) plan.editVideo = edits;
   const faces = (v.faceReplacement as { faces?: unknown } | undefined)?.faces;
   if (kind === "video" && Array.isArray(faces) && faces.length) {
@@ -138,10 +143,13 @@ function parsePlan(body: string): PlanView | undefined {
     if (typeof v.editPrompt === "string" && v.editPrompt.length <= 20000)
       plan.editPrompt = normalizeRefs(v.editPrompt.trim());
   }
-  return { ...plan, meta: planMeta(plan), lead: shots.find((s) => s.asset)?.asset || assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), asks: planAsks(plan) };
+  // A part that goes on from another shows the picture it starts from.
+  const first = assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), shown = shots.find((s) => s.asset)?.asset;
+  const join = joinNote(plan);
+  return { ...plan, meta: planMeta(plan), lead: (plan.from ? first || shown : shown || first) || "", asks: planAsks(plan), ...(join ? { join } : {}) };
 }
 
-export function splitReply(text: string): { text: string; plan?: PlanView; broken?: boolean } {
+export function splitReply(text: string): { text: string; plan?: PlanView; post?: PostPlan; broken?: boolean } {
   const blocks: { start: number; end: number; body: string }[] = [];
   fences.lastIndex = 0;
   for (let m = fences.exec(text); m; m = fences.exec(text)) {
@@ -155,8 +163,11 @@ export function splitReply(text: string): { text: string; plan?: PlanView; broke
     return { text: rest.slice(0, open).trim(), broken: true };
   const last = blocks[blocks.length - 1];
   if (!last) return { text };
-  const plan = parsePlan(last.body);
-  return plan ? { text: rest.trim(), plan } : { text: rest.trim(), broken: true };
+  const fields = readBody(last.body), prose = rest.trim();
+  const post = fields && isPost(fields) ? readPost(fields) : undefined;
+  if (post) return { text: prose, post };
+  const plan = fields && !isPost(fields) ? parsePlan(fields) : undefined;
+  return plan ? { text: prose, plan } : { text: prose, broken: true };
 }
 
 // Reply prose without Markdown marks the chat does not render.

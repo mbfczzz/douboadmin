@@ -34,13 +34,21 @@ export function pickWorks(page: object, kinds: WorkKind[], max: number, rooms: P
   const room = (r: KindRoom) => [r.count, r.sizeMB, r.seconds, r.limit, r.total, r.left].join(",");
   const limits = kinds.map((k) => (rooms[k] ? `&${k}=${room(rooms[k]!)}` : "")).join("");
   handed = added;
+  return picked(page, `/pages/work-picker/index?kinds=${kinds.join(",")}&max=${Math.max(1, max)}${limits}`);
+}
+
+// 截帧: a picture taken out of a video (none when left without one).
+export const pickFrame = (page: object, asset: string) => picked(page, "/pages/mix/still?pick=1&asset=" + encodeURIComponent(asset));
+
+// What a page opened to choose with sends back as "picked".
+function picked(page: object, url: string): Promise<Row<Asset>[]> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (rows?: Row<Asset>[]) => {
       if (!done) (done = true), resolve(rows || []);
     };
     const opened = openPage(page, {
-      url: `/pages/work-picker/index?kinds=${kinds.join(",")}&max=${Math.max(1, max)}${limits}`,
+      url,
       events: { picked: finish },
       fail: () => (wx.showToast({ title: "页面打开失败，请重试", icon: "none" }), finish([])),
     });

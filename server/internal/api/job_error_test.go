@@ -101,3 +101,17 @@ func TestHeldFailureSaysThePointsAreFrozen(t *testing.T) {
 		t.Fatal(released.ErrorAction)
 	}
 }
+
+// An AI混剪 or 后期 that ends for a reason of its own says what to do itself:
+// no second, general advice under it.
+func TestAMixSaysItsOwnReasonOnly(t *testing.T) {
+	why := "配音生成失败，请修改文案或换个音色后再试"
+	mix := core.Job{Status: "failed", BillingState: "released", Error: why, ErrorCode: 5003, Input: core.JobInput{Kind: "mix"}}
+	if publicFailure(&mix, true); mix.Error != why || mix.ErrorAction != "" || mix.ErrorCode != 0 {
+		t.Fatal(mix.Error, mix.ErrorAction, mix.ErrorCode)
+	}
+	held := core.Job{Status: "failed", BillingState: "reserved", Error: why, ErrorCode: 5003, Input: core.JobInput{Kind: "mix"}}
+	if publicFailure(&held, true); held.ErrorAction != heldNote {
+		t.Fatal(held.ErrorAction)
+	}
+}

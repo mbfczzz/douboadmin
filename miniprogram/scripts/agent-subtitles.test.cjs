@@ -20,35 +20,38 @@ test("subtitle editor leaves the legacy project and draft untouched without send
   const { h, page } = agent();
   page.setData({ prompt: "留着这段", attached: [{ ...source, isVideo: true }], skillsOpen: true });
   await page.selectSkill(tap({ id: "subtitles", pin: true }));
-  assert.equal(h.nav[0].url, "/pages/mix/subtitles?asset=v");
+  assert.equal(h.nav[0].url, "/pages/mix/subtitles?asset=v&session=p");
   assert.equal(page.data.prompt, "留着这段");
   assert.equal(page.data.skillsOpen, false);
   assert.deepEqual(plain(page.data.pinnedSkills.map((s) => s.id)), ["poster"]);
   assert.deepEqual(plain(page.data.session.data.skills), ["remake", "teardown", "poster"]);
-  assert.ok(page.data.actions.video.some((s) => s.id === "subtitles"));
+  assert.ok(page.data.actions.video.some((s) => s.id === "post"));
   assert.equal(h.sent.length, 0);
 });
 
-test("direct caption requests use the last completed video, ordinary briefs and no-subtitle requests stay in chat", async () => {
-  const { h, page } = agent();
-  const { asksForSubtitles } = h.service("../pages/agent/skill-actions");
-  for (const text of ["不要加字幕", "加字幕吗？", "做个视频，加字幕", "字幕怎么配", "不添加字幕"]) {
-    assert.equal(asksForSubtitles(text), false);
-  }
+test("what is typed about subtitles or sound goes to the Agent, which plans it", async () => {
+  const { h, page } = agent(), turns = [];
+  h.service("jobs"); // loaded, so the turn can be watched
+  h.service("chat-model").chatModel = async () => ({ id: "chat", name: "豆包" });
   const messages = h.service("../utils/chat").chatMessages([
     { id: "job", input: { kind: "video", sessionId: "p" }, resultAssetId: "made", status: "succeeded" },
   ]);
-  page.setData({ messages, prompt: "给刚才的视频配字幕" });
-  await page.send();
-  assert.equal(h.nav[0].url, "/pages/mix/subtitles?asset=made");
-  assert.equal(h.sent.length, 0);
+  h.api.submitInput = async (input) => (turns.push(plain(input)), { id: "t" + turns.length, status: "succeeded", input });
+  page.load = page.loadModels = async () => undefined;
+  page.setData({ session: { id: "p", data: { skills: [] } } });
+  for (const text of ["给刚才的视频配字幕", "视频去字幕", "加背景音乐"]) {
+    page.setData({ messages, prompt: text });
+    await page.send();
+    assert.equal(turns.at(-1)?.prompt, text);
+  }
+  assert.deepEqual([h.nav.length, turns.length, turns[0].kind], [0, 3, "chat"]);
 });
 
-test("captions carry their own times, keep the original audio and select the smallest fitting price tier", () => {
+test("an older server is asked in its own way: the lines and their times, the original sound, the smallest fitting price tier", () => {
   const h = harness(), { subtitleInput, restoreSubtitles, savedLines } = h.service("../pages/mix/subtitle-data");
   const { spread, textLines } = h.service("../pages/mix/subtitle-lines");
   const pasted = (script) => spread(textLines(script), 12.5);
-  const draft = { ...restoreSubtitles(), config, source, lines: pasted("  春天来了\n\n去公园吧。"), resolution: "720p" };
+  const draft = { ...restoreSubtitles(), config, source, lines: pasted("  春天来了\n\n去公园吧。") };
   const input = subtitleInput(draft);
   assert.deepEqual(plain(input.assets), ["v"]);
   assert.equal(input.kind, "mix");
@@ -66,12 +69,40 @@ test("captions carry their own times, keep the original audio and select the sma
   assert.throws(() => subtitleInput({ ...draft, lines: [{ text: " ", start: 0, end: 1 }] }), /添加字幕/);
   assert.throws(() => subtitleInput({ ...draft, lines: pasted("字".repeat(1001)) }), /1000/);
   assert.throws(() => subtitleInput({ ...draft, source: { ...source, data: { ...source.data, duration: 61 } } }), /60 秒/);
+  const sharp = (width, height) => subtitleInput({ ...draft, source: { ...source, data: { ...source.data, width, height } } }).resolution;
+  assert.deepEqual([sharp(720, 1280), sharp(1080, 1920), sharp(2160, 3840), sharp(480, 854)], ["720p", "1080p", "1080p", "720p"], "as clear as the video");
+});
+
+test("lines set by hand are put on as 后期: as sharp as the video, up to six minutes, and read back as they were", () => {
+  const h = harness(), { subtitleInput, restoreSubtitles, savedLines } = h.service("../pages/mix/subtitle-data");
+  const open = { ...config, post: { hear: true }, toolSeconds: 360 };
+  const long = { ...source, data: { ...source.data, duration: 300 } };
+  const draft = { config: open, source: long, style: "bold", size: "large", position: "top",
+    lines: [{ text: " 第一句 ", start: 1, end: 4 }, { text: "", start: 5, end: 6 }, { text: "字".repeat(400), start: 290, end: 300 }] };
+  const input = plain(subtitleInput(draft));
+  assert.deepEqual(input.mix.post, { clips: [{ asset: 0 }], subtitles: { position: "top", size: "large",
+    lines: [{ text: "第一句", at: 1, to: 4 }, { text: "字".repeat(400), at: 290, to: 300 }] } });
+  assert.deepEqual([input.mix.style, input.mix.captionStyle, input.resolution, input.duration, input.mix.keepOriginalAudio], ["post", "bold", "", 0, true]);
+  assert.deepEqual(plain(restoreSubtitles(input)), { size: "large", position: "top", style: "bold" });
+  assert.deepEqual(plain(savedLines(input, 300)), [{ text: "第一句", start: 1, end: 4 }, { text: "字".repeat(400), start: 290, end: 300 }]);
+  assert.deepEqual(plain(savedLines({ mix: { post: { subtitles: {} } } }, 300)), [], "as it was heard: nothing written down");
+  assert.throws(() => subtitleInput({ ...draft, source: { ...long, data: { ...long.data, duration: 361 } } }), /6 分钟/);
+  assert.throws(() => subtitleInput({ ...draft, lines: Array.from({ length: 301 }, (_, i) => ({ text: "字", start: i, end: i + 1 })) }), /太多/);
+});
+
+test("what is heard is laid out as the video shows it: long lines in parts, without the mark they end on", () => {
+  const h = harness(), { shownLines } = h.service("../pages/mix/subtitle-data"), { parts } = h.service("../pages/mix/subtitle-lines");
+  const long = { text: "我等了你很久，外面一直在下雨，路上滑，你是怎么过来的呢？", start: 2, end: 8 };
+  const shown = plain(shownLines([{ text: "你终于来了。", start: 0.8, end: 2 }, long, { text: "。", start: 8, end: 9 }, { text: "嗯", start: 9, end: 9.1 }]));
+  assert.deepEqual(shown.map((l) => l.text), ["你终于来了", "我等了你很久，外面一直在下雨，路上滑", "你是怎么过来的呢？"]);
+  assert.deepEqual([shown[1].start, shown[2].end, shown[1].end === shown[2].start], [2, 8, true]);
+  assert.ok(plain(parts({ text: "字".repeat(50), start: 0, end: 5 })).every((l) => Array.from(l.text).length <= 20 && l.end > l.start));
 });
 
 test("a line goes where the picture is, and its edges move without ever overlapping", async () => {
   const h = harness(), page = h.page("mix", "subtitles.ts"), errors = [];
   h.api.error = (e) => errors.push(e.message);
-  page.setData({ config, resolution: "720p" });
+  page.setData({ config });
   page.useSource(source);
   const at = (n) => page.scrub({ detail: { at: n } });
   const times = () => plain(page.data.lines.map((l) => [l.start, l.end]));
@@ -182,7 +213,7 @@ test("a cancelled transcription leaves the draft intact", async () => {
 
 test("missing speech recognition, silence, and stale source choices never create an empty mix", async () => {
   const h = harness(), page = h.page("mix", "subtitles.ts");
-  page.setData({ config, source, resolution: "720p" });
+  page.setData({ config, source });
   h.service("request").request = async () => ({ status: "done", lines: [] });
   await page.listen();
   assert.match(page.data.notice, /没有识别到人声/);

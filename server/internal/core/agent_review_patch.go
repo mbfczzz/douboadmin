@@ -17,7 +17,7 @@ var (
 	// A comma can separate an actor from a quotation or a reference
 	// from its intended use. Both sides belong to the same instruction.
 	reviewSentence  = regexp.MustCompile(`(?i)[^。！？；;\n]*(?:[@＠“「『"]|` + otherVoice + `|独白|台词|对白|口播|朗读|音频|音乐|音效|配乐|声音|静音|无声|[男女原人]声|voice[ -]?over|\b(?:bgm|v\.?o)\b)[^。！？；;\n]*`)
-	reviewSection   = regexp.MustCompile(`【(?:约束|声音|台词|人脸参考|素材分工|重申|画面文字限制|主体)】[^\n]*`)
+	reviewSection   = regexp.MustCompile(`【(?:约束|声音|音色|台词|人脸参考|素材分工|重申|画面文字限制|主体|衔接|人物)】[^\n]*`)
 	reviewLocked    = regexp.MustCompile(`“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"|【[^】]*】|(?:分镜|镜头)\s*[一二三四五六七八九十\d]+|[0-9０-９]+|[男女]主角?|[男女]人|[男女]子|[男女]生|[男女]孩|父亲|母亲|旁白|画外音|内心独白|台词|说话|开口|人声|配音|静音|原声|字幕|口型|对白|音频|声音|音乐|水印|服装|发型|换脸|替换|保持|不变|保留|必须|禁止|不得|不能|不要|切记|务必`)
 	reviewSpec      = regexp.MustCompile(`(?:时长|分辨率|画幅|比例|横屏|竖屏|横版|竖版|[一二三四五六七八九十百两半零点0-9.]+(?:秒|分钟|帧))`)
 	reviewShotLabel = regexp.MustCompile(`(?:分镜|镜头)\s*[一二三四五六七八九十\d]+`)

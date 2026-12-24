@@ -126,6 +126,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		spent.Input, spent.Cached, spent.Output = spent.Input+u.Input, spent.Cached+u.Cached, spent.Output+u.Output
 		return out, err
 	}
+	j = projectTurn(ctx, p.Store, j, slices.Contains(m.ReferenceTypes, "image"))
 	messages, err := p.messages(ctx, j, m, summarize)
 	if err != nil {
 		return fail(err)
@@ -228,25 +229,29 @@ func logDirectCall(j core.Job, model, stage string, started time.Time, usage llm
 
 func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, summarize Summarizer) ([]any, error) {
 	content := any(j.Input.Prompt)
-	if len(j.Input.Assets) > 0 {
-		refs, err := p.Assets(ctx, j)
+	if shown := filmShown(j); len(shown.Input.Assets) > 0 {
+		sent := shown.Input.Assets
+		refs, err := p.Assets(ctx, shown)
 		if err != nil {
 			return nil, materialError(err)
 		}
 		text, pictures, names, sounds := j.Input.Prompt, []any{}, []string{}, []string{}
 		for i, r := range refs {
 			switch {
-			case r.Type == "video" && i < len(j.Input.Assets): // watched once, cached and told as text
-				text += "\n\n" + p.videoNote(ctx, j, j.Input.Assets[i], r.URL)
-			case r.Type == "audio" && i < len(j.Input.Assets): // named only: the Agent does not hear it
-				sounds = append(sounds, materialLabel(ctx, p, j, j.Input.Assets[i]))
+			case r.Type == "video" && i < len(sent): // watched once, cached and told as text
+				if s := filmStep(j); s != nil && s.From == sent[i] && s.Watched != "" {
+					continue // seen whole for the part that goes on from it, and told there: not watched a second time
+				}
+				text += "\n\n" + p.videoNote(ctx, j, sent[i], r.URL)
+			case r.Type == "audio" && i < len(sent): // named only: the Agent does not hear it
+				sounds = append(sounds, materialLabel(ctx, p, j, sent[i]))
 			case r.Type != "image":
 			case !slices.Contains(m.ReferenceTypes, "image"): // e.g. deepseek-v4-pro
 				return nil, &llm.Error{Message: m.Name + " 不能识别图片，请换用能看图的模型", User: true}
 			default:
 				pictures = append(pictures, map[string]any{"type": "image_url", "image_url": map[string]string{"url": r.URL}})
-				if i < len(j.Input.Assets) {
-					names = append(names, materialLabel(ctx, p, j, j.Input.Assets[i]))
+				if i < len(sent) {
+					names = append(names, materialLabel(ctx, p, j, sent[i]))
 				}
 			}
 		}

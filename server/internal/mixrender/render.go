@@ -105,7 +105,7 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 	subs := ""
 	if len(j.Captions) > 0 {
 		subs = filepath.Join(j.Dir, "subtitles.ass")
-		if err := writeASS(subs, t.Font, j.CaptionStyle, j.Director, j.Captions, j.Width, j.Height, nil); err != nil {
+		if err := t.writeASS(subs, j.CaptionStyle, j.Director, j.Captions, j.Width, j.Height, nil); err != nil {
 			return 0, err
 		}
 	}

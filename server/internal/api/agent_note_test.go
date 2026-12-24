@@ -89,3 +89,37 @@ func TestTheAgentKnowsPointsAndWhyAGenerationFailed(t *testing.T) {
 		t.Fatal(solo)
 	}
 }
+
+// A video worked over (后期) is told as what was done to it, not as a prompt;
+// a cut being planned is told as that.
+func TestTheAgentKnowsWhatWasDoneToAVideo(t *testing.T) {
+	a, _, _ := setup(t)
+	ctx := context.Background()
+	add := func(in core.JobInput, result string) core.Job {
+		in.Model, in.SessionID = "m", "s1"
+		if _, err := a.Store.CreateJob(ctx, core.NewJob("user-a", core.NewID(), in)); err != nil {
+			t.Fatal(err)
+		}
+		j, err := a.Store.Claim(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result != "" {
+			_ = a.Store.Finish(ctx, j, result, "")
+		}
+		time.Sleep(5 * time.Millisecond)
+		return j
+	}
+	post := &core.PostEdit{Clips: []core.PostClip{{}}, Subtitles: &core.PostSubtitles{}, Speed: 1.5}
+	add(core.JobInput{Kind: "mix", Prompt: "加字幕，加快到 1.5 倍", Assets: []string{"v"}, Mix: &core.MixInput{Style: core.PostStyle, Post: post}}, "asset:made")
+	add(core.JobInput{Kind: "import", Prompt: "三条素材剪成一条", Purpose: core.MixPlanPurpose, Assets: []string{"v"}, Mix: &core.MixInput{Style: core.AutoFilm, Plans: &core.MixPlanRequest{Count: 3}}}, "")
+	note := a.AgentNote(ctx, add(core.JobInput{Kind: "chat", Prompt: "刚才那条做好了吗"}, ""))
+	for _, want := range []string{"1. AI混剪出方案", "2. 后期处理", " · 变速 1.5 倍，加字幕 · 已完成", "生成中"} {
+		if !strings.Contains(note, want) {
+			t.Errorf("missing %q in\n%s", want, note)
+		}
+	}
+	if strings.Contains(note, "提示词「加字幕") {
+		t.Errorf("what was done is told as a prompt:\n%s", note)
+	}
+}

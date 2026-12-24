@@ -14,6 +14,17 @@
 | [beshuaxian 的场景技能集](https://github.com/beshuaxian/higgsfield-seedance2-jineng/tree/83dcb10ee38c9694ac0f455ec55a62f2be3b8a14/skills) | 按品类挑开场，区分运动主体与镜头；参考电影、漫改、电商、转台、钩子、时装和食品的不同拍法 | 开箱、商品展示、短剧、探店、漫画和品类细节 |
 | [liangdabiao 的创作决策](https://github.com/liangdabiao/make-prompt-seedance2/blob/bcf73230d8bf76b1c62733e33b8d44d95293e21f/skills/seedance-video-prompt/SKILL.md) 和 [真人镜头](https://github.com/liangdabiao/make-prompt-seedance2/blob/bcf73230d8bf76b1c62733e33b8d44d95293e21f/skills/realistic-portrait-video/SKILL.md) | 根据素材和用途选择产品实证、品牌形象或真实人物的表达方式 | 剧情带货、广告、真人口播、写真、辅助技能 |
 
+用户自己给的《Seedance 提示词模板（约束前置）》是所有视频方案的底稿：一个镜头一个主要动作、一种运镜；每个参考素材只给一个任务并写明只参考什么；禁止项配正面描述；文生和图生按【约束】【规格】【主体】【动作】【镜头】【环境】【风格】【声音】写，参考复刻加【参考】【重申】，编辑模式按【约束】【原片】【位置】【修改】【声音】写。
+
+长剧另外用到这些做法，由服务端执行，不靠模型自觉：
+
+| 做法 | 来自 | 落点 |
+| --- | --- | --- |
+| 【约束】【规格】【主体】每段原样复制 | 用户的模板「剧集」一节 | `core/agent_film_same.go` 逐段核对，只放行秒数和出场人物的变化 |
+| 下一段等上一段真正拍完、看过结尾再写 | Emily2040/seedance-2.0 | 每次只出一段；写之前先看完整条上一段 |
+| 每段带人物图，上一段的画面当首帧，参考视频只作补充 | Emily2040/seedance-2.0、songguoxs/seedance-prompt-skill | 首帧自动取好，定妆照每段都引用 |
+| 每段结尾停在看得清人物的稳定画面，留一个引向下一段的动作 | jys-skill-suite（AI 短剧）、dexhunter/seedance2-skill | 【连续剧情】规则第 1、4 条 |
+
 ## 适配原则
 
 - 视频技能主要参考上述方法。图片、诊断、文案、账号分析等由豆播另写适合静态画面或文本交付的规则。字幕和声音后期工具仍由混剪任务处理。

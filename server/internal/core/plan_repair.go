@@ -14,7 +14,7 @@ var trailingComma = regexp.MustCompile(`,\s*([}\]])`)
 // in the usual ways: straight double quotes inside a value (「说"欢迎光临"」),
 // raw line breaks in a value, trailing commas. Every client then shows the
 // plan card instead of 「方案没有完整输出」. Inner quotes become “ ”; a block
-// that still does not parse, or has no prompt, is left as it was.
+// that still does not parse, or has no prompt (后期 needs none), is left as it was.
 func RepairPlan(reply string) string {
 	return planFence.ReplaceAllStringFunc(reply, func(block string) string {
 		m := planFence.FindStringSubmatch(block)
@@ -23,10 +23,8 @@ func RepairPlan(reply string) string {
 			return block
 		}
 		fixed := trailingComma.ReplaceAllString(repairStrings(body), "$1")
-		var plan struct {
-			Prompt string `json:"prompt"`
-		}
-		if json.Unmarshal([]byte(fixed), &plan) != nil || strings.TrimSpace(plan.Prompt) == "" {
+		var plan struct{ Prompt, Kind string }
+		if json.Unmarshal([]byte(fixed), &plan) != nil || strings.TrimSpace(plan.Prompt) == "" && !PostPlan(plan.Kind) {
 			return block
 		}
 		return "```" + m[1] + "\n" + fixed + "\n```"

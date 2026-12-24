@@ -103,12 +103,16 @@ export function planFit(plan: Plan, model: ModelChoice, used: Row<Asset>[] = [])
 }
 
 // The model 确认生成 uses: the one picked on this plan's card, else the
-// best, or the one last picked for this kind when it fits as well.
+// best, or the one last picked for this kind when it fits as well. A drama's
+// next part keeps the model of the last one as long as it makes this length,
+// so faces and light do not change half way.
 export function planChoice(plan: Plan, models: Model[], assets: Row<Asset>[], picked = "", remembered = "") {
   const used = sentMaterials(planPrompt(plan), assets).assets;
   const fits = planModels(plan, models, assets);
   const best = fits[0], last = fits.find((m) => m.id === remembered);
-  const model = fits.find((m) => m.id === picked) || (last && best && !best.preferred && planFit(plan, last, used) === planFit(plan, best, used) ? last : best);
+  const seconds = (m: ModelChoice) => settingsFor(plan, m, used).duration;
+  const goesOn = !!plan.part && !!last && seconds(last) === seconds(best);
+  const model = fits.find((m) => m.id === picked) || (last && best && (goesOn || !best.preferred && planFit(plan, last, used) === planFit(plan, best, used)) ? last : best);
   return { fits, model };
 }
 
@@ -135,6 +139,7 @@ export function planInput(plan: Plan, models: Model[], assets: Row<Asset>[], ses
   return {
     kind: plan.kind, model: model.id, resolution, ratio: s.ratio, duration: plan.kind === "video" ? s.duration : 0,
     quality: s.quality, mode: creationMode(model, used), prompt: sent.prompt, assets: used.map((a) => a.id), sessionId: session,
+    ...(plan.part ? { part: plan.part } : {}),
   } as Input;
 }
 

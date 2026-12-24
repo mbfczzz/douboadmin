@@ -66,11 +66,16 @@ type JobInput struct {
 	ParentID string   `json:"parentId,omitempty"`
 	// SessionID ties chat and generation jobs to an Agent project.
 	SessionID string `json:"sessionId,omitempty"`
+	// Part: which part of the project's long drama it makes (agent_film.go).
+	Part int `json:"part,omitempty"`
 	// Set by the API after session ownership checks. Older jobs have no snapshot.
 	AgentTurn *AgentTurn `json:"agentTurn,omitempty"`
 	// Revises is the earlier chat turn this one edits and asks again; that
 	// turn leaves the conversation the model sees.
 	Revises string `json:"revises,omitempty"`
+	// About is the finished work a chat message is about: the user tapped
+	// 接着拍, 剪短 or 做成视频 on that very one (its asset).
+	About string `json:"about,omitempty"`
 	// RemakeOrigin: a 一键复刻 begun in an Agent project, kept on its
 	// preparation task, so however the task page is opened again the remake
 	// goes back to that project with the user's request.

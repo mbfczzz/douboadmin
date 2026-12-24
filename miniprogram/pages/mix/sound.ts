@@ -2,8 +2,9 @@ import { cancelled, chooseReferenceFile, error, request, upload } from "../../ut
 import type { Asset, Row } from "../../services/types";
 import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
+import { choose } from "../../services/choice";
 import { recognize, tier } from "./subtitle-data";
-import { languagesOf, settings, soundCost, soundInput } from "./sound-data";
+import { languageAt, languagesOf, settings, soundCost, soundInput, watchable } from "./sound-data";
 import type { RoleLine } from "./sound-data";
 
 type Event = WechatMiniprogram.CustomEvent<{ value: string }>;
@@ -13,16 +14,16 @@ type Advice = { text: string; start: number; volume: number; hint: string };
 Page({
   data: {
     ...sourceState,
-    title: "视频声音", processing: "",
+    title: "视频声音", processing: "", planning: false,
     model: 0, voices: [] as string[], voice: 0, lines: [] as RoleLine[], language: 0, languages: [] as string[],
     script: "", translation: "", description: "", musicName: "", music: "", stem: "vocal",
     volume: 20, start: 0, marks: [] as { start: number; end: number }[], keep: true, action: "", duration: 0, suggestion: "",
-    voiceMode: false, musicMode: false, canMake: false, made: false, full: false, cost: "", modelNames: [] as string[],
+    voiceMode: false, musicMode: false, canMake: false, made: false, full: false, short: false, cost: "", modelNames: [] as string[],
   },
   ...sourceHandlers,
   onHide() {
     this.visible = false;
-    if (this.data.processing === "识别中" || this.data.processing === "分析中") this.cancelPlan();
+    if (this.data.planning) this.cancelPlan();
   },
   onUnload() {
     this.destroyed = true;
@@ -31,31 +32,44 @@ Page({
   load() {
     return loadSource(this, "sound", (config, saved) => {
       const action = saved?.mix?.sound?.action || this.sourceOptions.action || "";
-      this.setData({ config, ...settings(config, action, saved) });
+      this.setData({ config, ...settings(config, action, saved, !!this.sourceOptions.own) });
     }, file => this.useFile(file));
   },
   useFile(file: Row<Asset>) {
     tier(this.data.config!, file);
-    const duration = file.data.duration!;
-    this.setData({ source: editorAsset(file), duration: Math.round(duration * 100) / 100, loadError: "" });
-    this.price();
+    // One AI cannot take whole is done line by line, or by the plain way.
+    const duration = file.data.duration!, { musicMode, canMake, short: was } = this.data, short = !musicMode && !watchable(file);
+    this.setData({ source: editorAsset(file), short, duration: Math.round(duration * 100) / 100, loadError: "" });
+    if (canMake && short !== was) this.by(!short, false);
+    else this.price();
+  },
+  // What was written is not replaced, or left behind, without asking.
+  async sure(question: string, yes: string) {
+    const answer = await choose(question, [{ key: "yes", title: yes, icon: "refresh" }, { key: "no", title: "保留现在的", icon: "check" }]);
+    return answer === "yes" && !this.destroyed;
   },
   async pick(e: Tap) {
-    if (this.data.processing || this.data.busy || this.data.loading) return;
-    this.setData({ processing: "添加中" });
+    const audio = e.currentTarget.dataset.kind === "audio", d = this.data;
+    if (d.processing && !d.planning || d.busy || d.loading) return;
+    const written = !audio && !!(d.script.trim() || d.translation.trim() || d.lines.some((l: RoleLine) => l.text.trim()));
+    if (written && !(await this.sure("换视频会清空已写的台词", "更换视频"))) return;
+    if (this.data.planning) this.cancelPlan(); // asked about the one before
+    if (this.data.processing || this.data.busy) return;
+    const say = (processing: string) => this.setData({ processing });
     try {
-      if (e.currentTarget.dataset.kind === "audio") {
+      if (audio) {
+        say("正在添加…");
         const file = await chooseReferenceFile("audio");
         if (this.destroyed) return;
         const row = await upload(file.path);
         if (!this.destroyed) this.setData({ music: "asset:" + row.id, musicName: row.data.name || "已上传音频" });
         return;
       }
-      const row = await pickVideo(this);
+      const row = await pickVideo(this, say);
       if (!row || this.destroyed || row.id === this.data.source?.id) return;
-      this.useFile(row);
+      tier(this.data.config!, row); // one that cannot be taken leaves what was written
       this.setData({ start: 0, suggestion: "", script: "", translation: "", lines: this.data.lines.map((l: RoleLine) => ({ ...l, text: "" })) });
-      this.price();
+      this.useFile(row);
     } catch (e) {
       if (!this.destroyed && !cancelled(e)) error(e);
     } finally {
@@ -63,7 +77,7 @@ Page({
     }
   },
   change(e: Event) {
-    if (this.data.busy || this.data.processing) return;
+    if (this.data.busy) return;
     const { field, index } = e.currentTarget.dataset;
     const value = e.detail.value, n = Number(value);
     switch (field) {
@@ -78,7 +92,7 @@ Page({
       case "role": this.setData({ [`lines[${index}].voice`]: n }); break;
       case "voice": this.setData({ voice: n }); break;
       case "language": this.setData({ language: n, translation: "" }); break;
-      case "script": this.setData({ script: value, translation: "" }); break;
+      case "script": this.setData({ script: value }); break; // a 译文 proofread by hand stays until another is asked for
       case "translation": this.setData({ translation: value }); break;
       case "description": this.setData({ description: value, suggestion: "" }); break;
       case "volume": this.setData({ volume: n }); break;
@@ -100,15 +114,20 @@ Page({
     if (!this.data.busy) this.setData({ stem: e.currentTarget.dataset.stem });
   },
   source(e: Tap) {
-    const { made, full } = e.currentTarget.dataset;
-    const { busy, processing, config, action, language } = this.data;
-    if (busy || processing || !config) return;
-    const languages = languagesOf(config, action, !!made);
-    this.setData({ made: !!made, full: !!full, suggestion: "", languages, language: language < languages.length ? language : 0 });
+    const made = !!e.currentTarget.dataset.made, full = !!e.currentTarget.dataset.full;
+    if (this.data.busy || made === this.data.made && full === this.data.full) return;
+    if (this.data.planning) this.cancelPlan(); // asked for the way now left
+    this.by(made, full);
+  },
+  // Made by AI (full: along the whole video), or from one's own words or audio.
+  by(made: boolean, full: boolean) {
+    const { config, action, languages: had, language } = this.data;
+    const languages = config ? languagesOf(config, action, made) : [];
+    this.setData({ made, full, suggestion: "", languages, language: languageAt(languages, had[language]) });
     this.price();
   },
   line(e: Tap) {
-    if (this.data.busy || this.data.processing) return;
+    if (this.data.busy) return;
     const { lines, voices, config } = this.data;
     const i = e.currentTarget.dataset.index;
     if (i != null && lines.length > 2) this.setData({ lines: lines.filter((_: RoleLine, k: number) => k !== Number(i)) });
@@ -118,15 +137,18 @@ Page({
   },
   cancelPlan() {
     this.revision++;
-    this.setData({ processing: "" });
+    this.setData({ planning: false, processing: "" });
   },
   async plan(e: Tap) {
     const { source, action, script, language, config, description } = this.data;
     if (!source || this.data.processing || this.data.busy) return;
     const { read, draft } = e.currentTarget.dataset; // draft: AI writes the sound's description
+    const had = read ? script : draft ? description : action === "translate" ? this.data.translation : "";
+    if (had.trim() && !(await this.sure(`替换现在的${read ? "台词" : draft ? "描述" : "译文"}？`, "替换"))) return;
+    if (this.data.processing || this.data.busy || this.data.source?.id !== source.id) return;
     const run = ++this.revision;
     const active = () => !this.destroyed && this.visible && this.revision === run && this.data.source?.id === source.id;
-    this.setData({ processing: read ? "识别中" : "分析中" });
+    this.setData({ planning: true, processing: read ? "正在识别…" : "正在分析…" });
     try {
       if (read) {
         const lines = await recognize(source.id, active);
@@ -147,7 +169,7 @@ Page({
     } catch (e) {
       if (active() && !cancelled(e)) error(e);
     } finally {
-      if (active()) this.setData({ processing: "" });
+      if (active()) this.setData({ planning: false, processing: "" });
     }
   },
   async generate() {

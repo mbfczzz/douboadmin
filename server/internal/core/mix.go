@@ -102,6 +102,7 @@ type MixInput struct {
 	Subtitles       *SubtitleTrack   `json:"subtitles,omitempty"`
 	RemoveSubtitles *SubtitleRemoval `json:"removeSubtitles,omitempty"`
 	Sound           *SoundTrack      `json:"sound,omitempty"`
+	Post            *PostEdit        `json:"post,omitempty"` // 后期 (Style PostStyle, post.go)
 	// Arrange (按文案配画面) shows each sentence of Prompt over the shot that
 	// fits it best (the videos watched), instead of the user's order.
 	Arrange bool `json:"arrange,omitempty"`
@@ -111,6 +112,9 @@ type MixInput struct {
 	// SoundModel is the relay model (Model.Sounds) that makes what the user
 	// asked for below, or a sound edit's effect or music. Each costs its price.
 	SoundModel string `json:"soundModel,omitempty"`
+	// VoicesModel translates or takes apart the voices in a 后期 where
+	// SoundModel cannot. Set by the server.
+	VoicesModel string `json:"voicesModel,omitempty"`
 	// AIMusic makes the music instead of an uploaded file, as MusicNote says.
 	AIMusic   bool   `json:"aiMusic,omitempty"`
 	MusicNote string `json:"musicNote,omitempty"`

@@ -26,6 +26,11 @@ func TestLongSubtitleDoesNotCoverTheNextPause(t *testing.T) {
 	if joined != text {
 		t.Fatal(joined)
 	}
+	// The last word of a quick line would flash by on its own: it stays with the part before it.
+	quick := fitSubtitleLines([]mixplan.Caption{{Text: "我们明天早上一起去公园散步然后去吃早饭好吗", In: 1, Out: 4.5}})
+	if len(quick) != 1 || quick[0].Text != "我们明天早上一起去公园散步然后去吃早饭好吗" || quick[0].In != 1 || quick[0].Out != 4.5 {
+		t.Fatal(quick)
+	}
 }
 
 type overlayRenderer struct {
@@ -77,6 +82,40 @@ func TestTranscriptPreservesPunctuationAndReusesASR(t *testing.T) {
 	}
 	if f.submits != 1 || f.queries != 1 {
 		t.Fatal(f)
+	}
+}
+
+// 语音识别 failed on a video: the one asking is told, asking again tries
+// again, and a job neither repeats its own failure nor keeps an earlier one.
+func TestAFailedRecordingIsTriedAgainWhenAskedAgain(t *testing.T) {
+	f := &fakeSpeech{fail: true}
+	p, s, r := listenFixture(t, f)
+	ask := func() (int, bool, error) {
+		lines, done, err := p.Transcript(t.Context(), "u", "v")
+		return len(lines), done, err
+	}
+	_, _, _ = ask() // sent
+	if _, done, err := ask(); err == nil || done || f.submits != 1 {
+		t.Fatal("a failure not told", done, err, f)
+	}
+	f.fail = false
+	if _, done, err := ask(); err != nil || done || f.submits != 2 {
+		t.Fatal("not tried again", done, err, f)
+	}
+	if n, done, err := ask(); err != nil || !done || n != 1 {
+		t.Fatal(n, done, err)
+	}
+
+	f.fail = true
+	row, _ := s.Get(t.Context(), "speech_notes", "v")
+	_, _ = s.Put(t.Context(), "speech_notes", core.Record{ID: "v", Owner: "u", Data: core.Data(speechNote{Status: "failed", At: time.Now().Add(-time.Minute)})}, row.Version)
+	j := listenJob(t, s)
+	j.CreatedAt = time.Now()
+	for range 3 {
+		_, _ = p.Generate(t.Context(), j)
+	}
+	if f.submits != 3 || r.renders == 0 {
+		t.Fatal(f, r.renders)
 	}
 }
 

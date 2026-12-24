@@ -20,7 +20,7 @@ import (
 func (a *Server) mixAsks(in core.JobInput) int {
 	mix := in.Mix
 	switch {
-	case mix == nil || mix.Subtitles != nil || mix.Sound != nil || mix.RemoveSubtitles != nil:
+	case mix == nil || mix.Subtitles != nil || mix.Sound != nil || mix.RemoveSubtitles != nil || mix.Post != nil:
 		return 0
 	case mix.Style == core.AutoFilm && mix.Board != nil:
 		return 0

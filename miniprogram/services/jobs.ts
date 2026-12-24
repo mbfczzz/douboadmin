@@ -35,7 +35,8 @@ export async function submitInput(input: Input, channel: string, quietPerToken =
     const candidates = film ? [] : chat ? [project, base, prior] : [storage, prior];
     const source = candidates.find(k => pendingFor(k)?.fingerprint === fingerprint);
     const pending = source ? pendingFor(source) : undefined;
-    const recheck = many || channel === "remake";
+    // A one-tap tool is priced again each time: what was approved for a response that got lost was approved then, at that price.
+    const recheck = many || channel === "remake" || channel === "post";
     const approved = !recheck && pending?.input ? pending.input : await confirmBudget(input, quietPerToken, details);
     if ((many && owner && owner !== sessionUserId()) || (details?.active && !details.active())) throw new AuthCancelledError();
 

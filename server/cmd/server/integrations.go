@@ -98,6 +98,7 @@ func localMix(ctx context.Context, app *api.Server, values settings.Values, rela
 		Voices: app.MixVoiceOptions, RiskyScript: app.RiskyMixScript, MusicDir: os.Getenv("MIX_MUSIC_DIR"),
 		Vision: app.Vision, Ask: chat.Ask, // the best shots of each video first
 		Speech: app.Speech} // 语音转文字
+	provider.ReadVideo = mix.ReadVideo // what is in a video the Agent goes on from or works over
 	app.MixMusic = len(mix.MusicChoices()) > 0
 	app.MixMusicDir = mix.MusicDir
 	return mix
@@ -143,6 +144,8 @@ func chatModels(ctx context.Context, app *api.Server, values settings.Values) *p
 		}
 	}
 	provider.AgentNote = app.AgentNote // points and the project's generations, as the user sees them
+	provider.FrameOf = app.FrameOf     // where the next part of a long drama starts
+	provider.SoundOf = app.SoundOf     // and whose voices it keeps
 	return &provider.DirectChat{Clients: clients, Store: app.Store, Assets: app.Media.ChatInputs, Vision: app.Vision}
 }
 

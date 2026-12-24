@@ -55,6 +55,7 @@ func copyJob(j core.Job) core.Job {
 			box := *mix.RemoveSubtitles
 			mix.RemoveSubtitles = &box
 		}
+		mix.Post = mix.Post.Clone()
 		j.Input.Mix = &mix
 	}
 	if j.Input.ExpectedCostUnits != nil {

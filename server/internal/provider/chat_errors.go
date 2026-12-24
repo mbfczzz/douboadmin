@@ -2,7 +2,7 @@ package provider
 
 import "doubo/server/internal/llm"
 
-// ChatNoticeError (an execution's errorType): a chat turn failed on the
+// ChatNoticeError (an execution's errorType): a chat turn (or an AI混剪) failed on the
 // platform's side (busy, a dropped connection, too slow, interrupted) or was
 // stopped, in words that say nothing of the platform's insides and tell the
 // user what to do; shown as written (api presentJob). Unlike ChatInputError

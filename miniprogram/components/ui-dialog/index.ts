@@ -39,6 +39,7 @@ Component({
   methods: {
     open(options: DialogOptions): Promise<boolean> {
       this.settle(false);
+      (this as unknown as { opened?: number }).opened = Date.now();
       this.setData({
         visible: true,
         title: options.title || "",
@@ -103,14 +104,20 @@ Component({
       const urls = media.filter((m) => !m.video).map((m) => m.url);
       wx.previewImage({ urls, current: shown.url });
     },
+    // It may come up under the finger that asked for it: a second tap of that
+    // finger neither confirms nor dismisses it.
+    resting() {
+      const since = Date.now() - ((this as unknown as { opened?: number }).opened || 0);
+      return since >= 0 && since < 400; // a clock put back meanwhile does not hold it shut
+    },
     confirm() {
-      this.settle(true);
+      if (!this.resting()) this.settle(true);
     },
     cancel() {
-      this.settle(false);
+      if (!this.resting()) this.settle(false);
     },
     mask() {
-      if (this.data.showCancel) this.settle(false);
+      if (this.data.showCancel && !this.resting()) this.settle(false);
     },
     hold() {},
   },

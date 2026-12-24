@@ -52,6 +52,19 @@ function previous(d: SourceContext, kind: string, term: string) {
   return [];
 }
 
+// The last picture or video of the talk was made here: no file of the user's,
+// so the words stay as they are and the Agent finds it (server
+// core/agent_made.go, core/agent_reel.go). How many came at once, 0 for none.
+function madeLast({ messages = [], materials = [], editing }: SourceContext, kind: string) {
+  const end = editing ? messages.findIndex((m) => m.id === editing + "u") : messages.length;
+  for (let i = end - 1; i >= 0; i--) {
+    const { gen, files } = messages[i];
+    if (gen && gen.status !== "failed" && (gen.kind === "image" ? "图片" : "视频") === kind) return gen.count || 1;
+    if (files?.some((id) => materials.some((f) => f.id === id && f.label?.startsWith(kind)))) return 0;
+  }
+  return 0;
+}
+
 export function resolvePrompt(d: SourceContext) {
   let issue = "";
   const mixed = withoutPrior(d.prompt) !== d.prompt;
@@ -78,13 +91,15 @@ export function resolvePrompt(d: SourceContext) {
     const number = orderOf(term) || Number(digits);
     const current = d.attached.filter((f) => f.label?.startsWith(kind));
     // “刚才上传” can refer to files still in the composer, unlike “上一轮”.
-    const names =
-      !current.length || (old && !recentUpload.test(term))
-        ? previous(d, kind, term)
-        : current.map((f) => f.label);
+    const back = !current.length || (old && !recentUpload.test(term));
+    const made = back && !digits && !/上传|发/.test(term) ? madeLast(d, kind) : 0;
+    const nth = kind === "视频" ? back && !digits && ((old && made) || d.messages?.some((m) => m.gen?.part)) : made > 1 && number <= made;
+    if (number ? nth : made && !term.startsWith("上一版")) return term;
+    const names = back ? previous(d, kind, term) : current.map((f) => f.label);
     if (!old && !names.length) return term;
     if (term.includes("两")) {
       if (names.length === 2 && names.every(Boolean)) return names.map((n) => "@" + n).join("和");
+      if (made) return term;
       issue = "请指明要用的两份素材";
       return term;
     }
@@ -92,7 +107,7 @@ export function resolvePrompt(d: SourceContext) {
     const name = digits
       ? names.find((label) => label === kind + number)
       : number ? names[number - 1] : names.length === 1 ? names[0] : undefined;
-    if (!name) issue = "无法确定“" + term + "”指的是哪个文件，请明确编号或重新添加素材";
+    if (!name && !made) issue = "无法确定“" + term + "”指的是哪个文件，请明确编号或重新添加素材";
     return name ? "@" + name : term;
   };
   const part = (s: string) =>

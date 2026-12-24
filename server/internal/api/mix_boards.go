@@ -50,7 +50,7 @@ type boardRequest struct {
 
 func (a *Server) validBoardRequest(w http.ResponseWriter, r *http.Request, v *boardRequest) bool {
 	in := &v.Input
-	if a.Media == nil || in.Kind != "mix" || in.Mix == nil || in.Mix.Sound != nil || in.Mix.Subtitles != nil ||
+	if a.Media == nil || in.Kind != "mix" || in.Mix == nil || in.Mix.Post != nil || in.Mix.Sound != nil || in.Mix.Subtitles != nil ||
 		in.Mix.RemoveSubtitles != nil || in.Mix.Batch != "" || in.Mix.Variant != 0 || v.Count < 1 || v.Count > core.MixMaxVariants {
 		fail(w, 400, "请检查混剪参数和版本数量")
 		return false

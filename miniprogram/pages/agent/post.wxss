@@ -1,0 +1,85 @@
+/* What a finished video can still be given: four buttons under its card,
+   and the Agent's 后期 plan (parts/post-card). */
+.gen-card.has-actions {
+  flex-wrap: wrap;
+}
+.post-actions {
+  width: 100%;
+  display: flex;
+  gap: 6px;
+}
+.post-actions.is-working {
+  opacity: 0.5;
+}
+.post-act {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--ui-text);
+  background: var(--ui-field);
+  border-radius: 10px;
+}
+.post-act.wide {
+  height: 40px;
+  flex-direction: row;
+  gap: 6px;
+}
+.post-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.post-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ui-muted);
+}
+.post-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.post-step {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ui-text);
+  background: var(--ui-field);
+  border-radius: 8px;
+}
+.post-step t-icon {
+  color: var(--ui-primary);
+}
+/* The words of a 旁白, read before it is confirmed. */
+.post-said {
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-muted);
+}
+.plan-actions.post-go {
+  justify-content: flex-end;
+}
+/* Where a part's first picture was taken from. */
+.plan-join {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-primary);
+}

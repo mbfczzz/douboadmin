@@ -54,6 +54,7 @@
   border-radius: 12px;
   font-size: 14px;
 }
+.off { opacity: .4; } /* not while another is at work */
 .progress { flex: 1; min-width: 0; gap: 8px; font-size: 13px; }
-.source-info { justify-content: space-between; margin: 10px 0 14px; }
-.from { font-size: 14px; font-variant-numeric: tabular-nums; }
+.picked { margin-bottom: 14px; }
+.from { color: var(--ui-text); }

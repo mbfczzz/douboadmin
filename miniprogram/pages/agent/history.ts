@@ -10,7 +10,7 @@ import type { ChatMessage, Job } from "../../services/types";
 // The open project's conversation: its chat turns and generations, newest
 // page first, polled while anything is still running.
 type Page = {
-  data: { messages: ChatMessage[]; session: { id: string } | null; hasOlder: boolean; loadingOlder: boolean };
+  data: { messages: ChatMessage[]; session: { id: string } | null; hasOlder: boolean; loadingOlder: boolean; bottom?: string; postPrice?: { id: string } };
   timer: number;
   pollMs?: number;
   fetching: boolean;
@@ -22,10 +22,12 @@ type Page = {
   historyKey: string;
   visit: number;
   partials: Record<string, string>;
+  follow?: boolean;
   setData(data: Record<string, unknown>): void;
   priceKey?: string;
   priceRun?: number;
   priceLatest?(refresh?: boolean): Promise<void>;
+  pricePost?(): Promise<void>;
   load(force?: boolean, refresh?: boolean): Promise<void>;
   poll(): void;
   stream(): void;
@@ -70,7 +72,7 @@ export const historyHandlers = {
       this.failed = false;
       this.priceRun = (this.priceRun || 0) + 1;
       this.priceKey = "";
-      this.setData({ planPrice: {id:"",text:""}, planModels: [], planModel: "", planModes: {}, modeText: {}, historyError: "", review: null, loadingOlder: false });
+      this.setData({ planPrice: {id:"",text:""}, postPrice: {id:"",text:""}, planModels: [], planModel: "", planModes: {}, modeText: {}, historyError: "", review: null, loadingOlder: false });
       this.stopStream();
       this.partials = {};
       this.history = [];
@@ -103,15 +105,21 @@ export const historyHandlers = {
       const messages = chatMessages(jobs, this.partials);
       // Scroll down only when a message arrives, not when a waiting reply's
       // seconds tick (that would pull a reader back while scrolling up).
+      // Unless scrolled up, the end stays in view: a finished video's card grows
+      // its buttons, a 后期 plan has its own, a reply may come where the view already is.
       const last = messages[messages.length - 1], old = this.data.messages[this.data.messages.length - 1];
       const arrived = last?.id !== old?.id || !!last?.pending !== !!old?.pending;
+      const target = last ? "m" + last.id : "", end = this.data.bottom === "end-a" ? "end-b" : "end-a";
+      const grown = !!last?.gen && !!old?.gen && last.gen.status !== old.gen.status;
+      const down = this.follow && (arrived ? !!last?.post || target === this.data.bottom : grown);
       // Checked on every look, not only when the messages changed: a stale
       // 停止 never outlives the reply it was for.
       const { messages: changed } = patch(this, {
         messages, replying: replying(messages), hasOlder: jobs.length < result.total, historyError: "", ready: true,
-        ...(arrived ? { bottom: last ? "m" + last.id : "" } : {}),
+        ...(down ? { bottom: end } : arrived ? { bottom: target } : {}),
       });
       if (changed || ((refresh || !this.priceKey) && messages.some((m) => m.latest))) void this.priceLatest?.(refresh);
+      if (changed || !this.data.postPrice?.id) void this.pricePost?.(); // also one shown from the cache, unchanged
       if (changed) void this.autoTitle?.();
       this.stream();
       // Replies still being written are not cached.

@@ -106,6 +106,8 @@ export function skillState(catalog: Skill[], pinned: string[] = []) {
   const on: Record<string, boolean> = {};
   if (chosen) on[chosen.id] = true;
   return {
+    // 长剧 is listed by a server that takes a drama's parts, and words said of one video (about): an older one is not asked for them.
+    filmAvailable: all.some((s) => s.id === "series"),
     subtitlesAvailable: all.some((s) => s.id === "subtitles"),
     removalAvailable: all.some((s) => s.id === "remove-subtitles"),
     soundSkills: all.filter((s) => s.id.startsWith("sound-")),

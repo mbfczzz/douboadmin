@@ -12,17 +12,9 @@ import (
 
 // writeASS writes the subtitles, centred near the bottom by default, wrapped to the
 // frame, in their style: white with a dark outline (classic, the default),
-// white on a dark box (box), or large yellow with a thick outline (bold).
-func writeASS(path, font, style string, lively bool, caps []mixplan.Caption, width, height int, track *core.SubtitleTrack) error {
+// white on a dark panel (box), or large yellow with a thick outline (bold).
+func (t Tools) writeASS(path, style string, lively bool, caps []mixplan.Caption, width, height int, track *core.SubtitleTrack) error {
 	size, margin := captionSize(width, height, style), height*12/100
-	mark := "&H0000D8FF" // the words that stand out
-	primary, edge, border, outline := "&H00FFFFFF", "&H00000000", 1, max(2, size/14)
-	switch style {
-	case "box":
-		edge, border, outline = "&H80000000", 3, max(4, size/5)
-	case "bold":
-		primary, mark, outline = mark, "&H00FFFFFF", max(3, size/9)
-	}
 	align := 2
 	if track != nil {
 		switch track.Position {
@@ -38,10 +30,18 @@ func writeASS(path, font, style string, lively bool, caps []mixplan.Caption, wid
 			size = size * 6 / 5
 		}
 	}
+	mark := "&H0000D8FF" // the words that stand out
+	primary, back, border, outline, pad := "&H00FFFFFF", "&H64000000", 1, max(2, size/12), 0
+	switch style {
+	case "box": // 4: one panel behind all its lines, as wide as its shadow is deep
+		back, border, outline, pad = "&H80000000", 4, 0, max(4, size/5)
+	case "bold":
+		primary, mark, outline = mark, "&H00FFFFFF", max(3, size/9)
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n", width, height)
 	b.WriteString("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n")
-	fmt.Fprintf(&b, "Style: Default,%s,%d,%s,%s,%s,&H64000000,1,0,0,0,100,100,0,0,%d,%d,0,%d,%d,%d,%d,1\n\n", font, size, primary, primary, edge, border, outline, align, width/20, width/20, margin)
+	fmt.Fprintf(&b, "Style: Default,%s,%d,%s,%s,&H00000000,%s,1,0,0,0,100,100,0,0,%d,%d,%d,%d,%d,%d,%d,1\n\n", t.Font, t.fontSize(size), primary, primary, back, border, outline, pad, align, width/20, width/20, margin)
 	b.WriteString("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n")
 	effect := ""
 	if lively {
@@ -72,7 +72,7 @@ func (t Tools) OverlaySubtitles(ctx context.Context, source, out string, in core
 		width = max(2, height*w/h)
 	}
 	ass := filepath.Join(dir, "captions.ass")
-	if err := writeASS(ass, t.Font, in.Mix.CaptionStyle, false, lines, width, height, in.Mix.Subtitles); err != nil {
+	if err := t.writeASS(ass, in.Mix.CaptionStyle, false, lines, width, height, in.Mix.Subtitles); err != nil {
 		return 0, err
 	}
 	filter := fmt.Sprintf("scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2,subtitles=filename=%s", width, height, filterPath(ass))

@@ -1,0 +1,7 @@
+{
+  "backgroundColorContent": "#0f0f11ff",
+  "backgroundColor": "#0f0f11",
+  "usingComponents": {
+    "mix-frame": "/pages/mix/frame/index"
+  }
+}

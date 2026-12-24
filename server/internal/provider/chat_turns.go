@@ -38,6 +38,7 @@ func recentTurns(ctx context.Context, s store.Store, j core.Job) ([]core.Job, er
 			continue
 		}
 		if old.Input.SessionID == j.Input.SessionID && old.ID != j.ID && old.CreatedAt.Before(j.CreatedAt) {
+			old.Result = core.WithoutPostInput(old.Result)
 			out = append(out, old)
 		}
 	}
@@ -66,7 +67,7 @@ func trim(turns []core.Job, keep, budget int) []core.Job {
 		if i != newest {
 			t.Result = planBlock.ReplaceAllStringFunc(t.Result, func(block string) string {
 				m := planBlock.FindStringSubmatch(block)
-				if m[1] != "plan" && !promptKey.MatchString(m[2]) {
+				if m[1] != "plan" && !promptKey.MatchString(m[2]) || postKey.MatchString(m[2]) {
 					return block
 				}
 				title := "创作方案"
@@ -126,12 +127,15 @@ func keepOf(newestPlan bool, keep int) int {
 // (the reply hit its length limit): either is what a revision builds on.
 func hasPlan(text string) bool {
 	for _, m := range planBlock.FindAllStringSubmatch(text, -1) {
-		if m[1] == "plan" || promptKey.MatchString(m[2]) {
+		if (m[1] == "plan" || promptKey.MatchString(m[2])) && !postKey.MatchString(m[2]) {
 			return true
 		}
 	}
 	return openPlan.MatchString(text)
 }
+
+// postKey: a 后期 plan, short and never revised, takes no plan's place.
+var postKey = regexp.MustCompile(`"kind"\s*:\s*"(?:post|后期)"`)
 
 var openPlan = regexp.MustCompile("(?s)```plan[^`]*$")
 

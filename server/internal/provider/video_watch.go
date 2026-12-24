@@ -27,9 +27,27 @@ var errVideoUnwatched = errors.New("视频暂时没能读取")
 // watch returns the video's finished note, watching it now (onWatch first)
 // when no one has.
 func (w videoWatcher) watch(ctx context.Context, owner, assetID, url string, size int64, seconds float64, onWatch func()) (videoNote, error) {
+	return w.once(ctx, owner, assetID, onWatch, func(n *videoNote) error {
+		b, err := w.Vision.Breakdown(ctx, linked(url, size, seconds))
+		if err == nil {
+			n.Note, n.Shots = noteOf(b), b.Shots
+		}
+		return err
+	})
+}
+
+func linked(url string, size int64, seconds float64) vision.Video {
+	video := vision.Link(url, size)
+	video.Seconds = seconds
+	return video
+}
+
+// once keeps what look sees under id: one look at a time, none again when it
+// is known.
+func (w videoWatcher) once(ctx context.Context, owner, id string, onWatch func(), look func(*videoNote) error) (videoNote, error) {
 	modelID := w.Vision.ModelID()
 	for {
-		row, err := w.Store.Get(ctx, "video_notes", assetID)
+		row, err := w.Store.Get(ctx, "video_notes", id)
 		var n videoNote
 		if err == nil {
 			_ = json.Unmarshal(row.Data, &n)
@@ -52,7 +70,7 @@ func (w videoWatcher) watch(ctx context.Context, owner, assetID, url string, siz
 			return n, errVideoUnwatched
 		}
 		claim := videoNote{Model: modelID, Status: "running", StartedAt: time.Now().UTC()}
-		claimed, err := w.Store.Put(ctx, "video_notes", core.Record{ID: assetID, Owner: owner, Data: core.Data(claim)}, row.Version)
+		claimed, err := w.Store.Put(ctx, "video_notes", core.Record{ID: id, Owner: owner, Data: core.Data(claim)}, row.Version)
 		if errors.Is(err, core.ErrConflict) {
 			continue
 		}
@@ -62,15 +80,15 @@ func (w videoWatcher) watch(ctx context.Context, owner, assetID, url string, siz
 		if onWatch != nil {
 			onWatch()
 		}
-		video := vision.Link(url, size)
-		video.Seconds = seconds
-		b, err := w.Vision.Breakdown(ctx, video)
-		if err != nil {
-			claim.Status, claim.Error, claim.At = "failed", err.Error(), time.Now().UTC()
+		if err := look(&claim); err != nil {
+			claim.Status, claim.Error = "failed", err.Error()
+			if ctx.Err() == nil { // one cut off midway (its round ran out of time, the user stopped) is looked at again when next asked for
+				claim.At = time.Now().UTC()
+			}
 			w.save(ctx, claimed, claim)
 			return claim, errVideoUnwatched
 		}
-		claim.Status, claim.Note, claim.Shots, claim.Error, claim.At = "done", noteOf(b), b.Shots, "", time.Now().UTC()
+		claim.Status, claim.Error, claim.At = "done", "", time.Now().UTC()
 		w.save(ctx, claimed, claim)
 		return claim, nil
 	}
@@ -117,31 +135,30 @@ func noteOf(b vision.Breakdown) string {
 		}
 		lines = append(lines, shot)
 	}
-	return boundedNote(lines)
+	return boundedNote(lines, videoNoteRunes)
 }
 
 // Reserve space for later shots instead of cutting the ending off. Keep
 // both ends of a long line (time/subject and outcome). The structured
 // shots saved for editing are always complete.
-func boundedNote(lines []string) string {
+func boundedNote(lines []string, limit int) string {
 	clean := strings.NewReplacer("【", "", "】", "")
 	total := len(lines) - 1
 	for i, line := range lines {
 		lines[i] = clean.Replace(line)
 		total += len([]rune(lines[i]))
 	}
-	if total <= videoNoteRunes {
+	if total <= limit {
 		return strings.Join(lines, "\n")
 	}
 	// For unusually dense breakdowns sample the timeline, including its end.
-	const maxLines = videoNoteRunes / 25
-	if len(lines) > maxLines {
+	if maxLines := limit / 25; len(lines) > maxLines {
 		for i := range maxLines {
 			lines[i] = lines[i*(len(lines)-1)/(maxLines-1)]
 		}
 		lines = lines[:maxLines]
 	}
-	left := videoNoteRunes - len(lines) + 1
+	left := limit - len(lines) + 1
 	for i, line := range lines {
 		n := left / (len(lines) - i)
 		r := []rune(line)

@@ -3,25 +3,35 @@ import type { Asset, Input, Row } from "../../services/types";
 import { sourceHandlers, sourceState, loadSource, pickVideo, submitEdit } from "./source";
 import { editorAsset } from "../../utils/editor-assets";
 import { choose } from "../../services/choice";
+import { navBottom } from "../../utils/nav-metrics";
+import { collect } from "../../utils/compat";
 import { mixState } from "./state";
-import { recognize, restoreSubtitles, savedLines, subtitleInput, tier } from "./subtitle-data";
+import { recognize, restoreSubtitles, savedLines, shownLines, subtitleInput, tier } from "./subtitle-data";
 import type { Line } from "./subtitle-lines";
-import { insertLine, lineAt, moveEdge, spread, textLines } from "./subtitle-lines";
+import { insertLine, lineAt, moveEdge, parts, spread, textLines } from "./subtitle-lines";
+import { lastTick } from "./still-data";
 
 type Tap = WechatMiniprogram.TouchEvent;
+
+// What the picture shows at a moment: a long line comes a part at a time.
+const seenAt = (lines: Line[], at: number) => {
+  const line = lines[lineAt(lines, at)], all = line ? parts(line) : [];
+  return (all.find((p) => at < p.end) || all[all.length - 1])?.text || "";
+};
 
 Page({
   data: {
     ...restoreSubtitles(),
     ...sourceState,
     lines: [] as Line[], active: -1, focus: -1, at: 0, seconds: 0, preview: "", shown: 0,
-    pasting: false, script: "",
-    picking: false, listening: false, notice: "", resolution: "",
+    pasting: false, script: "", top: 0,
+    picking: "", listening: false, notice: "",
     looks: mixState.captionLooks,
     sizes: [{ id: "small", label: "小" }, { id: "normal", label: "中" }, { id: "large", label: "大" }],
     positions: [{ id: "top", label: "上方" }, { id: "middle", label: "居中" }, { id: "bottom", label: "下方" }],
   },
   ...sourceHandlers,
+  placed: 0, // when pasted lines were last put on the timeline
   onHide() {
     this.visible = false;
     if (this.data.listening) this.stopRecognition();
@@ -31,37 +41,44 @@ Page({
     this.revision++;
   },
   load() {
-    return loadSource(this, "subtitles", (config, saved) => {
-      this.setData({ config, resolution: saved?.resolution || config.model!.resolutions[0], ...restoreSubtitles(saved) });
-    }, (file, saved) => this.useSource(file, saved));
+    this.setData({ top: navBottom() });
+    return loadSource(this, "subtitles", (config, saved) => this.setData({ config, ...restoreSubtitles(saved) }),
+      (file, saved) => this.useSource(file, saved));
   },
   useSource(file: Row<Asset>, saved?: Input) {
     tier(this.data.config!, file);
+    this.stopRecognition(); // of the video before
     const seconds = Math.floor((file.data.duration || 0) * 100) / 100;
     this.setData({ source: editorAsset(file), seconds, notice: "", loadError: "", pasting: false, script: "" });
-    this.show(savedLines(saved, seconds), 0);
+    const lines = savedLines(saved, seconds);
+    this.show(lines, lines[0]?.start || 0);
+    if (saved?.mix?.post && !lines.length) void this.listen(); // put on as heard, and still known
   },
   // The lines as they now are, at a moment: what the picture shows then.
   show(lines: Line[], at: number, active = lineAt(lines, at), focus = -1) {
-    this.setData({ lines, at, active, focus, preview: lines[lineAt(lines, at)]?.text || "",
+    this.setData({ lines, at, active, focus, preview: seenAt(lines, at),
       shown: lines.filter((l) => l.text.trim()).length });
   },
   async pick() {
-    if (this.data.picking || this.data.busy || this.data.listening || !this.data.config) return;
-    this.setData({ picking: true });
+    if (this.data.picking || this.data.busy || !this.data.config) return;
+    // The lines are of the video there now: another starts without them, which is said first.
+    const { shown } = this.data, leave = [{ key: "yes", title: "更换视频", icon: "swap" }, { key: "no", title: "保留现在的", icon: "check" }];
+    if (shown && (await choose("换视频会清空现在的 " + shown + " 句字幕", leave)) !== "yes") return;
+    if (this.destroyed || this.data.picking || this.data.busy) return;
     try {
-      const file = await pickVideo(this);
-      if (file && !this.destroyed && file.id !== this.data.source?.id) this.useSource(file);
+      const file = await pickVideo(this, (picking) => this.setData({ picking }));
+      if (!file || this.destroyed || file.id === this.data.source?.id) return;
+      this.useSource(file);
     } catch (e) {
       if (!this.destroyed && !cancelled(e)) error(e);
     } finally {
-      if (!this.destroyed) this.setData({ picking: false });
+      if (!this.destroyed) this.setData({ picking: "" });
     }
   },
   scrub(e: WechatMiniprogram.CustomEvent<{ at: number }>) {
     // The chosen line stays chosen: its edges are set from the picture found.
-    const { at } = e.detail, { lines, active } = this.data, here = lineAt(lines, at);
-    this.setData({ at, active: active < 0 ? here : active, focus: -1, preview: lines[here]?.text || "" });
+    const { at } = e.detail, { lines, active } = this.data;
+    this.setData({ at, active: active < 0 ? lineAt(lines, at) : active, focus: -1, preview: seenAt(lines, at) });
   },
   // Lines worked on are not replaced without asking.
   async mayReplace() {
@@ -75,13 +92,13 @@ Page({
   },
   async listen() {
     const id = this.data.source?.id;
-    if (!id || this.data.listening || this.data.busy || this.data.picking || !(await this.mayReplace())) return;
+    if (!id || this.data.listening || this.data.busy || !(await this.mayReplace())) return;
     if (this.data.listening || this.data.busy || this.data.source?.id !== id) return; // while asked
     const run = ++this.revision;
     const active = () => run === this.revision && this.visible && this.data.source?.id === id;
     this.setData({ listening: true, notice: "", pasting: false });
     try {
-      const lines = await recognize(id, active);
+      const lines = shownLines(await recognize(id, active));
       if (!active()) return;
       if (!lines.length) return this.setData({ notice: "没有识别到人声，可以拖到要出字幕的画面，自己加一句" });
       this.show(lines, lines[0].start);
@@ -102,7 +119,8 @@ Page({
     if (!texts.length) return error(new Error("请先粘贴台词，每行一句"));
     if (!(await this.mayReplace())) return;
     this.setData({ pasting: false, script: "" });
-    this.show(spread(texts, this.data.seconds), 0);
+    this.show(collect(spread(texts, this.data.seconds), parts), 0);
+    this.placed = Date.now();
   },
   add() {
     if (this.data.busy || this.data.listening) return;
@@ -130,7 +148,7 @@ Page({
     const line = lines[index];
     if (!line || busy) return;
     const field = side === "end" ? "end" : "start";
-    const now = field === "end" && seconds - at < 0.2 ? seconds : at; // the slider's last stop is the end
+    const now = field === "end" && Math.round(at * 10) >= lastTick(seconds) ? seconds : at; // the slider's last stop is the end
     const moved = moveEdge(lines, index, field, step ? line[field] + Number(step) : now, seconds);
     this.show(moved, at, index);
   },
@@ -139,10 +157,11 @@ Page({
   },
   choose(e: Tap) {
     const { field, value } = e.currentTarget.dataset;
-    if (!this.data.busy && ["size", "style", "position", "resolution"].includes(field)) this.setData({ [field]: value });
+    if (!this.data.busy && ["size", "style", "position"].includes(field)) this.setData({ [field]: value });
   },
   async generate() {
     if (this.data.busy || this.data.picking || this.data.listening) return;
+    if (Date.now() - this.placed < 600) return; // 合成字幕 takes the place of 排到时间轴: a second tap of that finger is not it
     await submitEdit(this, "subtitles", () => subtitleInput(this.data));
   },
 });

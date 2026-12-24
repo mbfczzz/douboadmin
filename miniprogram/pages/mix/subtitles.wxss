@@ -1,32 +1,16 @@
 @import "../../styles/business.wxss";
 @import "./tool.wxss";
-.sample {
-  position: absolute;
-  left: 5%;
-  right: 5%;
-  text-align: center;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  word-break: break-all;
-  font-weight: 600;
+/* The picture stays in sight while the lines under it are worked on. */
+.stuck {
+  position: sticky;
+  z-index: 20;
+  margin: -12px -16px 6px;
+  padding: 12px 16px 8px;
+  background: var(--ui-bg);
 }
-.top { top: 20%; }
-.middle { top: 50%; transform: translateY(-50%); }
-.bottom { bottom: 12%; }
-.small { font-size: 13px; }
-.normal { font-size: 16px; }
-.large { font-size: 20px; }
-.classic, .bold {
-  color: white;
-  text-shadow: 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
-}
-.bold { color: #ffd800; font-weight: 700; }
-.box { color: white; background: #000b; padding: 0 4px; }
-.source-info {
-  justify-content: space-between;
-  margin: 10px 0 14px;
+/* On a short phone the picture would leave the lines no room. */
+@media (max-height: 640px) {
+  .stuck { position: static; }
 }
 .add-here {
   display: flex;
@@ -34,11 +18,13 @@
   gap: 4px;
   height: 40px;
   padding: 0 16px;
+  color: var(--ui-text);
   border-radius: var(--ui-radius-pill);
   background: var(--ui-selected);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+.add-here.off { opacity: .4; }
 .list-head { justify-content: space-between; margin-bottom: 6px; }
 .list-head .biz-heading { margin: 0; }
 .fills { gap: 18px; }
@@ -69,7 +55,7 @@
   font-size: 15px;
   color: var(--ui-text);
 }
-.line-remove { padding: 14px 0 14px 10px; color: var(--ui-muted); }
+.line-remove { margin: 0 -12px 0 -2px; padding: 14px 12px; color: var(--ui-muted); }
 /* One edge of the chosen line: a tenth either way, or the picture above. */
 .edge {
   display: flex;
@@ -94,7 +80,10 @@
   color: var(--ui-text);
   font-variant-numeric: tabular-nums;
 }
-.edge-now { flex: 1; }
+.edge-now { flex: 1; white-space: nowrap; }
+@media (max-width: 350px) {
+  .edge-step { width: 34px; }
+}
 .control { gap: 10px; margin-top: 14px; font-size: 14px; }
 .control > text { width: 50px; }
 .control .choices { flex: 1; margin: 0; }
@@ -106,3 +95,9 @@
   font-size: 21px;
   line-height: 30px;
 }
+.look .classic, .look .bold {
+  color: white;
+  text-shadow: 1px 1px 1px #000, -1px 1px 1px #000, 1px -1px 1px #000, -1px -1px 1px #000;
+}
+.look .bold { color: #ffd800; font-weight: 700; }
+.look .box { color: white; background: #000b; }

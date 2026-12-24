@@ -21,13 +21,14 @@ export function autoEditPlan<T extends Plan>(plan: T, request: string, materials
 }
 
 // A selected mode is binding even for a model that supports both.
-export function pickPlanModel(plan: Plan, models: Model[], materials: Row<Asset>[], picked: string, edit?: Edit, refused: Record<string, string> = {}, manual = false) {
+// before: the model of the drama's part before this one.
+export function pickPlanModel(plan: Plan, models: Model[], materials: Row<Asset>[], picked: string, edit?: Edit, refused: Record<string, string> = {}, manual = false, before = "") {
   if (manual) {
     const fits = editModels(plan, models, materials, edit, Object.keys(refused));
     const model = fits.find(m => m.id === picked) || fits[0];
     return { fits, model, manual, reason: Object.values(refused)[0] };
   }
-  const remembered = savedModel("agent-" + plan.kind, models.filter((m) => m.kind === plan.kind))?.id;
+  const remembered = before || savedModel("agent-" + plan.kind, models.filter((m) => m.kind === plan.kind))?.id;
   return { ...planChoice(plan, models, materials, picked, remembered), manual };
 }
 export type PlanPick = ReturnType<typeof pickPlanModel>;

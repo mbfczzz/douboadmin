@@ -106,6 +106,8 @@ func (a *Server) generationLines(ctx context.Context, owner, title string, jobs 
 		kind := map[string]string{"image": "图片", "video": "视频", "mix": "AI混剪", "import": "一键复刻读取视频"}[g.Input.Kind]
 		if g.Input.PlansMix() {
 			kind = "AI混剪出方案"
+		} else if g.Input.Reworked() {
+			kind = "后期处理"
 		}
 		if kind == "" {
 			kind = "生成"
@@ -127,6 +129,9 @@ func (a *Server) generationLines(ctx context.Context, owner, title string, jobs 
 			g.ModelName = "用户上传"
 		}
 		what := "提示词「" + excerpt(g.Input.Prompt) + "」"
+		if g.Input.Reworked() {
+			what = excerpt(strings.Join(g.Input.PostSteps(), "，"))
+		}
 		if g.TemplateTitle != "" {
 			what = "模板「" + g.TemplateTitle + "」"
 		}

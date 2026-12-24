@@ -88,7 +88,7 @@ test("generation cards: status, picture count and a finished video without a cov
     ["vid", "succeeded", "", 1],
     ["img", "succeeded", "/m/1.png", 4],
   ]);
-  const wxml = require("node:fs").readFileSync("pages/agent/index.wxml", "utf8");
+  const wxml = require("node:fs").readFileSync("pages/agent/parts/gen-card.wxml", "utf8");
   assert.match(wxml, /wx:elif="\{\{item\.gen\.status==='succeeded'\}\}" class="gl gl-20"/); // a kind icon, not the error mark
 });
 

@@ -149,3 +149,19 @@ func TestSoundPlanUsesOwnVideoAndReturnsOnlyEditableAdvice(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 }
+
+func TestSoundAdviceIsReadOutOfTheReply(t *testing.T) {
+	for reply, want := range map[string]soundAdvice{
+		"```json\n{\"start\": 1.27, \"volume\": 35.5, \"hint\": \"开门时\"}\n```": {1.2, 36, "开门时"},
+		`建议：{"start":0,"volume":20}`:                                           {0, 20, ""},
+	} {
+		if got, ok := readAdvice(reply, 10); !ok || got != want {
+			t.Fatal(reply, got, ok)
+		}
+	}
+	for _, reply := range []string{`{"start":10,"volume":5}`, `{"start":-1,"volume":5}`, `{"volume":5}`, `{"start":1,"volume":0}`, `{"start":1,"volume":101}`, "}{", "没有建议"} {
+		if got, ok := readAdvice(reply, 10); ok {
+			t.Fatal(reply, got)
+		}
+	}
+}

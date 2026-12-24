@@ -29,8 +29,11 @@ func (m AgentMemory) NewBrief(in JobInput, names map[string]string) bool {
 	if freshBrief(instructions(q)) {
 		return true
 	}
-	if len(in.Assets) == 0 {
-		return false
+	if len(in.Assets) == 0 || m.Film != nil || in.filmTurn() && GoesOn(q, false) {
+		return false // a picture for the next part of a drama
+	}
+	if in.AgentTurn != nil && in.AgentTurn.Made != "" && len(TurnFiles(in, names, "视频")) == 0 {
+		return false // a picture made here: what was said of it still holds
 	}
 	if !containsAny(q, "原片", "原视频", "刚才", "上一", "之前", "替换", "换成", "换脸", "换掉", "加到", "沿用", "接着", "继续", "一起用", "原来的", "刚上传的那", "视频里", "视频中") {
 		for _, label := range AgentReferencedNames(q, "") {
@@ -104,8 +107,8 @@ func (m AgentMemory) goesOn(in JobInput, names map[string]string) bool {
 // TurnPicture is the only picture a plan may use, "" for one that goes on
 // with a swap: that needs its photo too.
 func (m AgentMemory) TurnPicture(in JobInput, names map[string]string) string {
-	if len(m.lastCast()) > 0 {
-		return ""
+	if len(m.lastCast()) > 0 || in.filmStep() != nil {
+		return "" // so does a part of a drama: its cast and the last part's end
 	}
 	return SingleTurnPicture(in, names)
 }

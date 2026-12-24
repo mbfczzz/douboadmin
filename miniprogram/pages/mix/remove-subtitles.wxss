@@ -81,4 +81,3 @@
   color: var(--ui-muted);
   font-variant-numeric: tabular-nums;
 }
-.controls .options { margin: 0; }

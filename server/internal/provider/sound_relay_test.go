@@ -79,6 +79,10 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 	voiced.Mix.SoundModel, voiced.Mix.TTSModel = "", "tts"
 	film := core.JobInput{Kind: "mix", Model: core.MixModelID, Prompt: "春天来了。", Assets: []string{"v", "p"}, Ratio: "9:16", Resolution: "720p", Duration: 30, Voice: "女声",
 		Mix: &core.MixInput{Style: "clean", Narration: true, TTSModel: "tts", SoundModel: "seed", AIMusic: true, CutSounds: true, MusicVolume: 0.3}}
+	post := postJob(core.PostEdit{Clips: []core.PostClip{{}}, Voice: "vocal", Effects: "雨声", Narration: "你好"}, 20, "v")
+	post.Mix.AIMusic = true
+	read := postJob(core.PostEdit{Clips: []core.PostClip{{To: 9}}, Translate: "英语", Narration: "你好"}, 9, "v")
+	read.Mix.TTSModel, read.Voice = "tts", "女声"
 	plain := film
 	plain.Mix = &core.MixInput{Style: "clean", KeepOriginalAudio: true}
 	for name, tc := range map[string]struct {
@@ -95,6 +99,9 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 		"redub":     {voiced, []string{"speech"}, 200, 200},
 		"mix":       {film, []string{"speech", dub, dub}, 400, 270},
 		"plain mix": {plain, nil, 0, 0},
+		"post":      {post, []string{core.SoundSeparate, dub, dub, dub}, 760, 290},
+		"post read": {read, []string{core.SoundTranslate, "speech"}, 600, 360},
+		"post cut":  {postJob(core.PostEdit{Clips: []core.PostClip{{From: 5}}, Speed: 2, Title: "春"}, 8, "v"), nil, 0, 0},
 	} {
 		for _, length := range []string{"", `,"audio_seconds":7.9`, "broken"} {
 			broken := length == "broken"
@@ -134,7 +141,7 @@ func TestSoundsThroughTheRelayAndTheWallet(t *testing.T) {
 					}
 					return "asset:bgm", nil
 				}}
-			p := &Mix{Store: s, Renderer: &soundTestRenderer{}, Media: files, Narrate: ai.Generate}
+			p := &Mix{Store: s, Renderer: &postTestRenderer{}, Media: files, Narrate: ai.Generate}
 			var result string
 			for range 12 { // the worker's rounds
 				if result, err = p.Generate(t.Context(), j); !errors.Is(err, ErrPending) && !errors.Is(err, ErrRetryLater) {

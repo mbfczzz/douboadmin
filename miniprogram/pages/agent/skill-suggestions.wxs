@@ -11,6 +11,12 @@ function source(files, prompt, pattern) {
   if (videos) return 'video';
   return images ? 'image' : '';
 }
+// A picture taken out of a video (截帧) is mostly where the next one begins.
+var FRAME = { id: 'frame', label: '接着往下拍', value: '从这张图接着往下拍一段' };
+function isCut(files) {
+  for (var i = 0; i < files.length; i++) if (files[i].isImage && files[i].data && files[i].data.frameOf) return true;
+  return false;
+}
 function choose(actions, files, prompt, pinned, pattern) {
   var kind = source(files, prompt, pattern);
   var items = actions[kind] || [];
@@ -19,14 +25,14 @@ function choose(actions, files, prompt, pinned, pattern) {
       if (items[i].value && prompt.indexOf(items[i].value) !== -1) return [];
     }
   } else if (prompt && (!pinned.length || prompt !== pinned[0].starter)) {
-    if (kind === 'video' && getRegExp('(配|加|添加|生成|自动|识别)字幕').test(prompt) && !getRegExp('不要|不加|禁止|无需|不需要|取消|去掉').test(prompt)) {
-      for (var k = 0; k < items.length; k++) if (items[k].id === 'subtitles' || items[k].id === 'subtitle-menu') return [items[k]];
+    if (kind === 'video' && getRegExp('字幕|配.{0,2}[音乐声]|音效|声音|音乐').test(prompt)) {
+      for (var k = 0; k < items.length; k++) if (items[k].id === 'post') return [items[k]];
     }
     for (var j = 0; j < pinned.length; j++) if (kind === 'video' && pinned[j].id === 'remake') return [actions.video[0]];
     return [];
   }
   if (kind === 'image' && pinned.length === 1 && pinned[0].id === 'remake') return [];
-  return items;
+  return kind === 'image' && isCut(files) ? [FRAME].concat(items).slice(0, 3) : items;
 }
 function guide(skill, files, kind, upload) {
   if (skill.id === 'remake') {

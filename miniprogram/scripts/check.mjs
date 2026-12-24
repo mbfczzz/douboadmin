@@ -3,6 +3,7 @@ import path from "node:path";
 import ts from "typescript";
 import { packageBoundaryErrors } from "./package-boundaries.mjs";
 import { videoPlaybackErrors } from "./video-playback.mjs";
+import { nestedLoopErrors } from "./wxml-loops.mjs";
 const root = process.cwd();
 const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
 const pages = [...app.pages, ...(app.subpackages || []).flatMap((pack) => pack.pages.map((page) => pack.root + "/" + page))];
@@ -168,6 +169,7 @@ function walk(dir) {
 walk(root);
 errors.push(...packageBoundaryErrors(root));
 errors.push(...videoPlaybackErrors(root));
+errors.push(...nestedLoopErrors(root));
 if (errors.length) {
   console.error(errors.join("\n"));
   process.exit(1);

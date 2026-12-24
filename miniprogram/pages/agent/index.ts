@@ -1,10 +1,9 @@
 import { reviewHandlers } from "../../utils/plan-review";
 import { showArt } from "../../utils/ui-art";
-import { error, tab, submitInput } from "../../utils/api";
+import { tab } from "../../utils/api";
 import type { Job, ChatMessage } from "../../services/types";
 import { chatMessages } from "../../utils/chat";
 import { navBottom } from "../../utils/nav-metrics";
-import { createSession } from "../../services/agent";
 import type { Skill, SessionDetail } from "../../services/agent";
 import type { ProjectView } from "./session";
 import { agentModels } from "./models";
@@ -12,26 +11,24 @@ import type { ChatModel } from "./models";
 import { historyHandlers } from "./history";
 import { patch } from "./patch";
 import { planHandlers } from "./review";
-import { saveDraft, finishEdit } from "./drafts";
+import { saveDraft } from "./drafts";
 import type { DraftState } from "./drafts";
 import { editHandlers } from "./edit";
-import { chatModel } from "../../services/chat-model";
 import { streamHandlers } from "./stream";
-import { sessionHandlers, projectView } from "./session";
-import { remember } from "./remember";
+import { sessionHandlers } from "./session";
 import { materialHandlers } from "./materials";
-import { draftFor } from "./draft-labels";
-import { sameSources } from "./context-refs";
 import type { Labelled } from "./materials";
 import { generateHandlers } from "./generate";
-import { mentionHandlers, sendText } from "./mention";
+import { mentionHandlers } from "./mention";
 import type { AudioLimit } from "./audio";
 import { voiceHandlers } from "./voice";
-import { skillHandlers, skillState, syncLegacySkills } from "./skills";
+import { skillHandlers, skillState } from "./skills";
 import { skillFrames, skillIcons } from "./skill-art";
-import { asksForSubtitles, asksToRemoveSubtitles, openSound, openSubtitles, skillUpload, soundCommand, useSkillAction } from "./skill-actions";
-import { douyinLink, linkPattern } from "./link";
-import { importDraftLink, openRemake, wantsRemake } from "./remake";
+import { openSound, openSubtitles, skillUpload, useSkillAction } from "./skill-actions";
+import { linkPattern } from "./link";
+import { openRemake } from "./remake";
+import { sendHandlers } from "./send";
+import { postHandlers } from "./post";
 
 // Agent: one 创作项目 at a time (session.ts). Replies end with a 创作方案
 // card that generates (generate.ts) from the project's materials.
@@ -48,6 +45,8 @@ Page({
   ...mentionHandlers,
   ...voiceHandlers,
   ...skillHandlers,
+  ...sendHandlers,
+  ...postHandlers,
   openRemake,
   useSkillAction,
   openSubtitles,
@@ -107,6 +106,8 @@ Page({
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
     planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
+    postPrice: { id: "", text: "", note: "" }, // the newest 后期 plan's, on 确认处理
+    working: "", // the finished video a tap has just sent to be worked over
     planModels: [] as { id: string; label: string }[], // models that fit it (model-picker)
     planModel: "",
     planModes: {} as Record<string, string>,
@@ -197,102 +198,5 @@ Page({
   },
   copy(e: WechatMiniprogram.TouchEvent) {
     wx.setClipboardData({ data: e.currentTarget.dataset.text });
-  },
-  async send() {
-    if (this.data.busy || this.data.voiceBusy || this.data.voiceMode || this.data.starting || this.data.choosing) return;
-    if (this.data.mentionOpen) return error(new Error("请先点选要引用的素材"));
-    let project = this.data.session?.id;
-    // The next turn is read with this reply as context, so wait for it
-    // (unless it has been stuck for ten minutes: a long plan takes a while).
-    const writing = (j: Job) => j.input.kind === "chat" && /queued|running/.test(j.status) && Date.now() - new Date(j.createdAt || 0).getTime() < 600000;
-    if (this.history.some(writing)) return error(new Error("上一条还在回复，稍等一下再发"));
-    if (this.data.uploading) return error(new Error("素材还在上传，稍等一下再发"));
-    const sound = soundCommand(this.data.prompt, this.data.soundSkills);
-    const remove = this.data.removalAvailable && asksToRemoveSubtitles(this.data.prompt);
-    if (!this.data.editing && (sound || remove || (this.data.subtitlesAvailable && asksForSubtitles(this.data.prompt)))) {
-      const last = this.data.messages.slice().reverse().find((m: ChatMessage) => m.gen?.asset);
-      if (sound) return this.openSound(undefined, sound, last?.gen?.asset);
-      return this.openSubtitles(undefined, last?.gen?.asset, remove);
-    }
-    const chosen = this.data.model;
-    const pending = syncLegacySkills(this);
-    if (pending || this.saving) {
-      const { prompt, attached, session, editing } = this.data;
-      const pins = session?.data.skills?.join();
-      try {
-        await Promise.all([pending, this.saving]);
-      } catch {
-        return; // The failed material write reports the error.
-      }
-      if (this.destroyed || this.pendingSkills || this.saving || project !== this.data.session?.id || editing !== this.data.editing) return;
-      const expected = draftFor(attached, this.data.attached, attached, prompt);
-      if (expected.attached.length !== attached.length || this.data.attached.length !== attached.length)
-        return error(new Error("素材已变更，请核对后发送"));
-      if ((expected.prompt ?? prompt) !== this.data.prompt || pins !== this.data.session?.data.skills?.join()) return;
-      if (this.data.busy || this.data.uploading || this.data.voiceBusy || this.data.voiceMode || this.data.choosing) return;
-    }
-    if (wantsRemake(this)) return this.openRemake();
-    if (this.data.linkSkill && douyinLink(this.data.prompt) && !(await importDraftLink(this))) return;
-    if (chosen && chosen !== this.data.model) return error(new Error("模型已切换，请重新发送"));
-    const draft = this.data.prompt;
-    const previous = this.data.editing ? this.history.find((j: Job) => j.id === this.data.editing && j.input.sessionId === project) : undefined;
-    const submitted = sendText(this.data, previous?.input);
-    const attached = this.data.attached as Labelled[];
-    if (!submitted) return;
-    const unchanged = sameSources(this.data, submitted);
-    if (Array.from(submitted).length > this.data.limit) return error(new Error("超出字数限制，请精简描述"));
-    const inProject = () => !this.destroyed && this.data.session?.id === project;
-    const active = () => inProject() && (!chosen || chosen === this.data.model) && attached.length === this.data.attached.length &&
-      unchanged(this.data) &&
-      attached.every((m, i) => m.id === this.data.attached[i].id && m.label === this.data.attached[i].label);
-    this.setData({ busy: true });
-    try {
-      const model = await chatModel(chosen);
-      if (!active()) return;
-      if (model.id !== this.data.model) void this.loadModels(); // signed in again: show the picker
-      if (!this.data.session) {
-        const row = await createSession("general"); // a first message starts a free project
-        if (this.destroyed || this.data.session) return;
-        project = row.id;
-        remember(row.id, this);
-        this.setData({ session: { ...row, assets: [] }, projects: [projectView(row, this.data.skills), ...this.data.projects] });
-        await this.load(true); // adopt the new project before its first turn shows
-      }
-      if (!active()) return;
-      const sees = (model.referenceTypes || []).includes("image");
-      const assets = attached.map((m) => m.id);
-      if (!sees && attached.some((m) => m.isImage)) throw new Error(`${model.name} 看不到图片，请换成能识图的模型`);
-      const visit = this.visit; // The first message may just have opened its project.
-      const job = await submitInput(
-        { kind: "chat", model: model.id, prompt: submitted, resolution: "", ratio: "", duration: 0, assets, sessionId: project, ...(this.data.editing ? { revises: this.data.editing } : {}) },
-        "agent",
-        true,
-        { rows: [], notes: [], chatCeiling: this.chatCeiling, active: () => this.visit === visit && active() },
-      );
-      if (!inProject()) return;
-      const added = chatMessages([job]);
-      this.follow = true; // a new question follows its reply down
-      this.setData({
-        messages: [...this.data.messages.filter((m: ChatMessage) => !added.some((item) => item.id === m.id)), ...added],
-        bottom: "m" + job.id + "a",
-        replying: true,
-      });
-      if (this.data.editing) finishEdit(this);
-      else {
-        const prompt = this.data.prompt === draft ? "" : this.data.prompt;
-        this.setData({ prompt, attached: [], undoQuick: false, mentionOpen: false });
-        saveDraft(this);
-        void this.refreshChatPrice(250);
-      }
-      await this.load(true);
-      this.poll();
-    } catch (e) {
-      error(e);
-      if (/模型已下架/.test((e as Error).message)) void this.loadModels().catch(() => undefined);
-      // Deleted on another device: fall back to the remaining projects.
-      if (!this.destroyed && /创作项目不存在/.test((e as Error)?.message || "")) void this.loadSession().then(() => this.load(true));
-    } finally {
-      if (!this.destroyed) this.setData({ busy: false });
-    }
   },
 });

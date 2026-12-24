@@ -30,7 +30,7 @@ func (p *Mix) removeSubtitles(ctx context.Context, j core.Job, row *core.Record,
 	run, cancel := context.WithTimeout(ctx, renderLimit)
 	defer cancel()
 	asset, err := p.Media.MixAsset(run, j.UserID, j.Input.Assets[0], "video")
-	if err != nil || asset.Seconds <= 0 || asset.Seconds > float64(j.Input.Duration) || !j.Input.Mix.RemoveSubtitles.Valid(asset.Seconds) {
+	if err != nil || asset.Seconds <= 0 || outruns(asset.Seconds, j) || !j.Input.Mix.RemoveSubtitles.Valid(asset.Seconds) {
 		return "", p.fail(ctx, row, e, 5103, "原片不可用或字幕区域已失效，请重新选择", "")
 	}
 	dir, err := os.MkdirTemp("", "remove-subtitles-")

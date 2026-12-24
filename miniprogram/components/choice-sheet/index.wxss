@@ -28,6 +28,15 @@
 .choice-off {
   opacity: 0.45;
 }
+/* Said in full, on two lines where the screen is narrow. */
+.choice-sheet .source-row-copy .source-hint {
+  white-space: normal;
+}
+.choice-value {
+  flex: none;
+  font-size: 13px;
+  color: var(--ui-primary);
+}
 .choice-thumb {
   width: 48px;
   height: 48px;

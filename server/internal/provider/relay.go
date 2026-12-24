@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -59,7 +60,9 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		if j.Input.Kind == "chat" && stopAsked(ctx, p.Store, j.ID) { // stopped before it was sent
 			return "", errors.New("已停止回复")
 		}
-		assets, err := p.Assets(ctx, j)
+		j = projectTurn(ctx, p.Store, j, slices.Contains(m.ReferenceTypes, "image"))
+		shown := filmShown(j)
+		assets, err := p.Assets(ctx, shown)
 		if err != nil {
 			return "", err
 		}
@@ -68,7 +71,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", err
 		}
 		if j.Input.Kind == "chat" {
-			nameAttachments(ctx, p.Store, j, body)
+			nameAttachments(ctx, p.Store, shown, body)
 			if err = p.chatHistory(ctx, j, body); err != nil {
 				return "", ErrPending
 			}

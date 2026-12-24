@@ -1,5 +1,7 @@
-import type { Job, ChatMessage } from "../services/types";
+import type { Job, ChatMessage, Generation } from "../services/types";
 import { splitReply, planText, plainReply } from "./agent-plan";
+import { sameWork } from "./post-plan";
+import { reworked } from "./reworked";
 import { keyContent } from "./snippets";
 import { collect } from "./compat";
 export type { ChatMessage } from "../services/types";
@@ -24,13 +26,39 @@ function waiting(job: Job) {
   return s >= 5 ? `${doing} 已 ${s} 秒` : doing;
 }
 
-// A generation started from a plan shows in the conversation as its own card.
+// Shown in the conversation: replies, and what the project had made.
+const shown = (job: Job) => job.input.kind === "chat" || (!!job.input.sessionId && (job.input.kind === "image" || job.input.kind === "video" || !!reworked(job).steps));
+
+// A generation started from a plan shows in the conversation as its own card,
+// and so does the 后期 of a finished video.
 function genMessage(job: Job): ChatMessage {
-  const done = job.status === "succeeded";
+  const done = job.status === "succeeded", { steps, titled, redo } = reworked(job);
   const thumb = done ? job.thumbnailUrl || (job.input.kind === "image" ? job.result || job.results?.[0] || "" : "") : "";
   const count = job.results?.length || (done ? 1 : 0); // pictures can come several at once
-  const asset = done && job.input.kind === "video" ? job.resultAssetId : "";
-  return { id: job.id + "g", role: "gen", text: job.id, gen: { status: job.status, progress: job.progress || 0, kind: job.input.kind, thumb, error: job.error || "", count, ...(asset ? { asset } : {}) } };
+  const asset = done && job.resultAssetId, picture = job.input.kind === "image";
+  return { id: job.id + "g", role: "gen", text: job.id, gen: {
+    status: job.status, progress: job.progress || 0, kind: steps ? "video" : job.input.kind, thumb, error: job.error || "", count,
+    ...(asset ? { [picture ? "picture" : "asset"]: asset } : {}), ...(job.input.part ? { part: job.input.part } : {}),
+    ...(steps ? { steps, stage: job.stage || "", titled, ...(redo ? { redo } : {}), ...(job.input.assets.length === 1 ? { of: job.input.assets[0] } : {}) } : {}),
+  } };
+}
+
+// What the newest outline says of the drama goes on its videos' cards, a new
+// version of one keeps its place and subtitles; a 后期 plan carried out says so.
+function relate(messages: ChatMessage[], jobs: Job[]) {
+  const made: Record<string, Generation> = {};
+  let parts = 0;
+  for (const m of messages) parts = m.plan?.parts || parts;
+  for (const m of messages) {
+    const gen = m.gen, before = gen?.of ? made[gen.of] : undefined;
+    if (gen?.of && gen.steps && !before && !gen.titled) gen.unsure = true; // what it was made from is on an older page: it may have subtitles
+    if (gen && before?.part) gen.part = before.part;
+    if (gen && before?.unsure && !gen.titled) gen.unsure = true;
+    if (gen && before?.titled && !gen.steps?.includes("去字幕")) gen.titled = true;
+    if (gen?.asset) made[gen.asset] = gen;
+    if (gen?.part && parts) gen.parts = Math.max(parts, gen.part); // unknown while the outline is on an older page: then it is not the last
+    if (m.post && jobs.some((j) => j.status !== "failed" && sameWork(m.post!.input, j.input))) m.post.made = true;
+  }
 }
 
 // A reply still being written: its prose so far; a plan block being written
@@ -72,9 +100,7 @@ export function takeNext(text: string, streaming = false): { next: string[]; tex
 }
 
 export function chatMessages(jobs: Job[], partials: Record<string, string> = {}): ChatMessage[] {
-  const turns = jobs
-    .filter((job) => job.input.kind === "chat" || (job.input.sessionId && (job.input.kind === "image" || job.input.kind === "video")))
-    .reverse();
+  const turns = jobs.filter(shown).reverse();
   const messages = collect(turns, (job): ChatMessage[] => {
       if (job.input.kind !== "chat") return [genMessage(job)];
       const partial = job.status === "running" || job.status === "queued" ? partials[job.id] : "";
@@ -102,10 +128,12 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
           ...(said.used.length ? { used: said.used } : {}),
           ...(after.next.length && !reply.plan ? { next: after.next } : {}),
           ...(reply.plan ? { plan: reply.plan, version: job.projectNo } : {}),
+          ...(reply.post ? { post: reply.post } : {}),
           ...("broken" in reply && reply.broken ? { broken: true } : {}),
         },
       ];
     });
+  relate(messages, turns);
   // Paged projects carry an absolute number. Legacy arrays use local order.
   let version = 0;
   for (const message of messages) if (message.plan) {

@@ -104,7 +104,7 @@ func syncDialoguePreview(fields map[string]json.RawMessage, corrected map[int]st
 // Keep the global constraints above the action of a single-shot plan.
 func dialogueStart(base string) int {
 	rest := strings.TrimPrefix(base, noSubtitlePrefix+"\n")
-	for startsWithAny(rest, "【约束】", "【主体】", "【规格】") {
+	for startsWithAny(rest, "【约束】", "【主体】", "【规格】", filmJoinRow, filmCastRow, voiceRow) {
 		_, tail, ok := strings.Cut(rest, "\n")
 		if !ok {
 			break

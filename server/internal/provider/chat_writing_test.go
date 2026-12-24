@@ -44,7 +44,7 @@ func TestLongVideoNoteRetainsTimeline(t *testing.T) {
 		len(shotsOf(videoNote{Note: note})) != 20 {
 		t.Fatal(note)
 	}
-	if got := boundedNote([]string{"片头", "片尾"}); got != "片头\n片尾" {
+	if got := boundedNote([]string{"片头", "片尾"}, videoNoteRunes); got != "片头\n片尾" {
 		t.Fatal(got)
 	}
 }

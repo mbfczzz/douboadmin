@@ -1,7 +1,9 @@
 import type { SessionDetail, Skill } from "../../services/agent";
 import { douyinLink, ownWords } from "./link";
 import { choose } from "../../services/choice";
+import { toolPage } from "../../services/video-tools";
 import { openPage } from "../../utils/navigation";
+import type { ChatMessage } from "../../services/types";
 
 const video = [
   { id: "remake", label: "一键复刻", value: "" },
@@ -35,16 +37,13 @@ export function skillActions(all: Skill[], pinned: string[]) {
     return [...fixed, ...available.filter((a) => !fixed.includes(a))].slice(0, 3);
   };
   const clips = choices(video);
-  if (all.some((s) => s.id === "subtitles")) {
-    const menu = all.some((s) => s.id === "remove-subtitles");
-    clips.splice(2, 0, { id: menu ? "subtitle-menu" : "subtitles", label: menu ? "字幕" : "配字幕", value: "" });
-  }
+  if (all.some((s) => s.id === "subtitles")) clips.splice(2, 0, { id: "post", label: "后期", value: "" }); // open here (post.ts workOver)
   return { image: choices(image), video: clips, link: choices(video, true) };
 }
 
 type Page = {
   data: {
-    session: SessionDetail | null; prompt: string; attached: { id: string; label: string; isVideo: boolean }[];
+    session: SessionDetail | null; messages: ChatMessage[]; prompt: string; attached: { id: string; label: string; isVideo: boolean }[];
     subtitlesAvailable: boolean;
     removalAvailable: boolean;
     soundSkills: Skill[];
@@ -56,80 +55,51 @@ type Page = {
   setData(data: Record<string, unknown>): void;
   newProject(e: WechatMiniprogram.TouchEvent): Promise<void>;
   openRemake(): Promise<void>;
+  workOver(asset: string): Promise<void>;
+  quick(e: WechatMiniprogram.TouchEvent): void;
   toggleSkill(e: WechatMiniprogram.TouchEvent): Promise<void> | void;
 };
 
-// Only direct requests to caption an existing video open the tool. Do not
-// intercept creative briefs, questions, or requests for no subtitles.
-export function asksForSubtitles(text: string) {
-  return /^(?:请)?(?:帮我)?(?:给|为)?(?:这个|这条|这段|刚才的|上一个|上一条)?(?:视频|原片|原视频|作品)?(?:一键|自动)?(?:配|加|添加|生成)(?:上|个)?字幕[。！!]*$/.test(text.replace(/\s/g, ""));
-}
+const attachedVideo = async (page: Page) => {
+  const videos = page.data.attached.filter((m) => m.isVideo);
+  if (videos.length < 2) return videos[0]?.id || "";
+  return choose("选择要处理的视频", videos.map((m) => ({ key: m.id, title: m.label, icon: "video-camera" })));
+};
 
-// "生成视频不要字幕" must stay a generation request, not an edit.
-export function asksToRemoveSubtitles(text: string) {
-  const command = text.replace(/\s/g, "").replace(/[。！!]+$/, "").replace(/^(?:请)?(?:帮我)?(?:把|给|为)?/, "")
-    .replace(/(?:这个|这条|这段|上一个|刚才的|上一条)?(?:原?视频|原片|作品)(?:里|上|中)?的?/, "");
-  return /^(?:一键)?(?:(?:去|去掉|去除|移除|删除)字幕|字幕(?:去掉|去除|移除|删除))$/.test(command);
-}
-
-async function openVideoTool(page: Page, path: string, asset: string, recent: string) {
+// A tool's page (技能 → 视频后期), with the video attached or made last; when
+// that one came of the same tool, as it was set up.
+async function openVideoTool(page: Page, path: string) {
   const d = page.data;
   if (d.busy || d.uploading || d.voiceBusy || d.choosing || d.starting) return;
   page.setData({ skillsOpen: false, projectsOpen: false });
-  const videos = d.attached.filter((m) => m.isVideo);
-  let id = asset;
-  if (!id && videos.length === 1) id = videos[0].id;
-  if (!id && videos.length > 1) {
-    const chosen = await choose("选择要处理的视频", videos.map((m) => ({ key: m.id, title: m.label, icon: "video-camera" })));
-    if (!chosen || page.destroyed) return;
-    id = chosen;
-  }
-  if (!id) id = recent;
-  const separator = path.includes("?") ? "&" : "?";
-  openPage(page, { url: path + (id ? separator + "asset=" + encodeURIComponent(id) : "") });
+  const chosen = await attachedVideo(page);
+  if (chosen === null || page.destroyed) return;
+  const made = d.messages.slice().reverse().find((m) => m.gen?.asset && (!chosen || m.gen.asset === chosen))?.gen;
+  const again = made?.redo?.startsWith(path + "?job=") ? made.redo : "";
+  openPage(page, { url: toolPage(again || path, chosen || made?.asset, d.session?.id) });
 }
 
-export async function openSubtitles(this: Page, e?: WechatMiniprogram.TouchEvent, recent = "", remove = false) {
-  const data = e?.currentTarget.dataset;
-  let id = remove ? "remove-subtitles" : data?.id || "subtitles";
-  if (id === "subtitle-menu" && this.data.removalAvailable) {
-    id = await choose("处理字幕", [
-      { key: "subtitles", title: "一键配字幕", hint: "识别原声，或按画面时间加字幕", icon: "subtitle" },
-      { key: "remove-subtitles", title: "视频去字幕", hint: "框选字幕，预览修补效果", icon: "brush" },
-    ]);
-  }
-  if (!id || this.destroyed) return;
-  if (id === "remove-subtitles" && this.data.removalAvailable) {
-    return openVideoTool(this, "/pages/mix/remove-subtitles", data?.asset || "", recent);
-  }
-  if (id === "subtitles" && this.data.subtitlesAvailable) await openVideoTool(this, "/pages/mix/subtitles", data?.asset || "", recent);
+export async function openSubtitles(this: Page, e: WechatMiniprogram.TouchEvent) {
+  const id = e.currentTarget.dataset.id;
+  if (id === "remove-subtitles" && this.data.removalAvailable) await openVideoTool(this, "/pages/mix/remove-subtitles");
+  if (id === "subtitles" && this.data.subtitlesAvailable) await openVideoTool(this, "/pages/mix/subtitles");
 }
 
-const commands: Record<string, string> = {
-  重新配音: "redub", 换配音: "redub", 配音效: "effects", 加音效: "effects", 加背景音乐: "music",
-  分离人声和伴奏: "separate", 人声分离: "separate", 翻译配音: "translate", 翻译视频: "translate", 加配乐: "music", 多角色配音: "cast",
-};
-
-export function soundCommand(text: string, skills: Skill[]) {
-  const value = text.replace(/\s/g, "").replace(/[。！!]+$/, "");
-  const verb = value.replace(/^(?:请)?(?:帮我)?(?:给|为)?(?:这个|这条|刚才的|上一条)?(?:视频|原片)?/, "");
-  return skills.find((s) => s.name.replace(/\s/g, "") === value || s.id === "sound-" + commands[verb])?.id;
-}
-
-export async function openSound(this: Page, e?: WechatMiniprogram.TouchEvent, command = "", recent = "") {
-  const skills = this.data.soundSkills;
-  if (!skills.length) return;
-  const id = command || e?.currentTarget.dataset.id || await choose("编辑视频声音",
-    skills.map((s) => ({ key: s.id, title: s.name, hint: s.hint, icon: s.icon })));
-  if (!id || this.destroyed || !skills.some((s) => s.id === id)) return;
-  await openVideoTool(this, "/pages/mix/sound?action=" + encodeURIComponent(id.slice(6)), e?.currentTarget.dataset.asset || "", recent);
+export async function openSound(this: Page, e: WechatMiniprogram.TouchEvent) {
+  const id = String(e.currentTarget.dataset.id);
+  if (this.data.soundSkills.some((s) => s.id === id)) await openVideoTool(this, "/pages/mix/sound?action=" + encodeURIComponent(id.slice(6)));
 }
 
 // Never send here. A pin must succeed before the new draft is offered.
 export async function useSkillAction(this: Page, e: WechatMiniprogram.TouchEvent) {
   const { id, value } = e.currentTarget.dataset;
   if (id === "remake") return this.openRemake();
-  if (id === "subtitles" || id === "subtitle-menu") return openSubtitles.call(this, e);
+  if (id === "frame") return this.quick(e);
+  if (id === "post") {
+    const asset = await attachedVideo(this);
+    if (asset && !this.destroyed) await this.workOver(asset);
+    return;
+  }
   const { session, prompt, attached, busy, uploading, starting, choosing, voiceBusy, pinnedSkills } = this.data;
   if (busy || uploading || starting || choosing || voiceBusy) return;
   const link = douyinLink(prompt);

@@ -36,7 +36,7 @@ func (m *fakeMixMedia) MixAsset(_ context.Context, _, id string, kinds ...string
 	if !slices.Contains(kinds, kind) {
 		return media.MixAsset{}, errors.New("素材类型不支持")
 	}
-	return media.MixAsset{ID: id, Key: "k/" + id, Image: id == "p" || id == "p2", Seconds: map[string]float64{"v": 20}[id]}, nil
+	return media.MixAsset{ID: id, Key: "k/" + id, Image: id == "p" || id == "p2", Seconds: map[string]float64{"v": 20, "w": 10}[id], Size: 1 << 20}, nil
 }
 func (m *fakeMixMedia) MixInputURL(_ context.Context, a media.MixAsset) (string, error) {
 	return "https://oss.test/" + a.ID, nil

@@ -102,13 +102,19 @@ func (p *Mix) soundVoices(ctx context.Context, j core.Job, video media.MixAsset,
 	return refs, nil
 }
 
+// outruns: the video is longer than the job was priced for. A video past
+// every listed length is held for its own seconds less a hundredth, rounded
+// up (api subtitleSource), so it may run a little over them; the renderers
+// allow as much (mixrender EditSound).
+func outruns(seconds float64, j core.Job) bool { return seconds > float64(j.Input.Duration)+0.1 }
+
 func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
 	renderer, ok := p.Renderer.(soundRenderer)
 	if !ok || len(j.Input.Assets) != 1 {
 		return "", p.fail(ctx, row, e, 0, "声音编辑暂不可用", "")
 	}
 	video, err := p.Media.MixAsset(ctx, j.UserID, j.Input.Assets[0], "video")
-	if err != nil || video.Seconds <= 0 || video.Seconds > float64(j.Input.Duration) {
+	if err != nil || video.Seconds <= 0 || outruns(video.Seconds, j) {
 		return "", p.fail(ctx, row, e, 5103, "请重新选择原视频", "")
 	}
 	if err := p.speaks(ctx, j, video, row, e); err != nil {

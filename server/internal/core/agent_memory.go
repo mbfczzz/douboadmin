@@ -25,6 +25,7 @@ type AgentMemory struct {
 	Subtitle                   int
 	MaterialUse
 	ConfirmedUse MaterialUse
+	FilmState
 }
 
 type MemoryWork struct {
@@ -33,6 +34,9 @@ type MemoryWork struct {
 	Edit                                          string
 	EditMode                                      bool   // draft offers native editing
 	SubmittedMode                                 string // only a generation job establishes the actual choice
+	Part                                          int    // of the project's long drama
+	Role                                          string // whom of its cast a picture draws
+	FilmStart                                            // what that part goes on from
 }
 
 func planWork(j Job) MemoryWork {
@@ -40,7 +44,7 @@ func planWork(j Job) MemoryWork {
 	for i := len(blocks) - 1; i >= 0; i-- {
 		var p struct {
 			Title, Kind, Prompt, Ratio, Resolution, EditVideo string
-			Duration                                          json.RawMessage
+			Duration, Part, From, FromAt, Role                json.RawMessage
 			EditMode                                          bool
 		}
 		if json.Unmarshal([]byte(blocks[i][2]), &p) != nil || p.Prompt == "" {
@@ -61,7 +65,8 @@ func planWork(j Job) MemoryWork {
 		if vids := videoMentions(p.Prompt); edit == "" && len(vids) == 1 && containsAny(p.Prompt, "编辑@视频", "编辑 @视频") {
 			edit = vids[0]
 		}
-		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != ""}
+		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "",
+			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12)}
 	}
 	return MemoryWork{}
 }
@@ -99,11 +104,19 @@ func confirmedWork(j Job, names map[string]string) (MemoryWork, map[string]strin
 	if !valid {
 		return MemoryWork{}, nil
 	}
-	w := MemoryWork{JobID: j.ID, Kind: in.Kind, SubmittedMode: NormalizeGenerationMode(in.Mode), Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration}
+	w := MemoryWork{JobID: j.ID, Kind: in.Kind, SubmittedMode: NormalizeGenerationMode(in.Mode), Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration, Part: in.Part}
 	if v := videoMentions(prompt); len(v) == 1 && containsAny(prompt, "编辑@视频", "编辑 @视频") {
 		w.Edit = v[0]
 	}
 	return w, files
+}
+
+// GeneratedWork is a finished generation as the project names its materials.
+func GeneratedWork(j Job, names map[string]string) MemoryWork {
+	if w, _ := confirmedWork(j, names); w.JobID != "" {
+		return w
+	}
+	return MemoryWork{JobID: j.ID, Kind: j.Input.Kind, Ratio: j.Input.Ratio, Resolution: j.Input.Resolution, Duration: j.Input.Duration, Part: j.Input.Part}
 }
 
 func shortMemory(s string, n int) string {
@@ -128,7 +141,7 @@ func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
 	}
 	for name, id := range m.Files {
 		if names[id] != name {
-			return AgentMemory{}
+			return AgentMemory{FilmState: m.FilmState}
 		}
 	}
 	if containsAny(q, "按已确认", "上次生成的", "已生成的", "上次确认") && m.Confirmed.JobID != "" {
@@ -143,6 +156,9 @@ func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
 	}
 	for _, id := range in.Assets {
 		m.allow(names[id])
+	}
+	if s := in.filmStep(); s != nil && s.Frame != "" {
+		m.WithoutImage = withoutPictures(q) // said of an earlier part, it does not cut this one off
 	}
 	return m
 }
@@ -165,7 +181,14 @@ func (m *AgentMemory) bindText(text string, names map[string]string) {
 	}
 }
 
+// Observe follows one job of the project, oldest first.
 func (m *AgentMemory) Observe(j Job, names map[string]string) {
+	film, draft := m.FilmState, m.Draft
+	m.observe(j, names)
+	m.observeFilm(film, draft, j)
+}
+
+func (m *AgentMemory) observe(j Job, names map[string]string) {
 	in := j.Input
 	if in.Kind == "video" || in.Kind == "image" {
 		w, files := confirmedWork(j, names)
@@ -195,7 +218,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		return
 	}
 	q := strings.TrimSpace(in.Prompt)
-	if len(in.Assets) == 0 && sideRequest(q) {
+	if len(in.Assets) == 0 && sideRequest(q) || HasPostPlan(j.Result) { // 后期 changes no draft, and no rule for the next one
 		m.Pending = true
 		return
 	}
@@ -215,7 +238,8 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		}
 		plan = MemoryWork{JobID: j.ID, Kind: kind, Title: "提示词草稿", Prompt: shortMemory(j.Result, MaxPlanPromptChars)}
 	}
-	if plan.JobID != "" && m.Active().JobID != "" && !follows && len(in.Assets) == 0 {
+	part := plan.Part > 1 || plan.Part > 0 && m.Film != nil // a drama goes on, however its next part is asked for
+	if plan.JobID != "" && m.Active().JobID != "" && !follows && !part && len(in.Assets) == 0 {
 		*m = AgentMemory{Since: j.CreatedAt}
 	}
 	if m.Pending = plan.JobID == ""; m.Files == nil {
@@ -255,7 +279,9 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 				}
 			}
 		}
-		m.Settings.fill(plan)
+		if m.Settings.fill(plan); plan.Part > 0 { // "做个3分钟的" is the whole drama's length
+			m.Settings = MemorySpec{plan.Duration, plan.Ratio, plan.Resolution}
+		}
 		m.Draft = plan
 		m.Direction = ""
 	} else if len(in.Assets) > 0 {

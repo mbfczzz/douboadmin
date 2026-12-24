@@ -1,0 +1,19 @@
+<nav-bar title="截帧" back />
+<view class="page tool-page">
+  <page-loading wx:if="{{loading}}" show mode="inline" text="正在读取视频…" />
+  <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
+  <block wx:elif="{{source}}">
+    <mix-frame source="{{source}}" at="{{at}}" frames tall track="{{false}}" disabled="{{!!busy}}" bind:at="scrub" bind:play="play" />
+    <view class="still-steps">
+      <view data-to="start" bindtap="step" aria-role="button">开头</view>
+      <view data-by="-0.1" bindtap="step" aria-role="button" aria-label="往前 0.1 秒">−0.1 秒</view>
+      <view data-by="0.1" bindtap="step" aria-role="button" aria-label="往后 0.1 秒">＋0.1 秒</view>
+      <view data-to="end" bindtap="step" aria-role="button">结尾</view>
+    </view>
+    <view class="tool-footer still-footer">
+      <button class="biz-action biz-secondary" loading="{{busy==='save'}}" disabled="{{!!busy}}" bindtap="save">保存到相册</button>
+      <button class="biz-action" loading="{{busy==='use'}}" disabled="{{!!busy}}" bindtap="use">{{pick?'添加到对话':'用它生成视频'}}</button>
+    </view>
+  </block>
+</view>
+<ui-dialog id="ui-dialog" />

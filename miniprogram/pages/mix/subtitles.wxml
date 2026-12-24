@@ -11,23 +11,21 @@ module.exports = {
   <block wx:if="{{!loading&&config.subtitles}}">
     <view wx:if="{{!source}}" class="tool-pick" bindtap="pick" aria-role="button">
       <t-icon name="video-camera" size="36" />
-      <text class="tool-title">{{picking?'正在添加…':'选择视频'}}</text>
+      <text class="tool-title">{{picking||'选择视频'}}</text>
       <text class="biz-small">从我的作品或手机相册添加，保留原声和画面</text>
     </view>
     <block wx:else>
-      <mix-frame source="{{source}}" at="{{at}}" marks="{{lines}}" active="{{active}}" frames="{{!!config.removeSubtitles}}" disabled="{{busy}}" bind:at="scrub" bind:mark="selectLine" bind:play="play">
-        <view wx:if="{{preview||!shown}}" class="sample {{position}}">
-          <text class="{{style}} {{size}}">{{preview||'字幕样式预览'}}</text>
-        </view>
-      </mix-frame>
-      <view class="row source-info">
-        <view class="biz-link" bindtap="pick" aria-role="button">{{picking?'正在添加…':'更换视频'}}</view>
-        <view class="add-here" bindtap="add" aria-role="button"><t-icon name="add" size="16" />在 {{f.at(at)}} 秒加字幕</view>
+      <view class="stuck" style="top:{{top}}px">
+        <mix-frame source="{{source}}" at="{{at}}" marks="{{lines}}" active="{{active}}" frames="{{!!config.stills}}" disabled="{{busy}}"
+          caption="{{preview||(shown?'':'字幕样式预览')}}" look="{{style}} {{size}} {{position}}" swap="{{picking||'更换视频'}}"
+          bind:at="scrub" bind:mark="selectLine" bind:play="play" bind:swap="pick">
+          <view class="add-here {{listening?'off':''}}" bindtap="add" aria-role="button" aria-disabled="{{listening}}"><t-icon name="add" size="16" />在 {{f.at(at)}} 秒加字幕</view>
+        </mix-frame>
       </view>
       <view class="biz-card">
         <view class="row list-head">
           <text class="biz-heading">字幕{{lines.length?' · '+lines.length+' 句':''}}</text>
-          <view class="row fills">
+          <view wx:if="{{!listening&&(lines.length||pasting)}}" class="row fills">
             <view wx:if="{{config.transcribe}}" class="biz-link" bindtap="listen" aria-role="button">识别原声</view>
             <view class="biz-link" bindtap="paste" aria-role="button">{{pasting?'收起':'粘贴台词'}}</view>
           </view>
@@ -37,21 +35,21 @@ module.exports = {
           <t-loading size="18px" /><text>正在识别视频中的人声</text>
           <view class="biz-link" bindtap="stopRecognition" aria-role="button">取消</view>
         </view>
-        <block wx:elif="{{pasting}}">
-          <textarea class="biz-input tool-text" disable-default-padding placeholder-class="tool-hint" placeholder="粘贴台词，每行一句" maxlength="{{config.scriptLimit}}" value="{{script}}" bindinput="editScript" />
-          <button class="biz-action biz-secondary" bindtap="place">排到时间轴</button>
-          <text class="biz-note">先按字数分好时间，排好后可以逐句调整</text>
-        </block>
+        <textarea wx:elif="{{pasting}}" class="biz-input tool-text" disable-default-padding placeholder-class="tool-hint" placeholder="粘贴台词，每行一句" maxlength="{{config.post?5000:config.scriptLimit}}" value="{{script}}" bindinput="editScript" />
         <block wx:else>
-          <text wx:if="{{!lines.length&&!notice}}" class="biz-small">拖动进度条，找到要出字幕的画面，点「加字幕」</text>
+          <block wx:if="{{!lines.length}}">
+            <button wx:if="{{config.transcribe}}" class="biz-action" bindtap="listen">识别原声，自动配字幕</button>
+            <button class="biz-action biz-secondary" bindtap="paste">粘贴台词</button>
+            <text class="biz-note">也可以拖到要出字幕的画面，点「加字幕」自己写</text>
+          </block>
           <view wx:for="{{lines}}" wx:key="index" class="line {{active===index?'active':''}}">
             <view class="line-main">
               <view class="line-time" data-index="{{index}}" bindtap="selectLine" aria-role="button" aria-label="跳到第 {{index+1}} 句">{{f.at(item.start)}} – {{f.at(item.end)}}</view>
-              <input value="{{item.text}}" focus="{{focus===index}}" data-index="{{index}}" bindfocus="selectLine" bindinput="editLine" disabled="{{busy}}" maxlength="{{config.scriptLimit}}" placeholder-class="tool-hint" placeholder="输入字幕，留空不显示" />
+              <input value="{{item.text}}" focus="{{focus===index}}" data-index="{{index}}" bindfocus="selectLine" bindinput="editLine" disabled="{{busy}}" maxlength="100" cursor-spacing="24" placeholder-class="tool-hint" placeholder="输入字幕，留空不显示" />
               <view class="line-remove" data-index="{{index}}" bindtap="removeLine" aria-role="button" aria-label="删除第 {{index+1}} 句"><t-icon name="close" size="16" /></view>
             </view>
             <block wx:if="{{active===index}}">
-              <view wx:for="{{f.sides}}" wx:for-item="s" wx:key="key" class="edge">
+              <view wx:for="{{f.sides}}" wx:for-item="s" wx:for-index="k" wx:key="key" class="edge">
                 <text>{{s.label}}</text>
                 <view class="edge-step" data-index="{{index}}" data-side="{{s.key}}" data-step="-0.1" bindtap="edge" aria-role="button" aria-label="{{s.label}}提前 0.1 秒">−</view>
                 <text class="edge-at">{{f.at(item[s.key])}}</text>
@@ -81,14 +79,12 @@ module.exports = {
             <view wx:for="{{positions}}" wx:key="id" class="{{position===item.id?'selected':''}}" data-field="position" data-value="{{item.id}}" bindtap="choose" aria-role="button">{{item.label}}</view>
           </view>
         </view>
-        <view class="row control">
-          <text>清晰度</text>
-          <view class="biz-tabs tool-tabs choices">
-            <view wx:for="{{config.model.resolutions}}" wx:key="*this" class="{{resolution===item?'selected':''}}" data-field="resolution" data-value="{{item}}" bindtap="choose" aria-role="button">{{item}}</view>
-          </view>
-        </view>
       </view>
-      <view class="tool-footer">
+      <view wx:if="{{pasting}}" class="tool-footer">
+        <view class="tool-sum"><text>粘贴台词</text><text>先按字数分好时间</text></view>
+        <button class="biz-action" disabled="{{!script}}" bindtap="place">排到时间轴</button>
+      </view>
+      <view wx:else class="tool-footer">
         <view class="tool-sum"><text>{{shown?shown+' 句字幕':'还没有字幕'}}</text><text>另存到我的作品</text></view>
         <button class="biz-action" disabled="{{busy||listening||picking||!shown}}" loading="{{busy}}" bindtap="generate">合成字幕</button>
       </view>

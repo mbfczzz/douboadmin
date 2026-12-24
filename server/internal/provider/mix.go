@@ -119,11 +119,8 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 	if j.Input.Mix == nil {
 		return "", p.fail(ctx, &row, e, 0, "混剪参数缺失", "")
 	}
-	if j.Input.Mix.Sound != nil {
-		return p.soundVideo(ctx, j, &row, e)
-	}
-	if j.Input.Mix.RemoveSubtitles != nil {
-		return p.removeSubtitles(ctx, j, &row, e)
+	if edit := p.edit(j.Input.Mix); edit != nil {
+		return edit(ctx, j, &row, e)
 	}
 	brief := j.Input.Prompt
 	var film mixplan.Film

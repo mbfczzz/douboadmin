@@ -66,6 +66,10 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		dbError(w, e)
 		return
 	}
+	if e := a.leaveBatch(r.Context(), user, &in); e != nil {
+		dbError(w, e)
+		return
+	}
 	if e := a.validateJob(r.Context(), user, &in); e != nil {
 		fail(w, 400, e.Error())
 		return
@@ -73,12 +77,15 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	if in.AgentTurn != nil && !clientCapability(r, capabilityAgentSkills) {
 		in.AgentTurn.Plain = true // its reply is shown as text: no 「已使用」「接下来」 lines
 	}
-	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, append([]string{in.Prompt}, musicNotes(in)...)...) {
+	if in.AgentTurn != nil {
+		in.AgentTurn.Film = clientCapability(r, capabilityAgentFilm)
+		if clientCapability(r, capabilityAgentPost) {
+			in.AgentTurn.Post = a.postTools(r.Context())
+		}
+	}
+	if !a.fromRecipe(r.Context(), in) && a.textRisky(r, wechat.SceneForum, append([]string{in.Prompt}, mixWords(in)...)...) {
 		fail(w, 400, unsafeText)
 		return
-	}
-	if in.AgentTurn != nil && clientCapability(r, capabilityAgentEdit) { // 编辑模式 (agent_edit.go)
-		in.AgentTurn.Editors, in.AgentTurn.EditVideos = a.agentEditorsFor(r.Context(), user, in.SessionID)
 	}
 	p, e := a.priceInput(r, in)
 	if e != nil {
@@ -87,7 +94,6 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	}
 	units, billed := p.Units, p.Enabled
 	j.EstimatedCostMicros = p.Estimated
-	j.Input = in
 	if billed && identity(r).Role == "user" {
 		if units > 0 && in.ExpectedCostUnits == nil {
 			fail(w, 409, "请先确认本次创作消耗的积分后再提交")
@@ -99,6 +105,13 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		}
 		j.CostUnits = units
 	}
+	if t := in.AgentTurn; t != nil && t.Film { // after the price: it is of what the user sent
+		a.attachMade(r.Context(), user, &in)
+	}
+	if in.AgentTurn != nil && clientCapability(r, capabilityAgentEdit) { // 编辑模式 (agent_edit.go)
+		in.AgentTurn.Editors, in.AgentTurn.EditVideos = a.agentEditorsFor(r.Context(), user, in.SessionID)
+	}
+	j.Input = in
 	j, e = a.Store.CreateJob(r.Context(), j)
 	if e != nil {
 		dbError(w, e)

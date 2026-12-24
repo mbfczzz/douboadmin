@@ -34,6 +34,7 @@ func init() {
 			c("name", Short), c("url", Text), c("key", Text), c("type", Short), c("size", Int),
 			c("sourceUrl", Text), c("sourceVideoId", Key), c("duration", Float), c("width", Int), c("height", Int), c("looks", JSON),
 			c("secCheck", Key), c("secReason", Short), c("coverAt", Float), c("imageDigest", Key),
+			c("frameOf", Key), c("frameAt", Float),
 		}},
 		Table{Name: "content_checks", Comment: "微信内容安全的异步检测；id = trace_id", Owner: "提交内容的用户", Cols: []Col{
 			c("target", Key), c("targetId", Key), c("kind", Key), c("status", Key), c("suggest", Key), c("label", Int),

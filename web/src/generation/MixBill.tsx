@@ -5,11 +5,19 @@ const parts: Record<string, string> = {
   music: "AI 配乐",
   cut: "转场音效",
   sound: "AI 生成声音",
+  effects: "AI 音效",
+  reading: "AI 旁白",
   translate: "AI 整段翻译",
   separate: "AI 分离",
   voice: "AI 配音",
   plan: "AI 剪辑方案",
 };
+
+// 后期 makes a sound for each of its videos: effects-0, effects-1 …
+function label(part: string) {
+  const [made, video] = part.split("-");
+  return (parts[made] || made) + (video ? ` · 第 ${Number(video) + 1} 条视频` : "");
+}
 
 function amount(c: MixCharge) {
   if (c.times) return `${c.times} 次`;
@@ -27,7 +35,7 @@ export default function MixBill({ bill, settled }: { bill: MixCharge[]; settled:
         {bill.map((c) => (
           <div key={c.part}>
             <dt>
-              {parts[c.part] || c.part} · {amount(c)}
+              {label(c.part)} · {amount(c)}
             </dt>
             <dd>
               {settled ? `${points(c.units)} 积分` : "已生成"}

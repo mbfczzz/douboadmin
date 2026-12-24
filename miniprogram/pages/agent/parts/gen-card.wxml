@@ -1,0 +1,28 @@
+<!-- A generation, or the 后期 of a finished video, with what can follow it. -->
+<view class="gen-card {{item.gen.asset&&(filmAvailable||subtitlesAvailable||soundSkills.length)||item.gen.picture&&filmAvailable?'has-actions':''}}" data-id="{{item.text}}" bindtap="openGen" hover-class="starter-pressed" aria-role="button">
+  <view wx:if="{{item.gen.thumb}}" class="gen-thumb gen-done">
+    <image class="gen-bg full" src="{{item.gen.thumb}}" mode="aspectFill" />
+    <view wx:if="{{item.gen.kind==='video'}}" class="gen-play"><image class="gl gl-14" src="/assets/glyphs/play-muted.png" /></view>
+  </view>
+  <view wx:else class="gen-thumb gen-wait {{item.gen.status==='failed'?'is-failed':''}}">
+    <image wx:if="{{art[session.data.skill]}}" class="gen-bg" src="{{art[session.data.skill]}}" mode="aspectFill" />
+    <t-loading wx:if="{{item.gen.status==='queued'||item.gen.status==='running'}}" size="18px" />
+    <image wx:elif="{{item.gen.status==='succeeded'}}" class="gl gl-20" src="/assets/glyphs/{{item.gen.kind==='image'?'image':'video'}}.png" />
+    <t-icon wx:else name="error-circle" size="18" />
+  </view>
+  <view class="gen-copy">
+    <view class="gen-head"><text class="gen-title">{{card.title(item.gen)}}</text><text class="gen-state {{item.gen.status}}">{{card.state(item.gen)}}</text></view>
+    <text class="gen-note">{{card.note(item.gen)}}</text>
+  </view>
+  <image wx:if="{{!(item.gen.asset&&(filmAvailable||subtitlesAvailable||soundSkills.length))&&!(item.gen.picture&&filmAvailable)}}" class="gl gl-16" src="/assets/glyphs/open-muted.png" />
+  <view wx:elif="{{item.gen.picture}}" class="post-actions">
+    <view class="post-act wide" data-id="{{item.id}}" catchtap="animate" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/video.png" /><text>做成视频</text></view>
+  </view>
+  <view wx:else class="post-actions {{working===item.gen.asset?'is-working':''}}">
+    <view wx:if="{{filmAvailable}}" class="post-act" data-id="{{item.id}}" catchtap="goOn" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/{{card.last(item.gen)?'featured':'video'}}.png" /><text>{{card.last(item.gen)?'拼成一部':'接着拍'}}</text></view>
+    <view wx:if="{{subtitlesAvailable&&(!item.gen.titled||item.gen.steps==='加字幕')}}" class="post-act" data-id="{{item.id}}" catchtap="addSubtitles" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/subtitle.png" /><text>{{item.gen.titled?'改字幕':'加字幕'}}</text></view>
+    <view wx:if="{{soundSkills.length}}" class="post-act" data-id="{{item.id}}" catchtap="addSound" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/voice.png" /><text>配声音</text></view>
+    <view wx:if="{{subtitlesAvailable||soundSkills.length}}" class="post-act" data-id="{{item.id}}" catchtap="moreTools" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/adjust.png" /><text>更多</text></view>
+    <view wx:elif="{{filmAvailable}}" class="post-act" data-asset="{{item.gen.asset}}" catchtap="captureFrame" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/image.png" /><text>截帧</text></view>
+  </view>
+</view>

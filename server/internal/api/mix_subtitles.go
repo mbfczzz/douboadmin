@@ -54,8 +54,11 @@ func (a *Server) subtitleSource(ctx context.Context, user, id string, model core
 			tier = seconds
 		}
 	}
-	if tier == 0 {
-		return 0, 0, fmt.Errorf("视频超过后期处理支持的时长，请先剪短")
+	if tier == 0 { // longer than a mix gets: a joined drama
+		tier = int(math.Ceil(asset.Duration - 0.01))
+	}
+	if tier > core.MaxPostSeconds {
+		return 0, 0, fmt.Errorf("视频超过 %d 分钟，请先剪短", core.MaxPostSeconds/60)
 	}
 	return asset.Duration, tier, nil
 }
@@ -82,6 +85,7 @@ func (a *Server) validateSubtitles(ctx context.Context, user string, m core.Mode
 	if in.Duration != tier {
 		return fmt.Errorf("视频时长与计费档位不一致，请重新选择视频")
 	}
+	longPicture(seconds, m, in)
 	if strings.TrimSpace(in.Prompt) == "" || utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit || strings.ContainsRune(in.Prompt, 0) {
 		return fmt.Errorf("请填写 1 至 %d 字字幕", core.MixScriptLimit)
 	}
@@ -99,10 +103,19 @@ func (a *Server) validateSubtitles(ctx context.Context, user string, m core.Mode
 			last = pair[1]
 		}
 	}
-	in.Ratio, in.SessionID, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", "", ""
+	in.Ratio, in.TemplateID, in.Quality, in.Mode, in.Voice = "", "", "", "", ""
 	mix.TTSModel, mix.MusicVolume = "", 0
 	noMadeSound(mix)
-	return nil
+	return a.checkSession(ctx, user, in)
+}
+
+// longPicture: a video over two minutes whose picture is encoded anew comes
+// out at the model's lowest clarity (720p), as a long 后期 does (mixrender
+// longPost): at 1080p the encode would outlast the worker's round.
+func longPicture(seconds float64, m core.Model, in *core.JobInput) {
+	if seconds > 120 && len(m.Resolutions) > 0 {
+		in.Resolution = m.Resolutions[0]
+	}
 }
 
 // Speech recognition only. The user checks the words before the usual
