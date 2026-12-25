@@ -53,12 +53,6 @@
   color: #fff;
   background: #000a;
 }
-.swap-subjects {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: 4px;
-}
 .swap-row {
   display: flex;
   align-items: center;

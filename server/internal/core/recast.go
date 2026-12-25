@@ -28,7 +28,9 @@ const (
 var (
 	// Said outright, or the picture's own character is to do what the source shows (让@图片1里的角色照着原片跳).
 	// 替换后的人物接替原角色的动作 is a subject replaced.
-	recastMoves = regexp.MustCompile(`动作迁移|迁移动作|让[^，,。；！？\n]{0,6}图片?\s*[0-9０-９]+[^，,。；！？\n]{0,14}(?:照着|跟着|模仿|学着?|做出?|跳)`)
+	recastMoves = regexp.MustCompile(`动作迁移|迁移动作|让[^，,。；！？\n]{0,6}图片?\s*[0-9０-９]+[^，,。；！？\n]{0,14}(?:照着|跟着|模仿|学着?|跳|做[^，,。；！？\n]{0,12}(?:动作|舞|姿势))`)
+	// The same said without 让, by one who names 复刻模式: 用图片1的人物做视频里的动作.
+	recastActs = regexp.MustCompile(`图片?\s*[0-9０-９]+[^，,。；！？\n换替]{0,14}(?:照着|跟着|模仿|学|跳|做)[^，,。；！？\n换替]{0,12}(?:动作|舞|姿势)`)
 	// Named as a way of making: 物体替换成@图片2 is only what to do, 创意改写这段文案 is of words.
 	recastNamed = regexp.MustCompile(`复刻模式|原片复刻|动作迁移|迁移动作|物体替换(?:模式|[^成为到掉]|$)|(?i:recast)`)
 	recastVideo = regexp.MustCompile(`[@＠]\s*视频\s*[0-9０-９]*|(?i:@video_file_[0-9]+|\{\{\s*video\s*[0-9]+\s*\}\})`)
@@ -69,17 +71,19 @@ func RecastModeFor(asked, prompt string, modes []string) (string, bool) {
 // AsksRecast: 复刻模式 or one of its ways is named.
 func AsksRecast(q string) bool { return recastWay(q) != "" }
 
-// recastWay is the way named: 动作迁移, 创意改写 (said of a video, not of
-// its words), else the one that replaces a subject. "" when none is.
+// recastWay is the way named: 动作迁移 (or the picture's character doing
+// what the source shows), 创意改写 (said of a video, not of its words), else the one that replaces a subject. "" when none is.
 func recastWay(q string) string {
 	named := recastNamed.MatchString(q)
 	creative := strings.Contains(q, "创意改写") && (named || strings.Contains(q, "创意改写模式") ||
-		containsAny(q, "视频", "原片") && !containsAny(q, "文案", "台词", "脚本", "标题", "提示词", "字幕", "旁白", "口播"))
+		containsAny(q, "视频", "原片", "用创意改写") && !containsAny(q, "文案", "台词", "脚本", "标题", "提示词", "字幕", "旁白", "口播"))
 	switch {
 	case containsAny(q, "动作迁移", "迁移动作"):
 		return RecastMotion
 	case creative:
 		return RecastCreative
+	case named && (recastMoves.MatchString(q) || recastActs.MatchString(q)):
+		return RecastMotion
 	case named:
 		return RecastSwap
 	}

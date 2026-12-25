@@ -18,7 +18,7 @@ function setup(on = true) {
     { ...card("plain", "视频"), modes: ["t2v", "omni_ref"], ratios: ["9:16"], settings: {} }];
   const options = { seconds: 10, models: { edit: 2, recast: 9, creative: 9 }, resolutions: {}, ...(on ? { recastModes: { recast: WAYS, creative: ["creative_recast"] } } : {}) };
   h.api.request = async (path) => (path === "/config" ? { models } : options);
-  return { h, page, models };
+  return { h, page, models, options };
 }
 
 test("复刻模式 lists the 原片复刻 models alone and is sent as an edit with the way chosen", async () => {
@@ -76,7 +76,7 @@ test("复刻模式 asks for the original and a picture before it prices or makes
   await page.loadModels();
   await page.generate();
   assert.equal(sent, 1, said.join(" | "));
-  assert.deepEqual([...said.at(-1)], ["复刻模式：时长和画幅跟随原片", "复刻模型生成较慢，一般要等十几到四十分钟"]);
+  assert.deepEqual([...said.at(-1)], ["复刻模式（物体替换）：时长和画幅跟随原片", "复刻模型生成较慢，一般要等十几到四十分钟"]);
   page.onUnload();
 });
 
@@ -89,6 +89,31 @@ test("a plan sent over from the Agent's 复刻模式 opens here in it, with its 
   await page.loadModels();
   assert.deepEqual({ manualEdit: page.data.manualEdit, recast: page.data.recast, way: page.data.recastWay }, { manualEdit: true, recast: true, way: "motion_transfer" });
   assert.deepEqual(Array.from(page.data.availableModels, (m) => m.id), ["recast", "creative"]);
+  page.onUnload();
+});
+
+test("a finished 复刻模式 video edited again opens in it too, with the way it was made", async () => {
+  for (const feature of ["video_edit", "remake"]) {
+    const { h, page } = setup();
+    h.storage.set("edit-draft", { kind: "video", mode: "video_edit", feature, recastMode: "motion_transfer", prompt: "让@图片1的人做原片的动作", model: "recast", ratio: "", resolution: "720p", duration: 10, assets: [] });
+    page.restoreAssets = async () => {};
+    page.onShow();
+    await settled(page);
+    await page.loadModels();
+    assert.deepEqual({ manualEdit: page.data.manualEdit, recast: page.data.recast, way: page.data.recastWay, model: page.data.model }, { manualEdit: true, recast: true, way: "motion_transfer", model: "recast" });
+    page.onUnload();
+  }
+});
+
+test("the counter shows how many words the 原片复刻 model takes, as the server checks it", async () => {
+  const { page, options } = setup();
+  options.promptLimits = { recast: 2000 };
+  page.setData({ manualEdit: true, recast: true, kind: "video", prompt: "字".repeat(2001), assets: [picture, video] });
+  await page.loadModels();
+  assert.equal(page.data.maxPromptChars, 2000);
+  tab(page, "video_edit");
+  await settled(page);
+  assert.equal(page.data.maxPromptChars, 20000, "another editor's own");
   page.onUnload();
 });
 

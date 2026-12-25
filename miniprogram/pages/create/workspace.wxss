@@ -104,10 +104,6 @@
   line-height: 22px;
   color: var(--ui-text);
 }
-.prompt-placeholder {
-  color: var(--ui-placeholder);
-  line-height: 22px;
-}
 .editor-meta {
   position: absolute;
   left: 16px;

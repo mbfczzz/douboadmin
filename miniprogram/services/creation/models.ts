@@ -1,4 +1,5 @@
 import type { Model, Row, Asset } from "../../services/types";
+import type { EditOptions } from "../hot-import";
 import { media } from "../../services/media";
 import { referenceSettings, creationMode } from "./references";
 
@@ -172,3 +173,9 @@ export const NO_MODELS = {
   parameterError: "",
   modelError: "当前类型暂无可用模型",
 };
+
+// A model's resolutions an edit may use: those the server lists for the video at hand.
+export function editSizes(m: Model, options?: EditOptions) {
+  const allowed = options?.resolutions?.[m.id]?.map((r) => r.toLowerCase());
+  return allowed ? m.resolutions.filter((r) => allowed.includes(r.toLowerCase())) : m.resolutions;
+}

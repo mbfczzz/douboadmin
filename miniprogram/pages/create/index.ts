@@ -62,10 +62,11 @@ Page({
     const draft = wx.getStorageSync("edit-draft") as Input & { original?: Record<string, string>; recast?: string | boolean };
     if (draft) {
       wx.removeStorageSync("edit-draft");
+      const recast = draft.recast || draft.recastMode; // a plan's, or a finished video's edited again
       const prompt = draft.kind === "video" && draft.feature === "remake" && !removing(draft.prompt || "")
         ? subtitleText(draft.prompt || "", false) : draft.prompt;
       this.setData({
-        manualEdit: draft.mode === "video_edit", recast: !!draft.recast, recastWay: typeof draft.recast === "string" ? draft.recast : "",
+        manualEdit: draft.mode === "video_edit", recast: !!recast, recastWay: typeof recast === "string" ? recast : "",
         agentReference: !!draft.sessionId && draft.mode === "omni_ref",
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),

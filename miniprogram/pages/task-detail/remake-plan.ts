@@ -1,6 +1,6 @@
 import { remakeBrief, remakeOriginal } from "../../services/hot-import";
 import type { EditOptions } from "../../services/hot-import";
-import { modelChoices, modelSettings, nearestRatio, resolutionSettings } from "../../services/creation/models";
+import { modelChoices, modelSettings, nearestRatio, resolutionSettings, editSizes } from "../../services/creation/models";
 import { referenceError, creationMode, referenceSettings } from "../../services/creation/references";
 import { longestVideo } from "../../services/model-names";
 import { clipSeconds } from "../../services/reference-clip";
@@ -35,11 +35,6 @@ export function remakeModels(config: Config, edit = false, recast = false) {
   return list.sort((a, b) => a.preferred || b.preferred ? Number(!!b.preferred) - Number(!!a.preferred) : keepsSwaps(b) - keepsSwaps(a));
 }
 
-function editSizes(m: Model, options?: EditOptions) {
-  const allowed = options?.resolutions?.[m.id];
-  return allowed && m.resolutions.filter(r => allowed.some(a => a.toLowerCase() === r.toLowerCase()));
-}
-
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
   chosen: string, wasEditing: boolean, prefs: Settings, options?: EditOptions) {
   const { swaps, pictures } = pictureSwaps(swapRows, pictureAssets);
@@ -53,8 +48,8 @@ export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pic
   ] as Row<Asset>[];
   const list = models.filter(m => {
     if (duration > clipSeconds(m) || referenceError(m, references, true)) return false;
-    const res = edit ? editSizes(m, options) : undefined;
-    if (res && !res.length || resolutionSettings(res ? { ...m, resolutions: res } : m,
+    const resolutions = edit ? editSizes(m, options) : m.resolutions;
+    if (edit && options?.resolutions?.[m.id] && !resolutions.length || resolutionSettings({ ...m, resolutions },
       { resolution: "", assets: references }).parameterError) return false;
     if (!edit) return true;
     if (!config.remakeVideoEdit || !options || seconds <= 0) return false;
@@ -73,8 +68,7 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
   const { swaps, pictures, references, model, edit, recast, seconds: editSeconds } = choice;
   if (!model) throw new Error("请选择可用的复刻模型");
   const original = remakeOriginal(job);
-  const resolutions = edit && editSizes(model, options);
-  const settings = modelSettings(resolutions ? { ...model, resolutions } : model, {
+  const settings = modelSettings(edit ? { ...model, resolutions: editSizes(model, options) } : model, {
     resolution: prefs.resolution || "", quality: prefs.quality, ratio: prefs.ratio || nearestRatio(model.ratios, shape),
     duration: edit ? editSeconds : prefs.duration || Math.round(original.duration) || 5, assets: references,
   });

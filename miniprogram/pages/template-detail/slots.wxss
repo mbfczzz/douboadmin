@@ -90,9 +90,6 @@
 .slot.skeleton {
   margin-top: 14px;
 }
-.loading-row {
-  padding: 0;
-}
 /* A faint example photo inside the empty required slot: shows what to shoot. */
 .slot-example {
   position: absolute;

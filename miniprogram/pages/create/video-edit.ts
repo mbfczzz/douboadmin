@@ -1,5 +1,5 @@
 import { request } from "../../utils/api";
-import { modelChoices, defaultPromptChars } from "../../services/creation/models";
+import { modelChoices, defaultPromptChars, editSizes } from "../../services/creation/models";
 import { referenceSettings, referenceError } from "../../services/creation/references";
 import type { EditOptions } from "../../services/hot-import";
 import type { Model } from "../../services/types";
@@ -59,22 +59,22 @@ export async function editors(models: Model[], assets: Data["assets"], recast = 
   for (const m of modelChoices(models, "video", "video_edit")) {
     if (!referenceSettings(m).allowVideo || isRecast(m) !== recast) continue;
     if (assets.length && referenceError(m, assets)) continue;
-    const allowed = options?.resolutions?.[m.id];
-    const resolutions = allowed
-      ? m.resolutions.filter((r) => allowed.some((a) => a.toLowerCase() === r.toLowerCase()))
-      : m.resolutions;
+    const resolutions = editSizes(m, options);
     const max = options?.imageSizeMB?.[m.id];
     if (
       options &&
       (!(m.id in options.models) ||
         images.length > options.models[m.id] ||
         !m.durations?.includes(options.seconds) ||
-        (allowed && !resolutions.length) ||
+        (options.resolutions?.[m.id] && !resolutions.length) ||
         (max && images.some((a) => a.data.size > max * 1024 * 1024)))
     )
       continue;
+    // The counter shows what the server will take, not the 20000 of other videos.
+    const own = m.settings?.maxPromptChars, taken = options?.promptLimits?.[m.id];
     result.push({
       ...m,
+      settings: taken ? { ...m.settings, maxPromptChars: Math.min(own || taken, taken) } : m.settings,
       recastModes: recastWays(m, options?.recastModes),
       resolutions,
       durations: options ? [options.seconds] : [],

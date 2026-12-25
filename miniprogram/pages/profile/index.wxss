@@ -186,13 +186,6 @@ button.profile-submit {
 .profile-error {
   color: var(--ui-danger);
 }
-.profile-login {
-  padding-top: 48px;
-  text-align: center;
-}
-.profile-login button.biz-action {
-  margin-top: 24px;
-}
 .profile-pressed,
 button.profile-avatar-row[disabled] {
   opacity: 0.65;

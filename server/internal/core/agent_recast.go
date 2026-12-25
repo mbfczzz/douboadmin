@@ -24,8 +24,12 @@ var (
 	recastPlanned = regexp.MustCompile(`"recast":"([a-z_]+)"`)
 	// Turned down (不用复刻模式, 别走原片复刻): not 不清楚复刻模式是什么, which asks about it.
 	recastRefused = regexp.MustCompile(`(?:不(?:再|想|需要|必|用|要|使用|选|走|采用)+|(?:^|[^特区分个级类识辨])别(?:再|用|选|走|要)*|无需(?:用|使用)?|取消|关掉)\s*(?:复刻模式|原片复刻|动作迁移|创意改写|物体替换)`)
+	// Left for another way (复刻模式太慢了，换编辑模式; 不是复刻模式，是编辑模式): what is said last counts.
+	recastLeft = regexp.MustCompile(`(?:(?:^|[^不要别用想])(?:换|改|切)(?:成|回|为|到|用|换)*|还是用|(?:^|[，,。；;！!\s])(?:就?用|是))\s*(?:普通)?(?:的)?(?:编辑模式|视频编辑|参考模式|参考复刻)`)
+	// Said of what was made before, by one who asks for 复刻模式 now.
+	recastInstead = regexp.MustCompile(`参考模式|参考复刻|重新(?:拍|做|生成)|重[拍做]`)
 	// What it is, how it is used, how long or how much: a question of it.
-	recastAbout = regexp.MustCompile(`是什么|什么是|什么意思|什么区别|什么不同|[能可]以?[做干]什么|是啥|啥意思|干嘛的|怎么[用弄搞做操]|咋[用弄搞]|怎样用|如何用|怎么收费|不会|不懂|不清楚|不知道|不了解|教我|教教|` +
+	recastAbout = regexp.MustCompile(`是什么|什么是|什么意思|什么区别|什么不同|[能可]以?[做干]什么|是啥|啥意思|干嘛的|怎么[用弄搞做操]|咋[用弄搞]|怎样用|如何用|怎么收费|怎么回事|为什么|为啥|哪个|哪种|会不会|不会(?:用|弄|搞|做|操作)|不懂|不清楚|不知道|不了解|教我|教教|` +
 		`区别|介绍|讲讲|说说|多久|多长时间|多少钱|多少积分|要多少|贵吗|贵不贵|收费|价格|[？?吗]\s*$`)
 )
 
@@ -55,12 +59,31 @@ func (m AgentMemory) OnRecasts(models []RecastModel) AgentMemory {
 	return m
 }
 
+// leavesRecast: turned down, or left for another way named after it.
+func leavesRecast(q string) bool {
+	if recastRefused.MatchString(q) {
+		return true
+	}
+	left := recastLeft.FindAllStringIndex(q, -1)
+	if left == nil {
+		return false
+	}
+	named := recastNamed.FindAllStringIndex(q, -1)
+	return named == nil || named[len(named)-1][0] < left[len(left)-1][0]
+}
+
+// dropsRecast: the plan at hand is of 复刻模式, and is to be made without it.
+func (m AgentMemory) dropsRecast(text string) bool {
+	text = instructions(unmarked(text))
+	return m.Active().Recast != "" && leavesRecast(text) && !recastAbout.MatchString(strings.TrimSpace(text))
+}
+
 // Recast is the way of 原片复刻 the turn asks for: the one named now, else
 // that of the plan it goes on from. "" when it asks for none, turns it
 // down, or no model can make it.
 func (m AgentMemory) Recast(text string) string {
 	text = instructions(unmarked(text))
-	if len(m.recasts) == 0 || recastRefused.MatchString(text) {
+	if len(m.recasts) == 0 || leavesRecast(text) {
 		return ""
 	}
 	if way := recastWay(text); way != "" {
@@ -77,13 +100,13 @@ func (m AgentMemory) Recast(text string) string {
 // the words are left to mean what they did.
 func (m AgentMemory) RecastNamed(text string) bool {
 	asked := instructions(unmarked(text))
-	return len(m.recasts) > 0 && !recastRefused.MatchString(asked) && AsksRecast(asked)
+	return len(m.recasts) > 0 && !leavesRecast(asked) && AsksRecast(asked)
 }
 
 // asksRecast: this part of the message asks to make it so, the message
 // being no question about it.
 func (m AgentMemory) asksRecast(part, whole string) bool {
-	return len(m.recasts) > 0 && AsksRecast(part) && !recastRefused.MatchString(whole) && !recastAbout.MatchString(strings.TrimSpace(whole))
+	return len(m.recasts) > 0 && AsksRecast(part) && !leavesRecast(whole) && !recastAbout.MatchString(strings.TrimSpace(whole))
 }
 
 // planRecast: only a plan of 编辑模式 is made for 复刻模式, in one of its ways.

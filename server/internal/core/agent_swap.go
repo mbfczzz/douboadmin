@@ -78,6 +78,9 @@ func onlyAdvice(q string) bool {
 
 func (m AgentMemory) excludesVideoEdit(q string) bool {
 	q = refusedReference.ReplaceAllString(q, "") // 不要参考模式 asks for the other way, not against editing
+	if m.asksRecast(q, q) {
+		q = recastInstead.ReplaceAllString(q, "") // 参考模式不像，用复刻模式重新做: made again, that way
+	}
 	if len(m.recasts) > 0 {
 		q = recastRefused.ReplaceAllString(q, "") // 不用复刻模式 turns that model down, not the edit
 	}

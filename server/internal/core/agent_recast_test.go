@@ -154,3 +154,61 @@ func TestARecastPlanSaysItsWay(t *testing.T) {
 		t.Fatal(w)
 	}
 }
+
+// However it is said: another way named before or after it, what was made
+// before found wanting, a question of it, the picture's character moving.
+func TestRecastAsPeopleSayIt(t *testing.T) {
+	editors, one := []string{"原片复刻"}, []string{"视频1"}
+	on := AgentMemory{}.OnRecasts(recastCards)
+	last := AgentMemory{Draft: MemoryWork{JobID: "j1", Kind: "video", Edit: "视频1", EditMode: true, Recast: RecastSwap}}.OnRecasts(recastCards)
+	reference := AgentMemory{Brief: "用参考模式把女主换成@图片1"}.OnRecasts(recastCards)
+	for _, c := range []struct {
+		m    AgentMemory
+		q    string
+		edit bool
+		way  string
+	}{
+		{on, "参考模式太不像了，用复刻模式重新做", true, RecastSwap},
+		{on, "从参考模式换成复刻模式", true, RecastSwap},
+		{on, "之前使用参考模式不行，用复刻模式把女主换成@图片1", true, RecastSwap},
+		{on, "之前用编辑模式不行，改用复刻模式把女主换成@图片1", true, RecastSwap},
+		{on, "用复刻模式，不要换成编辑模式，把女主换成@图片1", true, RecastSwap},
+		{reference, "用复刻模式重新生成", true, RecastSwap},
+		{reference, "把女主换成@图片1", false, ""}, // still the project's way
+		{on, "复刻模式，不会改变动作吧，把男主换成@图片1", true, RecastSwap},
+		{on, "用复刻模式，让@图片1的人跳视频里的舞", true, RecastMotion},
+		{on, "复刻模式：用@图片1的人物做视频里的动作", true, RecastMotion},
+		{on, "原片复刻，让@图片1做主角", true, RecastSwap},
+		{on, "复刻模式把女主换成@图片1的人，动作不变", true, RecastSwap},
+		{on, "用创意改写做", true, RecastCreative},
+		{on, "为什么复刻模式失败了", false, RecastSwap},
+		{on, "复刻模式和编辑模式哪个好", false, RecastSwap},
+		{on, "复刻模式太慢了，换编辑模式把女主换成@图片1", true, ""},
+		{on, "不是复刻模式，是编辑模式", false, ""}, // nothing at hand to change
+		{last, "复刻模式太慢了，换编辑模式", true, ""},
+		{last, "不是复刻模式，是编辑模式", true, ""},
+		{last, "换成编辑模式", true, ""},
+		{last, "别用复刻模式", true, ""},
+		{last, "复刻模式太慢了，换成参考模式", false, ""},
+		{last, "为什么不用复刻模式了", false, ""},
+	} {
+		if got := c.m.EditTurn(c.q, c.q, editors, one, 1); AgentEditing(got) != c.edit || c.m.Recast(c.q) != c.way {
+			t.Errorf("%q: %q, way %q", c.q, got, c.m.Recast(c.q))
+		}
+		if c.way != "" && c.m.PreferReference(c.q) {
+			t.Errorf("%q is led to 参考模式", c.q)
+		}
+	}
+	// …and its plan says the way, whatever the project began with.
+	for _, ask := range []string{"用复刻模式重新生成", "参考模式太不像了，用复刻模式把女主换成@图片1"} {
+		reply := "好的。\n```plan\n" + `{"kind":"video","prompt":"女主走进咖啡店","editVideo":"@视频1","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]},"shots":[{"time":"0-5秒","scene":"女主走进咖啡店"}]}` + "\n```"
+		out := reference.PrepareVideoPlan(reply, reference.EditTurn(ask, ask, editors, one, 1), map[string]bool{"视频1": true, "图片1": true})
+		if !strings.Contains(out, `"recast":"object_swap"`) || !strings.Contains(out, `"editMode":true`) {
+			t.Errorf("%q: %s", ask, out)
+		}
+	}
+	// 做主角 in the prompt that is sent is no motion carried over either.
+	if way, _ := RecastModeFor("", "编辑@视频1。让@图片1中的人物做主角，其余不变", recastCards[0].Ways); way != RecastSwap {
+		t.Error(way)
+	}
+}

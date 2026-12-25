@@ -1,6 +1,6 @@
 import { request } from "../../utils/api";
 import { materialFor } from "../../utils/agent-plan";
-import { modelChoices, modelSettings } from "../../services/creation/models";
+import { modelChoices, modelSettings, editSizes } from "../../services/creation/models";
 import { referenceError } from "../../services/creation/references";
 import { RequestError } from "../../services/errors";
 import { modePrompt, sentMaterials, nearestResolution } from "./plan";
@@ -89,9 +89,8 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
   if (!model.durations?.includes(options.seconds)) return fail(`所选模型不支持原片的 ${options.seconds} 秒`);
   const why = referenceError(model, used, true); // the model's own reference rules, as the server checks them
   if (why) return fail(why);
-  const allowed = options.resolutions?.[model.id];
-  const resolutions = allowed ? model.resolutions.filter((r) => allowed.some((a) => a.toLowerCase() === r.toLowerCase())) : model.resolutions;
-  if (allowed && !resolutions.length) return fail("所选模型没有可编辑的清晰度");
+  const resolutions = editSizes(model, options);
+  if (options.resolutions?.[model.id] && !resolutions.length) return fail("所选模型没有可编辑的清晰度");
   const want = plan.resolution || "720p";
   const resolution = resolutions.find((r) => r.toLowerCase() === want.toLowerCase()) || nearestResolution(resolutions, want) || resolutions[0] || "";
   const s = modelSettings({ ...model, resolutions }, { model: model.id, resolutionChosen: true, resolution, ratio: "", duration: options.seconds, assets: used });
