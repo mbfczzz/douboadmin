@@ -46,6 +46,8 @@ type AgentTurn struct {
 	// client has 复刻模式 as a way of its own on the plan's card.
 	Recasts   []RecastModel `json:"recasts,omitempty"`
 	RecastOwn bool          `json:"recastOwn,omitempty"`
+	// WhiteModel: the client has 「视频转白模」 on its 创作 page (white-model-v1).
+	WhiteModel bool `json:"whiteModel,omitempty"`
 	// Card: sent by a mini-program (agent-card-v1) whose plan card opens on the
 	// way the plan says is best, whose buttons send at once, and pick a file
 	// where they begin with 上传.

@@ -28,6 +28,9 @@ func AgentFaceIntent(question string, hasVideo bool) bool {
 			}
 			return r
 		}, clause)
+		if toWhiteModel(clause) { // 换成白模: no person of a photo (agent_whitemodel.go)
+			continue
+		}
 		if keepIdentity.MatchString(clause) || containsAny(clause, "不要把", "别把", "不用把", "不要替换", "不用替换", "不替换", "别替换", "不要换脸", "不用换脸", "别换脸", "不换脸", "保留原脸", "不换人", "不要换人", "不用换人", "别换人", "保留原人物", "人物不变", "只换装", "只换衣服", "仅换服装") {
 			continue
 		}

@@ -8,7 +8,7 @@ var Features = []struct{ Key, Name string }{
 	{"ad", "剧情带货"}, {"shop", "探店视频"}, {"avatar", "数字人"}, {"article", "图文成片"},
 	{"sing", "视频唱歌"}, {"remix", "视频二创"}, {"extract", "文案提取"}, {"idphoto", "AI证件照"},
 	{"comic", "漫画推文"}, {"tryon", "AI试衣"}, {"agent", "Agent"}, {"template", "模板做同款"},
-	{"hot", "热门视频"},
+	{"hot", "热门视频"}, {"whitemodel", "视频转白模"},
 }
 
 func IsFeature(key string) bool {

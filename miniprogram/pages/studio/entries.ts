@@ -18,6 +18,7 @@ export const TOOLS: Entry[] = [
   { key: "ad", title: "剧情带货", art: "toolAd", url: create("ad") },
   { key: "shop", title: "探店视频", art: "toolShop", url: create("shop") },
   { key: "tryon", title: "AI试衣", art: "toolTryon", url: "/pages/tryon/index" },
+  { key: "whitemodel", title: "视频转白模", art: "toolWhitemodel", url: create("whitemodel") },
   { key: "avatar", title: "数字人", art: "toolAvatar", url: preview("avatar") },
   { key: "article", title: "图文成片", art: "toolArticle", url: preview("article") },
   { key: "sing", title: "视频唱歌", art: "toolSing", url: preview("sing") },

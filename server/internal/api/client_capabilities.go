@@ -34,6 +34,9 @@ const (
 	// The Agent's plan card opens on the way the plan recommends, and its
 	// buttons send at once (core.AgentTurn.Card): it is not told in words.
 	capabilityAgentCard = "agent-card-v1"
+	// 「视频转白模」 on the 创作 page (core/agent_whitemodel.go): the Agent
+	// leads there; an older client is given the prompt for 编辑模式.
+	capabilityWhiteModel = "white-model-v1"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

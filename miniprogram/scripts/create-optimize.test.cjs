@@ -107,7 +107,7 @@ test("quotes: a pair around it all goes, a picture's 「」 stays", () => {
 test("优化提示词 sits on the count's line, only where a chat model is on", () => {
   const wxml = fs.readFileSync("pages/create/index.wxml", "utf8");
   // Not in 一键复刻: its brief keeps the original's time ranges.
-  assert.match(wxml, /<view wx:if="\{\{promptOptimize&&feature!=='remake'\}\}" class="optimize-row">/);
+  assert.match(wxml, /<view wx:if="\{\{promptOptimize&&feature!=='remake'&&!featureFixed\}\}" class="optimize-row">/);
   assert.match(wxml, /bindtap="undoOptimize"/);
 });
 

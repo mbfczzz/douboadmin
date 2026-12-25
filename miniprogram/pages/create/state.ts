@@ -91,6 +91,7 @@ export const creationData = {
   featureTip: "",
   featurePlaceholder: "",
   featureScript: false,
+  featureFixed: false, // its prompt is written for the user: no 清空, no 优化提示词
   featureOptions: [] as { key: string; label: string; values: { label: string }[] }[],
   featureChoice: {} as Record<string, number>,
   scriptBusy: false,

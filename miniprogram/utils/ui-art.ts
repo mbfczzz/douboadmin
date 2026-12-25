@@ -59,6 +59,7 @@ const NAMES = {
   toolIdphoto: "tool-idphoto",
   toolComic: "tool-comic",
   toolTryon: "tool-tryon",
+  toolWhitemodel: "tool-whitemodel",
   // 3D icons for rows, menus and states (components/art-icon), full-bleed tiles
   icFeatured: "ic-featured", // 优秀作品
   icOrders: "ic-orders", // 充值订单

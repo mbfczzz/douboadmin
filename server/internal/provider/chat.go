@@ -216,6 +216,9 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentTakeText
 	}
 	if core.AgentTextOnly(question) && !postOnly(j) { // 先给视频加个标题 is 后期
+		if core.WhiteModelAsk(j.Input.Prompt) { // 转白模: led to its page (core/agent_whitemodel.go)
+			system += core.WhiteModelGuide(j.Input.AgentTurn != nil && j.Input.AgentTurn.WhiteModel)
+		}
 		if memory.EditAdvice(j.Input.Prompt, editors, editable, videos) {
 			if memory.PreferReference(j.Input.Prompt) {
 				system += "\n结合视频说明整人替换时人物一致性与保留原片的取舍。系统另附模式建议，不承诺一定成功。"
