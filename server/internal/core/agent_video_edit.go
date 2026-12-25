@@ -110,7 +110,7 @@ func AgentRemakeEdit(question string, hasVideo bool) bool {
 // Resolve short edit follow-ups without forcing unrelated creations to
 // reuse a video just because the project still has an edit skill pinned.
 func AgentSkillQuestion(pinned []string, question string) string {
-	if (adviceOnly(question) || WhiteModelAsk(question)) && !AgentTextOnly(question) { // 转白模 is led to its page in words
+	if adviceOnly(question) && !AgentTextOnly(question) {
 		return "只分析：" + question
 	}
 	if len(pinned) == 1 && (pinned[0] == "optimize" || pinned[0] == "review") &&

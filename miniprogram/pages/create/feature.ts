@@ -12,9 +12,7 @@ import { referenceSettings } from "../../services/creation/references";
 import type { Model } from "../../services/types";
 import { whenShown } from "../../utils/when-shown";
 import { ask } from "../../services/dialog";
-import { addReference } from "../../services/creation/references";
-import { WHITE_MODEL_PROMPT } from "./white-model";
-import type { VisibleEditor as Page, ReferenceEditor } from "./editor-types";
+import type { VisibleEditor as Page } from "./editor-types";
 
 // Feature presets opened from the 创作 page (剧情带货, 探店视频, AI证件照) and
 // from 一键复刻 (the original video arrives as a draft reference). They are
@@ -22,9 +20,8 @@ import type { VisibleEditor as Page, ReferenceEditor } from "./editor-types";
 // (video) or option chips that write the prompt (证件照). Upload, models,
 // pricing and generation stay the editor's own.
 // upload: the big picture entry's label; cases: the keyword its 模板案例 match;
-// least: references of its kind it needs (1 when `needs` is set);
-// edit: it edits one video (编辑模式); prompt: written for the user, kept as it is.
-type Feature = { title: string; kind: "video" | "image"; placeholder: string; tip: string; script?: string; ratio?: string; options?: Option[]; uses?: "image" | "video"; needs?: string; least?: number; upload?: string; cases?: string; edit?: boolean; prompt?: string };
+// least: references of its kind it needs (1 when `needs` is set).
+type Feature = { title: string; kind: "video" | "image"; placeholder: string; tip: string; script?: string; ratio?: string; options?: Option[]; uses?: "image" | "video"; needs?: string; least?: number; upload?: string; cases?: string };
 
 
 export const FEATURES: Record<string, Feature> = {
@@ -33,7 +30,6 @@ export const FEATURES: Record<string, Feature> = {
   idphoto: { title: "AI证件照", kind: "image", ratio: "3:4", uses: "image", upload: "上传照片", needs: "请先上传一张本人照片", options: ID_OPTIONS, tip: "上传一张正脸清晰的照片", placeholder: "选好背景和服装后自动生成描述，也可以修改。" },
   // From AI试衣 (pages/tryon): @图片1 the person, @图片2 the outfit, prompt written there.
   tryon: { title: "AI试衣", kind: "image", ratio: "3:4", uses: "image", least: 2, needs: "请放入人物照片和服装图各一张", tip: "@图片1 是人物，@图片2 是服装", placeholder: "描述试穿效果，例如保留原背景、换成全身照。" },
-  whitemodel: { title: "视频转白模", kind: "video", uses: "video", edit: true, prompt: WHITE_MODEL_PROMPT, upload: "上传视频", tip: "上传一段有人物的视频，人物换成白色模型，动作和镜头不变", placeholder: "" },
   remake: { title: "一键复刻", kind: "video", uses: "video", needs: "请先带入要复刻的视频", tip: "已带入无水印原视频作为参考", placeholder: "描述想怎么复刻，例如换成自己的产品或人物。" },
 };
 
@@ -56,12 +52,12 @@ export function applyFeature(page: Page, key: string) {
     }
   }
   const choice = { bg: 0, dress: 0, size: 0 };
-  const prompt = f.prompt || (f.options ? idPrompt(choice) : "");
+  const prompt = f.options ? idPrompt(choice) : "";
   page.setData({
     feature: key, featureTitle: f.title, featureTip: f.tip, featurePlaceholder: f.placeholder,
     featureScript: !!f.script, featureOptions: f.options || [], featureChoice: choice, featureUpload: f.upload || "",
     kind: f.kind, maxPromptChars: defaultPromptChars(f.kind), ratio: f.ratio || (f.kind === "image" ? "1:1" : "9:16"),
-    prompt, hasPrompt: !!prompt, manualEdit: !!f.edit, featureFixed: !!f.prompt,
+    prompt, hasPrompt: !!prompt,
   });
   if (key === "idphoto") loadIdCases(page); // finished examples (id-photo.ts)
   else void loadCases(page, key, f.cases || "");
@@ -74,12 +70,6 @@ export function featureModel<T extends Model>(list: T[], feature: string) {
   const takes = (m: T) => (f.uses === "video" ? referenceSettings(m).allowVideo : referenceSettings(m).allowImage);
   // AI试衣 sends two pictures: a model that takes both, else the first that takes pictures.
   return list.find((m) => takes(m) && referenceSettings(m).maxReferences >= (f.least || 1)) || list.find(takes);
-}
-
-// 添加参考: a preset that edits one video picks that video at once.
-export function openAssets(page: ReferenceEditor) {
-  if (FEATURES[page.data.feature]?.edit && !page.data.assets.some((a) => a.isVideo)) return void addReference(page, "video");
-  page.setData({ assetsOpen: true });
 }
 
 // A preset that works from a photo (or the remade video) cannot start without it.
@@ -102,7 +92,7 @@ export const featureHandlers = {
     return openCase(this, id);
   },
   clearPrompt(this: Page) {
-    if (!this.data.busy && !this.data.scriptBusy && !this.data.featureFixed) this.setData({ prompt: "", hasPrompt: false, sessionId: "" });
+    if (!this.data.busy && !this.data.scriptBusy) this.setData({ prompt: "", hasPrompt: false, sessionId: "" });
   },
   chooseOption(this: Page, e: WechatMiniprogram.TouchEvent) {
     const { key, index } = e.currentTarget.dataset as { key: string; index: number };

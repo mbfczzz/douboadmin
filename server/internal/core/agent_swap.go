@@ -41,7 +41,7 @@ func analysisContext(q string) bool {
 func (m AgentMemory) swapRequest(q string) bool {
 	analyzed := analysisContext(q) || analysisContext(m.Brief) || m.Analysis != ""
 	for _, part := range strings.FieldsFunc(instructions(q), func(r rune) bool { return strings.ContainsRune("，,。；;！!？?\n", r) }) {
-		if negativeSwap.MatchString(part) || toWhiteModel(part) {
+		if negativeSwap.MatchString(part) {
 			continue
 		}
 		if AgentFaceIntent(part, true) || replacesWithMaterial(part) || m.asksRecast(part, q) { // 复刻模式 edits the video as a swap does

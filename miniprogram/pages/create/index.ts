@@ -17,7 +17,7 @@ import { chooseMention, promptWithout, clearMentions, cancelMention } from "./me
 import { cancelPreview } from "./reference-preview";
 import { referenceHandlers } from "./reference-ui";
 import { removeOrReplace } from "./replace";
-import { applyFeature, featureHandlers, featureModel, openAssets, scriptOptions } from "./feature";
+import { applyFeature, featureHandlers, featureModel, scriptOptions } from "./feature";
 import { optimizeHandlers, restorePlanSource } from "./optimize";
 import { restoreEditorAssets, clearEditorAssets } from "../../utils/editor-assets";
 import { recastOn } from "../../services/recast";
@@ -255,7 +255,7 @@ Page({
       !this.data.uploading &&
       !this.data.restoring
     )
-      openAssets(this);
+      this.setData({ assetsOpen: true });
   },
   closeAssets() {
     this.setData({ assetsOpen: false });

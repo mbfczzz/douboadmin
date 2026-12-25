@@ -51,7 +51,7 @@ export const optimizeHandlers = {
   },
   async optimizePrompt(this: Page) {
     const d = this.data;
-    if (d.feature === "remake" || d.featureFixed || d.optimizing || d.busy || d.scriptBusy) return;
+    if (d.feature === "remake" || d.optimizing || d.busy || d.scriptBusy) return;
     if (!d.prompt.trim()) return error(new Error("先写下想要的画面，再来优化"));
     const before = d.prompt, kind = d.kind, duration = d.duration;
     const what = kind === "video" ? (d.duration ? `视频，时长 ${d.duration} 秒` : "视频，时长由模型决定") : "图片";

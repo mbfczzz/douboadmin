@@ -15,6 +15,5 @@ export const clientCapabilityHeaders = {
     "agent-post-v1", // 后期 plans of videos already made
     "recast-mode-v1", // 复刻模式 as a way of its own: 原片复刻 models are listed there
     "agent-card-v1", // a plan's card opens on the way it recommends; a tapped next step is sent, 上传… picks the file
-    "white-model-v1", // 「视频转白模」 is on the 创作 page: the Agent leads there
   ].join(","),
 };
