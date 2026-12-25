@@ -6,12 +6,16 @@ import { autoEditPlan } from "./plan-pick";
 
 export type PlanPage = {
   quoted?: { id: string; model: string; mode: string };
-  data: { session: { id: string } | null; planModel: string; planModels: { id: string }[]; planModes: Record<string, string>; modeText: Record<string, string>; materials: Row<Asset>[]; messages: ChatMessage[] };
+  data: { session: { id: string } | null; planModel: string; planModels: { id: string }[]; planModes: Record<string, string>; materials: Row<Asset>[]; messages: ChatMessage[] };
   setData(data: Record<string, unknown>): void;
 };
 
-export function modeOf(page: PlanPage, message: ChatMessage) {
-  return page.data.planModes[message.id] || (message.plan && autoEditPlan(message.plan, message.prompt || "", page.data.materials) ? "ask" : "");
+// How a plan that changes a video is made: as the user chose, else the way it
+// says is best, else asked; "" for a plan with nothing to choose.
+export function modeOf({ data: { planModes, materials } }: PlanPage, { id, plan, prompt = "" }: ChatMessage) {
+  if (planModes[id] || !plan) return planModes[id] || "";
+  if (plan.prefer && autoEditPlan(plan, "", materials, true)) return plan.prefer;
+  return autoEditPlan(plan, prompt, materials) ? "ask" : "";
 }
 
 function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {

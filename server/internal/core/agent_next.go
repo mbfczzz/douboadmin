@@ -2,7 +2,6 @@ package core
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -17,28 +16,48 @@ var (
 	// 照片已上传, 这是她的照片, 我再传一次正脸照, 发你了.
 	nextSends = regexp.MustCompile(`(?:上传|[传发](?:[一几两]|这|那|了|好|完|过|上|给|你|来|我)|补[传发]|添加|附上)[^｜|]{0,8}` + nextFile +
 		`|` + nextFile + `[^｜|]{0,6}(?:已经?|刚|都)?(?:上传|[传发](?:了|好|完|过|上|给|你|来)|在这|来了)|这(?:就)?是[^｜|]{0,8}的?(?:正脸照?|自拍|照片|相片|图片|截图|视频|音频|录音)`)
+	// nextPicks is one that asks for the file (补一张正脸照), for a client that
+	// opens the picker where a button begins with 上传.
+	nextPicks  = regexp.MustCompile(`^\s*(?:上传|补[充传]?|传|换(一?[张段条个]))([^｜|了好完过]{0,10}` + nextFile + `)$`)
 	nextNoFile = regexp.MustCompile(`(?:不|别|没|无需|不用|先不|暂不|免)[^｜|]{0,3}(?:上传|传|发|添加|用)|怎么(?:上传|传|发)|在哪(?:里|儿)?(?:上传|传|发)`)
 )
 
+// CutNext is a reply without that line, and the line.
+func CutNext(reply string) (said, next string) {
+	if at := nextLine.FindStringIndex(reply); at != nil {
+		return strings.TrimRight(reply[:at[0]], " \t\n"), "\n\n" + strings.TrimSpace(reply[at[0]:])
+	}
+	return reply, ""
+}
+
+// WithNext puts one more thing to say first on it.
+func WithNext(reply, say string) string {
+	said, next := CutNext(reply)
+	if at := nextLine.FindStringSubmatch("\n" + strings.TrimSpace(next)); at != nil && at[1] != "" && !strings.Contains(at[1], say) {
+		options := strings.FieldsFunc(at[1], func(r rune) bool { return r == '｜' || r == '|' })
+		say += "｜" + strings.Join(options[:min(len(options), 2)], "｜")
+	}
+	return said + "\n\n接下来：" + say
+}
+
 // HonestNext leaves out of that line what a tap cannot do; the line itself
-// goes when nothing is left on it.
-func HonestNext(reply string) string {
+// goes when nothing is left on it. picks: a tap can pick a file.
+func HonestNext(reply string, picks bool) string {
 	at := nextLine.FindStringSubmatchIndex(reply)
 	if at == nil {
 		return reply
 	}
 	options := strings.FieldsFunc(reply[at[2]:at[3]], func(r rune) bool { return r == '｜' || r == '|' })
-	kept := slices.DeleteFunc(slices.Clone(options), func(o string) bool {
-		return strings.TrimSpace(o) == "" || nextSends.MatchString(o) && !nextNoFile.MatchString(o)
-	})
-	switch {
-	case len(kept) == len(options):
-		return reply
-	case len(kept) == 0:
-		return strings.TrimRight(reply[:at[0]], " \t\n")
+	var kept []string
+	for _, o := range options {
+		if o = strings.TrimSpace(o); picks && nextPicks.MatchString(o) {
+			kept = append(kept, nextPicks.ReplaceAllString(o, "上传$1$2"))
+		} else if o != "" && (!nextSends.MatchString(o) || nextNoFile.MatchString(o)) {
+			kept = append(kept, o)
+		}
 	}
-	for i := range kept {
-		kept[i] = strings.TrimSpace(kept[i])
+	if len(kept) == 0 {
+		return strings.TrimRight(reply[:at[0]], " \t\n")
 	}
 	return reply[:at[2]] + strings.Join(kept, "｜")
 }

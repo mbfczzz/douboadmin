@@ -108,7 +108,7 @@ func checkPortraitFiles(faces []faceReference, pictures []string) error {
 		label := strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 		n := materialNumber(strings.TrimPrefix(label, "图片"), "")
 		if n < 1 || n > len(pictures) {
-			return fmt.Errorf("「%s」的人物图编号与所选素材不符，请重新选择", face.Role)
+			return fmt.Errorf("「%s」的照片没对上，请重新选一张", face.Role)
 		}
 		if err := owners.Bind(face.Role, pictures[n-1]); err != nil {
 			return err

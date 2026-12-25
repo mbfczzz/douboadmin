@@ -45,13 +45,16 @@ func TestPostPlansAreForMiniProgramsThatShowThem(t *testing.T) {
 			}
 			return stored.Input.AgentTurn
 		}
-		if older := turn("older-client-1"); older.Film || older.Post != nil {
+		if older := turn("older-client-1"); older.Film || older.Post != nil || older.Card {
 			t.Fatalf("an older mini-program was given %+v", older)
 		}
 		if film := turn("film-client-1", capabilityAgentFilm); !film.Film || film.Post != nil {
 			t.Fatalf("one that follows dramas only was given %+v", film)
 		}
 		newer := turn("newer-client-1", capabilityAgentFilm, capabilityAgentPost)
+		if card := turn("card-client-1", capabilityAgentFilm, capabilityAgentPost, capabilityAgentCard); !card.Card || newer.Card {
+			t.Fatal("which way is best is told to one whose card opens on it")
+		}
 		switch {
 		case !newer.Film:
 			t.Fatal("no dramas for the newest")

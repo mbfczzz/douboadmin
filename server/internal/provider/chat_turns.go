@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/store"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // How much of a conversation is sent again with each turn. Every character
@@ -165,12 +166,22 @@ func latestTurns(turns []core.Job) []core.Job {
 
 var promptKey = regexp.MustCompile(`"prompt"\s*:`)
 
-// truncatedNote ends a reply cut at its length limit. A plan cut off cannot
-// be continued into a card (the card reads one reply), so it asks for a
+// truncatedNote is said after a reply cut at its length limit. A plan cut off
+// cannot be continued into a card (the card reads one reply), so it asks for a
 // shorter whole plan instead of "继续".
 func truncatedNote(text string) string {
 	if openPlan.MatchString(text) {
-		return "\n\n（方案太长，没能完整写完。可以说“精简一下方案”，我会重新写一版更短的完整方案）"
+		return "（方案太长，没能完整写完。可以说“精简一下方案”，我会重新写一版更短的完整方案）"
 	}
-	return "\n\n（回复达到长度上限，后面的内容被截断了，可以说“继续”接着写）"
+	return "（回复达到长度上限，后面的内容被截断了，可以说“继续”接着写）"
+}
+
+// cutShort ends a reply that stopped early with why. Words being written for
+// the user to copy (a plain code block) are closed first, for the note not to
+// be copied with them; a plan stays open, which its client says.
+func cutShort(text, note string) string {
+	if open := strings.LastIndex(text, "```"); strings.Count(text, "```")%2 == 1 && !strings.HasPrefix(text[open:], "```plan") && !strings.HasPrefix(text[open:], "```json") {
+		text += "\n```"
+	}
+	return text + "\n\n" + note
 }

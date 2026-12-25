@@ -18,8 +18,9 @@ type AgentMemory struct {
 	Settings                   MemorySpec
 	Files                      map[string]string // project label -> stable file ID, never a signed URL
 	Looks                      map[string]string // project label -> what a person's photo was seen to show
-	Pictures                   []string          // those this message carries, in order
+	Pictures, Videos, Sounds   []string          // those this message carries, in order
 	revised, replaces          bool              // see Answered
+	fresh, back                bool              // the drama was just put by, or taken up again: see hold
 	recasts                    []RecastModel     // see OnRecasts
 	Analysis, Direction, Brief string
 	Pending                    bool // a turn since the last draft gave none
@@ -137,58 +138,13 @@ func (m AgentMemory) Active() MemoryWork {
 	return m.Confirmed
 }
 
-func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
-	q := strings.TrimSpace(in.Prompt)
-	if m.NewBrief(in, names) {
-		return AgentMemory{}
-	}
-	for name, id := range m.Files {
-		if names[id] != name {
-			return AgentMemory{FilmState: m.FilmState}
-		}
-	}
-	if containsAny(q, "按已确认", "上次生成的", "已生成的", "上次确认") && m.Confirmed.JobID != "" {
-		m.Draft = MemoryWork{}
-		m.Files = map[string]string{}
-		m.bindText(m.Confirmed.Prompt, names)
-		m.Rules = append([]string(nil), m.ConfirmedRules...)
-		m.Subtitle = m.ConfirmedSubtitle
-		m.MaterialUse = m.ConfirmedUse
-		m.Settings = MemorySpec{m.Confirmed.Duration, m.Confirmed.Ratio, m.Confirmed.Resolution}
-		m.Direction = ""
-	}
-	for _, id := range in.Assets {
-		m.allow(names[id])
-	}
-	if s := in.filmStep(); s != nil && s.Frame != "" {
-		m.WithoutImage = withoutPictures(q) // said of an earlier part, it does not cut this one off
-	}
-	return m
-}
-
-func (m *AgentMemory) bindText(text string, names map[string]string) {
-	if m.Files == nil {
-		m.Files = map[string]string{}
-	}
-	for _, ref := range mention.FindAllStringSubmatch(canonicalFiles(text), -1) {
-		if ref[1] == "" && strings.TrimSpace(ref[4]) != "" {
-			continue
-		}
-		label := ref[2] + strconv.Itoa(materialNumber(ref[3], ref[5]))
-		for id, name := range names {
-			if name == label {
-				m.Files[name] = id
-				break
-			}
-		}
-	}
-}
-
 // Observe follows one job of the project, oldest first.
 func (m *AgentMemory) Observe(j Job, names map[string]string) {
+	*m = m.followed(j, names)
 	film, draft := m.FilmState, m.Draft
 	m.observe(j, names)
 	m.observeFilm(film, draft, j)
+	m.fresh, m.back = false, false
 }
 
 func (m *AgentMemory) observe(j Job, names map[string]string) {
@@ -225,10 +181,12 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		m.Pending = true
 		return
 	}
-	*m = m.ForTurn(in, names)
-	if m.NewBrief(in, names) {
-		m.Since = j.CreatedAt
+	since, last := j.CreatedAt, m.Active()
+	if !m.NewBrief(in, names) {
+		since = m.Since
 	}
+	*m = m.forTurn(in, names)
+	m.Since = since
 	plan, follows := planWork(j), m.Answered(j.Result).follows(q)
 	// A request for a copyable prompt can be followed by "按这个生成"
 	// long after the original text has left the ordinary context window.
@@ -242,8 +200,11 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		plan = MemoryWork{JobID: j.ID, Kind: kind, Title: "提示词草稿", Prompt: shortMemory(j.Result, MaxPlanPromptChars)}
 	}
 	part := plan.Part > 1 || plan.Part > 0 && m.Film != nil // a drama goes on, however its next part is asked for
-	if plan.JobID != "" && m.Active().JobID != "" && !follows && !part && len(in.Assets) == 0 {
-		*m = AgentMemory{Since: j.CreatedAt}
+	if !part && len(in.Assets) == 0 && m.anotherWork(q, plan) {
+		if !saidBefore.MatchString(q) {
+			since = j.CreatedAt
+		}
+		*m = AgentMemory{Since: since}
 	}
 	if m.Pending = plan.JobID == ""; m.Files == nil {
 		m.Files = map[string]string{}
@@ -258,7 +219,8 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		m.Settings = MemorySpec{}
 	}
 	m.updateRules(q)
-	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows || materialDetail(q) != "") {
+	revises := last.JobID != "" && m.Active().JobID == last.JobID // 台词短一点 is no brief
+	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows && !revises || materialDetail(q) != "") {
 		m.Brief = shortMemory(q, 480)
 	}
 	if plan.JobID != "" {

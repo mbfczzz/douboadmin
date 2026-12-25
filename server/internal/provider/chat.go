@@ -72,7 +72,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 		if film != nil { // longer than any one video: it is split, not cut to the nearest length
 			lengths, _, _ = strings.Cut(lengths, "用户要的时长不在其中时")
 		}
-		system += lengths + referenceLengths(models)
+		system += lengths + referenceLengths(models) + editedWhole(j, models, files.seconds)
 		keep = 4000 // the last plan must reach the model whole
 	}
 	if session != nil {
@@ -179,10 +179,10 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		}
 	}
 	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, files.seconds, files.audio)
-	plain := j.Input.AgentTurn != nil && j.Input.AgentTurn.Plain // an older mini-program shows lines as text
+	plain, card := turnShows(j)
 	if adapt != "" {
 		system += adapt
-	} else if session.Skills != nil && plain {
+	} else if session.Skills != nil && (plain || card) {
 		system += core.AgentPlainText(pinned)
 	} else if session.Skills != nil {
 		system += core.AgentSkillsText(pinned)
@@ -212,6 +212,9 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if recast {
 		system += core.RecastNote(turnRecasts(j), j.Input.AgentTurn.RecastOwn)
 	}
+	if card {
+		system += core.AgentTakeText
+	}
 	if core.AgentTextOnly(question) && !postOnly(j) { // 先给视频加个标题 is 后期
 		if memory.EditAdvice(j.Input.Prompt, editors, editable, videos) {
 			if memory.PreferReference(j.Input.Prompt) {
@@ -229,7 +232,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system = strings.Replace(system, core.AgentToolPages, "", 1) + t.Post.Guide()
 	}
 	if session.Skills != nil && !plain {
-		system += core.AgentNextText
+		system += core.AgentNext(card)
 	}
 	if core.AgentEditing(question) {
 		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))

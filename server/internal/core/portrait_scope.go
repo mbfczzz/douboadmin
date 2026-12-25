@@ -18,11 +18,16 @@ var (
 	reverseLeadSwap = regexp.MustCompile(`(?:用|拿)@图片[0-9]+(?:中的人物)?(?:替换|换掉)(?:@视频[0-9]+中的)?([男女]主)(?:主体)?$`)
 )
 
+// swapOrStay asks which it is of someone who is to be replaced and to stay.
+func swapOrStay(role string) error {
+	return fmt.Errorf("「%s」要换成照片里的人，又说了保留原样。到底换不换？", role)
+}
+
 // checkPortraitScope is why a request does not have this person replaced, as
 // one of count, 0 for not known yet.
 func checkPortraitScope(directions, role string, count int) error {
 	if keepOriginalPerson(directions, role) {
-		return fmt.Errorf("人物替换与保留原人物的要求冲突，请核对替换对象「%s」", role)
+		return swapOrStay(role)
 	}
 	target := leadRole.Replace(strings.Trim(role, "【】 "))
 	for _, part := range splitOutsideQuotes(MaterialDirections(directions), subjectSeparators) {
@@ -30,7 +35,7 @@ func checkPortraitScope(directions, role string, count int) error {
 		if count == 1 && leadPortrait.MatchString(target) && !negativeSwap.MatchString(clause) && !containsAny(clause, "不要", "不用", "别", "不对") {
 			for _, command := range []*regexp.Regexp{leadSwap, reverseLeadSwap} {
 				if swap := command.FindStringSubmatch(clause); swap != nil && swap[1] != target {
-					return fmt.Errorf("你指定要替换「%s」，方案却只替换了「%s」，请核对角色和人物图", swap[1], role)
+					return fmt.Errorf("你说要换的是「%s」，现在换的却是「%s」。", swap[1], role)
 				}
 			}
 		}
@@ -43,7 +48,7 @@ func checkPortraitScope(directions, role string, count int) error {
 		// Do not guess which person it is from position or gender alone.
 		if count > 1 && (target == want || leadPortrait.MatchString(want)) ||
 			leadPortrait.MatchString(want) && leadPortrait.MatchString(target) && want != target {
-			return fmt.Errorf("你要求只替换「%s」，请核对本次选中的角色和人物图", want)
+			return fmt.Errorf("你说只换「%s」，现在换的人却对不上。", want)
 		}
 	}
 	return nil
@@ -82,7 +87,7 @@ var portraitSettingChange = regexp.MustCompile(`(?i)换[成为]\s*(?:` + aspectC
 // those the plan forgets put back.
 func (m AgentMemory) changedPortraits(question string, plan *facePlan) bool {
 	q := scopeDirections(question)
-	if !settingsRevision(q) || containsAny(portraitSettingChange.ReplaceAllString(q, ""), "换", "人物", "角色", "主角", "男主", "女主", "图片", "照片", "参考图", "素材") {
+	if !settingsRevision(q) && !OnlySets(question) || containsAny(portraitSettingChange.ReplaceAllString(q, ""), "换", "人物", "角色", "主角", "男主", "女主", "图片", "照片", "参考图", "素材") {
 		return false
 	}
 	before, photos := renderedPortraits(m.Active().Prompt), map[string]bool{}

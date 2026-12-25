@@ -46,7 +46,7 @@ func (m AgentMemory) DirectionFor(pinned []string, question string, history []Jo
 	q := strings.ToLower(question)
 	prev := revisionBrief(q, history)
 	format := outputFormat(q)
-	if m.follows(q) && !m.empty() {
+	if m.revises(q) && !m.empty() {
 		if m.Brief != "" {
 			prev = strings.ToLower(m.Brief)
 		}

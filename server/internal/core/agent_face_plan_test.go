@@ -22,13 +22,13 @@ func TestPrepareAgentVideoPlanBindsFaces(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, tc := range []struct{ mode, picture, prompt, scene, shotAsset, question, want string }{
-		{"storyboard", "图片2", "录像参考@视频1", "女主大笑", "", "脸没换", "仍把原片列为生成素材"},
-		{"storyboard", "图片2", "女主在餐桌旁", "镜头按视频1", "", "脸没换", "仍把原片列为生成素材"},
-		{"storyboard", "图片2", "女主在餐桌旁", "抬头笑", "视频1", "脸没换", "仍把原片列为生成素材"},
-		{"storyboard", "图片3", "女主在餐桌旁", "抬头笑", "", "脸没换", "缺少明确的人脸参考"},
-		{"motion", "图片2", "动作参考@视频1", "抬头笑", "", "脸没换", "仍带着原片"},
-		{"motion", "图片2", "女主在餐桌旁", "抬头笑", "视频2", "保留动作参考", "请指定"},
-		{"storyboard", "图片2", "女主在餐桌旁", "抬头笑", "", "参考原片复刻，把女主换成图片2", "请让我按你指定的原视频重写"},
+		{"storyboard", "图片2", "录像参考@视频1", "女主大笑", "", "脸没换", "这版还带着原片"},
+		{"storyboard", "图片2", "女主在餐桌旁", "镜头按视频1", "", "脸没换", "这版还带着原片"},
+		{"storyboard", "图片2", "女主在餐桌旁", "抬头笑", "视频1", "脸没换", "这版还带着原片"},
+		{"storyboard", "图片3", "女主在餐桌旁", "抬头笑", "", "脸没换", "正脸照"},
+		{"motion", "图片2", "动作参考@视频1", "抬头笑", "", "脸没换", "这版还带着原片"},
+		{"motion", "图片2", "女主在餐桌旁", "抬头笑", "视频2", "保留动作参考", "哪一段视频"},
+		{"storyboard", "图片2", "女主在餐桌旁", "抬头笑", "", "参考原片复刻，把女主换成图片2", "没有改你指定的原视频"},
 	} {
 		got := PrepareAgentVideoPlan(makeReply(tc.mode, tc.picture, tc.prompt, tc.scene, tc.shotAsset), tc.question, have)
 		if strings.Contains(got, "```plan") || !strings.Contains(got, tc.want) {
@@ -52,13 +52,13 @@ func TestPrepareAgentVideoPlanPreservesOrdinaryPlansAndAnswers(t *testing.T) {
 	if got := PrepareAgentVideoPlan(answer, question, nil); got != answer {
 		t.Fatal(got)
 	}
-	if got := PrepareAgentVideoPlan(ordinary, question, nil); strings.Contains(got, "```") || !strings.Contains(got, "还没明确绑定") {
+	if got := PrepareAgentVideoPlan(ordinary, question, nil); strings.Contains(got, "```") || !strings.Contains(got, "还差一步") {
 		t.Fatal(got)
 	}
-	if got := PrepareAgentVideoPlan(ordinary, "帮我换脸", nil); strings.Contains(got, "```") || !strings.Contains(got, "还没明确绑定") {
+	if got := PrepareAgentVideoPlan(ordinary, "帮我换脸", nil); strings.Contains(got, "```") || !strings.Contains(got, "还差一步") {
 		t.Fatal(got)
 	}
-	if got := PrepareAgentVideoPlan(ordinary, "复刻这个视频，把里面的人换成我", map[string]bool{"视频1": true}); strings.Contains(got, "```") || !strings.Contains(got, "还没明确绑定") {
+	if got := PrepareAgentVideoPlan(ordinary, "复刻这个视频，把里面的人换成我", map[string]bool{"视频1": true}); strings.Contains(got, "```") || !strings.Contains(got, "还差一步") {
 		t.Fatal(got)
 	}
 	image := "```json\n{\"kind\":\"image\",\"prompt\":\"重做海报\"}\n```"

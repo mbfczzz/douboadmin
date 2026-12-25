@@ -28,6 +28,37 @@
   line-height: 20px;
   color: var(--ui-brand);
 }
+/* What the user takes away (a prompt, a title): its name, the words, 复制. */
+.line.take {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  background: var(--ui-surface);
+}
+.take .line-text {
+  flex: 1;
+  min-width: 0;
+}
+.take.tall .shot-label, .take.tall .line-text {
+  flex: 0 0 100%;
+}
+.take-copy {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-pill);
+  font-size: 13px;
+  line-height: 30px;
+  background: #ffffff14;
+}
 .reply-failed {
   display: flex;
   flex-wrap: wrap;
@@ -84,7 +115,7 @@
   height: 36px;
 }
 /* A reply being written: a blinking caret after the last words. */
-.reply.is-streaming .line:last-child::after {
+.reply.is-streaming .line:last-child .line-text::after {
   content: "";
   display: inline-block;
   width: 2px;
@@ -124,5 +155,5 @@
   position: relative;
 }
 @media (prefers-reduced-motion: reduce) {
-  .reply.is-streaming .line:last-child::after { animation: none; }
+  .reply.is-streaming .line:last-child .line-text::after { animation: none; }
 }

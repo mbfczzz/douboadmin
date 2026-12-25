@@ -1,0 +1,116 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"doubo/server/internal/store"
+	"strings"
+)
+
+// planCheck is what the plan of a reply is checked against: the project as
+// the turn found it, and what the turn asks.
+type planCheck struct {
+	store    store.Store
+	j        core.Job
+	files    projectFiles
+	have     map[string]bool // the materials, by name
+	attached []string        // the videos of this message
+	memory   core.AgentMemory
+	question string
+	seen     map[string]pictureNote // what the pictures were seen to be
+	narrowed bool                   // the review found less than the whole person to be replaced
+}
+
+func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
+	j = filmAnswer(ctx, s, j, reply)
+	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
+	planned := planBlock.MatchString(reply)
+	session, err := loadSession(ctx, s, j)
+	if err != nil {
+		if planned {
+			return unavailable
+		}
+		return reply
+	}
+	c := &planCheck{store: s, j: j, files: projectMaterials(ctx, s, j, session.AgentSession), have: map[string]bool{}}
+	if !c.files.complete(session.AgentSession, j.Input) && planned {
+		return unavailable
+	}
+	names := c.files.names
+	for _, name := range names {
+		c.have[name] = true
+	}
+	c.attached = core.TurnFiles(j.Input, names, materialWords["video"])
+	if editors, _ := turnEdit(j); len(editors) > 0 || strings.Contains(reply, "```") {
+		c.memory = projectMemory(ctx, s, j, names).Planned(reply, j.Input)
+	}
+	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
+	c.question, _ = turnQuestion(j, c.memory, pinned, videosIn(c.have), c.attached...)
+	if strings.Contains(reply, "```") {
+		c.seen = seenPictures(ctx, s, j.UserID, names)
+		c.memory.Looks, c.memory.Pictures, c.memory.Videos = personLooks(c.seen), core.TurnFiles(j.Input, names, materialWords["image"]), c.attached
+		c.memory.Sounds = core.TurnFiles(j.Input, names, materialWords["audio"])
+	}
+	checked, drafted := c.run(ctx, reply, ask)
+	if planned && !planBlock.MatchString(checked) && !core.AgentTextOnly(c.question) {
+		return c.wayOn(ctx, reply, checked)
+	}
+	if filmStep(c.j) == nil { // whose pictures are kept for its cast
+		checked = c.memory.SayUnused(checked, c.question)
+	}
+	return c.advise(ctx, checked, drafted)
+}
+
+// run is the reply with its plan bound to the materials it is about, or in its
+// place what keeps it from being a card. drafted: there was a plan to check.
+func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (checked string, drafted bool) {
+	memory, in := c.memory, c.j.Input
+	reply = core.MarkMaterials(reply, c.have)
+	in.Prompt = core.MaterialQuestion(in, c.files.names)
+	current := memory.TurnPicture(c.j.Input, c.files.names)
+	if current != "" && !core.AgentTextOnly(c.question) {
+		reply = core.RepairSharedPicture(reply, current, false)
+		// If roles differ, never silently substitute the new picture for a
+		// different subject, or expose an unrequested old picture to generation.
+		for _, name := range core.AgentReferencedNames("", reply) {
+			if strings.HasPrefix(name, "图片") && name != current {
+				return "你这次只发了" + current + "，方案里却还用到了" + name + "。只用这一张，还是两张都用？", false
+			}
+		}
+	}
+	if !strings.Contains(reply, "```") || core.AgentTextOnly(c.question) {
+		return memory.PrepareVideoPlan(reply, c.question, c.have, c.attached...), false
+	}
+	draft := ""
+	if filmStep(c.j) != nil {
+		draft = memory.BindFilm(reply, c.j.Input, c.have)
+	} else {
+		draft = memory.RestorePlan(memory.TakePhoto(reply, c.j.Input.Prompt), c.j.Input, c.question)
+	}
+	bound := func(question string) string {
+		return memory.CheckPlanSources(memory.PrepareVideoPlan(draft, question, c.have, c.attached...), in, c.have, current, c.files.pictureKeys...)
+	}
+	said := in.Prompt + "\n" + memory.Told() // now or earlier, of what a picture is for
+	if reply = bound(c.question); !planBlock.MatchString(reply) {
+		return reply, true
+	}
+	if issue := pictureMisuse(reply, said, c.seen); issue != "" {
+		return issue, true
+	}
+	if ask == nil || draft == "" {
+		return reply, draft != ""
+	}
+	change, scope, issue := reviewAgentPlan(ctx, c.store, c.j, memory, reply, c.files, c.seen, ask)
+	if issue != "" {
+		return issue, true
+	}
+	if scope != "" { // rebuild BOTH modes through the original binding logic
+		change = bound(c.question + "，" + scope)
+	}
+	if planBlock.MatchString(change) && memory.CheckPlanSources(change, in, c.have, current, c.files.pictureKeys...) == change &&
+		pictureMisuse(change, said, c.seen) == "" {
+		c.narrowed = scope != ""
+		return change, true
+	}
+	return reply, true
+}

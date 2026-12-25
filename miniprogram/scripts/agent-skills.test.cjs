@@ -185,15 +185,6 @@ test("rapid selections replace one another, tapping again clears and failed chan
   assert.equal(errors.length, 1);
 });
 
-// A reply's 「已使用」 line becomes tags; being written, it is held back.
-test("a reply's used skills show as tags", () => {
-  const { takeUsed } = harness().service("../utils/chat");
-  assert.deepEqual(json(takeUsed("已使用：提示词优化、发布文案\n好的，这是方案")), { used: ["提示词优化", "发布文案"], text: "好的，这是方案" });
-  assert.deepEqual(json(takeUsed("好的")), { used: [], text: "好的" });
-  assert.deepEqual(json(takeUsed("已使用：提示词", true)), { used: [], text: "" });
-  assert.deepEqual(json(takeUsed("已", true)), { used: [], text: "" });
-});
-
 // 一键复刻 pinned: a pasted Douyin link is imported (no watermark) and joins
 // the project and the message; the user's own words are what is sent.
 test("the 一键复刻 skill reads a pasted Douyin link into the project", async () => {

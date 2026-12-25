@@ -2,7 +2,7 @@ import { error, hasSession } from "../../utils/api";
 import { keepImages, readView, writeView } from "../../utils/view-cache";
 import { chatMessages } from "../../utils/chat";
 import { replying } from "./stream";
-import { patch } from "./patch";
+import { patch, toEnd } from "./patch";
 import { jobPage } from "../../services/job-pages";
 import { sessionToken } from "../../services/session";
 import type { ChatMessage, Job } from "../../services/types";
@@ -72,7 +72,7 @@ export const historyHandlers = {
       this.failed = false;
       this.priceRun = (this.priceRun || 0) + 1;
       this.priceKey = "";
-      this.setData({ planPrice: {id:"",text:""}, postPrice: {id:"",text:""}, planModels: [], planModel: "", planModes: {}, modeText: {}, historyError: "", review: null, loadingOlder: false });
+      this.setData({ planPrice: {id:"",text:""}, postPrice: {id:"",text:""}, planModels: [], planModel: "", planModes: {}, historyError: "", review: null, loadingOlder: false });
       this.stopStream();
       this.partials = {};
       this.history = [];
@@ -105,18 +105,18 @@ export const historyHandlers = {
       const messages = chatMessages(jobs, this.partials);
       // Scroll down only when a message arrives, not when a waiting reply's
       // seconds tick (that would pull a reader back while scrolling up).
-      // Unless scrolled up, the end stays in view: a finished video's card grows
-      // its buttons, a 后期 plan has its own, a reply may come where the view already is.
+      // Unless scrolled up, the end stays in view: a finished video's card grows its
+      // buttons, a plan without shots has its own, a reply may come where the view already is.
       const last = messages[messages.length - 1], old = this.data.messages[this.data.messages.length - 1];
       const arrived = last?.id !== old?.id || !!last?.pending !== !!old?.pending;
-      const target = last ? "m" + last.id : "", end = this.data.bottom === "end-a" ? "end-b" : "end-a";
+      const target = last ? "m" + last.id : "";
       const grown = !!last?.gen && !!old?.gen && last.gen.status !== old.gen.status;
-      const down = this.follow && (arrived ? !!last?.post || target === this.data.bottom : grown);
+      const down = this.follow && (arrived ? !!last?.post || last?.plan?.shots.length === 0 || target === this.data.bottom : grown);
       // Checked on every look, not only when the messages changed: a stale
       // 停止 never outlives the reply it was for.
       const { messages: changed } = patch(this, {
         messages, replying: replying(messages), hasOlder: jobs.length < result.total, historyError: "", ready: true,
-        ...(down ? { bottom: end } : arrived ? { bottom: target } : {}),
+        ...(down ? toEnd(this) : arrived ? { bottom: target } : {}),
       });
       if (changed || ((refresh || !this.priceKey) && messages.some((m) => m.latest))) void this.priceLatest?.(refresh);
       if (changed || !this.data.postPrice?.id) void this.pricePost?.(); // also one shown from the cache, unchanged

@@ -27,7 +27,7 @@ const (
 // long drama stands, the finished videos, the picture a cover is drawn over.
 // sees: the chat model is shown pictures.
 func projectTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core.Job {
-	j = coverAgain(ctx, s, j)
+	j = coverAgain(ctx, s, knownVideo(ctx, s, j))
 	return coverTurn(ctx, s, stillTurn(ctx, s, reelTurn(ctx, s, filmTurn(ctx, s, j, sees))), sees)
 }
 

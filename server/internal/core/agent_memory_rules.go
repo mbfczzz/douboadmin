@@ -66,11 +66,16 @@ func (m AgentMemory) Note(in JobInput, history []Job) string {
 	if s := in.filmStep(); s != nil {
 		return m.filmNote(s, in, history)
 	}
-	return m.workNote(in, history)
+	if note := m.workNote(in, history); !m.Aside() || !in.filmTurn() {
+		return note
+	} else {
+		return strings.TrimSpace(note + "\n" + m.heldNote())
+	}
 }
 
 func (m AgentMemory) workNote(in JobInput, history []Job) string {
-	if m.empty() || !m.follows(in.Prompt) {
+	beside := in.AgentTurn != nil && in.AgentTurn.Reel != nil // on videos already made: no draft goes on
+	if m.empty() || !m.revises(in.Prompt) || beside && !m.follows(in.Prompt) {
 		return ""
 	}
 	if !sideRequest(in.Prompt) {

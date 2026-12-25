@@ -51,17 +51,13 @@ func TestMemorySettingsAndChangedInstructions(t *testing.T) {
 	}
 }
 
-func TestMemoryTimelineAndRemovalAreSpecific(t *testing.T) {
+func TestMemoryRemovalIsSpecific(t *testing.T) {
 	m := draftMemory()
 	got := revisedMemoryPlan(m, "去掉字幕", `{"kind":"video","prompt":"镜头1：推门"}`)
 	for _, want := range []string{"@图片12", "@音频3", "@视频2", "【画面文字限制】"} {
 		if !strings.Contains(got, want) {
 			t.Fatal(got)
 		}
-	}
-	wrong := revisedMemoryPlan(m, "时长改为8秒", `{"kind":"video","prompt":"推门","shots":[{"time":"0-5秒"},{"time":"5-15秒"}]}`)
-	if strings.Contains(wrong, "```plan") || !strings.Contains(wrong, "8秒") {
-		t.Fatal(wrong)
 	}
 }
 

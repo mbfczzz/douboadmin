@@ -43,7 +43,7 @@ test("every screen that shows @图片 / @视频 draws them as chips", () => {
   for (const f of ["pages/task-detail/index.wxml", "pages/shared-work/index.wxml", "pages/template-detail/index.wxml"])
     assert.match(read(f), /^<wxs module="(refs|chips)" src="..\/..\/utils\/mentions.wxs" \/>/, f);
   const agent = read("pages/agent/index.wxml");
-  for (const text of ["line.text", "shot.scene", "modeText[item.id]||item.plan.prompt"]) assert.ok(agent.includes(`refs.marks(${text},thumbs)`), text);
+  for (const text of ["line.text", "shot.scene", "item.plan.prompt"]) assert.ok(agent.includes(`refs.marks(${text},thumbs)`), text);
   assert.match(read("pages/tryon/index.wxml"), /<prompt-editor class="ai-prompt" value="\{\{aiSheet.prompt\}\}" assets="\{\{aiSheet.refs\}\}"/);
 });
 
@@ -105,7 +105,7 @@ test("Agent reply lines bind the chip template and module in the page itself, wi
   const { wxmlToJs } = require("miniprogram-compiler");
   const wxml = fs.readFileSync("pages/agent/index.wxml", "utf8");
   assert.doesNotMatch(wxml, /parts\/messages\.wxml/);
-  for (const text of ["line.text", "shot.scene", "modeText[item.id]||item.plan.prompt"])
+  for (const text of ["line.text", "shot.scene", "item.plan.prompt"])
     assert.ok(wxml.includes(`<text wx:if="{{!refs.marks}}" selectable>{{${text}}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(${text},thumbs)}}" />`), text);
   const code = wxmlToJs(process.cwd(), {
     wxmlList: ["pages/agent/index.wxml", "pages/agent/parts/projects.wxml", "pages/agent/parts/models.wxml", "utils/prompt-text.wxml"],

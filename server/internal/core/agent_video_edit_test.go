@@ -28,7 +28,7 @@ func TestAgentRemakeUsesAReferencePrompt(t *testing.T) {
 		{"复刻@视频2，把杯子换掉", strings.Replace(plan, "餐桌上的杯子", "@视频1里的杯子", 1)},
 	} {
 		got := PrepareAgentVideoPlan(tc.prompt, tc.question, have)
-		if strings.Contains(got, "```plan") || !strings.Contains(got, "请指定要参考") {
+		if strings.Contains(got, "```plan") || !strings.Contains(got, "要参考的是哪一段视频") {
 			t.Fatal(got)
 		}
 	}

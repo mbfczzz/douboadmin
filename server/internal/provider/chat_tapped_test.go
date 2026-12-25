@@ -94,9 +94,9 @@ func TestAWorkAttachedIsOneVideoByEitherName(t *testing.T) {
 		}
 	}
 	// What was said of a picture made here still holds; a swap in a video is a work of its own.
-	names, m := map[string]string{"p": "图片9", video: name}, core.AgentMemory{}
+	names, m := map[string]string{"p": "图片9", video: name}, core.AgentMemory{Draft: core.MemoryWork{JobID: "last", Kind: "image", Prompt: "女主站在海边。"}}
 	for id, fresh := range map[string]bool{"p": false, video: true} {
-		in := core.JobInput{Prompt: "把刚才的女主换成微笑", Assets: []string{id}, AgentTurn: &core.AgentTurn{Made: "有"}}
+		in := core.JobInput{Prompt: "把女主换成微笑", Assets: []string{id}, AgentTurn: &core.AgentTurn{Made: "有"}}
 		if m.NewBrief(in, names) != fresh {
 			t.Error(names[id], fresh)
 		}

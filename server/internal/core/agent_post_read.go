@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -52,25 +53,29 @@ func lastPostPlan(reply string) (at []int, fields map[string]any) {
 	return nil, nil
 }
 
-// OnePlan drops a 后期 plan written before a generation plan. A reply shows
-// one plan, its last: the one before it would be neither shown nor checked.
+// brokenPost is a 后期 plan that cannot be read.
+var brokenPost = regexp.MustCompile(`"kind"\s*:\s*"(?:post|后期)"`)
+
+// OnePlan leaves a reply its last plan. A 后期 plan before it, or one that
+// cannot be read, would be shown as code.
 func OnePlan(reply string) string {
 	blocks, last := planFence.FindAllStringSubmatchIndex(reply, -1), -1
-	kinds := make([]string, len(blocks))
+	post := make([]bool, len(blocks))
 	for i, b := range blocks {
+		body := reply[b[4]:b[5]]
 		var v map[string]any
-		if json.Unmarshal([]byte(reply[b[4]:b[5]]), &v) != nil {
+		if json.Unmarshal([]byte(body), &v) != nil {
+			post[i] = brokenPost.MatchString(body)
 			continue
 		}
-		if _, generation := v["prompt"]; PostPlan(v["kind"]) {
-			kinds[i] = "post"
-		} else if generation {
+		_, generation := v["prompt"]
+		if post[i] = PostPlan(v["kind"]); post[i] || generation {
 			last = i
 		}
 	}
-	for i := last - 1; i >= 0; i-- {
-		if kinds[i] == "post" {
-			reply = strings.TrimRight(reply[:blocks[i][0]], " \t\n") + "\n\n" + strings.TrimLeft(reply[blocks[i][1]:], " \t\n")
+	for i := len(blocks) - 1; i >= 0 && last >= 0; i-- {
+		if i != last && post[i] {
+			reply = strings.TrimSpace(strings.TrimRight(reply[:blocks[i][0]], " \t\n") + "\n\n" + strings.TrimLeft(reply[blocks[i][1]:], " \t\n"))
 		}
 	}
 	return reply

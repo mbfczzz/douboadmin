@@ -2,6 +2,7 @@ package core
 
 import (
 	"cmp"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -86,7 +87,7 @@ func toldWith(found []string, note string) bool {
 // one would only find in the video. Not of those the user says not to use.
 func (m AgentMemory) unused(prompt, question string) string {
 	named, asked := materialsIn(prompt), clauses(m.labelled(question))
-	left := slices.DeleteFunc(slices.Clone(m.Pictures), func(name string) bool {
+	left := slices.DeleteFunc(slices.Concat(m.Pictures, m.Sounds), func(name string) bool {
 		return slices.Contains(named, name) || slices.ContainsFunc(asked, func(line string) bool {
 			return refuses(line) && slices.Contains(materialsIn(line), name)
 		})
@@ -95,4 +96,22 @@ func (m AgentMemory) unused(prompt, question string) string {
 		return ""
 	}
 	return "你这次附带的" + strings.Join(left, "、") + "没有写进方案，生成时不会用到。要用的话，请告诉我用在哪里。"
+}
+
+// SayUnused has a reply with any plan tell of them, above its card.
+func (m AgentMemory) SayUnused(reply, question string) string {
+	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
+	if len(blocks) == 0 {
+		return reply
+	}
+	b := blocks[len(blocks)-1]
+	var plan facePlan
+	if json.Unmarshal([]byte(reply[b[4]:b[5]]), &plan) != nil || plan.Prompt == "" {
+		return reply
+	}
+	note := m.unused(plan.Prompt+"\n"+shotText(plan), unmarked(question)) // an older client sends what a shot shows
+	if note == "" || strings.Contains(reply, note) {
+		return reply
+	}
+	return strings.TrimSpace(strings.TrimSpace(reply[:b[0]])+"\n\n"+note) + "\n\n" + reply[b[0]:]
 }

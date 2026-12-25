@@ -111,7 +111,7 @@ func TestNewPictureGoesOnWithTheSwap(t *testing.T) {
 			t.Errorf("%s:\n%s", wish, got)
 		}
 	}
-	if got := markedPlan(t.Context(), s, ask("换成这个人", "actor"), reply("图片1", "")); strings.Contains(got, "```plan") {
+	if got := markedPlan(t.Context(), s, ask("换成这个人", "actor"), reply("图片1", "")); !strings.Contains(got, "主体替换为@图片2") || strings.Contains(got, "@图片1") {
 		t.Error("the last photo again:\n" + got)
 	}
 	for _, other := range []string{"用这张图做一条视频", "给这个产品写文案", "设计一张海报", "把这张图变成动漫风格", "分析一下这张图", "重新开始，用这张"} {

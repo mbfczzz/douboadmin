@@ -51,10 +51,10 @@ const ratioOf = (v: unknown) => {
 // Quick revisions under a plan, from what it is: a picture gets picture
 // changes (no 秒 or 开场), a video its length and opening; the orientation
 // offered is always the one it is not yet.
-export function planAsks(plan: Plan): string[] {
+export function planAsks(plan: Plan, swaps: PlanView["swaps"] = []): string[] {
   const wide = plan.ratio === "16:9" || plan.ratio === "4:3" || plan.ratio === "21:9";
   if (plan.kind === "image") return ["换一个构图", "换一种画风", wide ? "改成竖版 9:16" : "改成横版 16:9"];
-  if (plan.editVideo) return ["其余保持原片不变", "换一张参考图再试", "改成参考原片重拍"];
+  if (plan.editVideo) return [...(swaps.length ? swaps.slice(0, 2).map((s) => "上传" + s.role + "的新照片") : ["上传新的参考图"]), "背景也换一个", "不要字幕"];
   if (plan.part) return ["这段节奏再快一点", "台词再自然一点", "结尾留个悬念"]; // its length and frame are the drama's
   return [plan.duration > 10 ? "缩短到 10 秒" : "加长到 15 秒", "换一个开场", wide ? "改成竖屏" : "改成横屏"];
 }
@@ -138,16 +138,22 @@ function parsePlan(v: Record<string, unknown>): PlanView | undefined {
   if (kind === "video" && !edits) Object.assign(plan, readFilm(v));
   if (edits.startsWith("视频")) plan.editVideo = edits;
   if (plan.editVideo && typeof v.recast === "string" && /^[a-z_]{3,24}$/.test(v.recast)) plan.recast = v.recast;
+  // The way it is best made, by the server: its card opens on it.
+  if (plan.recast || plan.editVideo && (v.prefer === "edit" || v.prefer === "ref")) plan.prefer = plan.recast ? "recast" : v.prefer as string;
   const faces = (v.faceReplacement as { faces?: unknown } | undefined)?.faces;
+  let swaps: PlanView["swaps"];
   if (kind === "video" && Array.isArray(faces) && faces.length) {
-    if (plan.editVideo) plan.faceSwap = true;
+    if (plan.editVideo) {
+      plan.faceSwap = true;
+      swaps = faces.slice(0, 6).map((f) => ({ role: str(f?.role, 12), image: assetName(f?.image) })).filter((s) => s.role && s.image);
+    }
     if (typeof v.editPrompt === "string" && v.editPrompt.length <= 20000)
       plan.editPrompt = normalizeRefs(v.editPrompt.trim());
   }
   // A part that goes on from another shows the picture it starts from.
   const first = assetName(prompt.match(/[@＠](?:图片|视频)\d+/)?.[0]), shown = shots.find((s) => s.asset)?.asset;
   const join = joinNote(plan);
-  return { ...plan, meta: planMeta(plan), lead: (plan.from ? first || shown : shown || first) || "", asks: planAsks(plan), ...(join ? { join } : {}) };
+  return { ...plan, meta: planMeta(plan), lead: (plan.from ? first || shown : shown || first) || "", asks: planAsks(plan, swaps), ...(join ? { join } : {}), ...(swaps ? { swaps } : {}) };
 }
 
 export function splitReply(text: string): { text: string; plan?: PlanView; post?: PostPlan; broken?: boolean } {
@@ -188,7 +194,7 @@ export const plainReply = (text: string) =>
     .replace(/^[ \t]*(?:\*{3,}|_{3,})[ \t]*$/gm, "")
     .replace(/\*\*(.+?)\*\*/g, "$1")
     .replace(/__(.+?)__/g, "$1")
-    .replace(/^#{1,6}\s*/gm, "")
+    .replace(/^(?:#{1,6}[ \t]+|#{2,6})/gm, "") // not a #话题
     .replace(/^\s*[-*+]\s+/gm, "· ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

@@ -31,6 +31,9 @@ const (
 	// lists 原片复刻 models there and no longer among the edit models, so it is
 	// told to choose 复刻模式 where an older one is told to pick the model.
 	capabilityRecastMode = "recast-mode-v1"
+	// The Agent's plan card opens on the way the plan recommends, and its
+	// buttons send at once (core.AgentTurn.Card): it is not told in words.
+	capabilityAgentCard = "agent-card-v1"
 )
 
 // agentAudioUpdate: what an older mini-program is told of a project with audio.

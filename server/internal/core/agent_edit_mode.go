@@ -38,7 +38,7 @@ func (m AgentMemory) EditTurn(question, text string, editors, videos []string, c
 		return question
 	}
 	w := m.Active()
-	follow := w.EditMode && w.Kind == "video" && (m.follows(text) || m.dropsRecast(text))
+	follow := w.EditMode && w.Kind == "video" && (m.revises(text) || m.dropsRecast(text))
 	if !follow && !swap && !m.replaces {
 		return question
 	}
@@ -101,7 +101,7 @@ func (m AgentMemory) PreferReference(text string) bool {
 	if m.replaces || AgentFaceIntent(q, true) || (containsAny(q, "换人") && !containsAny(q, "换人物", "换人脸")) {
 		return true
 	}
-	if visualChange.MatchString(q) || !m.follows(q) {
+	if visualChange.MatchString(q) || !m.revises(q) {
 		return false
 	}
 	w := m.Active()

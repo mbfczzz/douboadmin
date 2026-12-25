@@ -47,6 +47,6 @@ export function pickedInput(plan: Plan, models: Model[], materials: Row<Asset>[]
 }
 
 export function editNote(plan: Plan, input: Input, recast = false) {
-  if (input.mode !== "video_edit") return plan.faceSwap ? "参考模式会重新生成画面，人脸替换可能不成功" : "";
+  if (input.mode !== "video_edit") return !plan.faceSwap ? "" : plan.prefer === "ref" ? "参考模式会照着原片重新生成，人脸和细节不保证完全一致" : "参考模式会重新生成画面，人脸替换可能不成功";
   return recast ? RECAST_SLOW : "";
 }

@@ -105,7 +105,7 @@ Page({
     mentionOpen: false, // "@" typed: this message's attachments
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
-    planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
+    planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成; edit: it can be made as an edit too
     polishId: "", // the video 一键精修 is on
     postPrice: { id: "", text: "", note: "" }, // the newest 后期 plan's, on 确认处理
     working: "", // the finished video a tap has just sent to be worked over
@@ -113,7 +113,6 @@ Page({
     planModel: "",
     planModes: {} as Record<string, string>,
     recastOn: false, // 复刻模式 is on offer (a 原片复刻 model is published)
-    modeText: {} as Record<string, string>,
     expanded: {} as Record<string, boolean>, // earlier plans opened to their full card
     attached: [] as Labelled[], // go with the message being written only
     editing: "", // the sent turn being edited (its job id), asked again on send

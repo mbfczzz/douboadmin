@@ -30,9 +30,8 @@ export function reviewOf(prompt: string, files: Source[], original: Mapping) {
   const labels = numbered(files);
   const rows = files.map(({id, data}, i) => {
     const kind = data.type.split("/")[0];
-    const label = labels[i], short = label.replace("图片", "图");
-    const from = original[id];
-    const title = from ? "项目 " + from + " → 精调 " + short : "精调 " + short;
+    const label = labels[i], from = original[id];
+    const title = !from || from === label ? label : from + "（提示词里是" + label + "）"; // renumbered by what is sent
     const thumb = data.thumbnailUrl || (kind === "image" ? data.url : "");
     return { id, title, kind, thumb: thumb ? media(thumb) : "", usage: useOf(prompt, label) };
   });

@@ -62,10 +62,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		})
 	}
 	retry := reportedFaceMiss(question)
-	hasVideo := false
-	for material := range have {
-		hasVideo = hasVideo || strings.HasPrefix(material, "视频")
-	}
+	hasVideo := anyVideo(have)
 	directions := scopeDirections(unmarked(question))
 	needsBinding := retry || AgentFaceIntent(directions, hasVideo) || hasVideo && requestsIdentityChange(directions)
 	remake := AgentRemakeEdit(question, hasVideo)
@@ -83,23 +80,35 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var plan facePlan
 		if json.Unmarshal([]byte(body), &plan) != nil {
 			if remake || needsBinding || strings.Contains(body, `"faceReplacement"`) {
-				return "这版编辑方案还没整理完整。请让我按你的素材重新出一版。"
+				return "这版方案没写完整，需要重新出一版。"
 			}
 			return reply
 		}
 		plan.EditNotes = bothToo(wellQuoted(plan.EditNotes))
 		if plan.Kind == "image" || plan.Kind == "图片" {
 			if len(selected) > 0 {
-				return "这版没有按所选主体编辑原视频，请让我重写视频方案。"
+				return "这版出成了图片，没有改你选的视频，需要重新出一版。"
 			}
 			return reply
 		}
+		if m.plannedScene(plan, unmarked(question)) {
+			hasVideo, needsBinding, remake = false, false, false
+		}
+		if len(plan.FaceReplacement) == 0 && !retry && (needsBinding || hasVideo) {
+			if cast := m.forgotten(&plan, unmarked(question), needsBinding, have); len(cast) > 0 {
+				ref := faceReplacement{"motion", cast}
+				if m.storyboardOnly(question) {
+					ref.VideoMode = "storyboard"
+				}
+				plan.FaceReplacement = Data(ref)
+			}
+		}
 		face := len(plan.FaceReplacement) > 0
 		if !face && hasVideo && containsFaceDirective(plan.Prompt) {
-			return "当前支持人物主体替换，不能单独编辑面部。请确认要替换的角色和人物图，我会把保留的造型写进方案。"
+			return "换人时会把整个人换成照片里的样子，不能只改脸。要换谁、用哪张照片？想保留发型或衣服也可以告诉我。"
 		}
 		if !face && (needsBinding || hasVideo && checkPortraitLists(currentAssignments(directions), nil) != "") {
-			return "这版还没明确绑定要替换的人脸。请告诉我哪个角色用哪张清晰人脸图，我会重写方案。"
+			return "还差一步：要把视频里的谁换成哪张照片？比如「女主换成@图片1」。照片用清晰的正脸效果最好。"
 		}
 		// Even a plain video plan may have dropped the user's no-subtitle
 		// request. Keep its prefix outside the source and face instructions.
@@ -120,10 +129,13 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var ref faceReplacement
 		if face {
 			if json.Unmarshal(plan.FaceReplacement, &ref) != nil {
-				return "这版方案还缺少明确的人脸参考。请给要替换的角色指定一张清晰正脸图。"
+				return missingPortrait
 			}
 			if ref.VideoMode == "motion" && len(selected) == 0 {
-				ref.Faces = m.wholeCast(plan, ref.Faces, unmarked(question), have)
+				var issue string
+				if ref.Faces, issue = m.castOf(&plan, ref.Faces, unmarked(question), have); issue != "" {
+					return issue
+				}
 			}
 		}
 		told := m.nameCast(&plan, ref, unmarked(question), len(selected) > 0)
@@ -140,12 +152,12 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		reference := remake && AgentReferenceRemake(question)
 		edit := remake || plan.EditVideo != "" || ref.VideoMode == "motion"
 		if edit && m.storyboardOnly(question) {
-			return "你这次选择了只用文字分镜。这版还带了原视频，请让我按你选择的方式重写。"
+			return "你说了只用文字分镜，这版却还带着原视频，需要重写一版。"
 		}
 		binding := ""
 		if face {
 			if edit && ref.VideoMode == "storyboard" {
-				return "这版用了文字重拍方案，请让我按你指定的原视频重写编辑方案。"
+				return "这版写成了从头重拍，没有改你指定的原视频，需要重新出一版。"
 			}
 			plan.Prompt = m.withoutLastSwap(plan.Prompt, unmarked(question), ref.Faces)
 			var issue string
@@ -161,7 +173,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var instructions EditInstructions
 		if edit {
 			if strings.TrimSpace(prompt) == "" {
-				return "这版还缺少要修改的内容，请让我按原片重写编辑方案。"
+				return "这版没写要改什么，需要重新出一版。"
 			}
 			source, issue := editVideoSource(plan, question, have, attached)
 			if issue != "" {
@@ -192,17 +204,17 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				prompt = trimLegacyStoryBinding(prompt, ref.Faces)
 			}
 			if strings.HasPrefix(prompt, legacyStorySubjectLead) || len(renderedPortraits(prompt)) > 0 || containsFaceDirective(prompt) {
-				return "这版文字分镜与当前主体替换要求冲突，请按选中的角色和人物图重新整理。"
+				return "这版的分镜和要换的人对不上，需要重新出一版。"
 			}
 			prompt = binding + "\n" + prompt
 		}
 		if len([]rune(prompt)) > MaxPlanPromptChars {
-			return "方案加入素材绑定后过长，请让我精简分镜后再生成。"
+			return planTooLong
 		}
 		if noSubtitles {
 			prompt = noSubtitlePrefix + "\n" + prompt
 			if len([]rune(prompt)) > MaxPlanPromptChars {
-				return "添加无字幕约束后方案过长，请让我精简内容后重新出方案。"
+				return planTooLong
 			}
 		}
 		var fields map[string]json.RawMessage
@@ -217,7 +229,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				return err.Error()
 			}
 			if compact == "" {
-				return "有素材未能对应到具体用途，请说明各张图片或音频的用途后再生成。"
+				return "有图片或音频没说清用在哪里。告诉我各自的用途，我再出一版。"
 			}
 			fields["editPrompt"] = Data(compact)
 			cardNote = m.unused(compact, unmarked(question))
@@ -230,6 +242,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		}
 		delete(fields, "editMode") // only the server says a plan is in 编辑模式, or made for 复刻模式
 		delete(fields, "recast")
+		delete(fields, "prefer")
 		if reference {
 			delete(fields, "editVideo")
 		} else if edit {

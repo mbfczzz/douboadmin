@@ -3,6 +3,7 @@ import { openReplyStream } from "../../services/chat-stream";
 import { error } from "../../utils/api";
 import { chatMessages, streaming } from "../../utils/chat";
 import type { ChatMessage } from "../../utils/chat";
+import { toEnd } from "./patch";
 import type { Job } from "../../services/types";
 
 // A reply being written is shown as it grows: read as a stream where the
@@ -73,7 +74,7 @@ function render(page: Page, id: string, text: string) {
   const t = page.typer!;
   if (page.follow && Date.now() - t.scrolled > 300) {
     t.scrolled = Date.now();
-    update.bottom = page.data.bottom === "end-a" ? "end-b" : "end-a";
+    Object.assign(update, toEnd(page));
   }
   page.setData(update);
 }

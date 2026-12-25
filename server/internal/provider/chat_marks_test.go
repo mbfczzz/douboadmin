@@ -39,7 +39,7 @@ func TestProjectFacePlanChecksTheMaterialsBeforeSavingTheCard(t *testing.T) {
 		t.Fatal(good)
 	}
 	bad := markedPlan(ctx, s, j, strings.Replace(plan, "坐在餐桌前", "在@视频2的场景", 1))
-	if strings.Contains(bad, "```plan") || !strings.Contains(bad, "请指定要参考") {
+	if strings.Contains(bad, "```plan") || !strings.Contains(bad, "要参考的是哪一段视频") {
 		t.Fatal(bad)
 	}
 	system, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "general", Assets: []string{"p1", "v1", "p2"}})

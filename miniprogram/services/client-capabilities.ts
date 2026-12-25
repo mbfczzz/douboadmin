@@ -14,5 +14,6 @@ export const clientCapabilityHeaders = {
     "agent-film-v1", // 长剧 in parts, each going on from the video before it
     "agent-post-v1", // 后期 plans of videos already made
     "recast-mode-v1", // 复刻模式 as a way of its own: 原片复刻 models are listed there
+    "agent-card-v1", // a plan's card opens on the way it recommends; a tapped next step is sent, 上传… picks the file
   ].join(","),
 };

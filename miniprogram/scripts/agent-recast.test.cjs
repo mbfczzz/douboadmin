@@ -17,7 +17,7 @@ const footage = (id) => [
   { id: "girl", data: { type: "image/jpeg", size: 1000, url: "/girl.jpg" } },
   { id, data: { type: "video/mp4", size: 2000, url: "/" + id + ".mp4", duration: 9.02 } },
 ];
-const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, ratio: "9:16", resolution: "720p", prompt: "编辑@视频1，把女主换成@图片1，其余保持原片", shots: [], editVideo: "视频1", ...more });
+const plan = (more = {}) => ({ kind: "video", title: "换人", duration: 10, ratio: "9:16", resolution: "720p", prompt: "编辑@视频1，把女主换成@图片1，其余保持原片", shots: [], editVideo: "视频1", ...(more.recast ? { prefer: "recast" } : {}), ...more });
 let n = 0;
 
 // Each test its own video: edit options are kept a minute per video.
@@ -58,6 +58,7 @@ test("the plan reads the way it was made for, only from a plan of 编辑模式",
   const { splitReply } = harness().service("../utils/agent-plan");
   const reply = (more) => '好的。\n```plan\n{"kind":"video","title":"换人","prompt":"编辑@视频1，把女主换成@图片1","editVideo":"@视频1","shots":[]' + more + "}\n```";
   assert.equal(splitReply(reply(',"editMode":true,"recast":"motion_transfer"')).plan.recast, "motion_transfer");
+  assert.equal(splitReply(reply(',"editMode":true,"recast":"motion_transfer","prefer":"edit"')).plan.prefer, "recast", "its card opens on it");
   assert.equal(splitReply(reply(',"editMode":true')).plan.recast, undefined);
   assert.equal(splitReply(reply(',"recast":"object_swap"')).plan.recast, undefined, "not a plan of 编辑模式");
   assert.equal(splitReply(reply(',"editMode":true,"recast":"<b>x</b>"')).plan.recast, undefined, "not a word of it");

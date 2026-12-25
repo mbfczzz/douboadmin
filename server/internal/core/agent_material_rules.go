@@ -133,7 +133,7 @@ func (m MaterialUse) excluded(ref string) bool {
 // Check the final card after face/edit binding. Old clients can add
 // references from shot previews even if the main prompt omits them.
 func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string]bool, current string, pictureKeys ...string) string {
-	carry := m.follows(in.Prompt)
+	carry := m.revises(in.Prompt)
 	if !carry {
 		m = AgentMemory{}
 	}
@@ -147,12 +147,12 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 		return reply
 	}
 	if invalidPlanNumber(p.Prompt + "\n" + p.EditVideo + "\n" + shotText(p)) {
-		return "方案含无效素材编号，请确认本项目中要使用的素材。"
+		return "方案里写错了素材编号，需要重新出一版。"
 	}
 	if len(pictureKeys) > 0 && len(p.FaceReplacement) > 0 && p.Kind != "image" && p.Kind != "图片" {
 		var cast faceReplacement
 		if json.Unmarshal(p.FaceReplacement, &cast) != nil {
-			return "请检查人物与参考图的对应关系。"
+			return "这版把人物和照片的对应弄错了，需要重新出一版。"
 		}
 		if err := checkPortraitFiles(cast.Faces, pictureKeys); err != nil {
 			return err.Error()
@@ -163,41 +163,20 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 		}
 	}
 	if ref := speechOnlyReference(p); ref != "" {
-		return ref + " 只出现在台词或文字里，提交时可能会把它作为参考素材一起发送。请确认要使用这份素材，还是只保留文字。"
+		return ref + " 只在台词或文字里提到了。要把它当参考素材用，还是只当文字？"
 	}
 	if issue := checkBindings(in.Prompt, p, current); issue != "" {
 		return issue
 	}
 	for _, ref := range planSources(p) {
 		if !have[ref] {
-			return "项目中没有" + ref + "，请核对素材后重新出方案。"
+			return "项目里没有" + ref + "，需要换成现有的素材重新出一版。"
 		}
 		if m.excluded(ref) {
-			return "你已排除这类素材，但方案还引用了" + ref + "。请让我去掉该引用后重新整理方案。"
+			return "你说过不用这类素材，这版却还用了" + ref + "，需要去掉。"
 		}
 	}
 	return reply
-}
-
-// A preview may carry a different file than the prompt. An explicit
-// user selection takes precedence over a previous plan.
-func (m AgentMemory) stalePreview(p facePlan, in JobInput) bool {
-	if len(in.Assets) != 0 {
-		return false
-	}
-	explicit := AgentReferencedNames(in.Prompt, "")
-	for _, ref := range planSources(p) {
-		if _, ok := m.Files[ref]; ok || slices.Contains(explicit, ref) {
-			continue
-		}
-		if strings.HasPrefix(ref, "图片") && len(m.ofKind("图片")) > 0 && len(pictureRefs(in.Prompt)) == 0 {
-			return true
-		}
-		if strings.HasPrefix(ref, "音频") && len(m.ofKind("音频")) > 0 && !strings.Contains(in.Prompt, "音频") {
-			return true
-		}
-	}
-	return false
 }
 
 // Match fields consumed by the editor, not incidental numbers in a title.

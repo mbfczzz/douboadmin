@@ -28,7 +28,7 @@ func checkSelectedSubjects(selected [][]string, question string, plan facePlan, 
 	for _, face := range ref.Faces {
 		role := strings.Trim(strings.TrimSpace(face.Role), "【】")
 		if _, duplicate := faces[role]; duplicate {
-			return "同一人物绑定了多张人脸图，请让我按已选的对应关系重写。"
+			return "同一个人用了两张照片，需要按你选好的重新出一版。"
 		}
 		faces[role] = strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 	}
@@ -40,7 +40,7 @@ func checkSelectedSubjects(selected [][]string, question string, plan facePlan, 
 	}
 	for _, picture := range pictureRefs(plan.Prompt) {
 		if !allowed[picture] {
-			return "这版引用了未选中的@" + picture + "，请让我只按已选的素材重写。"
+			return "这版用了你没选的@" + picture + "，需要按你选好的重新出一版。"
 		}
 	}
 	parts := strings.FieldsFunc(plan.Prompt, func(r rune) bool { return strings.ContainsRune("。；;！!？?\n", r) })
@@ -55,21 +55,25 @@ func checkSelectedSubjects(selected [][]string, question string, plan facePlan, 
 		// People are checked together, longest role first, after the
 		// selection is verified. A suffix match here confuses 女生 with 眼镜女生.
 		if kind != "人物" && conflictingPicture(scopeDirections(plan.Prompt), name, picture) {
-			return "提示词中「" + name + "」的替换图与选择不一致，请让我按@" + picture + "重写。"
+			return wrongPicture(name, picture)
 		}
 		if kind == "人物" {
 			if faces[name] != picture {
-				return "方案里的人脸对应有误，请让我按「" + name + "」使用@" + picture + "重新出方案。"
+				return wrongPicture(name, picture)
 			}
 			delete(faces, name)
 		} else if !subjectPicture(parts, name, picture) {
-			return "方案没有写清「" + name + "」使用@" + picture + "，请让我按已选的对应关系重写。"
+			return "这版没写清「" + name + "」用@" + picture + "，需要重新出一版。"
 		}
 	}
 	if len(faces) > 0 {
-		return "这版还替换了未选中的人物，请让我只按已选的对应关系重写。"
+		return "这版把你没选的人也换了，需要按你选好的重新出一版。"
 	}
 	return ""
+}
+
+func wrongPicture(name, picture string) string {
+	return "「" + name + "」用错了图，应该是@" + picture + "，需要重新出一版。"
 }
 
 func pictureRefs(text string) []string {

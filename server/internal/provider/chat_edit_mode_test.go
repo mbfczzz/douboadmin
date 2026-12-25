@@ -89,7 +89,11 @@ func TestFaceRetryReminderOutsidePlan(t *testing.T) {
 	}
 	answer := "可以先检查人物与参考图的对应关系。"
 	got := markedPlan(ctx, s, j, answer)
-	if !strings.HasPrefix(got, answer) || strings.Count(got, "编辑模式") != 1 || strings.Contains(got, "```plan") {
+	if !strings.HasPrefix(got, answer) || strings.Count(got, "「编辑模式」重试") != 1 || strings.Contains(got, "```plan") || !strings.HasSuffix(got, "\n\n接下来：用编辑模式重试") {
+		t.Fatal(got)
+	}
+	// The way is on the line the model wrote, which stays the last one.
+	if got := markedPlan(ctx, s, j, answer+"\n\n接下来：换一张正面照｜先看看原片｜算了"); !strings.HasSuffix(got, "再决定是否生成。\n\n接下来：用编辑模式重试｜换一张正面照｜先看看原片") {
 		t.Fatal(got)
 	}
 	if again := markedPlan(ctx, s, j, got); again != got {

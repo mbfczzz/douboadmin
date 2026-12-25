@@ -184,7 +184,6 @@ test("mode-specific card, preview, draft, quote and submission agree", async () 
   for (const mode of ["ref", "edit", "ref"]) {
     await select(page, mode);
     const expected = mode === "ref" ? prompt.replace("编辑", "参考") : editPrompt;
-    assert.equal(page.data.modeText.a, expected);
     page.inspectPlan(event);
     page.use(event);
     await page.generatePlan(event);

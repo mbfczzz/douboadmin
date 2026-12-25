@@ -55,7 +55,7 @@ func (m AgentMemory) checkCast(question string, plan facePlan, ref faceReplaceme
 	return ""
 }
 
-const otherPhoto = "人物参考图和你指定的图片不一致，请确认要使用的图片编号。"
+const otherPhoto = "你说的照片和现在用的不是同一张。用哪一张？"
 
 // Check the actual roles rather than inferring identity from the order of
 // images or the thumbnails in a shot. Dialogue is not a binding instruction.
@@ -96,11 +96,11 @@ func checkMotionBindings(question string, plan facePlan, ref faceReplacement) st
 		role := strings.Trim(strings.TrimSpace(face.Role), "【】")
 		image := strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
 		if role == "" || strings.ContainsAny(role, "＠，。；") || len(pictureRefs(role)) > 0 {
-			return "请用角色称呼指定人物，并单独标明对应图片。"
+			return "没看清要换的是谁。说一下「谁换成哪张图」就行，比如「女主换成@图片1」。"
 		}
 		name := leadRole.Replace(role)
 		if conflictingActor(text, name, image) {
-			return "「" + role + "」在要求、提示词或分镜里对应的图片不一致，请确认这个角色使用哪张图。"
+			return "「" + role + "」对上了两张不同的照片。用哪一张？"
 		}
 		// A name like 眼镜女生 must not also count as 女生.
 		text = strings.ReplaceAll(text, name, "□")

@@ -159,13 +159,13 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		if strings.TrimSpace(written) == "" {
 			return fail(chatNotice("已停止回复"))
 		}
-		text, usage, err = strings.TrimSpace(written)+"\n\n（已停止回复）", llm.Usage{Input: estimateTokens(messages), Output: len([]rune(written))}, nil
+		text, usage, err = cutShort(strings.TrimSpace(written), "（已停止回复）"), llm.Usage{Input: estimateTokens(messages), Output: len([]rune(written))}, nil
 	}
 	if err != nil {
 		return fail(err)
 	}
 	if usage.Truncated { // cut at the reply cap: say so (a cut plan shows as 方案没有完整输出)
-		text += truncatedNote(text)
+		text = cutShort(text, truncatedNote(text))
 	}
 	if usage.Input+usage.Output == 0 { // provider omitted usage: count characters instead
 		usage = llm.Usage{Input: estimateTokens(messages), Output: len([]rune(text))}

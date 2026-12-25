@@ -38,7 +38,7 @@ func filmTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core.Jo
 	if t := j.Input.AgentTurn; t == nil || !t.Film || t.Step != nil {
 		return j
 	}
-	f := openFilm(ctx, s, j)
+	f := openFilm(ctx, s, j, false)
 	if f == nil {
 		return j
 	}
@@ -52,7 +52,7 @@ func filmAnswer(ctx context.Context, s store.Store, j core.Job, reply string) co
 	if t := j.Input.AgentTurn; t == nil || !t.Film || !strings.Contains(reply, "```") {
 		return j
 	}
-	f := openFilm(ctx, s, j)
+	f := openFilm(ctx, s, j, core.PlansPart(reply))
 	if f == nil {
 		return (&filmProject{job: j}).turn(nil, false)
 	}
@@ -109,7 +109,8 @@ func (f *filmProject) turn(step *core.FilmStep, sees bool) core.Job {
 }
 
 // openFilm reads the project; nil when the turn is no part of a drama.
-func openFilm(ctx context.Context, s store.Store, j core.Job) *filmProject {
+// planned: its reply plans one.
+func openFilm(ctx context.Context, s store.Store, j core.Job, planned bool) *filmProject {
 	q := j.Input.Prompt
 	if j.Input.SessionID == "" || j.Input.Purpose != "" && j.Input.Purpose != "agent" || !core.AsksFilm(q) || wantsCover(j) {
 		return nil
@@ -123,12 +124,18 @@ func openFilm(ctx context.Context, s store.Store, j core.Job) *filmProject {
 		return nil
 	}
 	f.memory = projectMemory(ctx, s, j, f.files.names)
-	if f.memory.Draft.Part == 0 && core.SmallTalk(q) {
+	if planned {
+		f.memory = f.memory.Resumed()
+	}
+	if f.memory.Aside() || f.memory.Draft.Part == 0 && core.SmallTalk(q) {
 		return nil
+	}
+	if j.Input.About != "" && core.PostOnly(q) && !core.GoesOn(q, true) {
+		return nil // 剪短 on its card is said of that video, whichever plan waits
 	}
 	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), q)
 	f.chosen = slices.Contains(pinned, core.FilmSkill)
-	if f.memory.Film == nil && !f.chosen && !core.GoesOn(q, true) && !core.WantsFilm(q, 1) || f.edits(pinned) {
+	if f.memory.Film == nil && (!f.chosen && !core.GoesOn(q, true) && !core.WantsFilm(q, 1) || f.edits(pinned)) {
 		return nil
 	}
 	for _, m := range videoModels(ctx, s) {
@@ -167,13 +174,10 @@ func (f *filmProject) finished(q string) bool {
 		core.PostOnly(q) && !core.GoesOn(q, false) && (core.PutsTogether(q) || core.FilmSeconds(q) <= f.longest)
 }
 
-// edits: the user's own video is to be changed or copied, not gone on from.
+// edits: the user's own video is to be changed or copied, not gone on from,
+// in a project with no drama (one is put by for it: core/agent_aside.go).
 func (f *filmProject) edits(pinned []string) bool {
-	in, video := f.job.Input, materialWords["video"]
-	attached := core.TurnFiles(in, f.files.names, video)
-	if f.memory.Film != nil && (core.GoesOn(in.Prompt, false) || len(attached) == 0 && !strings.Contains(strings.Join(core.AgentReferencedNames(in.Prompt, ""), " "), video)) {
-		return false // the drama's own parts are spoken of
-	}
+	attached := core.TurnFiles(f.job.Input, f.files.names, materialWords["video"])
 	question, count := turnQuestion(f.job, f.memory, pinned, f.files.counts["video"], attached...)
 	return core.AgentEditing(question) || core.AgentRemakeEdit(question, count > 0)
 }

@@ -71,7 +71,7 @@ test("image, video and audio keep separate numbering and actual prompt excerpts"
   const list=[file("a"),{id:"v",data:{type:"video/mp4",thumbnailUrl:"/v.jpg"}},{id:"m",data:{type:"audio/mp3"}},file("b")];
   const original={a:"图片2",b:"图片13",v:"视频3",m:"音频2"};
   const out=reviewOf("用@图片1作背景。主角来自@图片2。编辑@视频1。配乐用@音频1。",list,original);
-  assert.deepEqual(Array.from(out.rows,r=>r.title),["项目 图片2 → 精调 图1","项目 视频3 → 精调 视频1","项目 音频2 → 精调 音频1","项目 图片13 → 精调 图2"]);
+  assert.deepEqual(Array.from(out.rows,r=>r.title),["图片2（提示词里是图片1）","视频3（提示词里是视频1）","音频2（提示词里是音频1）","图片13（提示词里是图片2）"]);
   assert.match(out.rows[0].usage,/背景/);
   assert.match(out.rows[3].usage,/主角/);
   assert.equal(out.rows[2].thumb,"");
@@ -190,7 +190,7 @@ test("reference sheet shows IDs, real uses and the same final text as the fine-t
   const review=p.data.review;
   assert.equal(review.rows.length,1);
   assert.equal(review.rows[0].id,"p13");
-  assert.equal(review.rows[0].title,"项目 图片13 → 精调 图1");
+  assert.equal(review.rows[0].title,"图片13（提示词里是图片1）");
   assert.match(review.rows[0].usage,/猫/);
   assert.match(review.rows[0].thumb,/p13/);
   p.closeReview();
@@ -205,6 +205,6 @@ test("reference sheet shows IDs, real uses and the same final text as the fine-t
   assert.equal(editor.data.review.rows[0].title,review.rows[0].title);
   editor.setData({assets:[file("new")],prompt:"新图@图片1"});
   editor.inspectDraft();
-  assert.equal(editor.data.review.rows[0].title,"精调 图1");
+  assert.equal(editor.data.review.rows[0].title,"图片1");
   p.onUnload();
 });

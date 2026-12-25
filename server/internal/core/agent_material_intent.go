@@ -129,7 +129,7 @@ func incompatibleRoles(prompt string) string {
 		for _, ref := range roles[role] {
 			sound := role == "音色" || role == "配乐"
 			if sound && strings.HasPrefix(ref, "图片") || !sound && strings.HasPrefix(ref, "音频") {
-				return "@" + ref + " 不能直接用作" + role + "，请确认这份素材的用途。"
+				return "@" + ref + " 没法当" + role + "用。要用在哪里？"
 			}
 		}
 	}

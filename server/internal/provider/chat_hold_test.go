@@ -16,8 +16,8 @@ import (
 func TestTheSystemPromptFitsTheHold(t *testing.T) {
 	s, ctx := store.NewMemory(), t.Context()
 	const note = 2500
-	for _, sk := range core.AgentSkills {
-		j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "做一条视频", AgentTurn: &core.AgentTurn{Skills: []string{sk.ID}, Film: true, Post: &core.PostTools{Erase: true, Hear: true, Dub: true, Translate: true, Separate: true}}})
+	for i, sk := range slices.Concat(core.AgentSkills, core.AgentSkills) {
+		j := core.NewJob("u", core.NewID(), core.JobInput{Kind: "chat", SessionID: "proj", Prompt: "做一条视频", AgentTurn: &core.AgentTurn{Skills: []string{sk.ID}, Card: i < len(core.AgentSkills), Film: true, Post: &core.PostTools{Erase: true, Hear: true, Dub: true, Translate: true, Separate: true}}})
 		system, _ := sessionSystem(ctx, s, j, core.AgentSession{Skill: "general", Skills: []string{sk.ID}, Assets: []string{}})
 		if n := len([]rune(system)); n+note+pictureNotesMax > billing.ChatSystemChars {
 			t.Fatalf("%s: system prompt %d characters, held for %d", sk.ID, n, billing.ChatSystemChars-note)

@@ -2,22 +2,9 @@ import type { Job, ChatMessage, Generation } from "../services/types";
 import { splitReply, planText, plainReply } from "./agent-plan";
 import { sameWork } from "./post-plan";
 import { reworked } from "./reworked";
-import { keyContent } from "./snippets";
+import { replyLines } from "./reply-lines";
 import { collect } from "./compat";
 export type { ChatMessage } from "../services/types";
-
-// "镜头 1（0–3 秒）：…" or "【开场】…" become a highlighted label and its text,
-// so scripts read as shots rather than a wall of prose.
-const labelled = [/^\s*((?:镜头|分镜|场景|画面|第)[^：:\n]{0,14})[：:]\s*(.*)$/, /^\s*【([^】]{1,12})】\s*(.*)$/];
-export function scriptLines(text: string) {
-  return text.split("\n").map((line) => {
-    for (const rule of labelled) {
-      const m = rule.exec(line);
-      if (m) return { label: m[1].trim(), text: m[2] };
-    }
-    return { label: "", text: line };
-  });
-}
 
 // How long a reply has been coming, so a slow one does not look stuck.
 function waiting(job: Job) {
@@ -67,24 +54,21 @@ export function streaming(job: Job, partial: string): ChatMessage {
   // Only a plan block (```plan / ```json) waits for the card; other code
   // (an English prompt) shows as it comes.
   const fence = partial.search(/```(plan|json)/);
-  const shown = takeUsed(takeNext(fence >= 0 ? partial.slice(0, fence) : partial, true).text, true);
-  const text = plainReply(shown.text);
-  return { id: job.id + "a", role: "assistant", text, prompt: job.input.prompt, lines: scriptLines(text), pending: true, streaming: true, ...(fence >= 0 ? { planning: true } : {}) };
+  // Nor is a fence shown while it is being typed.
+  const text = withoutUsed(takeNext(fence >= 0 ? partial.slice(0, fence) : partial.replace(/`+[a-z]*$/i, ""), true).text, true);
+  return { id: job.id + "a", role: "assistant", text: plainReply(text), prompt: job.input.prompt, lines: replyLines(text, job.input.prompt), pending: true, streaming: true, ...(fence >= 0 ? { planning: true } : {}) };
 }
 
-// A reply's first line 「已使用：提示词优化、发布文案」 (the skills it used,
-// asked of the Agent with skills pinned): shown as tags, not as text. Being
-// written, the line is held back until it ends.
+// A reply once named the skills it used, 「已使用：提示词优化」, on its first
+// line or, against the rule, as a paragraph further down: not shown, nor
+// while it is being written.
 // Markdown the model may put around it (**已使用：**, - 接下来：) is allowed.
 const MARK = "[ \\t>#*\\-]*\\**";
-const USED = new RegExp("^\\s*" + MARK + "已使用\\**\\s*[:：]\\**[ \\t]*([^\\n]*)(\\n|$)");
-const NONE = /^(无|没有|暂无|未使用)[。.]?$/;
-export function takeUsed(text: string, streaming = false): { used: string[]; text: string } {
-  const m = USED.exec(text);
-  if (!m) return { used: [], text: streaming && new RegExp("^\\s*" + MARK + "(已(使(用\\**\\s*[:：]?)?)?)?$").test(text) ? "" : text };
-  if (streaming && !m[2]) return { used: [], text: "" };
-  const used = m[1].replace(/\*/g, "").split(/[、,，]+/).map((name) => name.trim()).filter((name) => name && !NONE.test(name));
-  return { used: used.slice(0, 3), text: text.slice(m[0].length) };
+const USED = new RegExp("^\\s*" + MARK + "已使用\\**\\s*[:：][^\\n]*(\\n|$)");
+const LATER = "\\n\\s*\\n" + MARK + "已使用\\**\\s*[:：][^\\n\\d@＠，。]{0,40}(?=\\n\\s*(\\n|```)|$)";
+export function withoutUsed(text: string, streaming = false) {
+  if (streaming && new RegExp("^\\s*" + MARK + "(已(使(用\\**\\s*([:：][^\\n]*)?)?)?)?$").test(text)) return "";
+  return text.replace(USED, "").replace(new RegExp(LATER + (streaming ? "|\\n\\s*\\n" + MARK + "已(使用?\\**)?$" : "")), "");
 }
 
 // A reply's last line 「接下来：按这个生成｜换成我的产品」 (asked of the Agent
@@ -107,12 +91,10 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
       const asked: ChatMessage = { id: job.id + "u", role: "user", text: job.input.prompt, ...(job.input.assets?.length ? { files: job.input.assets } : {}) };
       if (partial) return [asked, streaming(job, partial)];
       const failed = job.status === "failed";
-      const said = takeUsed(job.status === "succeeded" ? job.result || "" : "");
-      const after = takeNext(said.text);
-      said.text = after.text;
-      const split = job.status === "succeeded" ? splitReply(said.text) : { text: failed ? job.error || "回复失败" : waiting(job) };
+      const after = takeNext(withoutUsed(job.status === "succeeded" ? job.result || "" : ""));
+      const split = job.status === "succeeded" ? splitReply(after.text) : { text: failed ? job.error || "回复失败" : waiting(job) };
       const reply = { ...split, text: job.status === "succeeded" ? plainReply(split.text) : split.text };
-      const snippets = job.status === "succeeded" ? keyContent(split.text) : [];
+      const lines = job.status === "succeeded" ? replyLines(split.text, job.input.prompt) : [];
       return [
         asked,
         {
@@ -121,11 +103,9 @@ export function chatMessages(jobs: Job[], partials: Record<string, string> = {})
           text: reply.text,
           prompt: job.input.prompt,
           failed,
-          lines: job.status === "succeeded" ? scriptLines(reply.text) : [],
+          lines,
           pending: job.status === "queued" || job.status === "running",
-          copy: [reply.text, reply.plan && planText(reply.plan)].filter(Boolean).join("\n\n"),
-          ...(snippets.length ? { snippets } : {}),
-          ...(said.used.length ? { used: said.used } : {}),
+          copy: lines.length === 1 && lines[0].take && !reply.plan ? "" : [reply.text, reply.plan && planText(reply.plan)].filter(Boolean).join("\n\n"), // a lone card has its own
           ...(after.next.length && !reply.plan ? { next: after.next } : {}),
           ...(reply.plan ? { plan: reply.plan, version: job.projectNo } : {}),
           ...(reply.post ? { post: reply.post } : {}),

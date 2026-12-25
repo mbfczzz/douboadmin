@@ -16,7 +16,9 @@ import (
 
 const (
 	// RecastAsk is said to a turn that names it and brings no plan to edit with.
-	RecastAsk       = "\n【本轮复刻模式】用户提到了复刻模式。问它是什么、怎么用、多久多少钱时直接回答；要用而还不能出方案时，说清缺什么：编辑哪段视频（长度要在模型收的范围内，太长先剪短）、用哪张参考图。不要写成参考复刻方案。"
+	RecastAsk = "\n【本轮复刻模式】用户提到了复刻模式。问它是什么、怎么用、多久多少钱时直接回答；要用而还不能出方案时，说清缺什么：编辑哪段视频（长度要在模型收的范围内，太长先剪短）、用哪张参考图。不要写成参考复刻方案。"
+	// RecastWait is how long such a job takes.
+	RecastWait      = "复刻生成较慢，一般要等十几到四十分钟。"
 	recastNoPicture = "复刻模式（原片复刻）必须带一张参考图：请发一张要换上去的人物或商品，或来做动作的角色的图片，我再出方案。不带图的修改直接说要改什么，我按普通编辑模式做。"
 )
 
@@ -42,15 +44,14 @@ func RecastTip(reply string, models []RecastModel, own bool) string {
 	if way == nil {
 		return ""
 	}
-	const wait = "复刻生成较慢，一般要等十几到四十分钟。"
 	if own {
-		return "已按复刻模式出方案：方案卡已选好「复刻模式」，核对模型和积分后确认生成。" + wait
+		return "已按复刻模式出方案：方案卡已选好「复刻模式」，核对模型和积分后确认生成。" + RecastWait
 	}
 	model := "原片复刻"
 	if names := recastWith(models, way[1], true); len(names) > 0 {
 		model = "「" + strings.Join(names, "」或「") + "」"
 	}
-	return "已按复刻模式出方案：请在方案卡的「编辑模式」里确认模型是" + model + "再生成。" + wait
+	return "已按复刻模式出方案：请在方案卡的「编辑模式」里确认模型是" + model + "再生成。" + RecastWait
 }
 
 // OnRecasts is the memory of a turn whose videos those models can edit.
@@ -89,7 +90,7 @@ func (m AgentMemory) Recast(text string) string {
 	if way := recastWay(text); way != "" {
 		return way
 	}
-	if w := m.Active(); w.Recast != "" && w.Kind == "video" && m.follows(text) && !m.excludesVideoEdit(text) {
+	if w := m.Active(); w.Recast != "" && w.Kind == "video" && m.revises(text) && !m.excludesVideoEdit(text) {
 		return w.Recast
 	}
 	return ""

@@ -8,7 +8,7 @@ import { sessionToken } from "../../services/session";
 import { pickerItems, saveModel } from "../../utils/model-pick";
 import { modeOf } from "./review";
 import type { PlanPage } from "./review";
-import { patch } from "./patch";
+import { patch, toEnd } from "./patch";
 import type { ChatMessage, Job, Model, Input, Row, Asset } from "../../services/types";
 import { loadEdit } from "./edit-mode";
 import type { EditLook } from "./edit-mode";
@@ -43,8 +43,9 @@ function activePlan(page: Page, message: ChatMessage) {
 }
 
 type Page = PlanPage & {
-  data: { generating: boolean; expanded: Record<string, boolean> };
+  data: { generating: boolean; expanded: Record<string, boolean>; bottom?: string };
   destroyed: boolean;
+  follow?: boolean;
   visible?: boolean;
   visit: number;
   priceLatest(refresh?: boolean): Promise<void>;
@@ -61,11 +62,13 @@ type Page = PlanPage & {
 
 type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 
-function setMode(page: Page, msg: ChatMessage, mode: string) {
-  page.setData({
-    planModes: { ...page.data.planModes, [msg.id]: mode },
-    ...(!msg.plan!.shots.length ? { modeText: { ...page.data.modeText, [msg.id]: modePrompt(msg.plan!, mode) } } : {}),
-  });
+const setMode = (page: Page, id: string, mode: string) => page.setData({ planModes: { ...page.data.planModes, [id]: mode } });
+
+// A card opens on the way its plan says is best, the others a tap away.
+function openOn(page: Page, message: ChatMessage) {
+  const mode = modeOf(page, message);
+  if (mode && !page.data.planModes[message.id]) setMode(page, message.id, mode);
+  return mode;
 }
 
 export const generateHandlers = {
@@ -73,7 +76,7 @@ export const generateHandlers = {
     const { id, mode } = e.currentTarget.dataset;
     const msg = this.data.messages.find(m => m.id === id);
     if (this.data.generating || msg?.plan?.kind !== "video" || !["ref","edit","recast"].includes(mode) || this.data.planModes[id] === mode) return;
-    setMode(this, msg, mode);
+    setMode(this, id, mode);
     if (!msg.latest) return;
     this.priceKey = "";
     this.quoted = undefined;
@@ -86,19 +89,13 @@ export const generateHandlers = {
   async priceLatest(this: Page, refresh = false) {
     const { messages, session } = this.data;
     const latest = messages.find((m) => m.latest);
-    // A plan made for 复刻模式 (the server says so) opens on it, its model chosen.
-    if (latest?.plan?.recast && !this.data.planModes[latest.id] && autoEditPlan(latest.plan, "", this.data.materials, true)) setMode(this, latest, "recast");
+    const mode = latest && openOn(this, latest);
     const message = latest && activePlan(this, latest);
-    const mode = message && modeOf(this, message);
     if (!message?.plan || !session || mode === "ask") {
       this.priceRun = (this.priceRun || 0) + 1;
       this.priceKey = "";
       this.quoted = undefined;
-      const id = message?.id || "";
-      this.setData({
-        ...(mode === "ask" ? { planModes: { ...this.data.planModes, [id]: mode } } : {}),
-        planPrice: { id, text: "" }, planModels: [], planModel: "",
-      });
+      this.setData({ planPrice: { id: message?.id || "", text: "" }, planModels: [], planModel: "" });
       return;
     }
     if (unread(this, message)) {
@@ -114,7 +111,9 @@ export const generateHandlers = {
     const run = this.priceRun = (this.priceRun || 0) + 1;
     this.priceKey = key;
     const active = () => !this.destroyed && run === this.priceRun && this.data.session?.id === session.id;
-    const pending = { planPrice: { id: message.id, text: "", pending: true } };
+    // 仅用编辑模式 is offered where it can be: the plan has one video to edit.
+    const price = { id: message.id, ...(!mode && !message.plan.part && autoEditPlan(message.plan, "", materials, true) ? { edit: true } : {}) };
+    const pending = { planPrice: { ...price, text: "", pending: true } };
     if (!same) this.setData(pending);
     let text = "", note = "", spec = "", failed = false, count = 0;
     try {
@@ -139,7 +138,7 @@ export const generateHandlers = {
         count = input.assets.length;
         const details = planDetails(message.plan, input, config.models, materials, choice.recast);
         spec = details.spec;
-        note = [details.changes, editNote(message.plan, input, choice.recast)].filter(Boolean).join("；");
+        note = [details.changes, mode === "ref" && message.plan.prefer === mode ? "" : editNote(message.plan, input, choice.recast)].filter(Boolean).join("；"); // never a doubt beside 推荐: the dialog says it
         const q = await request<Quote>("/jobs/quote", "POST", input).catch((e) => {
           // A rejected editor may only be replaced by another editor.
           if (active() && input!.mode === "video_edit" && e instanceof RequestError && e.status >= 400 && e.status < 500) {
@@ -164,7 +163,9 @@ export const generateHandlers = {
     // Only the newest look shows: an older quote answering late (another
     // model, other materials) never overwrites it.
     if (active() && this.priceKey) {
-      patch(this, { planPrice: { id: message.id, text, note, spec, count, ...(failed ? { failed } : {}) } });
+      // The card grew: its button stays in view, unless there is a storyboard to read or the user scrolled up.
+      const rows = this.data.messages, down = this.follow && !latest!.plan!.shots.length && rows[rows.length - 1]?.id === message.id;
+      patch(this, { planPrice: { ...price, text, note, spec, count, ...(failed ? { failed } : {}) }, ...(down ? toEnd(this) : {}) });
     }
   },
   retryQuote(this: Page) {
@@ -248,7 +249,7 @@ export const generateHandlers = {
   togglePlan(this: Page, e: WechatMiniprogram.TouchEvent) {
     const id = e.currentTarget.dataset.id as string;
     const msg = this.data.messages.find(m => m.id === id);
-    if (msg && modeOf(this, msg) === "ask") this.setData({ planModes: { ...this.data.planModes, [id]: "ask" } });
+    if (msg) openOn(this, msg);
     this.setData({ expanded: { ...this.data.expanded, [id]: !this.data.expanded[id] } });
   },
   openGen(this: Page, e: WechatMiniprogram.TouchEvent) {

@@ -22,6 +22,14 @@ func (m AgentMemory) Heard() string {
 	return strings.Join(lines, "\n")
 }
 
+// Told is what was said of the project's materials: in the drama put by too.
+func (m AgentMemory) Told() string {
+	if m.Held == nil {
+		return m.Heard()
+	}
+	return m.Heard() + "\n" + m.Held.Heard()
+}
+
 // draftLines is the directions in a draft of ours, without the dialogue.
 func draftLines(draft string) []string { return append(draftNotes(draft), draftKeeps(draft)...) }
 

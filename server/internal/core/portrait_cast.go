@@ -62,7 +62,7 @@ func checkPortraitLists(question string, faces []faceReference) string {
 		if m := castCount.FindStringSubmatch(text); m != nil {
 			n := strings.ReplaceAll(m[1], "两", "二")
 			if want := max(materialNumber(n, ""), materialNumber("", n)); want != len(faces) {
-				return fmt.Sprintf("你要求替换%d人，当前选中了%d个角色，请逐一核对人物和照片。", want, len(faces))
+				return fmt.Sprintf("你说换%d个人，现在是%d个，对不上。每个人各用哪张照片？", want, len(faces))
 			}
 		}
 		if !castSplit.MatchString(text) || startsWithAny(text, "不", "别", "禁止") {
@@ -95,25 +95,25 @@ func checkPortraitLists(question string, faces []faceReference) string {
 			continue
 		}
 		if only && !keep && len(names) != len(faces) {
-			return "你指定只替换「" + strings.Join(names, "、") + "」，请核对选中的人物。"
+			return "你说只换「" + strings.Join(names, "、") + "」，现在换的人却对不上。"
 		}
 		if images != nil && len(names) != len(images) {
-			return fmt.Sprintf("你指定了%d个角色和%d张人物图，请为每个角色分别指定一张图。", len(names), len(images))
+			return fmt.Sprintf("你说了%d个人、%d张照片，对不上。每个人各用哪张照片？", len(names), len(images))
 		}
 		seen := map[string]bool{}
 		for i, role := range names {
 			if seen[role] {
-				return "「" + role + "」重复出现，请用不同称呼区分每个角色。"
+				return "「" + role + "」说了两遍。换个不一样的叫法，我好分清是谁。"
 			}
 			seen[role] = true
 			file, found := selected[role]
 			switch {
 			case keep && found:
-				return "你要求保留「" + role + "」，请从替换名单中移除该角色。"
+				return swapOrStay(role).Error()
 			case !keep && !found:
-				return "替换名单中缺少「" + role + "」，请确认这个角色对应的人物图。"
+				return "还差「" + role + "」的照片。用哪一张？"
 			case images != nil && images[i] != file:
-				return "按你指定的顺序，「" + role + "」应使用@" + images[i] + "，请核对人物图。"
+				return "按你说的顺序，「" + role + "」该用@" + images[i] + "，现在用的却不是。"
 			}
 		}
 	}

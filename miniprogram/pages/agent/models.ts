@@ -25,9 +25,8 @@ type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 // draft text. Only the explicit send action submits the user's words.
 async function estimate(page: Page, model: string) {
   const { session, attached } = page.data;
-  const typed = Array.from(resolvePrompt(page.data).prompt).length;
-  const length = typed || (attached.length ? 6 : 1);
-  const input = { kind: "chat", model, prompt: "字".repeat(length), resolution: "", ratio: "", duration: 0,
+  const typed = Array.from(resolvePrompt(page.data).prompt).length || 30; // nothing yet: as a tapped next step
+  const input = { kind: "chat", model, prompt: "字".repeat(typed), resolution: "", ratio: "", duration: 0,
     assets: attached.map((a) => a.id), purpose: "agent", sessionId: session?.id };
   const q = await request<Quote>("/jobs/quote", "POST", input);
   const units = q.billingEnabled ? q.units : 0;

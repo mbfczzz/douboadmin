@@ -4,32 +4,6 @@ const { harness } = require("./harness.cjs");
 
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-test("key lines of a reply become copy chips", () => {
-  const { keyContent } = harness().service("../utils/snippets");
-  const reply = [
-    "给你三个方向：",
-    "1. 标题：周末去哪儿？这家店藏不住了",
-    "· 口播：“推门的那一刻，咖啡香先到了”",
-    "字幕写成「这辆货车申报的是不是海鲜」更抓人。",
-    "#探店 #咖啡 #周末去哪儿",
-    "```",
-    "a cozy cafe, warm light, 35mm",
-    "```",
-    "名字叫“山河”就好。", // too short to be worth a chip
-  ].join("\n");
-  assert.deepEqual(plain(keyContent(reply)), [
-    "a cozy cafe, warm light, 35mm",
-    "周末去哪儿？这家店藏不住了",
-    "推门的那一刻，咖啡香先到了",
-    "#探店 #咖啡 #周末去哪儿",
-    "这辆货车申报的是不是海鲜",
-  ]);
-  assert.deepEqual(plain(keyContent("好的，没问题。")), []);
-  const { chatMessages } = harness().service("../utils/chat");
-  const [, a] = plain(chatMessages([{ id: "c", status: "succeeded", result: "标题：春日咖啡馆", input: { kind: "chat", prompt: "起个标题" } }]));
-  assert.deepEqual(a.snippets, ["春日咖啡馆"]);
-});
-
 test("编辑 brings a sent question back; sending asks again and revises it", async () => {
   const h = harness();
   await h.api.signIn();
@@ -103,11 +77,6 @@ test("× on an attachment 编辑 brought back keeps it in the project; a fresh o
   await page.detach({ currentTarget: { dataset: { id: "p2" } } });
   assert.deepEqual(plain(puts), [["p1"]], "uploaded for this draft: it leaves the project");
   page.onUnload();
-});
-
-test("copy chips skip English quotes, loose labels and colour codes", () => {
-  const { keyContent } = harness().service("../utils/snippets");
-  assert.deepEqual(plain(keyContent('Use "ab" then "cd" here\nPrompt tips: keep it short\n开头3秒很关键：要有冲突\n配色 #FFFFFF #000000')), []);
 });
 
 test("a project reload keeps the draft's attachments and which ones are fresh; a switch drops the draft", async () => {

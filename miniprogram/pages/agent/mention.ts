@@ -37,11 +37,20 @@ export function currentMentions({ prompt, attached, materials }: { prompt: strin
   return true;
 }
 
+// Files sent without a word are for the plan above, or what the last reply
+// asked for (its 上传…), else to be looked at.
+export function unsaid({ attached, messages = [] }: Pick<SourceContext, "messages"> & { attached: Labelled[] }, forPlan = false) {
+  const last = messages[messages.length - 1], video = attached.some((m) => !m.isImage && !m.isAudio), image = attached.some((m) => m.isImage);
+  if (forPlan && last?.plan) return "参考图换成这张";
+  if (last?.next?.some((t) => t.startsWith("上传"))) return "按刚才说的，就用这" + (video ? "段视频" : image ? "张图" : "段音频");
+  return video ? "分析这个视频" : image ? "分析这张图片" : "";
+}
+
 export function sendText(data: Omit<SourceContext,"attached"|"materials"> & {attached: Labelled[];materials:Labelled[]}, old?:Input) {
   if(!currentMentions({...data,prompt:withoutPrior(data.prompt)},old))return;
   if(!data.prompt.trim()){
-    const seen=data.attached.filter(m=>!m.isAudio);
-    if(seen.length)return seen.some(m=>!m.isImage)?"分析这个视频":"分析这张图片";
+    const words=unsaid(data);
+    if(words)return words;
     error(new Error(data.attached.length?"说说这段音频怎么用，例如做背景音乐或口播":"请输入要发送的内容"));
     return;
   }

@@ -114,24 +114,3 @@
   line-height: 20px;
   color: var(--ui-muted);
 }
-/* A reply's 「已使用」: the skills it used, small, above its text. */
-.used-skills {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.used-label {
-  font-size: 11px;
-  color: var(--ui-muted);
-}
-.used-skill {
-  height: 20px;
-  padding: 0 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  line-height: 20px;
-  color: #7fe7f2;
-  background: #00c8dc1f;
-}

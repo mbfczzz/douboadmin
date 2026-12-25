@@ -16,8 +16,9 @@ import (
 const memoryTable = "agent_memories"
 
 // Rebuild from original jobs to recover short reference labels and
-// analysis-only exclusions, and long dramas. Never downgrade a newer cache.
-const memorySchema = 5
+// analysis-only exclusions, and long dramas with the works made between their
+// parts. Never downgrade a newer cache.
+const memorySchema = 6
 
 type projectCheckpoint struct {
 	State struct {

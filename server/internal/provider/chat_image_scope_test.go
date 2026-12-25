@@ -94,7 +94,7 @@ func TestOnePictureInAThirteenPictureProject(t *testing.T) {
 		t.Fatal(got)
 	}
 	split := strings.Replace(plan, "参考@图片13 和@图片12 中的猫", "@图片13 是猫，@图片12 是碗", 1)
-	if got := markedPlan(ctx, s, j, split); strings.Contains(got, "```plan") || !strings.Contains(got, "避免用错图") {
+	if got := markedPlan(ctx, s, j, split); strings.Contains(got, "```plan") || !strings.Contains(got, "只用这一张，还是两张都用") {
 		t.Fatal(got)
 	}
 	for _, scenario := range []struct {

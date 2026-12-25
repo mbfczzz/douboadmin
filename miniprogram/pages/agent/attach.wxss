@@ -178,43 +178,8 @@
   padding: 8px 10px;
   color: var(--ui-muted);
 }
-/* 可复制: key lines of a reply, each copied with one tap. */
-.snippets {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-}
-.snippet {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px 8px 12px;
-  border-radius: 12px;
-  background: var(--ui-surface);
-  box-shadow: inset 3px 0 0 #00c8dc99;
-}
-.snippet-text {
-  flex: 1;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--ui-text);
-}
-.snippet-copy {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  font-size: 11px;
-  color: var(--ui-muted);
-}
-/* A larger tap area around × than the dot it draws. */
-.attach-remove::after {
+/* A larger tap area around × (and a card's 复制) than what it draws. */
+.attach-remove::after, .take-copy::after {
   content: "";
   position: absolute;
   top: -8px;

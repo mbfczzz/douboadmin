@@ -29,7 +29,7 @@ func TestRemakeLegacyPersonScopeMatchesTheSelectedPhoto(t *testing.T) {
 	}
 	for _, edit := range []bool{false, true} {
 		conflict := map[string]any{"job": j.ID, "seconds": 4, "limit": 2000, "images": 1, "pictures": []string{"portrait"}, "swaps": []hotvideo.Swap{{Name: "女主", Picture: 1}}, "edit": edit, "note": "只换衣服，不换人"}
-		if w := call(a, "POST", "/api/remake/prompt", token, "", conflict); w.Code != 400 || !strings.Contains(w.Body.String(), "保留原人物的要求冲突") {
+		if w := call(a, "POST", "/api/remake/prompt", token, "", conflict); w.Code != 400 || !strings.Contains(w.Body.String(), "又说了保留原样") {
 			t.Fatal(edit, w.Code, w.Body.String())
 		}
 		for _, tc := range []struct {

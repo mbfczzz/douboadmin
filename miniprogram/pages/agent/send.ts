@@ -10,7 +10,7 @@ import { finishEdit, saveDraft } from "./drafts";
 import type { DraftState } from "./drafts";
 import { douyinLink } from "./link";
 import type { Labelled } from "./materials";
-import { sendText } from "./mention";
+import { sendText, unsaid } from "./mention";
 import { importDraftLink, wantsRemake } from "./remake";
 import { remember } from "./remember";
 import { projectView } from "./session";
@@ -38,6 +38,8 @@ type Page = Parameters<typeof importDraftLink>[0] & Parameters<typeof finishEdit
   loadSession(): Promise<void>;
   showSession(id: string): Promise<void>;
   refreshChatPrice(delay?: number): Promise<void>;
+  quick(e: WechatMiniprogram.TouchEvent): void;
+  addMaterial(e: WechatMiniprogram.TouchEvent): Promise<void>;
 };
 type Turn = { prompt: string; assets: string[]; revises?: string; about?: string };
 
@@ -109,6 +111,16 @@ async function submit(page: Page, turn: Turn, pictures: boolean, still: () => bo
 }
 
 export const sendHandlers = {
+  // A next step on offer: 上传… picks the file, any other is sent at once, or
+  // joins what is being written (as does one left for the user to finish).
+  async nextStep(this: Page, e: WechatMiniprogram.TouchEvent) {
+    const value = String(e.currentTarget.dataset.value || ""), { attached, prompt, editing } = this.data;
+    if (!value.startsWith("上传")) return attached.length || prompt.trim() || editing || /[：:…]$/.test(value) ? this.quick(e) : sayAbout(this, value);
+    const kind = /音|声/.test(value) ? "audio" : /视频|原片/.test(value) ? "video" : "image";
+    await this.addMaterial({ currentTarget: { dataset: { kind } } } as unknown as WechatMiniprogram.TouchEvent);
+    const now = this.data.attached, who = /^上传(.+)的新照片$/.exec(value)?.[1];
+    if (!this.destroyed && now.length > attached.length && !this.data.prompt.trim()) this.setData({ prompt: who ? who + "换成@" + now[now.length - 1].label : unsaid(this.data, true) });
+  },
   async send(this: Page) {
     const { busy, starting, choosing, voiceBusy, voiceMode, mentionOpen, model: chosen } = this.data;
     if (busy || starting || choosing || voiceBusy || voiceMode) return;

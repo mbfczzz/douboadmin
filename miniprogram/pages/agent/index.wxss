@@ -142,9 +142,7 @@
 }
 .reply-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  margin: 8px 0 0 -13px; /* the icon lines up with the words above */
 }
 .reply-icon {
   width: 44px;

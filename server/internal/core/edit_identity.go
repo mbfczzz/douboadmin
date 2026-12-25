@@ -131,7 +131,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 		}
 		for _, note := range e.Notes {
 			if keepOriginalPerson(scopeDirections(note), person.Role) {
-				return "", fmt.Errorf("方案同时要求替换和保留「%s」，请确认这个角色是否要替换", e.alias.shown(person.Role))
+				return "", swapOrStay(e.alias.shown(person.Role))
 			}
 		}
 	}

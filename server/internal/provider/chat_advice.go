@@ -1,0 +1,131 @@
+package provider
+
+import (
+	"context"
+	"doubo/server/internal/core"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Which way of generating a plan is recommended, said beside its card.
+
+// advise adds that to a checked reply. drafted: it came with a plan.
+func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) string {
+	prompt, files := c.j.Input.Prompt, len(c.files.seconds)
+	editors, editable := turnEdit(c.j)
+	retry := c.memory.FaceRetryTip(prompt, editors, editable, videosIn(c.have))
+	advice := c.memory.EditAdvice(prompt, editors, editable, videosIn(c.have))
+	if drafted {
+		advice = core.AgentEditing(c.question) && strings.Contains(reply, `"editMode":true`)
+		if planBlock.MatchString(reply) && (!advice || core.SkipModeAdvice(prompt)) {
+			reply = cleanModeIntro(reply)
+		}
+	}
+	if core.SkipModeAdvice(prompt) || retry == "" && !advice {
+		return reply
+	}
+	if _, card := turnShows(c.j); card && strings.Contains(reply, `"editMode":true`) {
+		return c.preselect(ctx, reply, retry)
+	}
+	source := c.memory.AdviceOriginal(prompt, reply, files)
+	if source == "" || !slices.Contains(editable, source) {
+		return reply
+	}
+	prefer := c.memory.PreferReference(prompt) && !c.narrowed
+	if retry == core.RetryReference || retry == "" && prefer {
+		if !canReferencePerson(videoModels(ctx, c.store), c.files.seconds, source) {
+			if retry != "" {
+				if cleaned := cleanModeIntro(reply); cleaned != "" {
+					return cleaned
+				}
+				return "当前未确认有匹配的参考模型。可以先核对人物与参考图的对应关系，或补充清晰的正脸照。"
+			}
+			return recommendMode(reply, editors, false, recastTip(c.j, reply))
+		}
+	}
+	if plain, _ := turnShows(c.j); retry != "" && !plain && !planBlock.MatchString(reply) {
+		return core.WithNext(faceRetryTip(reply, retry), map[string]string{core.RetryEdit: "用编辑模式重试", core.RetryReference: "用参考模式重试"}[retry])
+	}
+	if retry != "" {
+		return faceRetryTip(reply, retry)
+	}
+	return recommendMode(reply, editors, prefer, recastTip(c.j, reply))
+}
+
+// preselect has the card open on the way that is best, for a client that does:
+// which it is need not be said, only why it is another one this time.
+func (c *planCheck) preselect(ctx context.Context, reply, retry string) string {
+	way, said := "edit", "编辑模式"
+	whole := retry == core.RetryReference || retry == "" && c.memory.PreferReference(c.j.Input.Prompt) && !c.narrowed
+	if whole && canReferencePerson(videoModels(ctx, c.store), c.files.seconds, c.memory.AdviceOriginal("", reply, 0)) {
+		way, said = "ref", "参考模式"
+	}
+	reply = core.WithPrefer(cleanModeIntro(reply), way)
+	if recastTip(c.j, reply) != "" {
+		return core.RecastWait + "\n\n" + reply
+	}
+	if retry != "" {
+		return "这次换成" + said + "再试一次，方案卡已经选好。\n\n" + reply
+	}
+	return reply
+}
+
+func faceRetryTip(reply, tip string) string {
+	original := reply
+	reply = cleanModeIntro(reply)
+	mode := "编辑模式"
+	if tip == core.RetryReference {
+		mode = "参考模式"
+	}
+	if strings.TrimSpace(original) == "" {
+		return original
+	}
+	if strings.Contains(planBlock.ReplaceAllString(reply, ""), mode) {
+		return reply
+	}
+	if planBlock.MatchString(reply) {
+		return tip + "\n\n" + reply
+	}
+	said, next := core.CutNext(reply)
+	return strings.TrimSpace(said) + "\n\n" + tip + next
+}
+
+// recastTip leads a reply whose plan was made for 复刻模式 (core.RecastTip).
+func recastTip(j core.Job, reply string) string {
+	if models := turnRecasts(j); len(models) > 0 {
+		return core.RecastTip(reply, models, j.Input.AgentTurn.RecastOwn)
+	}
+	return ""
+}
+
+// Replace only a leading mode recommendation, never quoted dialogue or JSON.
+var modeIntro = regexp.MustCompile(`^\s*(?:这次|本次|本轮|这版|我)?(?:建议|推荐|优先|采用|使用|选择)(?:优先)?(?:使用|用|选择|采用)?[「“]?(?:编辑|参考)模式[」”]?(?:，可选模型有[^。\n]*)?[。！\n]`)
+
+func cleanModeIntro(reply string) string {
+	return strings.TrimSpace(modeIntro.ReplaceAllString(reply, ""))
+}
+
+// The model may return a plan alone. Keep the recommendation outside its
+// JSON so it never becomes part of the generation prompt.
+func recommendMode(reply string, editors []string, preferRef bool, recast string) string {
+	if len(editors) == 0 || strings.TrimSpace(reply) == "" {
+		return reply
+	}
+	reply = cleanModeIntro(reply)
+	prose := planBlock.ReplaceAllString(reply, "")
+	if preferRef {
+		if strings.Contains(prose, "参考模式") {
+			return reply
+		}
+		return core.ReferenceTip + "\n\n" + reply
+	}
+	tip, said := core.EditTip, "编辑模式"
+	if recast != "" { // made for 复刻模式: where to confirm it, and how long it takes
+		tip, said = recast, "已按复刻模式出方案"
+	}
+	if strings.Contains(prose, said) {
+		return reply
+	}
+	return tip + "\n\n" + reply
+}

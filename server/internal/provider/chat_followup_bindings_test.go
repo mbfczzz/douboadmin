@@ -44,8 +44,13 @@ func TestAgentRoleBindingOnRevision(t *testing.T) {
 		}
 		swapped := memoryPlan("主角用@图片1，背景用@图片2。")
 		for _, q := range []string{"只改时长为10秒", "继续，把比例换成16:9", "继续，换个开头，其他保持不变"} {
-			if got := markedPlan(t.Context(), s, s.turn(q), swapped); strings.Contains(got, "```plan") {
-				t.Errorf("confirmed=%v %s accepted reversed roles: %s", confirmed, q, got)
+			got := markedPlan(t.Context(), s, s.turn(q), swapped)
+			if confirmed || strings.Contains(q, "开头") {
+				if strings.Contains(got, "```plan") {
+					t.Errorf("confirmed=%v %s accepted reversed roles: %s", confirmed, q, got)
+				}
+			} else if !strings.Contains(got, "主角参考@图片2，背景参考@图片1") || !strings.Contains(got, `"ratio":"16:9"`) && !strings.Contains(got, `"duration":10`) {
+				t.Errorf("%s: a setting is put on the plan at hand, not refused: %s", q, got)
 			}
 		}
 		for _, q := range []string{"继续，把主角和背景互换", "主角用@图片1，背景用@图片2", "新作品，按另一个创意来"} {

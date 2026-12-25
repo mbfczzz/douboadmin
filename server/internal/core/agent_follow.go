@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -23,34 +24,56 @@ func (m AgentMemory) follows(q string) bool {
 		startsWithAny(q, "不要", "禁止", "必须", "只要", "只用", "只使用", "仅用", "只保留", "恢复", "不带", "不用", "不引用", "不使用", "移除", "删除", "取消", "其他不变", "改一下", "缩短", "加长", "更", "加上", "去掉", "按", "再", "还是", "短点", "短一点", "长一点", "长点", "横屏", "竖屏", "选第", "就第", "用第", "清晰度", "就用", "用刚", "上版", "换个", "出一版", "改", "时长", "比例", "分辨率", "把它", "用它", "好的", "可以了", "确定", "照着"))
 }
 
-// NewBrief keeps new uploads separate unless they modify an existing work.
-func (m AgentMemory) NewBrief(in JobInput, names map[string]string) bool {
+// ForTurn is the memory as a message finds it.
+func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
+	return m.turned(in, names).forTurn(in, names)
+}
+
+func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {
 	q := strings.TrimSpace(in.Prompt)
-	if freshBrief(instructions(q)) {
-		return true
+	if fresh := m.NewBrief(in, names); fresh || m.begins(in, names) {
+		return AgentMemory{Since: m.Since, FilmState: m.FilmState, fresh: fresh}
 	}
-	if len(in.Assets) == 0 || m.Film != nil || in.filmTurn() && GoesOn(q, false) {
-		return false // a picture for the next part of a drama
-	}
-	if in.AgentTurn != nil && in.AgentTurn.Made != "" && len(TurnFiles(in, names, "视频")) == 0 {
-		return false // a picture made here: what was said of it still holds
-	}
-	if !containsAny(q, "原片", "原视频", "刚才", "上一", "之前", "替换", "换成", "换脸", "换掉", "加到", "沿用", "接着", "继续", "一起用", "原来的", "刚上传的那", "视频里", "视频中") {
-		for _, label := range AgentReferencedNames(q, "") {
-			for id, name := range names {
-				if label == name && !slices.Contains(in.Assets, id) {
-					return false
-				}
-			}
+	for name, id := range m.Files {
+		if names[id] != name {
+			return AgentMemory{FilmState: m.FilmState}
 		}
-		return !m.goesOn(in, names)
+	}
+	if containsAny(q, "按已确认", "上次生成的", "已生成的", "上次确认") && m.Confirmed.JobID != "" {
+		m.Draft = MemoryWork{}
+		m.Files = map[string]string{}
+		m.bindText(m.Confirmed.Prompt, names)
+		m.Rules = append([]string(nil), m.ConfirmedRules...)
+		m.Subtitle = m.ConfirmedSubtitle
+		m.MaterialUse = m.ConfirmedUse
+		m.Settings = MemorySpec{m.Confirmed.Duration, m.Confirmed.Ratio, m.Confirmed.Resolution}
+		m.Direction = ""
 	}
 	for _, id := range in.Assets {
-		if strings.HasPrefix(names[id], "视频") {
-			return true
+		m.allow(names[id])
+	}
+	if s := in.filmStep(); s != nil && s.Frame != "" {
+		m.WithoutImage = withoutPictures(q) // said of an earlier part, it does not cut this one off
+	}
+	return m
+}
+
+func (m *AgentMemory) bindText(text string, names map[string]string) {
+	if m.Files == nil {
+		m.Files = map[string]string{}
+	}
+	for _, ref := range mention.FindAllStringSubmatch(canonicalFiles(text), -1) {
+		if ref[1] == "" && strings.TrimSpace(ref[4]) != "" {
+			continue
+		}
+		label := ref[2] + strconv.Itoa(materialNumber(ref[3], ref[5]))
+		for id, name := range names {
+			if name == label {
+				m.Files[name] = id
+				break
+			}
 		}
 	}
-	return false
 }
 
 // Answered is the memory with the reply at hand. One that puts someone of the
@@ -61,11 +84,14 @@ func (m AgentMemory) Answered(reply string) AgentMemory {
 	var plan facePlan
 	var ref faceReplacement
 	blocks, cast := planFence.FindAllStringSubmatch(reply, -1), m.lastCast()
-	if len(blocks) == 0 || json.Unmarshal([]byte(blocks[len(blocks)-1][2]), &plan) != nil || json.Unmarshal(plan.FaceReplacement, &ref) != nil {
+	if len(blocks) == 0 || json.Unmarshal([]byte(blocks[len(blocks)-1][2]), &plan) != nil {
 		return m
 	}
+	bound := json.Unmarshal(plan.FaceReplacement, &ref) == nil
 	if len(cast) == 0 {
-		m.replaces = ref.VideoMode == "motion" && len(ref.Faces) > 0
+		m.replaces = bound && ref.VideoMode == "motion" && len(ref.Faces) > 0 || !bound && plan.swapsSomeone()
+	}
+	if len(cast) == 0 || !bound {
 		return m
 	}
 	m.revised = len(m.lastCastIn(plan)) > 0 && slices.ContainsFunc(ref.Faces, func(p faceReference) bool {
@@ -91,24 +117,16 @@ func (m AgentMemory) lastCastIn(plan facePlan) []faceReference {
 	return m.lastCast()
 }
 
-// otherWork asks for a piece of its own ("用这张图做一条视频"), or for the
-// picture itself to be changed ("把这张图变成动漫风格").
-var otherWork = regexp.MustCompile(`(?:做|拍|剪|出|制作|设计|创作|生成)(?:一?[个条张段份套组部支幅]|[几两三0-9])|[写画来]一?[条张段份首篇幅部支]|` +
-	`文案|脚本|分镜|海报|写真|主图|套图|封面|详情页|广告|宣传|提示词|复刻|分析|头像|壁纸|表情包|证件照|模特图|试穿|短片|短剧|动画|(?:` + photoWord + `|[这那]张)[的\p{Zs}]*(?:[变改修抠转]|放大|高清|动起来)`)
-
-// goesOn: the pictures or sounds of a message are for the last swap ("给女主
-// 穿这件衣服", "用这张更清楚的"), though it speaks of no change to it.
-func (m AgentMemory) goesOn(in JobInput, names map[string]string) bool {
-	q := instructions(in.Prompt)
-	return len(m.lastCast()) > 0 && !otherWork.MatchString(q) && outputFormat(q) == "" && !AgentTextOnly(q) && !sideRequest(q) && !complains(q) &&
-		len(TurnFiles(in, names, "视频")) == 0
-}
-
 // TurnPicture is the only picture a plan may use, "" for one that goes on
-// with a swap: that needs its photo too.
+// with a work that has others: a swap needs its photo too, an advertisement
+// its product.
 func (m AgentMemory) TurnPicture(in JobInput, names map[string]string) string {
 	if len(m.lastCast()) > 0 || in.filmStep() != nil {
 		return "" // so does a part of a drama: its cast and the last part's end
 	}
-	return SingleTurnPicture(in, names)
+	only := SingleTurnPicture(in, names)
+	if slices.ContainsFunc(m.ofKind("图片"), func(name string) bool { return name != only }) {
+		return ""
+	}
+	return only
 }

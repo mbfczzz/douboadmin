@@ -107,6 +107,12 @@ func TestReferenceAdviceChecksModeAndOriginal(t *testing.T) {
 	if !fits("@视频1") || fits("@视频2") {
 		t.Fatal("wrong source length")
 	}
+	if m.Durations = []int{5, 8}; fits("@视频1") {
+		t.Fatal("made shorter than the original")
+	}
+	if m.Durations = []int{5, 10}; !fits("@视频1") {
+		t.Fatal("as long as the original")
+	}
 	m.Settings.RemakeVideoEdit = &on
 	if fits("@视频1") {
 		t.Fatal("dual model in reference advice")

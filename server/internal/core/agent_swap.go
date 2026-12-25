@@ -18,6 +18,8 @@ var (
 		`|` + filmSound + `(?:` + filmSound + `|[^` + clauseEnd + `换改加配比在]){0,8}?(?:` + restNever + `|保留|留着|照旧|原样|一致|恢复|还原|不用管|别管|` +
 		`(?:[按照随用是要跟和与同像]|参考|[换改变][成回为])(?:原|视频[里中的原])|原来的?(?:$|[就那` + clauseEnd + `]))`)
 	refusedReference = regexp.MustCompile(`(?:不要用?|不用|别用|不使用|不想用)参考(?:模式|复刻)`)
+	editNamed        = regexp.MustCompile(`(?:用|换成?|改成?|切到?|选择?|走|按)(?:视频)?编辑模式`)
+	editRefused      = regexp.MustCompile(`(?:不|别|无需)[^，,。；;]{0,3}编辑模式`)
 	refusedSound     = regexp.MustCompile(lookNever + `(?:保留|沿用|延续|留|用|要|按|照)?(?:原|视频[里中的原])`)
 )
 
@@ -80,6 +82,9 @@ func (m AgentMemory) excludesVideoEdit(q string) bool {
 	q = refusedReference.ReplaceAllString(q, "") // 不要参考模式 asks for the other way, not against editing
 	if m.asksRecast(q, q) {
 		q = recastInstead.ReplaceAllString(q, "") // 参考模式不像，用复刻模式重新做: made again, that way
+	}
+	if editNamed.MatchString(q) && !editRefused.MatchString(q) {
+		q = recastInstead.ReplaceAllString(q, "") // 用编辑模式重新做: made again, that way
 	}
 	if len(m.recasts) > 0 {
 		q = recastRefused.ReplaceAllString(q, "") // 不用复刻模式 turns that model down, not the edit

@@ -15,4 +15,13 @@ function chars(text) {
 function spec(text) {
   return (text || '').split(' · 参考 ')[0];
 }
-module.exports = { merge: merge, chars: chars, spec: spec };
+// The ways a video that changes another can be made (pages/agent/generate).
+var WAYS = [{ id: 'ref', name: '参考模式', note: '参考素材重新生成' }, { id: 'edit', name: '编辑模式', note: '在原视频上修改' }, { id: 'recast', name: '复刻模式', note: '照原片换人换物' }];
+function ways(recast) {
+  return recast ? WAYS : WAYS.slice(0, 2);
+}
+function kind(mode, meta) {
+  for (var i = 0; i < 3; i++) if (WAYS[i].id === mode) return '视频 · ' + WAYS[i].name;
+  return mode ? '视频' : meta;
+}
+module.exports = { merge: merge, chars: chars, spec: spec, ways: ways, kind: kind };

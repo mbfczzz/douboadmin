@@ -139,7 +139,7 @@ type reviewVideoLimit struct {
 // the question locally; the reviewer cannot supply a reply or action.
 func reviewQuestion(c *core.ReviewConflict, request string, seen map[string]pictureNote) string {
 	if c.Kind == "request" {
-		return "你要求「" + c.Evidence + "」，方案里却写了「" + c.Fragment + "」。这两处可能冲突，请确认要保留哪种安排。"
+		return "你要的是「" + c.Evidence + "」，这版却写了「" + c.Fragment + "」。按哪个来？"
 	}
 	n, ok := seen[c.Asset]
 	if !ok || n.Status != "done" || n.Note == "" || shows(n.Note, c.Use) {
@@ -157,5 +157,5 @@ func reviewQuestion(c *core.ReviewConflict, request string, seen map[string]pict
 	default:
 		return ""
 	}
-	return "@" + c.Asset + " 识别为" + n.Kind + "，方案中却用于「" + c.Use + "」。请确认这张图的用途，或指定另一张参考图。"
+	return "@" + c.Asset + " 看起来是" + n.Kind + "，方案却把它当成了「" + c.Use + "」。这张图用在哪里？"
 }

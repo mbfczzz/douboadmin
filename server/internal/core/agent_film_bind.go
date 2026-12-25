@@ -143,7 +143,7 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 	}
 	prompt = sameSpec(prompt, readText(readRaw(fields["ratio"]), 8), own.Seconds)
 	if len([]rune(prompt)) > MaxPlanPromptChars {
-		return "这一段写得太长，请让我精简后再出方案。"
+		return "这一段写得太长了，需要精简后重新出一版。"
 	}
 	if shots != "" {
 		fields["shots"] = json.RawMessage(shots)

@@ -45,28 +45,33 @@ type castTurn struct {
 	photos     pictureChoice   // those it leaves out
 }
 
+func (m AgentMemory) castTurn(plan facePlan, request string, have map[string]bool) castTurn {
+	request = m.wellPut(request)
+	t := castTurn{AgentMemory: m, have: have, request: request, asked: swapLines(request), last: m.lastCastIn(plan), photos: choosesPictures(request)}
+	for _, line := range t.asked {
+		for _, p := range castIn(m.inPerson(line)) {
+			if p.Role = m.nameOf(p); p.Role != "" && !notHuman.MatchString(p.Role) {
+				t.told, t.also = append(t.told, p), t.also || alsoPuts.MatchString(line)
+			}
+		}
+	}
+	return t
+}
+
 // wholeCast is the people of a plan without those a request leaves alone
 // ("女主不换了"), and with who the plan forgets: of those the request puts in
 // ("把左边的女生换成@图片1，右边的换成@图片2"), if it has one of them right, and
 // of the last draft when it puts in one more ("男主也换成@图片2") or goes on
 // with one of them ("女主戴墨镜").
 func (m AgentMemory) wholeCast(plan facePlan, cast []faceReference, request string, have map[string]bool) []faceReference {
-	request = m.wellPut(request)
-	t := castTurn{AgentMemory: m, have: have, request: request, asked: swapLines(request), last: m.lastCastIn(plan), photos: choosesPictures(request)}
+	t := m.castTurn(plan, request, have)
 	if slices.ContainsFunc(t.asked, thinksAgain.MatchString) {
 		return cast
 	}
 	if turned := crossed(t.last, t.asked); turned != nil && !slices.ContainsFunc(cast, func(p faceReference) bool { return !samePhoto(t.last, p) }) {
 		cast = turned
 	}
-	for _, line := range t.asked {
-		for _, p := range castIn(line) {
-			if p.Role = m.nameOf(p); p.Role != "" && !notHuman.MatchString(p.Role) {
-				t.told, t.also = append(t.told, p), t.also || alsoPuts.MatchString(line)
-			}
-		}
-	}
-	for _, p := range cast {
+	for _, p := range t.retaken(cast) {
 		if t.keeps(p) {
 			t.AddPerson(p.Role, p.Image)
 		}

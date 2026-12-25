@@ -16,6 +16,7 @@ test("tables, links, code, quotes, rules and line breaks read as plain text", ()
   assert.equal(plainReply("> 开场这句\n第一部分\n\n---\n\n***\n第二部分"), "开场这句\n第一部分\n\n第二部分");
   assert.equal(plainReply("第一行\r\n第二行<br>第三行"), "第一行\n第二行\n第三行");
   assert.equal(plainReply("## 思路\n- **开场**：推门\n+ __结尾__"), "思路\n· 开场：推门\n· 结尾");
+  assert.equal(plainReply("# 发布\n##话题\n#探店 #咖啡\n  #周末"), "发布\n话题\n#探店 #咖啡\n  #周末"); // a heading loses its marks, a hashtag does not
 });
 
 test("while streaming, only a plan block waits for its card; other code shows", () => {

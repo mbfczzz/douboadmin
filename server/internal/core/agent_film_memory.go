@@ -14,6 +14,7 @@ type FilmState struct {
 	Takes     []FilmTake        `json:",omitempty"` // each part's newest video, in the order they were made
 	Portraits map[string]string `json:",omitempty"` // a cast member -> the job that drew them
 	Began     time.Time         `json:",omitzero"`  // when its outline was first written
+	Held      *AgentMemory      `json:",omitempty"` // all else known of it, while another work is talked of (agent_aside.go)
 }
 
 type FilmTake struct {
@@ -142,21 +143,36 @@ func (s FilmState) outdated(part int) bool {
 	return part > 1 && at(part) >= 0 && at(part) < at(part-1)
 }
 
+// partMade is the part of the drama that a generated video is, 0 for none:
+// the one its plan was for, or the one whose video was edited in it.
+func (s FilmState) partMade(in JobInput, draft MemoryWork) int {
+	switch {
+	case in.Part > 0:
+		return in.Part
+	case NormalizeGenerationMode(in.Mode) == VideoEdit:
+		for _, t := range s.Takes {
+			if slices.Contains(in.Assets, t.Video) || t.Post != "" && slices.Contains(in.Assets, t.Post) {
+				return t.Part
+			}
+		}
+	case draft.Kind == "video":
+		return draft.Part
+	}
+	return 0
+}
+
 // observeFilm follows the drama through one job of the project; before is
 // what was known until then (another work may have reset the memory).
 func (m *AgentMemory) observeFilm(before FilmState, draft MemoryWork, j Job) {
-	if j.Input.Kind == "chat" && freshBrief(instructions(j.Input.Prompt)) {
-		before = FilmState{}
-	}
 	m.FilmState = before
 	switch {
 	case j.Input.Kind == "video":
-		part, start := j.Input.Part, FilmStart{}
-		if part == 0 && draft.Kind == "video" {
-			part = draft.Part
-		}
-		if part == draft.Part {
-			start = draft.FilmStart
+		part := m.partMade(j.Input, draft)
+		start := m.Take(part).FilmStart // edited: it still goes on from where it did
+		if NormalizeGenerationMode(j.Input.Mode) != VideoEdit {
+			if start = (FilmStart{}); part == draft.Part {
+				start = draft.FilmStart
+			}
 		}
 		if part > 0 && m.Film != nil {
 			m.take(part, ResultID(j.ID), start)

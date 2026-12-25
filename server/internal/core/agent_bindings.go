@@ -142,7 +142,7 @@ func checkBindings(question string, p facePlan, current string) string {
 	used := appendMaterialNames(nil, p.Prompt, false)
 	q := currentAssignments(question)
 	if current != "" && imageUse.MatchString(q) && !slices.Contains(used, current) {
-		return "你选了" + current + "，但生成提示词里没有引用它。请让我补上后再生成。"
+		return "你选了" + current + "，这版方案却没用上，需要补上。"
 	}
 	if !strings.ContainsAny(q, "@＠") {
 		return ""
@@ -153,13 +153,13 @@ func checkBindings(question string, p facePlan, current string) string {
 	for _, ref := range sourceRequests(q) {
 		excluded[ref.name] = ref.exclude
 		if ref.exclude && slices.Contains(all, ref.name) {
-			return "这版仍引用了你排除的" + ref.name + "，请让我移除后再出方案。"
+			return "你说过不用" + ref.name + "，这版却还用着，需要去掉。"
 		}
 		if (p.Kind == "image" || p.Kind == "图片") && ref.kind != "图片" {
 			continue
 		}
 		if ref.require && !slices.Contains(used, ref.name) {
-			return "方案正文缺少你指定的" + ref.name + "，请让我补上引用后再生成。"
+			return "你选了" + ref.name + "，这版方案却没用上，需要补上。"
 		}
 	}
 	expected, actual := MaterialRoles(q), MaterialRoles(p.Prompt)
@@ -170,11 +170,11 @@ func checkBindings(question string, p facePlan, current string) string {
 			continue
 		}
 		if !slices.Contains(used, refs[0]) {
-			return "你指定" + role + "使用@" + refs[0] + "，但方案正文缺少这份素材。请确认是否沿用。"
+			return "你选了" + refs[0] + "做" + role + "，这版方案却没用上，需要补上。"
 		}
 		if len(actual[role]) == 0 {
 			if other := otherUse(actual, role, refs[0]); other != "" {
-				return "你指定@" + refs[0] + "用于" + role + "，方案里却用于" + other + "。请确认这份素材的用途。"
+				return "@" + refs[0] + "你说是给" + role + "用的，方案里却当成了" + other + "。按哪个来？"
 			}
 		}
 	}
@@ -193,7 +193,7 @@ func roleConflict(expected, actual map[string][]string) string {
 		}
 		for _, target := range targets {
 			if target != files[0] {
-				return role + "应使用" + files[0] + "，这里却引用了" + target + "。请确认" + role + "应使用哪份素材。"
+				return role + "本来用的是" + files[0] + "，这版却用了" + target + "。用哪个？"
 			}
 		}
 	}

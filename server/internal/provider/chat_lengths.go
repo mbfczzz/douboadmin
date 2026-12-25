@@ -122,6 +122,27 @@ func referenceLengths(models []core.Model) string {
 	return text + fmt.Sprintf("方案引用的参考视频超过所有模型的上限（现在最长 %d 秒）时会生成失败：回复里先直接告诉用户是哪个视频（说素材名，如 视频3，不说「第3段」）、多长、最长能用几秒；有【后期】就告诉用户说一句「把它剪到 %d 秒以内」便能剪好再做（不扣积分），不要让用户自己剪了重新上传，没有【后期】才请用户剪短后重新上传。只超过部分模型的上限时，提醒用户只有能参考这么长视频的模型可用，或把视频剪短。", longest, longest)
 }
 
+// editedWhole tells of the videos too long for a reference that can be edited
+// as they are: nobody need cut them for that.
+func editedWhole(j core.Job, models []core.Model, seconds []float64) string {
+	longest, long := 0, []string{}
+	for _, m := range models {
+		if slices.Contains(references(m), "视频") {
+			longest = max(longest, core.RefVideoSeconds(m))
+		}
+	}
+	_, editable := turnEdit(j)
+	for _, name := range editable {
+		if n, err := strconv.Atoi(strings.TrimPrefix(name, "视频")); err == nil && n > 0 && n <= len(seconds) && seconds[n-1] > float64(longest) {
+			long = append(long, name)
+		}
+	}
+	if longest == 0 || len(long) == 0 {
+		return ""
+	}
+	return "\n" + strings.Join(long[max(0, len(long)-5):], "、") + " 比这个上限长，但能直接编辑原片：替换人物或物品、改画面时照常出方案，不要让用户剪短或重新上传。"
+}
+
 // references are what a model takes in 全能参考 (a type switched off left out).
 func references(m core.Model) []string {
 	if !slices.Contains(m.Modes, "omni_ref") {
@@ -155,7 +176,8 @@ func canReferencePerson(models []core.Model, seconds []float64, source string) b
 	}
 	for _, m := range models {
 		refs := references(m)
-		if slices.Contains(refs, "视频") && slices.Contains(refs, "图片") && duration <= float64(core.RefVideoSeconds(m)) && core.ReferenceVideoTotalError(m, []float64{duration}) == nil {
+		if slices.Contains(refs, "视频") && slices.Contains(refs, "图片") && duration <= float64(core.RefVideoSeconds(m)) && core.ReferenceVideoTotalError(m, []float64{duration}) == nil &&
+			(len(m.Durations) == 0 || float64(slices.Max(m.Durations))+0.5 >= duration) { // and makes one as long
 			return true
 		}
 	}

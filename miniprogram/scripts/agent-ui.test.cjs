@@ -24,8 +24,8 @@ test("a skill starts a project and fills the composer; replies copy in one tap",
 
 test("script replies split into shot labels; failures offer to edit the question", () => {
   const h = harness(),
-    { chatMessages, scriptLines } = h.service("../utils/chat");
-  assert.deepEqual(JSON.parse(JSON.stringify(scriptLines("镜头 1（0–3 秒）：清晨街角\n\n【结尾】字幕：开业啦\n普通一句"))), [
+    { chatMessages } = h.service("../utils/chat"), { replyLines } = h.service("../utils/reply-lines");
+  assert.deepEqual(JSON.parse(JSON.stringify(replyLines("镜头 1（0–3 秒）：清晨街角\n\n【结尾】字幕：开业啦\n普通一句", ""))), [
     { label: "镜头 1（0–3 秒）", text: "清晨街角" },
     { label: "", text: "" },
     { label: "结尾", text: "字幕：开业啦" },

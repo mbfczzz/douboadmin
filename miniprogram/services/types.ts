@@ -11,33 +11,32 @@ export interface Shot { time: string; scene: string; asset: string; line: string
 // editVideo: the project video an edit plan changes (视频1), for 编辑模式;
 // faceSwap: it replaces someone's face (a model that cannot edit may miss it);
 // recast: made for 复刻模式, this way of it (the server's recast_mode).
-export interface Plan extends FilmPlan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean; recast?: string }
+export interface Plan extends FilmPlan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean; recast?: string; prefer?: string }
 // A part of a long drama (server core/agent_film.go): which one, of how many
 // (0: not said), and where its first picture was taken from the part before.
 export interface FilmPlan { part?: number; parts?: number; film?: string; from?: string; fromAt?: number }
 // A 后期 plan of videos already made: its whole job, submitted as it is.
 // said: the words of its 旁白.
 export interface PostPlan { title: string; steps: string[]; meta: string; said?: string; input: Input; made?: boolean }
-// asks: quick revisions that fit this plan (utils/agent-plan planAsks).
-export type PlanView = Plan & { meta: string; lead: string; asks: string[]; join?: string };
+// asks: quick revisions that fit this plan (utils/agent-plan planAsks); swaps:
+// who becomes whom in the video it changes.
+export type PlanView = Plan & { meta: string; lead: string; asks: string[]; join?: string; swaps?: { role: string; image: string }[] };
 export interface ChatMessage {
   id: string;
   role: string;
   text: string;
   pending?: boolean;
   files?: string[]; // a user message's attachments (asset ids)
-  snippets?: string[]; // parts of a reply worth copying alone (utils/snippets)
   streaming?: boolean; // a reply shown as it is written
   planning?: boolean; // …and it has started writing a plan
   failed?: boolean;
   prompt?: string; // the question a reply answers, for "重新编辑"
-  lines?: { label: string; text: string }[];
+  lines?: { label: string; text: string; take?: string }[]; // take: a card to copy, one "row" or "tall" (utils/reply-lines)
   plan?: PlanView; // the reply's 创作方案 card
   post?: PostPlan; // …or its 后期 card
   gen?: Generation; // a generation from a plan
   latest?: boolean; // the newest plan, the one that can still generate
   copy?: string; // what 复制 puts on the clipboard
-  used?: string[]; // the skills a reply says it used (its 「已使用：」 line)
   next?: string[]; // its 「接下来：」 line: what the user may say next (buttons)
   version?: number; // 第 N 版 among the conversation's plans
   broken?: boolean; // the reply had a plan the app could not read (cut off or malformed)

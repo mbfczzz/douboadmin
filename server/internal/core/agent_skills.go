@@ -46,6 +46,10 @@ type AgentTurn struct {
 	// client has 复刻模式 as a way of its own on the plan's card.
 	Recasts   []RecastModel `json:"recasts,omitempty"`
 	RecastOwn bool          `json:"recastOwn,omitempty"`
+	// Card: sent by a mini-program (agent-card-v1) whose plan card opens on the
+	// way the plan says is best, whose buttons send at once, and pick a file
+	// where they begin with 上传.
+	Card bool `json:"card,omitempty"`
 	// Film: sent by a mini-program that can follow a long drama made part by
 	// part (agent-film-v1).
 	Film bool `json:"film,omitempty"`
@@ -61,6 +65,9 @@ type AgentTurn struct {
 	Reel *Reel     `json:"-"`
 	// CoverOf: the video whose cover this turn picks another picture for.
 	CoverOf string `json:"-"`
+	// Instead: what the user is told of the video taken for one that is not
+	// there (agent_known_video.go).
+	Instead string `json:"-"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {
@@ -97,6 +104,21 @@ func AgentPinned(session AgentSession) []string {
 // taken off the line afterwards, HonestNext: the prompt has no room to say so.)
 const AgentNextText = "\n【引导用户】用户说得笼统、不知道做什么或问能做什么时，按本项目固定的技能和已有素材给出 2–3 个具体可做的事，不要只问「你想做什么」；缺素材或信息时一次只问最关键的一件，并说清在哪里添加（如点「图片」上传正脸照）。" +
 	"没有输出方案代码块的回复，最后单独一行写「接下来：」加 2–3 个用户下一步最可能说的话，用「｜」分隔，例如「接下来：按这个提示词生成一条｜换成我的产品再写一版｜提示词再简洁些」：用用户的口吻，每个不超过 14 个字，点一下填入草稿，由用户发送；你在问用户问题时写成他可能的回答；只写本项目现在真能做到的事。出了方案代码块的回复不写这一行。"
+
+// AgentUploadText is that for a client whose buttons can pick a file.
+const AgentUploadText = "还缺照片、视频或音频时，第一个选项写成「上传…」（如「上传正脸照」「上传商品图」），用户点一下就能选文件。"
+
+// AgentTakeText, for the same client: it shows a plain code block as a card
+// with 复制, where the words are, and offers no copy of anything else.
+const AgentTakeText = "\n【可复制的成稿】用户要拿去用的文字（提示词、标题、文案、口播稿、话题等）放在普通代码块里，每份一块（几个备选标题就是几块），上一行单独写它的名称，用户点一下就能复制。分析、说明和引用的原话照常写，不放代码块。出创作方案时不另放代码块。"
+
+// AgentNext is what a turn is asked of that line. card: a tap sends it.
+func AgentNext(card bool) string {
+	if !card {
+		return AgentNextText
+	}
+	return strings.Replace(AgentNextText, "点一下填入草稿，由用户发送", "点一下就直接发出，写成完整的一句话", 1) + AgentUploadText
+}
 
 // usedLines are the sentences asking for the 「已使用」 line, left out for
 // a mini-program that would show it as text (AgentTurn.Plain).

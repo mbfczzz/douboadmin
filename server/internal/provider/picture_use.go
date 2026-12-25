@@ -232,5 +232,5 @@ func CachedSwapIssue(ctx context.Context, s store.Store, owner, id string, index
 	default:
 		return ""
 	}
-	return "@" + name + " 识别为" + n.Kind + "，与所选的「" + subject + "」可能不符。请核对替换对象和参考图。"
+	return "@" + name + " 看起来是" + n.Kind + "，不像「" + subject + "」。换一张图，或检查一下选的替换对象。"
 }

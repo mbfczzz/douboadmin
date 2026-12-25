@@ -10,3 +10,6 @@ export function patch(page: { data: Fields; setData(v: Fields): void }, next: Fi
   if (Object.keys(delta).length) page.setData(delta);
   return delta;
 }
+
+// The end of the conversation, again: the same mark twice would not scroll.
+export const toEnd = (page: { data: { bottom?: string } }) => ({ bottom: page.data.bottom === "end-a" ? "end-b" : "end-a" });

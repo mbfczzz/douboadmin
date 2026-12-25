@@ -77,25 +77,20 @@
             <text class="retry" data-id="{{item.id}}" data-prompt="{{item.prompt}}" bindtap="retry" aria-role="button">重新编辑 ›</text>
           </view>
           <block wx:else>
-            <view wx:if="{{item.used.length}}" class="used-skills"><text class="used-label">已使用</text><text wx:for="{{item.used}}" wx:for-item="name" wx:key="*this" class="used-skill">{{name}}</text></view>
             <view wx:if="{{item.text}}" class="reply {{item.streaming&&!item.planning?'is-streaming':''}}">
-              <view wx:for="{{item.lines}}" wx:for-item="line" wx:for-index="n" wx:key="n" class="line {{line.label?'shot':''}} {{line.text||line.label?'':'gap'}}">
-                <text wx:if="{{line.label}}" class="shot-label">{{line.label}}</text><text wx:if="{{!refs.marks}}" selectable>{{line.text}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(line.text,thumbs)}}" />
+              <view wx:for="{{item.lines}}" wx:for-item="line" wx:for-index="n" wx:key="n" class="line {{line.take?'take '+line.take:line.label?'shot':line.text?'':'gap'}}">
+                <text wx:if="{{line.label}}" class="shot-label">{{line.label}}</text>
+                <view class="line-text"><text wx:if="{{!refs.marks}}" selectable>{{line.text}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(line.text,thumbs)}}" /></view>
+                <view wx:if="{{line.take&&!item.streaming}}" class="take-copy" data-text="{{line.text}}" bindtap="copy" hover-class="starter-pressed" aria-role="button" aria-label="{{'复制'+line.label}}"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制{{line.take==='tall'?line.label:''}}</text></view>
               </view>
             </view>
             <view wx:if="{{item.planning}}" class="plan-writing">
               <image wx:if="{{art[session.data.skill]}}" class="plan-writing-bg" src="{{art[session.data.skill]}}" mode="aspectFill" />
               <view class="typing" aria-label="正在整理方案"><view /><view /><view /></view><text>正在整理方案…</text>
             </view>
-            <view wx:if="{{item.snippets.length}}" class="snippets">
-              <view wx:for="{{item.snippets}}" wx:for-item="snip" wx:for-index="k" wx:key="k" class="snippet" data-text="{{snip}}" bindtap="copy" hover-class="starter-pressed" aria-role="button" aria-label="{{'复制：'+snip}}">
-                <text class="snippet-text">{{snip}}</text>
-                <view class="snippet-copy"><image class="gl gl-14" src="/assets/glyphs/copy-muted.png" /><text>复制</text></view>
-              </view>
-            </view>
             <view wx:if="{{item.broken}}" class="plan-broken">
               <t-icon name="error-circle" size="14" /><text>方案没有完整输出</text>
-              <text class="broken-retry" data-value="方案没有完整输出，请精简后把完整方案重新输出一遍" bindtap="quick" aria-role="button">重新整理 ›</text>
+              <text class="broken-retry" data-value="方案没有完整输出，请精简后把完整方案重新输出一遍" bindtap="nextStep" aria-role="button">重新整理 ›</text>
             </view>
             <block wx:if="{{item.post}}"><include src="./parts/post-card.wxml" /></block>
             <view wx:if="{{item.plan&&!item.latest&&!expanded[item.id]}}" class="plan-old-row" data-id="{{item.id}}" bindtap="togglePlan" hover-class="starter-pressed" aria-role="button" aria-label="{{'展开方案'+item.version}}">
@@ -107,7 +102,7 @@
               <view class="plan-cover">
                 <image wx:if="{{thumbs[item.plan.lead]||art[session.data.skill]}}" class="plan-cover-photo" src="{{thumbs[item.plan.lead]||art[session.data.skill]}}" mode="aspectFill" />
                 <view class="plan-cover-shade" />
-                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{planModes[item.id]==='ref'?'视频 · 参考模式':planModes[item.id]==='ask'?'视频':planModes[item.id]==='edit'?'视频 · 编辑模式':planModes[item.id]==='recast'?'视频 · 复刻模式':item.plan.meta}}</text></view>
+                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{asks.kind(planModes[item.id],item.plan.meta)}}</text></view>
                 <text class="plan-version {{item.latest?'':'earlier'}}">方案 #{{item.version}}{{item.latest?'':' · 旧方案'}}</text>
                 <text class="plan-title">{{item.plan.title}}</text>
               </view>
@@ -117,7 +112,11 @@
                 <view class="shot-copy"><view><text wx:if="{{!refs.marks}}" selectable>{{shot.scene}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(shot.scene,thumbs)}}" /></view><text wx:if="{{shot.line}}" class="shot-line">“{{shot.line}}”</text></view>
                 <view wx:if="{{shot.asset}}" class="shot-asset"><image wx:if="{{thumbs[shot.asset]}}" class="shot-thumb" src="{{thumbs[shot.asset]}}" mode="aspectFill" /><text>{{shot.asset}}</text></view>
               </view>
-              <view wx:if="{{!item.plan.shots.length}}" class="plan-prompt"><text wx:if="{{!refs.marks}}" selectable>{{modeText[item.id]||item.plan.prompt}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(modeText[item.id]||item.plan.prompt,thumbs)}}" /></view>
+              <view wx:for="{{item.plan.swaps}}" wx:for-item="swap" wx:key="role" class="plan-swap">
+                <image class="row-thumb" src="{{thumbs[item.plan.editVideo]}}" mode="aspectFill" /><text>{{swap.role}}</text><t-icon name="arrow-right" size="16" />
+                <image class="row-thumb" src="{{thumbs[swap.image]}}" mode="aspectFill" /><text>{{swap.image}}</text>
+              </view>
+              <view wx:if="{{!item.plan.shots.length&&!item.plan.swaps.length}}" class="plan-prompt" data-id="{{item.id}}" bindtap="inspectPlan"><text wx:if="{{!refs.marks}}" selectable>{{item.plan.prompt}}</text><template wx:else is="prompt-text" data="{{parts:refs.marks(item.plan.prompt,thumbs)}}" /></view>
               <view class="review-row">
                 <view class="ref-check-link" data-id="{{item.id}}" bindtap="inspectPlan" aria-role="button">提示词与素材{{item.latest&&planPrice.id===item.id&&planPrice.count?' · '+planPrice.count:''}}<t-icon name="chevron-right" size="15" /></view>
                 <view wx:if="{{!item.latest}}" class="ref-check-link" data-id="{{item.id}}" bindtap="togglePlan" aria-role="button">收起</view>
@@ -125,12 +124,10 @@
               <view wx:if="{{planModes[item.id]}}" class="mode-choice">
                 <text wx:if="{{planModes[item.id]==='ask'}}">请选择生成方式</text>
                 <view class="mode-options {{recastOn||planModes[item.id]==='recast'?'three':''}}">
-                  <button class="mode-btn {{planModes[item.id]==='ref'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="ref" bindtap="selectMode">参考模式<text>参考素材重新生成</text></button>
-                  <button class="mode-btn {{planModes[item.id]==='edit'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="edit" bindtap="selectMode">编辑模式<text>在原视频上修改</text></button>
-                  <button wx:if="{{recastOn||planModes[item.id]==='recast'}}" class="mode-btn {{planModes[item.id]==='recast'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="recast" bindtap="selectMode">复刻模式<text>照原片换人换物</text></button>
+                  <button wx:for="{{asks.ways(recastOn||planModes[item.id]==='recast')}}" wx:for-item="way" wx:key="id" class="mode-btn {{planModes[item.id]===way.id?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="{{way.id}}" bindtap="selectMode">{{way.name}}<text>{{way.note}}</text><view wx:if="{{item.plan.prefer===way.id}}" class="mode-best">推荐</view></button>
                 </view>
               </view>
-              <view wx:elif="{{item.latest&&item.plan.kind==='video'&&!item.plan.part&&planPrice.id===item.id}}" class="review-row">
+              <view wx:elif="{{planPrice.edit&&planPrice.id===item.id}}" class="review-row">
                 <text class="ref-check-link">仅用编辑模式</text>
                 <switch class="edit-switch" color="#00c8dc" disabled="{{generating}}" aria-label="仅用编辑模式" data-id="{{item.id}}" data-mode="edit" bindchange="selectMode" />
               </view>
@@ -150,7 +147,7 @@
             </view>
             <scroll-view wx:if="{{index===messages.length-1&&!busy&&!item.streaming&&(item.plan||item.next.length)}}" scroll-x class="follow-ups">
               <view class="follow-row">
-                <view wx:for="{{asks.merge(item.plan?followUps:item.next,item.plan.asks)}}" wx:for-item="ask" wx:key="*this" class="follow" aria-role="button" data-value="{{ask}}" bindtap="quick" hover-class="starter-pressed">{{ask}}</view>
+                <view wx:for="{{asks.merge(item.plan?followUps:item.next,item.plan.asks)}}" wx:for-item="ask" wx:key="*this" class="follow" aria-role="button" data-value="{{ask}}" bindtap="nextStep" hover-class="starter-pressed">{{ask}}</view>
               </view>
             </scroll-view>
           </block>

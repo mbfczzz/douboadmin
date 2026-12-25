@@ -85,11 +85,23 @@
   color: var(--ui-text);
   background: var(--ui-field);
 }
+/* The start of it: whole behind 提示词与素材. */
 .plan-prompt {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
   font-size: 13px;
   line-height: 20px;
   color: var(--ui-muted);
+}
+/* Who becomes whom in the video it changes. */
+.plan-swap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 0;
+  font-size: 13px;
 }
 .plan-model {
   margin-top: 12px;
@@ -173,6 +185,8 @@ button.plan-go[disabled] {
 .mode-choice { color: var(--ui-muted); font-size: 13px; }
 .mode-options { display: flex; gap: 8px; margin: 8px 0; }
 .mode-options button.mode-btn {
+  position: relative;
+  overflow: visible;
   flex: 1;
   min-width: 0;
   padding: 10px 0;
@@ -192,3 +206,14 @@ button.plan-go[disabled] {
   .mode-options.three text { font-size: 9px; }
 }
 .mode-options button.chosen { border-color: #00c8dc; background: rgba(0,200,220,.1); }
+.mode-best {
+  position: absolute;
+  top: -8px;
+  right: -1px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 10px;
+  line-height: 16px;
+  color: var(--ui-on-brand);
+  background: var(--ui-primary);
+}

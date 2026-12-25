@@ -60,8 +60,8 @@ func TestPictureLeftOutIsToldOf(t *testing.T) {
 	}
 }
 
-// "换成这个人" is on the one picture of the message: a plan that keeps the
-// last photo is asked about, not made.
+// "换成这个人" is on the one picture of the message: a plan with another photo
+// is put right, one with the photo it names against it is asked about.
 func TestPersonPointedAtIsTheOneInThePlan(t *testing.T) {
 	have := map[string]bool{"视频1": true, "图片1": true, "图片2": true}
 	for asked, right := range map[string]string{
@@ -71,8 +71,11 @@ func TestPersonPointedAtIsTheOneInThePlan(t *testing.T) {
 		for _, bound := range []string{"图片1", "图片2"} {
 			body := map[string]any{"kind": "video", "editVideo": "@视频1", "prompt": shortPlan, "faceReplacement": faceReplacement{VideoMode: "motion", Faces: []faceReference{{"女主", "@" + bound}}}}
 			got := AgentMemory{Pictures: []string{"图片2"}}.PrepareVideoPlan("```plan\n"+string(Data(body))+"\n```", asked+editMark, have)
-			if refused := !strings.Contains(got, "```plan"); refused != (right == "图片2" && bound == "图片1" || asked == "换成图片1的人" && bound == "图片2") {
+			if refused := !strings.Contains(got, "```plan"); refused != (asked == "换成图片1的人" && bound == "图片2") {
 				t.Errorf("%s, with %s: refused %v\n%s", asked, bound, refused, got)
+			}
+			if right == "图片2" && (!strings.Contains(got, "女主主体替换为@图片2中的人物") || strings.Contains(got, "@图片1")) {
+				t.Errorf("%s, with %s:\n%s", asked, bound, got)
 			}
 		}
 	}

@@ -70,7 +70,7 @@ func (m AgentMemory) NextPart(q string) int {
 	switch {
 	case named > 1 && !aside || named > 0 && !filmNext.MatchString(q) && !filmOnward.MatchString(q):
 		return named
-	case draft > 0 && filmNext.MatchString(q) && (draft == 1 || m.Draft.From != "" && m.Draft.From == m.Video(draft-1)):
+	case draft > 0 && !m.back && filmNext.MatchString(q) && (draft == 1 || m.Draft.From != "" && m.Draft.From == m.Video(draft-1)):
 		return draft + 1 // that plan goes on from the part before it as it is now
 	case draft > 0:
 		return draft

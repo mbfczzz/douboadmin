@@ -78,7 +78,7 @@ func (m AgentMemory) VideoQuestion(pinned []string, text string) string {
 	if q != text || w.Kind != "video" || w.Edit != "" || m.WithoutVideo || len(m.ofKind("视频")) != 1 {
 		return q
 	}
-	if !AgentReferenceRemake(m.Brief) || !m.follows(text) || slices.Contains(pinned, "remix") ||
+	if !AgentReferenceRemake(m.Brief) || !m.revises(text) || slices.Contains(pinned, "remix") ||
 		containsAny(text, "延长", "续写", "再延", "生成图片", "做一张", "海报", "主图", "写真") {
 		return q
 	}
@@ -196,9 +196,12 @@ func videoSourcePrompt(source, prompt, binding string, reference bool) string {
 // editVideoSource keeps the source the user named. An unambiguous attachment
 // or prompt can identify the source when there is no number in the request.
 func editVideoSource(plan facePlan, question string, have map[string]bool, attached []string) (string, string) {
-	clarify := "请指定要编辑的是项目里的哪一段视频，我会按原片动作和镜头重写方案。"
+	clarify := "要改的是哪一段视频？" + sayNumber
 	if AgentReferenceRemake(question) {
-		clarify = "请指定要参考的是项目里的哪一段视频，我会按原片动作和镜头重写分镜。"
+		clarify = "要参考的是哪一段视频？" + sayNumber
+	}
+	if !anyVideo(have) {
+		return "", noOriginal
 	}
 	prompt := videoMentions(plan.Prompt)
 	wanted := requestedVideos(question)
