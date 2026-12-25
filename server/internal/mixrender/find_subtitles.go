@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"math"
+	"path/filepath"
 	"slices"
 )
 
@@ -48,13 +49,22 @@ func (t Tools) FindSubtitles(ctx context.Context, src string, top, foot float64)
 		return nil, err
 	}
 	s := l.subtitles(top, foot, true)
-	switch {
-	case len(s.spans) == 0 && foot <= top:
-		return nil, nil
-	case len(s.spans) == 0:
-		s.area, s.spans = boxOf(5, 95, top-1, foot+1), [][2]float64{{0, l.seconds}}
-	case t.cleared(ctx, src, frame, l, s):
+	if len(s.spans) > 0 && t.cleared(ctx, src, frame, l, s) {
 		return []core.SubtitleRemoval{s.lines}, nil // all the time: a word or two between the lines found goes with them
+	}
+	if box, ok := t.heldIn(l, filepath.Dir(src), top, foot); ok {
+		return []core.SubtitleRemoval{box}, nil
+	}
+	if len(s.spans) == 0 || s.across() { // the model was far off, or took them for a title
+		if box, ok := t.heldIn(l, filepath.Dir(src), 0, 100); ok {
+			return []core.SubtitleRemoval{box}, nil
+		}
+	}
+	switch {
+	case foot <= top && (len(s.spans) == 0 || s.across()):
+		return nil, nil // no lines, or none but the picture's own strokes, from one side of it to the other
+	case len(s.spans) == 0 || s.across() && float64(s.area.Height)*2 > (foot-top)*3: // …the place the model named costs the picture less
+		s.area, s.spans = boxOf(5, 95, top-1, foot+1), [][2]float64{{0, l.seconds}}
 	}
 	area := s.area
 	area.Fill = l.fillFrom(frame, s.area)
@@ -67,35 +77,6 @@ func (t Tools) FindSubtitles(ctx context.Context, src string, top, foot float64)
 		out = append(out, area)
 	}
 	return out, nil
-}
-
-// drawn is a box the user drew, as it is repaired: where it holds lines of
-// letters only they are taken out, with the rest of the lines it cuts
-// through; anything else in it, all of the box. at: the one second looked
-// at (a preview), below 0 the whole video.
-func (t Tools) drawn(ctx context.Context, src string, frame SubtitleFrame, box core.SubtitleRemoval, at float64) core.SubtitleRemoval {
-	l, err := t.look(ctx, src, frame, at, "")
-	if err != nil {
-		return box
-	}
-	box.Fill = l.fillFrom(frame, box)
-	s := l.subtitles(float64(box.Y), float64(box.Y+box.Height), false)
-	a := s.area
-	if len(s.spans) == 0 || a.Y >= box.Y+box.Height || a.Y+a.Height <= box.Y || a.X >= box.X+box.Width || a.X+a.Width <= box.X {
-		return box
-	}
-	end := box.End
-	if end == 0 {
-		end = math.Inf(1)
-	}
-	s.in = slices.DeleteFunc(s.in, func(i int) bool { return at < 0 && (l.second(i) < box.Start || l.second(i) > end) })
-	a = s.lines
-	x, y := min(a.X, box.X), min(a.Y, box.Y)
-	s.lines.X, s.lines.Y, s.lines.Width, s.lines.Height = x, y, max(a.X+a.Width, box.X+box.Width)-x, max(a.Y+a.Height, box.Y+box.Height)-y
-	if s.lines.Start, s.lines.End = box.Start, box.End; t.cleared(ctx, src, frame, l, s) {
-		return s.lines
-	}
-	return box
 }
 
 // cleared: with only the letters taken out, little is left of the strokes

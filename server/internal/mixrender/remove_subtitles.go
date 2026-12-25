@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
 )
 
 // Both the frame picker and the worker use the displayed (autorotated)
@@ -72,7 +73,7 @@ func (t Tools) SubtitlePreview(ctx context.Context, src, clean, out string, at f
 		if clean != "" && t.added(ctx, src, clean, *box, at) {
 			shown = clean
 		} else { // as this picture has it: the video is not gone through for a preview
-			filter = frame.repair(t.drawn(ctx, src, frame, *box, at), "", "") + "," + filter
+			filter = frame.repair(t.drawn(ctx, src, filepath.Dir(out), frame, *box, at), "", "") + "," + filter
 		}
 	}
 	err = t.run(ctx, "-ss", num(at), "-i", shown, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-vf", filter, "-q:v", "5", out)
@@ -117,7 +118,7 @@ func (t Tools) RemoveSubtitles(ctx context.Context, src, clean, out string, in c
 			args = []string{"-i", src, "-i", clean, "-filter_complex", fmt.Sprintf("[1:v:0]scale=%d:%d,setsar=1[was];[0:v:0][was]overlay=enable='%s',%s[v]",
 				frame.Width&^1, frame.Height&^1, when, fit), "-map", "[v]", "-map", "0:a?", "-sn"}
 		} else {
-			args = append(args, "-vf", frame.repair(t.drawn(ctx, src, frame, *box, -1), "", when)+","+fit)
+			args = append(args, "-vf", frame.repair(t.drawn(ctx, src, filepath.Dir(out), frame, *box, -1), "", when)+","+fit)
 		}
 		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", threads, "-pix_fmt", "yuv420p", "-c:a", "copy")
 	}

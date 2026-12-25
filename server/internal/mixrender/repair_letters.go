@@ -51,6 +51,11 @@ func (f SubtitleFrame) letters(box core.SubtitleRemoval, id, when string) string
 	if grain > 1 {
 		small = fmt.Sprintf(",scale=%d:%d:flags=area", mw/grain, mh/grain)
 	}
+	if box.Shape != "" { // known, and the same in every picture
+		p("format=yuv420p,split[m][c];[c]crop=%d:%d:%d:%d,split[c2][c3];", cw, ch, cx, cy)
+		p("movie='%s',format=gray,scale=%d:%d:flags=bilinear,crop=%d:%d:%d:%d,lut=y='gte(val,100)*255',split[k1][k2];", box.Shape, width, height, cw, ch, cx, cy)
+		return filled(&b, p, when, [4]int{cx, cy, cw, ch}, edge, grain, "gblur=sigma=1")
+	}
 	p("format=yuv420p,split[m][c];[c]crop=%d:%d:%d:%d,split=3[c1][c2][c3];", cw, ch, cx, cy)
 	p("[c1]crop=%d:%d:%d:%d,extractplanes=y%s,split[g1][g2];", mw, mh, mx-cx, my-cy, small)
 	p("[g2]erosion,erosion,erosion,dilation,dilation,dilation[o];")
@@ -61,6 +66,17 @@ func (f SubtitleFrame) letters(box core.SubtitleRemoval, id, when string) string
 	// (What pad calls black is 16 in some pictures and 0 in others: neither is a letter.)
 	p("[g1][o]blend=all_expr='%s'%s,pad=%d:%d:%d:%d:black,lut=y='gte(val,128)*255',split[k1][k2];",
 		stroke, strings.Repeat(",dilation", edge), cw/grain, ch/grain, (mx-cx)/grain, (my-cy)/grain)
+	soft := "gblur=sigma=1"
+	if grain > 1 {
+		soft = fmt.Sprintf("scale=%d:%d:flags=bilinear", cw, ch)
+	}
+	return filled(&b, p, when, [4]int{cx, cy, cw, ch}, edge, grain, soft)
+}
+
+// filled ends the chain: the letters (k1, k2) are filled from the piece of
+// the picture they are in (c2, c3; its place and size), and it is laid back.
+func filled(b *strings.Builder, p func(string, ...any), when string, piece [4]int, edge, grain int, soft string) string {
+	cx, cy, cw, ch := piece[0], piece[1], piece[2], piece[3]
 	// …of the picture without them: at the half from close by, at the eighth from further off.
 	half, eighth := fmt.Sprintf("scale=%d:%d:flags=bilinear", cw/2, ch/2), fmt.Sprintf("scale=%d:%d:flags=area", cw/8, ch/8)
 	blur := num(max(1.2, float64(edge*grain)*0.4)) // as wide as the edge at the half, four times that at the eighth
@@ -72,10 +88,6 @@ func (f SubtitleFrame) letters(box core.SubtitleRemoval, id, when string) string
 	p("[p2]%s,%s,gblur=sigma=%s,%s,%s,unpremultiply=inplace=1,format=yuva444p,lutyuv=a='clip(val*32,0,255)'[f2];", eighth, deep, blur, half, deep)
 	p("[c3]%s,gblur=sigma=%s,%s,format=yuv444p[f3];", eighth, blur, half)
 	p("[f3][f2]overlay=format=yuv444[f4];[f4][f1]overlay=format=yuv444,scale=%d:%d:flags=bilinear[f];", cw, ch)
-	soft := "gblur=sigma=1"
-	if grain > 1 {
-		soft = fmt.Sprintf("scale=%d:%d:flags=bilinear", cw, ch)
-	}
 	p("[k2]%s[s];[f][s]alphamerge[x];[m][x]overlay=%d:%d", soft, cx, cy)
 	if when != "" {
 		b.WriteString(":enable='" + when + "'")

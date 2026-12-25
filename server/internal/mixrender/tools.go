@@ -28,6 +28,7 @@ type Tools struct {
 	CanErase        bool // optional subtitle region repair
 	CanFill         bool // …with the picture beside the region (repair.go); else drawn out from its edge
 	CanClear        bool // …or only the letters in it taken out (repair_letters.go)
+	CanShape        bool // …by a shape known beforehand, read from a file (held.go)
 	CanInspect      bool // optional black / freeze / silence checks of a finished cut
 	CanQuiet        bool // optional: the pauses in a sound found, to cut them out (quiet.go)
 	CanClean        bool // optional: the hiss under a sound taken down
@@ -68,6 +69,7 @@ func Find() Tools {
 		// Tried once on a picture of nothing: what an older FFmpeg lacks of it is not all in its list of filters.
 		t.CanClear = exec.CommandContext(ctx, ff, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=gray:s=96x96", "-frames:v", "1", "-vf", clear, "-f", "null", "-").Run() == nil
 	}
+	t.CanShape = t.CanClear && strings.Contains(filters, " movie ") && strings.Contains(list("-decoders"), " pgm ")
 	t.CanInspect = strings.Contains(filters, " blackdetect ") && strings.Contains(filters, " freezedetect ") && strings.Contains(filters, " silencedetect ")
 	t.CanQuiet = strings.Contains(filters, " silencedetect ") && strings.Contains(filters, " volumedetect ")
 	t.CanClean = strings.Contains(filters, " afftdn ")

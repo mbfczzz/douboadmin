@@ -22,6 +22,10 @@ type SubtitleRemoval struct {
 	// Edged: those letters have a dark edge drawn round them, as most
 	// subtitles do, and only strokes with one are taken for theirs.
 	Edged bool `json:"-"`
+	// Shape is a picture of where those letters are (white), the same all
+	// through the video: a file, made where it is repaired. "": they are
+	// looked for in each picture.
+	Shape string `json:"-"`
 }
 
 func (s SubtitleRemoval) Valid(seconds float64) bool {
