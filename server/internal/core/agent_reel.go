@@ -15,10 +15,12 @@ type Reel struct {
 	Sounds   map[string]string // 音频N -> its asset
 	Pictures map[string]string // 图片N -> its asset
 	About    string            // the one the user tapped, by name
+	Said     string            // the user's words this turn
 	Sent     string            // the one video sent with this message, by name
 	Tools    PostTools
 	Told     bool   // this turn is told how 后期 is planned
 	Cover    *Cover // what a cover this turn asks for is drawn over
+	Still    *Still // the picture this turn cut from a video, asked for in words
 }
 
 type ReelVideo struct {
@@ -69,6 +71,28 @@ func (r *Reel) meant() *ReelVideo {
 		}
 	}
 	return r.newest()
+}
+
+// onTapped keeps a plan for one video to the one the user tapped, where their
+// words name no other: "这条视频" is that one, not a newer version of it that
+// the plan's writer took for the latest.
+func (r *Reel) onTapped(fields map[string]any) {
+	tapped, clips := r.find(r.About), readPost(fields).clips
+	if r.About == "" || tapped == nil || tapped.Asset == "" || len(clips) == 0 || fields["base"] != nil ||
+		len(r.named(filmText(canonicalFiles(r.Said)))) > 0 || reelName.MatchString(r.Said) {
+		return
+	}
+	cut := []any{}
+	for _, c := range clips {
+		if v := r.find(c.video); c.video != "" && (v == nil || v != r.find(clips[0].video)) {
+			return // several videos, or one that is not there: as written
+		}
+		cut = append(cut, planClip(tapped.Name, c.from, c.to))
+	}
+	for _, key := range []string{"video", "from", "to"} {
+		delete(fields, key)
+	}
+	fields["clips"] = cut
 }
 
 // newest is the last video made here, else the user's last own.
@@ -158,6 +182,7 @@ func (r *Reel) Note() string {
 		b.WriteString("用户这条消息带着" + r.Sent + "：没有另说是哪条时，要处理或提问的就是它。\n")
 	}
 	b.WriteString(r.Cover.note())
+	b.WriteString(r.Still.note())
 	return strings.TrimSpace(b.String())
 }
 
@@ -188,7 +213,7 @@ func (in JobInput) TurnRules() string {
 		rules = s.Rules()
 	}
 	if r := in.reel(); r != nil && r.Told {
-		rules += r.Tools.Rules()
+		rules += r.Tools.Rules() + r.Tools.MoveRules(in.Prompt)
 	}
 	return rules
 }

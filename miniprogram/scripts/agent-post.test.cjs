@@ -25,11 +25,20 @@ test("配声音 shows every row's points and a tap on one is all it takes", asyn
   await settle();
   assert.equal(sheets[0].items[0].value, "核价中…");
   assert.deepEqual(plain(component.data.items.map((i) => [i.key, i.value || ""])),
-    [["both", "12 积分"], ["music", "12 积分"], ["effects", "12 积分"], ["read", ""], ["translate", "不扣积分"], ["separate", "不扣积分"], ["own", ""]]);
+    [["both", "12 积分"], ["music", "12 积分"], ["effects", "12 积分"], ["read", ""], ["translate", "不扣积分"], ["separate", "不扣积分"], ["mute", "不扣积分"], ["own", ""]]);
   await pick("both");
   await done;
   const [job] = posted();
   assert.deepEqual([job.mix.aiMusic, !!job.mix.post.effects, job.expectedCostUnits], [true, true, 1200]);
+});
+
+test("去掉声音 is one tap of 配声音: all of the video's sound goes, for nothing", async () => {
+  const { p, pick, posted } = await open([video("v")]);
+  const done = p.addSound(tap({ id: "vg" }));
+  await pick("mute");
+  await done;
+  const [job] = posted();
+  assert.deepEqual([job.assets, job.mix.post, job.mix.aiMusic, job.expectedCostUnits], [["asset-v"], { clips: [{ asset: 0 }], voice: "mute" }, undefined, 0]);
 });
 
 test("music asked for in one tap is not made twice, though the server says how loud it is", async () => {
@@ -44,6 +53,23 @@ test("music asked for in one tap is not made twice, though the server says how l
   assert.deepEqual(plain(errors), ["这一步正在处理，完成后会出现在对话里"]);
 });
 
+test("another frame fills it, and is not made twice though the server keeps the job as the 后期 before it done again", async () => {
+  // The video had subtitles put on here: the server makes it from the video before them, with them set in the new frame.
+  const mix = { style: "post", keepOriginalAudio: true, post: { clips: [{ asset: 0 }], crop: true, subtitles: {} } };
+  const { p, pick, posted, errors } = await open([video("v")], { adds: { assets: ["asset-before"], mix, prompt: "改成 16:9，加字幕" } });
+  for (const jobs of [1, 1]) {
+    const done = p.workOver("asset-v");
+    await settle();
+    await pick("ratio");
+    await pick("16:9");
+    await done;
+    assert.equal(posted().length, jobs);
+  }
+  const [job] = posted();
+  assert.deepEqual([job.ratio, job.assets, job.mix.post, job.expectedCostUnits], ["16:9", ["asset-v"], { clips: [{ asset: 0 }], crop: true }, 0]);
+  assert.deepEqual(plain(errors), ["这一步正在处理，完成后会出现在对话里"]);
+});
+
 test("后期 of a video opens 配声音 as a sheet of its own, each row with its own points", async () => {
   const units = (mix) => (mix.aiMusic ? 100 : 0) + (mix.post.effects ? 700 : 0) + (mix.post.translate ? 600 : 0);
   const { p, component, pick, posted } = await open([video("v")], { "/jobs/quote": (body) => ({ units: units(body.mix), billingEnabled: true, sufficient: true, availableUnits: 99999 }) });
@@ -52,7 +78,7 @@ test("后期 of a video opens 配声音 as a sheet of its own, each row with its
   const rows = () => plain(component.data.items.map((i) => [i.key, i.value || ""]));
   assert.deepEqual(rows(), [["subtitles", "不扣积分"], ["erase", "不扣积分"], ["lines", ""], ["sound", ""], ["ratio", "不扣积分"], ["speed", "不扣积分"], ["look", "不扣积分"]]);
   await pick("sound");
-  assert.deepEqual(rows(), [["both", "8 积分"], ["music", "1 积分"], ["effects", "7 积分"], ["read", ""], ["translate", "6 积分"], ["separate", "不扣积分"], ["own", ""]]);
+  assert.deepEqual(rows(), [["both", "8 积分"], ["music", "1 积分"], ["effects", "7 积分"], ["read", ""], ["translate", "6 积分"], ["separate", "不扣积分"], ["mute", "不扣积分"], ["own", ""]]);
   await pick("music");
   await done;
   assert.deepEqual([posted()[0].expectedCostUnits, posted()[0].mix.aiMusic, posted()[0].assets], [100, true, ["asset-v"]]);
@@ -154,9 +180,9 @@ test("without AI sounds, 配声音 is the tools for the user's own audio", () =>
   const { soundTools, titleTools, shapeTools, videoTools } = harness().service("video-tools");
   const bare = { ...config, post: { hear: false }, soundSkills: config.soundSkills.slice(3) };
   assert.deepEqual(plain(soundTools(bare, "v").map((t) => [t.key, t.page])),
-    [["sound-music", "/pages/mix/sound?action=music"], ["sound-separate", "/pages/mix/sound?action=separate"]]);
+    [["sound-music", "/pages/mix/sound?action=music"], ["sound-separate", "/pages/mix/sound?action=separate"], ["mute", null]]); // …and all of it taken off, which takes no model
   assert.deepEqual(plain(titleTools(bare, "v").map((t) => t.key)), ["erase", "lines"]);
   assert.equal(titleTools(bare, "v")[0].page, "/pages/mix/remove-subtitles");
   assert.deepEqual(plain(shapeTools({ ...config, post: undefined }, "v")), []);
-  assert.equal(videoTools(config, "v").find((t) => t.key === "sound").more.length, 6);
+  assert.equal(videoTools(config, "v").find((t) => t.key === "sound").more.length, 7);
 });

@@ -25,4 +25,7 @@
     <view wx:if="{{subtitlesAvailable||soundSkills.length}}" class="post-act" data-id="{{item.id}}" catchtap="moreTools" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/adjust.png" /><text>更多</text></view>
     <view wx:elif="{{filmAvailable}}" class="post-act" data-asset="{{item.gen.asset}}" catchtap="captureFrame" hover-class="icon-pressed" hover-stop-propagation aria-role="button"><image class="gl gl-18" src="/assets/glyphs/image.png" /><text>截帧</text></view>
   </view>
+  <view wx:if="{{filmAvailable&&item.gen.asset&&item.id===polishId}}" class="post-polish" data-id="{{item.id}}" catchtap="polish" hover-class="icon-pressed" hover-stop-propagation aria-role="button">
+    <image class="gl gl-18" src="/assets/glyphs/ai-pen-dark.png" /><text class="post-polish-name">一键精修</text><text class="post-polish-note">剪辑、配乐、加字幕</text>
+  </view>
 </view>

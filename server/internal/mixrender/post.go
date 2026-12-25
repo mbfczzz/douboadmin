@@ -1,15 +1,14 @@
 package mixrender
 
 import (
+	"cmp"
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
 	"fmt"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -19,7 +18,13 @@ import (
 type Post struct {
 	Clips         []PostClip
 	Ratio         string // "": the first clip's frame
-	Crop, Fade    bool   // see core.PostEdit
+	Whole         bool   // see core.PostEdit, as Joint and the moves (core/post_moves.go)
+	Joint         string
+	Reverse, Flip bool
+	Turn          int
+	Fades         string
+	Texts         []core.PostText
+	Paused        float64 // seconds of pauses its clips were cut by (去停顿): told to who asked, not used here
 	Speed         float64
 	Music         string // looped under it all
 	MusicVolume   float64
@@ -38,7 +43,15 @@ type Post struct {
 // PostClip is a stretch of one video; Sound and Effects are as long as the
 // whole video, not the stretch.
 type PostClip struct {
-	Path     string
+	Path string
+	// Piece: it goes on from the one before it with no joint, a piece of the
+	// same clip (去停顿 cuts one into several). The sound of a piece, and of
+	// what a piece follows, is eased in and out, so no such cut clicks.
+	Piece bool
+	Clean bool // the hiss under its own sound taken down
+	// Picture is the video this one was before subtitles were put on it
+	// here, second for second: that one's picture is shown, not this one's.
+	Picture  string
 	From, To float64 // seconds; To 0: its end
 	Erase    []core.SubtitleRemoval
 	Sound    string // heard instead of its own
@@ -85,7 +98,7 @@ func (t Tools) Post(ctx context.Context, p Post, out string) (float64, error) {
 		if c.To-c.From < 0.1 {
 			return 0, &InputError{Cause: "剪辑时间无效"}
 		}
-		if len(p.Clips) == 1 && p.Ratio == "" && p.Speed == 1 && len(c.Erase) == 0 && c.From == 0 && c.To > seconds-0.05 {
+		if len(p.Clips) == 1 && p.Ratio == "" && p.Speed == 1 && len(c.Erase) == 0 && c.From == 0 && c.To > seconds-0.05 && !p.Reverse && !p.Flip && p.Turn == 0 {
 			return t.soundOver(ctx, p, *c, out)
 		}
 	}
@@ -97,23 +110,33 @@ func (t Tools) Post(ctx context.Context, p Post, out string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	var list strings.Builder
-	total := 0.0
+	made, part := make([]piece, len(p.Clips)), 0
 	for i := range p.Clips {
-		file := filepath.Join(p.Dir, fmt.Sprintf("clip%03d.mov", i))
-		seconds, err := t.postClip(ctx, p, i, shape, file)
-		if err != nil {
+		if i > 0 && !p.Clips[i].Piece {
+			part++
+		}
+		made[i] = piece{file: filepath.Join(p.Dir, fmt.Sprintf("clip%03d.mov", i)), part: part}
+		if made[i].seconds, err = t.postClip(ctx, p, i, shape, made[i].file); err != nil {
 			return 0, err
 		}
-		total += seconds
-		fmt.Fprintf(&list, "file '%s'\nduration %s\n", strings.ReplaceAll(file, "'", `'\''`), strconv.FormatFloat(seconds, 'f', 6, 64))
+		if p.Reverse {
+			if made[i].file, err = t.backwards(ctx, made[i], shape, p.Dir, i); err != nil {
+				return 0, err
+			}
+		}
 	}
-	joined := filepath.Join(p.Dir, "clips.txt")
-	if err := os.WriteFile(joined, []byte(list.String()), 0o600); err != nil {
+	if p.Reverse { // the last of it plays first
+		slices.Reverse(made)
+	}
+	inputs, total, err := t.joined(ctx, p, shape, made)
+	if err != nil {
 		return 0, err
 	}
-	return t.finish(ctx, p, shape, []string{"-f", "concat", "-safe", "0", "-i", joined}, 0, total, out)
+	return t.finish(ctx, p, shape, inputs, 0, total, out)
 }
+
+// shown is the file a clip's picture is taken from.
+func (c PostClip) shown() string { return cmp.Or(c.Picture, c.Path) }
 
 // sounds are the files laid in as sound: made for a clip, music, a reading.
 func (p Post) sounds() (files []string) {
@@ -129,7 +152,7 @@ func (p Post) sounds() (files []string) {
 
 // soundOver leaves the picture of a single video as it is.
 func (t Tools) soundOver(ctx context.Context, p Post, c PostClip, out string) (float64, error) {
-	frame, err := t.subtitleInfo(ctx, c.Path)
+	frame, err := t.subtitleInfo(ctx, c.shown())
 	if err != nil {
 		return 0, err
 	}
@@ -145,7 +168,7 @@ func (t Tools) soundOver(ctx context.Context, p Post, c PostClip, out string) (f
 		most = longShort
 	}
 	width, height := fitShort(frame.Width, frame.Height, most)
-	return t.finish(ctx, p, postShape{width: width, height: height}, []string{"-i", c.Path, "-i", sound}, 1, total, out)
+	return t.finish(ctx, p, postShape{width: width, height: height}, []string{"-i", c.shown(), "-i", sound}, 1, total, out)
 }
 
 // finish lays the music, the reading and what goes over the picture on what
@@ -174,8 +197,8 @@ func (t Tools) finish(ctx context.Context, p Post, shape postShape, inputs []str
 			"[said][low]amix=inputs=2:duration=first:normalize=0[talk2]")
 		talk, next = "[talk2]", next+1
 	}
-	graph = append(graph, talk+"apad,atrim=duration="+num(total)+limiter+"[a]")
-	over, err := t.postPicture(p, shape, next)
+	graph = append(graph, talk+"apad,atrim=duration="+num(total)+fades(p.Fades, total, "afade")+limiter+"[a]")
+	over, err := t.postPicture(p, shape, next, total)
 	if err != nil {
 		return 0, err
 	}

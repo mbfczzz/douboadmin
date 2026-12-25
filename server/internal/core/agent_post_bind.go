@@ -24,15 +24,28 @@ func (r *Reel) BindPost(reply string) string {
 	if r == nil {
 		return refuse("这次没能核对项目里的视频，请再说一次要做的处理。")
 	}
+	r.onTapped(said)
 	fields, before := said, map[string]any(nil) // before: what the finished 后期 it changes did
 	base := r.revised(said)
 	if base != nil {
+		if r.untimed(base, said) {
+			return refuse("那条视频剪掉过停顿，时间和原片对不上了。请先只说要剪哪一段，剪好后再改别的。")
+		}
 		if before = r.planOf(base.Edit.Input); before == nil {
 			return refuse("那条视频用到的原片已经删掉了，没法只改其中一项。请说一下要处理哪条视频、怎么处理。")
 		}
-		fields = r.again(base, before, said)
-	} else if name := readText(said["base"], 40); name != "" && said["clips"] == nil && said["video"] == nil {
-		fields["video"] = name // no 后期: it is what is worked on
+		if fields = r.again(base, before, said); said["base"] == nil && readYes(said["erase"]) && before["subtitles"] != nil {
+			// Written for the video as it came out: the subtitles to come off are the ones put on then. It is done
+			// again without them, and nothing is repaired.
+			if said["subtitles"] == nil {
+				delete(fields, "subtitles")
+			}
+			if before["erase"] == nil {
+				delete(fields, "erase")
+			}
+		}
+	} else if name := readText(said["base"], 40); name != "" {
+		onVideo(fields, name) // no 后期, or done over it as it came out: it is what is worked on
 	}
 	delete(fields, "base")
 	had, asked := readPost(before), readPost(fields)
@@ -53,6 +66,13 @@ func (r *Reel) BindPost(reply string) string {
 	}
 	changes := asked.changes(had)
 	r.fill(&in, asked)
+	if base != nil && slices.Equal(asked.texts, had.texts) && len(had.texts) > 0 {
+		if r.moveTexts(&in, base.Edit.Input); len(in.Mix.Post.Texts) == 0 {
+			delete(fields, "texts")
+		} else {
+			fields["texts"] = in.Mix.Post.Texts
+		}
+	}
 	if kept := asked.subtitles; base != nil && kept != nil && had.subtitles != nil && slices.Equal(kept.Lines, had.subtitles.Lines) {
 		if r.moveLines(&in, base.Edit.Input); in.Mix.Post.Subtitles == nil {
 			delete(fields, "subtitles")
@@ -66,6 +86,9 @@ func (r *Reel) BindPost(reply string) string {
 	}
 	if most := r.Tools.ReadMost; most > 0 && utf8.RuneCountInString(in.Mix.Post.Narration) > most { // as the job would be refused (api validatePost)
 		return refuse("旁白太长，一次最多读 " + strconv.Itoa(most) + " 字，请精简或分成两条视频。")
+	}
+	if base == nil { // asked of a video that words were laid on here: done under them, as the job will be taken
+		in, total = r.under(in, total)
 	}
 	steps := in.PostSteps()
 	if base != nil {
@@ -98,6 +121,9 @@ func (r *Reel) BindPost(reply string) string {
 	fields["title"] = firstText(readText(fields["title"], 20), "后期处理")
 	delete(fields, "prompt") // an older mini-program would show it as a video to generate
 	fields["duration"], fields["input"] = trimSeconds(total), in
+	if planFence.MatchString(head) { // a plan written before it, given up for this one: one reply shows one plan
+		head = strings.TrimSpace(planFence.ReplaceAllString(head, "")) + "\n\n"
+	}
 	return head + "```plan\n" + string(Data(fields)) + "\n```" + tail
 }
 
@@ -127,9 +153,10 @@ func (r *Reel) cheaper(in JobInput) string {
 // fill puts what is asked for into the job.
 func (r *Reel) fill(in *JobInput, asked postAsked) {
 	p := in.Mix.Post
-	p.Joint, p.Speed, p.Crop, p.Erase, p.Voice = asked.joint, asked.speed, asked.crop, asked.erase, asked.voice
+	p.Joint, p.Speed, p.Crop, p.Erase, p.Voice = asked.joint, asked.speed, asked.ratio != "" && !asked.whole, asked.erase, asked.voice
 	p.Translate, p.Effects, p.Narration, p.Subtitles, p.Title = asked.translate, asked.effects, asked.narration, asked.subtitles, asked.title
 	p.Levels, p.Look, p.Logo = asked.levels, asked.look, asked.logo
+	p.Tight, p.Reverse, p.Flip, p.Turn, p.Fades, p.Clean, p.Texts = asked.tight, asked.reverse, asked.flip, asked.turn, asked.fades, asked.clean, asked.texts
 	if asked.logoFile != "" && p.Logo != nil {
 		p.Logo.Image = "asset:" + storedAs(r.Pictures, asked.logoFile)
 	}

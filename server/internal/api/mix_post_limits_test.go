@@ -39,7 +39,7 @@ func TestAPostJobSaysWhatIsWrongWithIt(t *testing.T) {
 		"音效要求最多":                 func(in *core.JobInput) { in.Mix.Post.Effects = strings.Repeat("雨", core.MaxPostNote+1) },
 		"字幕最多 300 句，请精简":         func(in *core.JobInput) { in.Mix.Post.Subtitles = &core.PostSubtitles{Lines: lines} },
 		"不支持这种转场": func(in *core.JobInput) {
-			in.Mix.Post.Clips, in.Mix.Post.Joint = []core.PostClip{{From: 0, To: 4}, {From: 6, To: 10}}, "wipe"
+			in.Mix.Post.Clips, in.Mix.Post.Joint = []core.PostClip{{From: 0, To: 4}, {From: 6, To: 10}}, "spin"
 		},
 		"请选择保留人声、去掉人声或去掉原声": func(in *core.JobInput) { in.Mix.Post.Voice = "loud" },
 		"字幕的位置或字号不对": func(in *core.JobInput) {

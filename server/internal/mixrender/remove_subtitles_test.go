@@ -34,7 +34,7 @@ func TestRemoveSubtitlesTimingAndTrack(t *testing.T) {
 	input := core.JobInput{Duration: 10, Resolution: "720p", Mix: &core.MixInput{RemoveSubtitles: box}}
 	for i, b := range []*core.SubtitleRemoval{nil, box} {
 		file := filepath.Join(dir, []string{"before.jpg", "after.jpg"}[i])
-		f, err := tools.SubtitlePreview(ctx, src, file, 1, b)
+		f, err := tools.SubtitlePreview(ctx, src, "", file, 1, b)
 		if err != nil || len(f.JPEG) == 0 || f.Width != 320 || f.Height != 240 || f.HasTrack {
 			t.Fatal(f.Width, f.Height, err)
 		}
@@ -42,7 +42,7 @@ func TestRemoveSubtitlesTimingAndTrack(t *testing.T) {
 			t.Fatal("wrong preview", i)
 		}
 	}
-	seconds, err := tools.RemoveSubtitles(ctx, src, out, input)
+	seconds, err := tools.RemoveSubtitles(ctx, src, "", out, input)
 	if err != nil || math.Abs(seconds-2) > .1 || !tools.HasAudio(ctx, out) {
 		t.Fatal(seconds, err)
 	}
@@ -63,10 +63,10 @@ func TestRemoveSubtitlesTimingAndTrack(t *testing.T) {
 		t.Fatal(err)
 	}
 	input.Mix.RemoveSubtitles = &core.SubtitleRemoval{TrackOnly: true}
-	if _, err = tools.RemoveSubtitles(ctx, src, out, input); err == nil {
+	if _, err = tools.RemoveSubtitles(ctx, src, "", out, input); err == nil {
 		t.Fatal("missing subtitle stream accepted")
 	}
-	if _, err = tools.RemoveSubtitles(ctx, soft, out, input); err != nil {
+	if _, err = tools.RemoveSubtitles(ctx, soft, "", out, input); err != nil {
 		t.Fatal(err)
 	}
 	f, err := tools.subtitleInfo(ctx, out)
@@ -97,7 +97,7 @@ func TestSubtitleRegionEdges(t *testing.T) {
 	}
 	for _, box := range []core.SubtitleRemoval{{Y: 0, Width: 100, Height: 25}, {X: 95, Y: 98, Width: 5, Height: 2}} {
 		out := filepath.Join(dir, "patched.mp4")
-		_, err := tools.RemoveSubtitles(ctx, source, out, core.JobInput{Duration: 10, Resolution: "720p", Mix: &core.MixInput{RemoveSubtitles: &box}})
+		_, err := tools.RemoveSubtitles(ctx, source, "", out, core.JobInput{Duration: 10, Resolution: "720p", Mix: &core.MixInput{RemoveSubtitles: &box}})
 		if err != nil || tools.HasAudio(ctx, out) {
 			t.Fatal("silent video", err)
 		}
@@ -114,12 +114,12 @@ func TestSubtitleRegionEdges(t *testing.T) {
 		t.Fatal("did not honor rotation", frame, err)
 	}
 	box := &core.SubtitleRemoval{X: 60, Y: 70, Width: 35, Height: 20}
-	preview, err := tools.SubtitlePreview(ctx, rotated, filepath.Join(dir, "landscape.jpg"), .1, box)
+	preview, err := tools.SubtitlePreview(ctx, rotated, "", filepath.Join(dir, "landscape.jpg"), .1, box)
 	if err != nil || len(preview.JPEG) == 0 {
 		t.Fatal("cannot preview rotated clip", err)
 	}
 	output := filepath.Join(dir, "landscape.mp4")
-	if _, err := tools.RemoveSubtitles(ctx, rotated, output, core.JobInput{Duration: 10, Resolution: "720p", Mix: &core.MixInput{RemoveSubtitles: box}}); err != nil {
+	if _, err := tools.RemoveSubtitles(ctx, rotated, "", output, core.JobInput{Duration: 10, Resolution: "720p", Mix: &core.MixInput{RemoveSubtitles: box}}); err != nil {
 		t.Fatal(err)
 	}
 	result, err := tools.subtitleInfo(ctx, output)

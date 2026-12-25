@@ -10,7 +10,7 @@ import (
 )
 
 type subtitleCleaner interface {
-	RemoveSubtitles(context.Context, string, string, core.JobInput) (float64, error)
+	RemoveSubtitles(ctx context.Context, src, clean, out string, in core.JobInput) (float64, error)
 }
 
 func (p *Mix) removeSubtitles(ctx context.Context, j core.Job, row *core.Record, e Execution) (string, error) {
@@ -43,9 +43,16 @@ func (p *Mix) removeSubtitles(ctx context.Context, j core.Job, row *core.Record,
 	if err != nil {
 		return "", ErrRetryLater
 	}
+	// Subtitles put on here: the video as it was before them, to be shown again where it is they that are boxed.
+	clean := ""
+	if was, err := p.unsubtitled(run, j, asset.ID); err != nil {
+		return "", err
+	} else if !j.Input.Mix.RemoveSubtitles.TrackOnly {
+		clean = p.before(run, j, was, dir)
+	}
 	out := filepath.Join(dir, "result.mp4")
 	_ = p.Store.Progress(ctx, j, 35, "正在去除字幕…")
-	seconds, err := tools.RemoveSubtitles(run, src, out, j.Input)
+	seconds, err := tools.RemoveSubtitles(run, src, clean, out, j.Input)
 	var bad *mixrender.InputError
 	switch {
 	case ctx.Err() != nil:

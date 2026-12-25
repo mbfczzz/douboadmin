@@ -11,7 +11,7 @@ export { planPrompt };
 
 // Change only the source directive, never a spoken line or a shot label.
 export function modePrompt(plan: Plan, mode?: string) {
-  const edit = mode === "edit";
+  const edit = mode === "edit" || mode === "recast"; // 复刻模式 edits the original too
   if (edit && plan.editPrompt) return plan.editPrompt;
   if (!edit && mode !== "ref") return planPrompt(plan);
   const source = /^((?:【画面文字限制】[^\n]*\n)?\s*)(?:编辑|参考)(?=\s*[@＠]?视频\s*\d+)/;
@@ -172,13 +172,14 @@ export function nearestResolution(options: string[], want: string) {
 // and in its confirm dialog (rows and notes, beside the points): the model,
 // length, resolution, ratio, the pictures and videos sent as the project
 // names them, the model's reference video limit, and what differs from the plan.
-export function planDetails(plan: Plan, input: Input, models: Model[], assets: Row<Asset>[]) {
+// recast: made in 复刻模式 (an edit by a 原片复刻 model).
+export function planDetails(plan: Plan, input: Input, models: Model[], assets: Row<Asset>[], recast = false) {
   const model = models.find((m) => m.id === input.model);
   const names = projectNames(assets);
   const base = generationDetails(input, models, assets); // the dialog's rows and limit, as 创作 says them
   const changes = planChanges(plan, input);
   const notes = [...(changes ? [changes + "，可取消后在方案卡片上换模型"] : []),
-    ...(input.mode === "video_edit" ? ["编辑模式：在原片上修改，原片的动作、镜头和节奏保持不变，时长和画幅跟随原片"] : []), ...base.notes];
+    ...(input.mode !== "video_edit" ? [] : [recast ? "复刻模式：照着原片换主体或迁移动作，时长和画幅跟随原片" : "编辑模式：在原片上修改，原片的动作、镜头和节奏保持不变，时长和画幅跟随原片"]), ...base.notes];
   const sent = assets.filter((a) => input.assets.includes(a.id));
   const images = sent.filter((a) => names[a.id].startsWith("图片")).map((a) => names[a.id]);
   const videos = sent.filter((a) => names[a.id].startsWith("视频"));
@@ -190,7 +191,7 @@ export function planDetails(plan: Plan, input: Input, models: Model[], assets: R
   const edit = input.mode === "video_edit"; // 编辑模式: the original's length and frame
   const ratio = edit ? "原片画幅" : /^\d+:\d+$/.test(input.ratio) ? input.ratio : "自适应比例";
   const length = plan.kind !== "video" ? "" : input.duration ? input.duration + (edit ? " 秒（跟随原片）" : " 秒") : "时长由模型决定";
-  const spec = [edit ? "编辑模式" : "", length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
+  const spec = [!edit ? "" : recast ? "复刻模式" : "编辑模式", length, input.resolution.replace(/k$/, "K"), ratio].filter(Boolean).join(" · ");
   // The card names a few; the dialog lists them all.
   const few = (list: string[], unit: string) => (list.length > 4 ? `${list.slice(0, 3).join("、")} 等 ${list.length} ${unit}` : list.join("、"));
   const refs = [few(images, "张"), few(videos.map((a) => names[a.id] + seconds(a)), "个"), few(audio.map((a) => names[a.id] + seconds(a)), "段")].filter(Boolean);

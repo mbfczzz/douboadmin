@@ -31,7 +31,7 @@ func (r *Reel) planOf(in JobInput) map[string]any {
 	put(p.Joint != "", "joint", p.Joint)
 	put(p.Rate() != 1, "speed", p.Rate())
 	put(in.Ratio != "", "ratio", in.Ratio)
-	put(p.Crop, "fit", "crop")
+	put(in.Ratio != "" && !p.Crop, "fit", "whole") // as an older job, and a mini-program before this, made every new frame
 	put(p.Erase, "erase", true)
 	put(p.Voice != "", "voice", p.Voice)
 	put(p.Translate != "", "translate", p.Translate)
@@ -40,6 +40,7 @@ func (r *Reel) planOf(in JobInput) map[string]any {
 	put(p.Title != "", "titleText", p.Title)
 	put(len(p.Look) > 0, "look", lookLabels(p.Look))
 	put(p.Narration != "", "narration", map[string]any{"text": p.Narration, "voice": in.Voice})
+	p.movesSaid(plan)
 	if in.scored() {
 		music := map[string]any{"volume": math.Round(in.Mix.MusicVolume * 100), "note": in.Mix.MusicNote}
 		if in.Mix.Music != "" {
@@ -92,12 +93,19 @@ func (r *Reel) shownFrom(in JobInput, from, to float64) (clips []any) {
 	if to <= 0 {
 		to = math.Inf(1)
 	}
-	for _, c := range p.Clips {
+	if p.Reverse && (from > 0 || !math.IsInf(to, 1)) { // its seconds, from the other end
+		long := r.lasts(in)
+		from, to = max(long-to, 0), long-from
+	}
+	for i, c := range p.Clips {
+		if i > 0 && p.Overlaps() {
+			at -= PostOverlap
+		}
 		v := r.of(in.Assets[c.Asset])
 		start, end := c.Span(v.Seconds)
 		long := (end - start) / p.Rate()
 		first, last := max(from-at, 0), min(to-at, long)
-		if last-first >= postClipMin {
+		if last-first >= p.leastClip(from <= 0 && math.IsInf(to, 1)) {
 			if end = start + last*p.Rate(); last == long && c.To <= 0 {
 				end = 0
 			}

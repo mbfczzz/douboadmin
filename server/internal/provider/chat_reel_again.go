@@ -14,7 +14,7 @@ func postAnswer(ctx context.Context, s store.Store, j core.Job, reply string) st
 	if t := j.Input.AgentTurn; r == nil && t != nil && t.Post != nil { // picked up after a restart
 		r = openReel(ctx, s, j)
 	}
-	if v := r.Revised(reply); v != nil {
+	for _, v := range r.Reworked(reply) {
 		v.Sounds = MadeFor(ctx, s, *v.Edit)
 	}
 	return r.Say(r.BindPost(reply))

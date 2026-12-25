@@ -65,7 +65,8 @@ func (p *Mix) said(ctx context.Context, j core.Job, id string) ([]TranscriptLine
 // postCaptions are the subtitles in the time of what comes out: the user's
 // own lines, or what was heard, where it is after the cutting. While the
 // 旁白 is read only its words show.
-func postCaptions(edit *core.PostEdit, videos []media.MixAsset, said map[int][]TranscriptLine, rate float64) []mixplan.Caption {
+// parts: which clip each of edit's clips is a piece of (去停顿), none: each its own.
+func postCaptions(edit *core.PostEdit, videos []media.MixAsset, said map[int][]TranscriptLine, rate float64, parts ...int) []mixplan.Caption {
 	out := []mixplan.Caption{}
 	if edit.Subtitles == nil {
 		return nil
@@ -79,20 +80,38 @@ func postCaptions(edit *core.PostEdit, videos []media.MixAsset, said map[int][]T
 	for _, l := range said[voiceKey] {
 		out = append(out, mixplan.Caption{Text: l.Text, In: l.Start / rate, Out: l.End / rate})
 	}
-	reading, at := out[:len(out):len(out)], 0.0
-	for _, c := range edit.Clips {
+	reading, spans := out[:len(out):len(out)], make([]float64, len(edit.Clips))
+	for i, c := range edit.Clips {
 		from, to := c.Span(videos[c.Asset].Seconds)
-		for _, l := range said[c.Asset] {
-			in, end := max(l.Start, from), min(l.End, to)
-			if end-in < 0.2 || end-in < (l.End-l.Start)/2 { // most of it is cut away
+		spans[i] = to - from
+	}
+	if len(parts) != len(spans) {
+		parts = nil
+	}
+	starts, _ := edit.Laid(spans, parts) // where each begins in the film: clips that run into each other share some of it
+	for i, k := 0, 0; i < len(edit.Clips); i = k {
+		for k = i + 1; k < len(edit.Clips) && parts != nil && parts[k] == parts[i]; k++ { // the pieces of one clip
+		}
+		for _, l := range said[edit.Clips[i].Asset] {
+			line, kept := mixplan.Caption{Text: l.Text, In: -1}, 0.0
+			for n := i; n < k; n++ { // a sentence with a pause cut out of it shows from its first word to its last
+				from := edit.Clips[n].From
+				in, end := max(l.Start, from), min(l.End, from+spans[n])
+				if end <= in {
+					continue
+				}
+				if kept += end - in; line.In < 0 {
+					line.In = starts[n] + (in-from)/edit.Rate()
+				}
+				line.Out = starts[n] + (end-from)/edit.Rate()
+			}
+			if kept < 0.2 || kept < (l.End-l.Start)/2 { // most of it is cut away
 				continue
 			}
-			line := mixplan.Caption{Text: l.Text, In: at + (in-from)/edit.Rate(), Out: at + (end-from)/edit.Rate()}
 			if !slices.ContainsFunc(reading, func(r mixplan.Caption) bool { return r.In < line.Out && line.In < r.Out }) {
 				out = append(out, line)
 			}
 		}
-		at += (to - from) / edit.Rate()
 	}
 	slices.SortStableFunc(out, func(a, b mixplan.Caption) int {
 		if a.In < b.In {

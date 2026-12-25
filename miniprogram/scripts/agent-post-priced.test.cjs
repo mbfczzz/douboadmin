@@ -50,7 +50,7 @@ test("a 旁白 comes last where there is nothing of the user's own to set up; a 
   const { p, component, posted } = await open([video("v")], { "/mix/config": () => ({ ...config, soundSkills: [], post: { dub: true } }) });
   void p.addSound(tap({ id: "vg" }));
   await settle();
-  assert.deepEqual(plain(component.data.items.map((i) => i.key)), ["both", "music", "effects", "read"]);
+  assert.deepEqual(plain(component.data.items.map((i) => i.key)), ["both", "music", "effects", "read", "mute"]); // what is made, then what is taken off
   await p.runPost(tap({}));
   await p.runPost(tap({ id: "no-such-message" }));
   assert.equal(posted().length, 0);

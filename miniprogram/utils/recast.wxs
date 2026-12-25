@@ -1,0 +1,6 @@
+// 复刻模式: the way shown as chosen: the one picked when the model has it,
+// else its first (services/recast chosenWay says the same when it is sent).
+function chosen(ways, picked) {
+  return ways && ways.indexOf(picked) >= 0 ? picked : (ways && ways[0]) || "";
+}
+module.exports = { chosen: chosen };

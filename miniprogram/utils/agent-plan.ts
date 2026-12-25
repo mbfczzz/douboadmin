@@ -137,6 +137,7 @@ function parsePlan(v: Record<string, unknown>): PlanView | undefined {
   const edits = kind === "video" && v.editMode === true ? assetName(v.editVideo) : "";
   if (kind === "video" && !edits) Object.assign(plan, readFilm(v));
   if (edits.startsWith("视频")) plan.editVideo = edits;
+  if (plan.editVideo && typeof v.recast === "string" && /^[a-z_]{3,24}$/.test(v.recast)) plan.recast = v.recast;
   const faces = (v.faceReplacement as { faces?: unknown } | undefined)?.faces;
   if (kind === "video" && Array.isArray(faces) && faces.length) {
     if (plan.editVideo) plan.faceSwap = true;

@@ -28,7 +28,7 @@ func (f *filmProject) joint(ctx context.Context, s *core.FilmStep, video string,
 	best := 0.0
 	of := "第" + strconv.Itoa(s.Part-1) + "段"
 	if seen, ok := f.watched(ctx, video, of); ok {
-		if s.Watched = seen.Text(); !seen.Join.Clear {
+		if s.Watched, s.Captioned = seen.Text(), seen.Captioned(); !seen.Join.Clear {
 			best = float64(seen.Join.At)
 		}
 	}
@@ -38,6 +38,7 @@ func (f *filmProject) joint(ctx context.Context, s *core.FilmStep, video string,
 		}
 	}
 	s.At = f.within(ctx, video, cmp.Or(f.start, end, best))
+	s.Captioned = s.Captioned && f.cleanest(video) == video // taken off since: the picture is the cleaned one's
 	if s.Picture = f.frame(ctx, f.cleanest(video), s.At, of); s.Picture == "" && s.At > 0 {
 		s.At, s.Picture = 0, f.frame(ctx, f.cleanest(video), 0, of)
 	}

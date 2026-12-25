@@ -159,7 +159,7 @@ func attachedNote(j core.Job, names map[string]string) string {
 // sessionSystem is the project's system prompt, and its materials' names.
 func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
 	files := projectMaterials(ctx, s, j, session)
-	return projectInstructions(j, session, files, core.AgentMemory{}, history, videoModels(ctx, s)), files.names
+	return projectInstructions(j, session, files, core.AgentMemory{}.OnRecasts(turnRecasts(j)), history, videoModels(ctx, s)), files.names
 }
 
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
@@ -208,6 +208,10 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if !core.AgentEditing(question) {
 		system += core.AgentResponseGuide(pinned, j.Input.Prompt)
 	}
+	recast := memory.RecastNamed(j.Input.Prompt) // 复刻模式: told of only on a turn that speaks of it
+	if recast {
+		system += core.RecastNote(turnRecasts(j), j.Input.AgentTurn.RecastOwn)
+	}
 	if core.AgentTextOnly(question) && !postOnly(j) { // 先给视频加个标题 is 后期
 		if memory.EditAdvice(j.Input.Prompt, editors, editable, videos) {
 			if memory.PreferReference(j.Input.Prompt) {
@@ -221,14 +225,16 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	if t := j.Input.AgentTurn; t != nil && t.Film {
 		system += core.FilmGuide
 	}
-	if t := j.Input.AgentTurn; t != nil && t.Post != nil {
-		system += t.Post.Guide()
+	if t := j.Input.AgentTurn; t != nil && t.Post != nil { // its videos have buttons: told of those, not of the pages before them
+		system = strings.Replace(system, core.AgentToolPages, "", 1) + t.Post.Guide()
 	}
 	if session.Skills != nil && !plain {
 		system += core.AgentNextText
 	}
 	if core.AgentEditing(question) {
 		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))
+	} else if recast {
+		system += core.RecastAsk
 	} else if core.AgentRemakeEdit(question, videos > 0) {
 		if core.AgentReferenceRemake(question) {
 			system += "\n【本轮参考复刻】用“参考”加实际的 @视频编号开头，默认声音和台词沿用原片，包括完整复刻。除非用户明确要求修改，否则不要转写或编写台词，不单列声音，分镜 line 留空。人物替换仅写角色绑定和明确修改，不展开分镜。其他复刻按目标时长写完整分镜。替换对象每次出镜都绑定对应图片，换脸使用 motion，editVideo 留空。"
@@ -236,7 +242,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 			system += "\n【本轮原片编辑】请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
 		}
 	}
-	if filmStep(j) == nil && core.AgentFaceIntent(j.Input.Prompt, videos > 0) {
+	if filmStep(j) == nil && core.AgentFaceIntent(j.Input.Prompt, videos > 0) && (core.AgentEditing(question) || !recast) { // 复刻模式 that cannot be made yet says what is missing
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"
 	}
 	return system

@@ -20,6 +20,8 @@ var (
 	postAsk = regexp.MustCompile(`字幕|配音|配乐|音效|(?i:bgm)|背景乐|原声|人声|伴奏|静音|消音|没声音|没有声音|声音|旁白|解说|翻译|杂音|噪音|底噪|降噪|` +
 		`(?:加|配|换|来|放|铺)` + postRest + `{0,8}(?:音乐|歌曲|歌(?:$|[^手词舞剧会的]))|(?:音乐|音频|歌曲)` + postRest + `{0,4}(?:小|大|轻|响|吵|换|去|当|做|作)|(?:不要|别|删|关|停)` + postRest + `{0,4}音乐|` +
 		`(?:加|配|补|添|来)` + postRest + `{0,8}声(?:$|[^明称誉望优])|听不(?:清|见|到)|太吵|太安静|嘈杂|配(?:个|上|一?下|段|点)*音|` +
+		// 去音频, 视频不要音频, 删掉音轨: all of its sound is to go (音频1 is a file of the user's).
+		`(?:去|删|关|消|不要|别要|移除|清除)[掉除了]?` + postRest + `{0,3}(?:音频|音轨)(?:$|[^0-9０-９])|(?:音频|音轨)` + postRest + `{0,3}(?:去掉|去除|删|不要|关掉|拿掉|移除)|` +
 		postUnites + `|` +
 		`只(?:要|留|保留|取|用)` + postRest + `{0,3}(?:最?[前后]|中间|开头|结尾|第|[这那]|[0-9]+\s*秒?\s*(?:到|至|[-~—]))` + postRest + `{0,8}(?:秒|部分|片段|段)|(?:留|取)下?` + postRest + `{0,4}(?:第|最?[前后]|开头|结尾)` + postRest + `{1,8}秒|` +
 		`第` + postRest + `{1,3}[段条集]` + postRest + `{0,6}(?:放|挪|移|调|换)(?:到|在)(?:最?[前后]|第|开头|结尾|中间)|[调换改]` + postRest + `{0,4}顺序|淡入|淡出|[加用]` + postRest + `{0,4}转场|` +
@@ -65,7 +67,7 @@ var (
 	postNever = regexp.MustCompile(`人物|人脸|换脸|换人|换成` + postRest + `{0,6}的?人|主角|女主|男主|模特|衣服|服装|穿搭|发型|场景|背景|道具|商品|产品|动作|剧情|台词|表情|天气|重新?(?:生成|拍|做一)|重拍|复刻|模仿|参考|图片?[0-9]|[这那]张|[张幅]` + postRest + `{0,2}(?:图|照片|海报|画)|海报|拼图`)
 	postMakes = regexp.MustCompile(`(?:做|拍|出|制作|设计|创作|生成|写|来)(?:一?[个条张段份套组部支幅]|[几两三0-9])`)
 	// …unless what is made goes on a video there is: 写一段旁白, 来一首轻快的音乐.
-	postPiece = regexp.MustCompile(`^[^，,。；！？\n带有]{0,8}(?:旁白|解说|配音|字幕|音效|配乐|音乐|bgm|歌曲?|伴奏|片[头尾名])(?:$|[^视短影片剧mM])`)
+	postPiece = regexp.MustCompile(`^[^，,。；！？\n带有]{0,8}(?:旁白|解说|配音|字幕|音效|配乐|音乐|bgm|歌曲?|伴奏|片[头尾名])(?:$|[^视短影片剧mM])|^[^，,。；！？\n带有]{0,8}(?:镜像|倒放|转场|叠化|花字)(?:效果|一下)?(?:$|[，,。；！!？?吧呢：:\s])`)
 	postAgain = regexp.MustCompile(`完整|版|[横竖]屏|合集|精华|集锦|拼|剪|合成|合并`)                 // 做一个完整版
 	postFresh = regexp.MustCompile(`[文语]版的?[^，,。；！？\n这那刚]{1,10}(?:视频|短片|片子|广告|口播)`) // 做一条英文版的奶茶广告
 	postSound = strings.NewReplacer("背景音", "配音", "背景乐", "配乐")
@@ -75,12 +77,14 @@ var (
 // AsksPost: something is to be done to videos already made or sent.
 func AsksPost(q string) bool { return asksPost(filmText(q)) }
 
-func asksPost(text string) bool { return asksEdit(text) || postWrite.MatchString(text) }
+func asksPost(text string) bool {
+	return asksEdit(text) || postWrite.MatchString(text) || postMoveWrite.MatchString(text)
+}
 
 // asksEdit is that but for words on the picture, which a cover has as well.
 func asksEdit(text string) bool {
 	text = asked(text)
-	return postAsk.MatchString(text) || postSpan.MatchString(text)
+	return postAsk.MatchString(text) || postSpan.MatchString(text) || postMoveAsk.MatchString(text)
 }
 
 // asked is a text without what it leaves as it is.

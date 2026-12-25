@@ -81,8 +81,8 @@ func (m AgentMemory) PreferReference(text string) bool {
 	if containsAny(q, "只用参考模式", "使用参考模式", "用参考复刻", "不要编辑模式", "不用编辑模式") {
 		return true
 	}
-	if explicitVideoEdit(q) || containsAny(q, "编辑模式", "不要参考模式", "不用参考模式", "仅编辑", "局部修改", "局部替换", "不换人", "保留原人物", "保留原脸", "不换脸") {
-		return false
+	if explicitVideoEdit(q) || m.Recast(text) != "" || containsAny(q, "编辑模式", "不要参考模式", "不用参考模式", "仅编辑", "局部修改", "局部替换", "不换人", "保留原人物", "保留原脸", "不换脸") {
+		return false // 复刻模式 is a way of editing
 	}
 	q = negatedFaceOnly.ReplaceAllString(q, "整人替换")
 	if faceOnlyRequest(q) || containsAny(q, "只换衣", "只换装", "仅换装", "只替换背景", "只换背景") || outfitPreference(q) > 0 {

@@ -16,6 +16,10 @@ Agent 当总管：看完项目里已有的视频，决定接哪一秒、剪哪�
 | 声音太小、画面太暗、加 logo | 「原声大一点」「调亮一点」「把图片1当 logo 放右上角」「右上角一直显示店名」 | 在本站服务器处理，不扣积分 |
 | 在做过后期的那条上改 | 「音乐小一点」「字幕大一点」「不要片名了」 | 只改说的那一项，其余照旧；做好的声音直接沿用，不重做、不再扣积分 |
 | 写旁白并配音 | 「配声音 → 写旁白并配音」，或说「配一段旁白」 | 看完视频写词，方案卡显示原文，确认后再配音 |
+| 一键做成能发布的成片 | 最新成片卡片的「一键精修」，或说「帮我精修一下」 | 看完整条，从剪停顿、字幕、配乐或音效、调色、片名、淡出里挑真正需要的几项，一份方案、一次确认 |
+| 剪掉停顿、降噪 | 「更多 → 剪掉停顿」「配声音 → 降噪」，或直接说 | 在本站服务器处理，不扣积分 |
+| 画面上加字 | 「更多 → 加花字」，或说「第 3 秒到第 6 秒写上限时 5 折」 | 按说的时间显示；没说内容时看完视频挑重点 |
+| 倒放、镜像、旋转、转场、淡入淡出 | 「更多 → 镜像、旋转、倒放」，或直接说（转场只能说） | 在本站服务器处理，不扣积分 |
 | 做封面 | 「更多 → 做封面」，或说「给这条视频做个封面」 | 看完整条挑一帧当底图，出图片方案 |
 | 用做好的图或视频 | 图片卡片「做成视频」，或说「把刚才视频里的女主换成图片1」 | 自动加进项目素材，不用保存再上传 |
 
@@ -42,14 +46,32 @@ Agent 当总管：看完项目里已有的视频，决定接哪一秒、剪哪�
 ## 后期（`kind=mix`、`style=post`）
 
 - 数据结构 `core.PostEdit`：拼接、裁剪、淡入淡出、变速、横竖屏、去字幕、只留 / 去掉人声、翻译、音效、配乐、旁白、字幕、片名、音量（原声 / 音效 / 旁白，0.1–4 倍）、调色（8 种，最多叠 3 层）、角落里的 logo 或 12 字以内的文字。所有要求在一次渲染里完成，画面没改动时直接复制原画面，不重新压缩。
+- **剪停顿、降噪、倒放、镜像、旋转、转场、淡入淡出、画面文字**（`core/post_moves.go`、`mixrender/quiet.go`、`post_join.go`、`post_texts.go`）：都由 FFmpeg 完成，不调用模型。剪停顿先听出安静的地方，每处留 0.12 秒的气口；全程有音乐时听不出停顿，只要求这一项会按失败处理并说明，和别的项一起时照做其余并写明没剪。叠化、滑动、擦除会让两段重叠 0.4 秒，成片时长随之变短，字幕时间跟着走。剪停顿不能和按时间写好的字幕、画面文字一起用，倒放不能自动配字幕，提交时直接说明。
+- 在本站加过字幕、片名、logo 或画面文字的成片再镜像、旋转时，和改横竖屏一样从加字之前的视频重做（`JobInput.turnsUnder`），字不会变反或躺倒。画面文字和自己写的字幕一样跟着画面走；倒放、带重叠转场的成片按它自己的时间剪；剪过停顿的成片对不上原片时间，再剪时直接在成片上剪（`core/agent_post_over.go`）。
+- 这些写法只在用户的话提到时才告诉模型（`PostTools.MoveRules`），哪些说法算提到见 `core/agent_post_wake.go`。数字人、对口型、克隆声音、画中画、变声现在做不了，Agent 会直说。
 - **在做过的那条上改**（`core/agent_post_again.go`）：方案里写 `"base":"成片3"` 和要改的项，服务端取出那次任务的全部设置，只覆盖说到的几项，从原片重新合成。已经做好的声音按「同一条视频、同样的描述」沿用，记在 `post.made`（哪一份声音 → 素材 ID），提交时核对必须是用户自己的文件，不再生成也不计费。模型漏写 `base`、而方案会叠上第二份音乐、旁白、字幕、片名或 logo 时，服务端自动按改动处理。
 - 改动的方案卡只列变了的几项，末尾写「其余照旧」（`core/agent_post_changes.go`）。只点名一种声音、描述又和原来一样时，当作「换一首」重做那一种；「再大声一点」「再亮一点」在原来的基础上继续加；什么都没变就直接说明，不出方案。现在做不了的那几项退回原来的样子（`core/agent_post_allow.go`）。
 - 用户写好的字幕跟着画面走（`core/agent_post_lines.go`）：在加过字幕的那条上再剪、再变速，每行字幕随自己的画面移动，画面剪掉的那几行一起去掉。
 - **一句短话说的是谁**（`core/agent_post_wait.go`）：方案还没确认时，「不要字幕」「改成竖屏」是改那份方案；点着、点名或发来一条做好的视频时，才是处理那条视频。刚画好一张图时，「标题换一个」「改成方图」说的是那张图。Agent 反问后，用户回「第 3 秒到第 8 秒」「英语」就接着做。
 - 沿用的声音（`post.made`）只认本人这个项目里**已完成**的后期任务做出来的（`api/mix_post_made.go`）：失败并退回积分的任务留下的声音、用户的其它文件都不算，会重新生成并计费。失败的后期任务点「重试」时，上一条已经做好的声音直接接过来用，不向供应商付第二次钱，重试的任务照常计费（`provider/mix_post_inherit.go`）。
+- **自动去字幕怎么找字幕**（`mixrender/find_subtitles.go`、`looks.go`）：视觉模型说出字幕大概在哪一条横带，服务器再逐帧（每秒约 2 帧，短边缩到 320 点，横屏里的小字也看得清）在画面里找「一行字」，框住它们。优先找会出现、消失、变长变短的字（这才是字幕）；每一帧都一模一样的字是水印或账号名，只有在模型指的地方再没有别的字时才处理。两行字幕两行都框进去；模型指的位置偏了、甚至说「没有字幕」时，只要画面里确实有来来去去的居中文字，也照样找到并去掉（都没有才提示「画面上没看到字幕，可以自己框选」）。找到后先试「只擦字」（见 [Agent 创作项目](agent-projects.md)的「视频去字幕」）：全程都开着，没字的时候画面不变；擦不干净才整块修补，那时字幕占了一半以上的时间就整条都修补，只偶尔出现的按出现的时间段修补。
+- **在这里加的字、不靠修补也不会被裁掉**：后期加到画面上的字幕、片名、logo 是「怎么做出来的」的一部分，不算画面本身。对这样一条成片再要求**改横竖屏、调色或去字幕**时，服务器把当时那次后期连同这项改动重做一遍——从加字之前的视频出发，字幕按新画面重新排（不会随画面底部被裁掉、也不会被调色染色），去字幕就是不再加，原来做好的声音接着用、不重做、不扣积分。两条入口结果一致：
+  - 卡片上的一键操作（`core/post_under.go` 的 `Under`，`api/mix_post.go` 的 `underWords`）：提交和询价时就改写成重做的那份任务，所以任务卡片写的是「改成 16:9，加字幕」这样的完整步骤，之后再改、再去字幕都还是从原片出发。只有不改时间、不动声音的改动（比例、调色、去字幕）这样做；变速、剪辑、加声音仍在成片上直接做。原来的声音不能免费沿用时（换了项目、文件删了）不改写，照旧在成片上做。配字幕页做的字幕（带逐句时间）同样算数。
+  - 经 Agent 出方案（`core/agent_post_again.go` 的 `revised`）：方案写的是成片本身时，自动改成「把那次后期重做」。
+  - 那条成片除了字幕什么都没做时，去字幕没有可重做的步骤：任务直接换回加字幕前的画面（`provider/mix_clean.go`、`mixrender/same_picture.go`），不看字幕位置、不修补。
+- **改横竖屏：铺满还是保留完整画面**（`mixrender/post_clip.go` 的 `fit`，`PostEdit.crop`）：`crop` 为真时画面放大铺满新比例、裁掉多出的边，竖屏改横屏的取景框落在中间偏上（人脸多在上半部）；不带 `crop` 时整幅画面缩小放在中间、两边补虚化边。新版小程序的「改横竖屏」和 Agent 的方案默认带 `crop`（用户说「保留完整画面」时 Agent 写 `"fit":"whole"`，不带）；**老版本小程序不带 `crop`，仍是它界面上写的「不裁画面，空处虚化补上」**，行为不变。
 - 一次要做几样、其中一样做不成时（没听到说话声、画面上没有字幕），其余照做，卡片写明没做的那样，用户可以再要求一次。只加字幕、而语音识别没有成功时，任务按失败处理并说明原因，可以直接重试。去字幕先看位置、再花钱做声音，看不清就不会白做。
 - 长视频只用其中一小段、又要按整条原片计费的声音（音效、翻译、分离）时，Agent 会提示「先剪出来」更省积分。
-- 点着哪条视频说，就处理哪条，做了很久的也一样；没点的时候按最近做的几条认。
+- 点着哪条视频说，就处理哪条，做了很久的也一样；没点的时候按最近做的几条认。用户的话里没另外点名时，就算模型在方案里写成了它的另一个版本（比如更新的一版），服务器也改回用户点的那一条（`core/agent_reel.go` 的 `onTapped`）。一次回复里写了两份后期方案时只留最后一份。
+- **去掉声音**也是成片卡片「配声音」里的一行（`miniprogram/services/video-tools.ts` 的 `mute`，提交 `post.voice = "mute"`），排在「写旁白并配音」等 AI 配的各项之后、「自己调整」之前；服务器没有任何声音模型时也有这一行。
+- **哪些事 Agent 直接做，哪些事它指路**：
+  - 说一句、确认一次就做完（后期方案，`core/agent_post_rules.go`）：拼接、剪短、变速、改横竖屏（铺满或保留完整画面）、调色、去字幕、加字幕（自动听写或逐句写好，位置、字号、样式）、配音效、配乐（AI 写或用户发来的音频）、旁白、重新配音（去掉原声再读新台词）、翻译、只留人声 / 去掉人声 / 降噪、去掉声音（「去音频」「静音」「删掉音轨」都认，画面原样保留、不重新编码，声音换成静音，不扣积分）、调音量、加片名、加 logo；另有做封面（`agent_cover.go`）、接着拍和长剧。
+  - **截帧**当场就做、不出方案（`core/agent_still.go`、`provider/chat_still.go`）：「截一张第3秒的画面」「把最后一帧存成图片」「取第一帧」，服务器直接从点着的、点名的或最新的那条视频取出这一帧，放进项目素材（图片N），回复里告诉用户它叫什么、可以拿去做首帧或封面。不调用模型、不扣积分。「截取前5秒」是剪辑，「取一帧当封面」是封面，「用最后一帧接着拍」是长剧，各走各的。没截到时请用户点卡片「更多 → 截帧」。
+  - 只能用户自己动手的，Agent 说清入口、不出方案（规则第 7 条）：每句换音色的多角色配音、用自己的录音 →「配声音 → 自己调整」；自己框选去字幕（自动去不干净，或只想去某一块）、逐句对时间调字幕 → 成片卡片「更多」；多段素材自动剪成一条 → 创作页「AI混剪」。
+  - **匹配到才唤醒**：后期的规则和项目里的视频清单只在这句话确实在说已有视频的处理时才带给模型（`provider/chat_reel.go` 的 `Told`）；平时系统提示里只有一行能做什么。会出后期方案的小程序，被告知的是成片卡片上的「加字幕」「配声音」「更多」；更早的小程序没有这些按钮，仍按「技能 → 视频后期」里的页面指路（`core.AgentToolPages`）。
+- **接着拍不乱提醒去字幕**（`core/agent_film_rules.go` 的 `captions`）：首帧取自加字幕之前的那条视频，后期加的字幕、片名不会带进新的一段，Agent 被明确告知不要让用户先去字幕；只有首帧所在的画面上真有烧录字幕时才提醒。
+- **参考视频太长时不让用户自己去剪**（`provider/chat_lengths.go`）：Agent 被告知现在最长能参考多少秒，有后期能力时请用户说一句「把它剪到 N 秒以内」由这里剪好再做；说哪个视频用素材名（视频3），不说成「第3段」。
+- **「接下来」按钮不会谎称已上传**（`core/agent_next.go`）：按钮只是把一句话填进输入框，带不了文件。回复里「照片已上传」「这是她的照片」「我再传一次」这类选项，服务器在保存回复前去掉，避免用户点了以后和 Agent 互相说一张并不存在的照片。
 - 「亮一点」「加个 logo」也可能说的是图片：只有点着视频说、话里提到视频，或刚做好、刚谈到的是视频时才当成后期（`core/agent_post_paint.go`）。
 - Agent 的方案由 `core.Reel.BindPost` 核对：找到说的那几条视频，时间限制在片长内，去掉现在做不了的项目并说明，把可直接提交的 `input` 写进方案。小程序原样提交。
 - 模型由服务端按当前上架情况选（`api/mix_post.go`），客户端不传模型。剪辑、拼接、字幕、横竖屏、变速、音量、调色和 logo 在本站服务器完成，不扣积分；音效、配乐、翻译、分离和旁白按所用声音模型计费。没有一个模型全都能做时用两个：音效、配乐和旁白归一个，翻译或分离归另一个（`mix.voicesModel`），各按自己的单价算。
@@ -82,4 +104,4 @@ Agent 当总管：看完项目里已有的视频，决定接哪一秒、剪哪�
 
 ## 验证
 
-服务端：`core/agent_film*_test.go`（含 `agent_film_next_test.go`、`agent_film_voice_test.go`）、`agent_post*_test.go`（含日常说法表 `agent_post_words_test.go`）、`post_layers_test.go`、`agent_cover_test.go`、`agent_made_test.go`、`post_test.go`，`core/agent_film_talk_test.go`、`agent_film_note_test.go`、`agent_film_bind_edges_test.go`，`provider/chat_film*_test.go`（含 `chat_film_plain_test.go`、`chat_film_looks_test.go`）、`chat_reel*_test.go`、`chat_cover_test.go`、`chat_wait_test.go`、`mix_post_test.go`、`mix_post_words_test.go`、`mix_post_stops_test.go`、`mix_post_fetch_test.go`，`api/mix_post_limits_test.go`、`mix_post_again_test.go`、`agent_post_cap_test.go`、`agent_made_which_test.go`，`mixrender/post*_test.go`，`api/mix_post*_test.go`、`agent_film_test.go`、`agent_film_sound_test.go`、`agent_made_test.go`。小程序：`agent-film`、`agent-post`、`agent-post-plan`、`agent-post-edges`、`agent-post-priced`、`agent-send`、`video-tool-races`、`agent-context-refs`、`agent-scroll`、`reworked`、`task-post`、`video-tool-rules`、`older-server`，面板和确认框的连点保护在 `choice-sheet`、`ui-dialog`；字幕、去字幕、声音和截帧页由 `video-editors`、`video-editors-pressed`、`video-picking` 按真实模板逐个点按钮核对，`wxml-loops` 防止嵌套循环把按钮指到别的行。上线前仍要用真实账号各走一遍：接着拍两段（第二段说「声音和上一段一样」）、拼成一部、加字幕、配声音、把音乐调小、加 logo、做封面。
+服务端：`core/agent_film*_test.go`（含 `agent_film_next_test.go`、`agent_film_voice_test.go`）、`agent_post*_test.go`（含日常说法表 `agent_post_words_test.go`）、`post_layers_test.go`、`agent_cover_test.go`、`agent_made_test.go`、`post_test.go`，`core/agent_film_talk_test.go`、`agent_film_note_test.go`、`agent_film_bind_edges_test.go`，`provider/chat_film*_test.go`（含 `chat_film_plain_test.go`、`chat_film_looks_test.go`）、`chat_reel*_test.go`、`chat_cover_test.go`、`chat_wait_test.go`、`mix_post_test.go`、`mix_post_words_test.go`、`mix_post_stops_test.go`、`mix_post_fetch_test.go`，`api/mix_post_limits_test.go`、`mix_post_again_test.go`、`agent_post_cap_test.go`、`agent_made_which_test.go`，`mixrender/post*_test.go`、`repair_test.go`、`repair_letters_test.go`、`same_picture_test.go`、`find_subtitles*_test.go`，`provider/mix_clean_test.go`，`core/agent_next_test.go`、`agent_still_test.go`、`reworked_test.go`、`post_under_test.go`，`provider/chat_still_test.go`，`api/mix_post_under_test.go`，`api/mix_post*_test.go`、`agent_film_test.go`、`agent_film_sound_test.go`、`agent_made_test.go`。小程序：`agent-film`、`agent-post`、`agent-post-plan`、`agent-post-edges`、`agent-post-priced`、`agent-send`、`video-tool-races`、`agent-context-refs`、`agent-scroll`、`reworked`、`task-post`、`video-tool-rules`、`older-server`，面板和确认框的连点保护在 `choice-sheet`、`ui-dialog`；字幕、去字幕、声音和截帧页由 `video-editors`、`video-editors-pressed`、`video-picking` 按真实模板逐个点按钮核对，`wxml-loops` 防止嵌套循环把按钮指到别的行。上线前仍要用真实账号各走一遍：接着拍两段（第二段说「声音和上一段一样」）、拼成一部、加字幕、配声音、把音乐调小、加 logo、做封面。

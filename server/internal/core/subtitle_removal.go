@@ -10,6 +10,18 @@ type SubtitleRemoval struct {
 	Height    int     `json:"height"`
 	Start     float64 `json:"start,omitempty"`
 	End       float64 `json:"end,omitempty"`
+	// Fill is the side its repair takes the picture from, found where it is
+	// repaired: "above" or "below" when the other has letters of its own (a
+	// mark, another line); "": both.
+	Fill string `json:"-"`
+	// Letters, found there too, is how tall a line of its letters is, in
+	// thousandths of the picture's height: only the letters are taken out,
+	// picture by picture, and the rest of the box stays as it was. 0: not
+	// known, or they are not found so, and all of the box is repaired.
+	Letters int `json:"-"`
+	// Edged: those letters have a dark edge drawn round them, as most
+	// subtitles do, and only strokes with one are taken for theirs.
+	Edged bool `json:"-"`
 }
 
 func (s SubtitleRemoval) Valid(seconds float64) bool {

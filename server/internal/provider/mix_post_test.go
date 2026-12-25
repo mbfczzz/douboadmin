@@ -22,16 +22,27 @@ import (
 type postTestRenderer struct {
 	soundTestRenderer
 	post   mixrender.Post
-	quiet  string     // the video without a sound
-	band   [2]float64 // where subtitles were looked for
+	quiet  string                  // the video without a sound
+	band   [2]float64              // where subtitles were looked for
+	found  string                  // …and in which file
+	shown  []core.SubtitleRemoval  // the lines its pictures show coming and going, where the model saw none
+	other  bool                    // the video before the subtitles is another picture
+	pauses map[string][][2]float64 // the pauses in each file's sound
 	broken error
+}
+
+func (r *postTestRenderer) SamePicture(context.Context, string, string) bool { return !r.other }
+func (r *postTestRenderer) Quiet(_ context.Context, path string) ([][2]float64, error) {
+	return r.pauses[filepath.Base(path)], nil
 }
 
 func (r *postTestRenderer) Audible(_ context.Context, path string) bool {
 	return r.quiet == "" || filepath.Base(path) != r.quiet
 }
-func (r *postTestRenderer) FindSubtitles(_ context.Context, _ string, top, foot float64) ([]core.SubtitleRemoval, error) {
-	r.band = [2]float64{top, foot}
+func (r *postTestRenderer) FindSubtitles(_ context.Context, src string, top, foot float64) ([]core.SubtitleRemoval, error) {
+	if r.band, r.found = [2]float64{top, foot}, filepath.Base(src); foot <= top { // no place named: only what the pictures themselves show
+		return r.shown, nil
+	}
 	return []core.SubtitleRemoval{{X: 5, Y: int(top), Width: 90, Height: int(foot - top)}}, nil
 }
 func (r *postTestRenderer) Post(_ context.Context, p mixrender.Post, _ string) (float64, error) {
@@ -92,7 +103,7 @@ func TestAPostJobMakesItsSoundsThenOneVideo(t *testing.T) {
 	}
 	got := r.post
 	if len(got.Clips) != 2 || filepath.Base(got.Clips[0].Path) != "w" || got.Clips[0].Sound != "" || got.Clips[1].Sound == "" || got.Clips[0].Effects == "" ||
-		got.Clips[1].From != 8 || got.Clips[1].To != 18 || !got.Fade || got.Music == "" || got.MusicVolume != 0.3 || got.Narration == "" || got.Track.Position != "top" {
+		got.Clips[1].From != 8 || got.Clips[1].To != 18 || got.Joint != core.PostFade || got.Music == "" || got.MusicVolume != 0.3 || got.Narration == "" || got.Track.Position != "top" {
 		t.Fatalf("%+v", got)
 	}
 	// The recogniser hears "欢迎光临" at 9–10 s of everything: in v that is
@@ -181,6 +192,16 @@ func TestAPostJobTakesOffTheSubtitlesItSaw(t *testing.T) {
 	erase.Speed = 1.5 // with more to do, a video without subtitles is no reason to stop
 	if _, err := p.Generate(t.Context(), claimMix(t, s, postJob(erase, 14, "v"))); err != nil || len(r.post.Clips[0].Erase) != 0 {
 		t.Fatal(err)
+	}
+	// The model saw none, but lines of letters come and go in the pictures themselves: those are taken out.
+	r.shown = []core.SubtitleRemoval{{X: 10, Y: 80, Width: 80, Height: 7}}
+	erase.Speed = 0
+	j = claimMix(t, s, postJob(erase, 20, "v"))
+	if _, err := p.Generate(t.Context(), j); err != nil || r.band != [2]float64{} || len(r.post.Clips[0].Erase) != 1 || r.post.Clips[0].Erase[0].Y != 80 {
+		t.Fatal(err, r.band, r.post.Clips)
+	}
+	if row, err := s.Get(t.Context(), "job_progress", j.ID); err != nil || strings.Contains(string(row.Data), "没看到字幕") {
+		t.Fatal("said to have left them:", string(row.Data), err)
 	}
 }
 

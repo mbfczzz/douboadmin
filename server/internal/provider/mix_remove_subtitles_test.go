@@ -7,10 +7,13 @@ import (
 	"testing"
 )
 
-type removalTestRenderer struct{ fakeRenderer }
+type removalTestRenderer struct {
+	fakeRenderer
+	clean string // the video before the subtitles, as it was given
+}
 
-func (r *removalTestRenderer) RemoveSubtitles(_ context.Context, source, out string, in core.JobInput) (float64, error) {
-	r.renders++
+func (r *removalTestRenderer) RemoveSubtitles(_ context.Context, source, clean, out string, in core.JobInput) (float64, error) {
+	r.renders, r.clean = r.renders+1, clean
 	return 20, nil
 }
 

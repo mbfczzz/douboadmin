@@ -13,6 +13,9 @@ import (
 // information, pricing or settings are written back into the operator's models.
 type VideoEditor struct {
 	Images int
+	// Recast: the recast_mode values of a 原片复刻 card, which needs one of
+	// them and at least one picture with every edit; none for any other.
+	Recast []string
 	schema Schema
 	rules  editConstraints
 }
@@ -40,7 +43,8 @@ func (c *Client) VideoEditors(ctx context.Context) (map[string]*VideoEditor, err
 	out := map[string]*VideoEditor{}
 	for _, row := range rows {
 		var flags struct {
-			Edit bool `json:"video_edit"`
+			Edit   bool     `json:"video_edit"`
+			Recast []string `json:"recast_modes"`
 		}
 		if row.Modality != "video" || json.Unmarshal(row.Schema, &flags) != nil || !flags.Edit {
 			continue
@@ -78,8 +82,8 @@ func (c *Client) VideoEditors(ctx context.Context) (map[string]*VideoEditor, err
 		if rules.AllowImages != nil && !*rules.AllowImages {
 			images = 0
 		}
-		if images >= 0 {
-			out[row.ID] = &VideoEditor{images, schema, rules}
+		if images >= 0 && (len(flags.Recast) == 0 || images > 0) {
+			out[row.ID] = &VideoEditor{images, flags.Recast, schema, rules}
 		}
 	}
 	return out, nil
@@ -115,10 +119,14 @@ func (e VideoEditor) SupportsResolution(value string) bool {
 }
 
 func (e VideoEditor) PromptLimit() int {
+	limit := max(e.rules.MaxPrompt, e.rules.PromptChars)
 	if e.rules.MaxPrompt > 0 && e.rules.PromptChars > 0 {
-		return min(e.rules.MaxPrompt, e.rules.PromptChars)
+		limit = min(e.rules.MaxPrompt, e.rules.PromptChars)
 	}
-	return max(e.rules.MaxPrompt, e.rules.PromptChars)
+	if len(e.Recast) > 0 && (limit == 0 || limit > core.RecastPromptChars) {
+		return core.RecastPromptChars
+	}
+	return limit
 }
 
 func (e VideoEditor) AllowsSize(kind string, size int64) bool {

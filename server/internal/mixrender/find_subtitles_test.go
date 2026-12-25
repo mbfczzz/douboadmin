@@ -7,12 +7,14 @@ import (
 	"testing"
 )
 
-// The box is drawn round the words, not round the band the model named, and
-// only while they show; a moving, busy picture does not mislead it.
+// The box is drawn round the words, not round the band the model named; a
+// moving, busy picture does not mislead it. Only their letters are taken out
+// of it, all the time; an FFmpeg that cannot do that repairs all of the box,
+// and only while they show.
 func TestSubtitlesAreBoxedWhereAndWhenTheyShow(t *testing.T) {
 	tools := Find()
-	if !tools.Ready() || !tools.CanErase {
-		t.Skip("FFmpeg delogo and libass required")
+	if !tools.Ready() || !tools.CanErase || !tools.CanClear {
+		t.Skip("FFmpeg with the filters to repair a picture, and libass, required")
 	}
 	dir := t.TempDir()
 	src, words, out := filepath.Join(dir, "src.mp4"), filepath.Join(dir, "words.mp4"), filepath.Join(dir, "out.mp4")
@@ -24,11 +26,21 @@ func TestSubtitlesAreBoxedWhereAndWhenTheyShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	areas, err := tools.FindSubtitles(t.Context(), words, 75, 95)
-	if err != nil || len(areas) != 2 {
+	if a := areas[0]; err != nil || len(areas) != 1 || a.Letters < 15 || a.Letters > 45 || !a.Edged || a.Start != 0 || a.End != 0 || a.Y < 78 || a.Y+a.Height > 92 || a.X > 30 || a.X+a.Width < 70 {
+		t.Fatal("only the letters, all the time:", areas, err)
+	}
+	if _, err := tools.Post(t.Context(), Post{Dir: t.TempDir(), Clips: []PostClip{{Path: words, Erase: areas}}}, out); err != nil {
+		t.Fatal(err)
+	}
+	if was, now := bright(t, tools, words, 2, 78, 14), bright(t, tools, out, 2, 78, 14); was < 100 || now > was/20 {
+		t.Error("the words are gone", was, now)
+	}
+	tools.CanClear = false
+	if areas, err = tools.FindSubtitles(t.Context(), words, 75, 95); err != nil || len(areas) != 2 {
 		t.Fatal(areas, err)
 	}
 	for i, a := range areas {
-		if !a.Valid(6) || a.Y < 78 || a.Y+a.Height > 92 || a.Height > 9 || a.X > 30 || a.X+a.Width < 70 {
+		if !a.Valid(6) || a.Letters != 0 || a.Y < 78 || a.Y+a.Height > 92 || a.Height > 9 || a.X > 30 || a.X+a.Width < 70 {
 			t.Error("the box fits the words", a)
 		}
 		if a.Start > lines[i].In || a.End < lines[i].Out || a.Start < lines[i].In-1.1 || a.End > lines[i].Out+1.1 {

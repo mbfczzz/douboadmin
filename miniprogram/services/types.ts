@@ -9,8 +9,9 @@ export type PendingJob = { fingerprint: string; key: string; input?: Input; sent
 // An Agent reply's 创作方案 (see utils/agent-plan).
 export interface Shot { time: string; scene: string; asset: string; line: string; thumb?: string }
 // editVideo: the project video an edit plan changes (视频1), for 编辑模式;
-// faceSwap: it replaces someone's face (a model that cannot edit may miss it).
-export interface Plan extends FilmPlan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean }
+// faceSwap: it replaces someone's face (a model that cannot edit may miss it);
+// recast: made for 复刻模式, this way of it (the server's recast_mode).
+export interface Plan extends FilmPlan { kind: "video" | "image"; title: string; duration: number; ratio: string; resolution?: string; prompt: string; shots: Shot[]; editVideo?: string; editPrompt?: string; faceSwap?: boolean; recast?: string }
 // A part of a long drama (server core/agent_film.go): which one, of how many
 // (0: not said), and where its first picture was taken from the part before.
 export interface FilmPlan { part?: number; parts?: number; film?: string; from?: string; fromAt?: number }
@@ -116,6 +117,12 @@ export interface PostEdit {
   narration?: string;
   subtitles?: { position?: string; size?: string; lines?: { text: string; at: number; to: number }[] };
   title?: string;
+  tight?: boolean; // the pauses in what is said cut out
+  reverse?: boolean;
+  flip?: boolean; // mirrored
+  turn?: number; // 90 | 180 | 270, clockwise
+  fades?: string; // in | out | both
+  clean?: boolean; // the hiss down
   look?: string[]; // bright, vivid, warm… (server core/post_layers.go)
 }
 export interface MixScene {
@@ -140,6 +147,7 @@ export interface Input {
   part?: number; // of the project's long drama, for a video of it
 	imageSlots?: number[];
   expectedCostUnits?: number;
+  recastMode?: string; // 复刻模式: the way a plan asked for, on a model that has it
   voice?: string;
   purpose?: string;
   remakeOrigin?: { project: string; note?: string; refs?: Record<string, string> }; // a 一键复刻 begun in an Agent project
@@ -216,6 +224,7 @@ export interface Job {
 export interface Model {
   key?: string;
   perRequest?: boolean; // 按次 at every length (the server's pricing): the editor starts at its longest
+  recastModes?: string[]; // a 原片复刻 model's ways: listed under 复刻模式 (services/recast)
   resolutionByMode?: Record<string, string[]>;
   referenceRules?: Record<
     string,

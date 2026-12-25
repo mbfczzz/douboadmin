@@ -17,7 +17,7 @@ import (
 // side) at the rate all clips have, else 30. long: what comes out is long
 // (longPost), and is kept to longShort.
 func (t Tools) postShape(ctx context.Context, p Post, long bool) (postShape, error) {
-	first, err := t.subtitleInfo(ctx, p.Clips[0].Path)
+	first, err := t.subtitleInfo(ctx, p.Clips[0].shown())
 	if err != nil {
 		return postShape{}, err
 	}
@@ -25,12 +25,13 @@ func (t Tools) postShape(ctx context.Context, p Post, long bool) (postShape, err
 	if long {
 		most = longShort
 	}
+	_, first = p.turned(first)
 	s.width, s.height = fitShort(first.Width, first.Height, most)
 	if p.Ratio != "" {
 		s.width, s.height = ratioFrame(p.Ratio, min(s.width, s.height))
 	}
 	for i, c := range p.Clips {
-		rate, fps := t.frameRate(ctx, c.Path)
+		rate, fps := t.frameRate(ctx, c.shown())
 		if i > 0 && math.Abs(fps-s.fps) > 0.01 {
 			rate, fps = "30", 30
 			s.rate, s.fps = rate, fps
@@ -97,6 +98,9 @@ func (t Tools) clipSound(ctx context.Context, c PostClip, loud core.PostLevels, 
 	case c.Sound != "":
 		base, heard = cut(c.Sound)+level(loud.Own)+fill, true
 	case t.HasAudio(ctx, c.Path):
+		if c.Clean && t.CanClean { // its hiss, before it is made louder
+			own += ",afftdn=nf=-25"
+		}
 		base, heard = own+level(loud.Own)+fill, true
 	}
 	if c.Effects == "" {
@@ -112,6 +116,10 @@ func (t Tools) clipSound(ctx context.Context, c PostClip, loud core.PostLevels, 
 
 const limiter = ",alimiter=limit=0.96:level=false:latency=1"
 
+// cropUpper is where a frame cut from a taller picture sits in it: 0 at its
+// top, 0.5 in the middle.
+const cropUpper = 0.42
+
 // level makes a sound that much louder, held below where it would break.
 func level(times float64) string {
 	switch {
@@ -126,43 +134,71 @@ func level(times float64) string {
 func (t Tools) postClip(ctx context.Context, p Post, i int, s postShape, out string) (float64, error) {
 	c := p.Clips[i]
 	seconds := c.To - c.From
-	frame, err := t.subtitleInfo(ctx, c.Path)
+	frame, err := t.subtitleInfo(ctx, c.shown())
 	if err != nil {
 		return 0, err
 	}
 	frames := max(1, int(math.Round(seconds/p.Speed*s.fps)))
 	length := float64(frames) / s.fps
-	picture := eraseFilter(frame, c) + "setpts=(PTS-STARTPTS)/" + num(p.Speed) + ",fps=" + s.rate + "," + s.fit(frame, p.Crop)
+	turn, upright := p.turned(frame) // what is repaired is found in the picture as it was, before it is turned
+	picture := eraseFilter(frame, c) + turn + "setpts=(PTS-STARTPTS)/" + num(p.Speed) + ",fps=" + s.rate + "," + s.fit(upright, p.Whole)
 	picture += ",setsar=1,tpad=stop_mode=clone:stop_duration=1"
 	args, sound := t.clipSound(ctx, c, p.Levels, seconds)
+	shown := 0
+	if c.Picture != "" { // one more file, after those of its sound
+		shown = len(slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a != "-i" }))
+		args = append(args, "-ss", num(c.From), "-t", num(seconds), "-i", c.Picture)
+	}
 	if p.Speed != 1 {
 		sound += "atempo=" + num(p.Speed) + ","
 	}
 	sound += "apad,atrim=duration=" + num(length)
-	if p.Fade && i > 0 {
+	last := i == len(p.Clips)-1
+	if p.Joint == core.PostFade && i > 0 && !c.Piece {
 		picture += ",fade=t=in:st=0:d=" + num(postFade)
 		sound += ",afade=t=in:st=0:d=" + num(postFade)
+	} else if c.Piece {
+		sound += ",afade=t=in:st=0:d=" + num(pieceEase)
 	}
-	if p.Fade && i < len(p.Clips)-1 {
+	if p.Joint == core.PostFade && !last && !p.Clips[i+1].Piece {
 		picture += ",fade=t=out:st=" + num(max(0, length-postFade)) + ":d=" + num(postFade)
 		sound += ",afade=t=out:st=" + num(max(0, length-postFade)) + ":d=" + num(postFade)
+	} else if !last && p.Clips[i+1].Piece {
+		sound += ",afade=t=out:st=" + num(max(0, length-pieceEase)) + ":d=" + num(pieceEase)
 	}
 	quality := "18"
 	if len(p.Captions) > 0 || p.Title != "" || p.Logo != nil || len(p.Look) > 0 {
 		quality = "16" // encoded once more with these on it
 	}
-	args = append(args, "-filter_complex", "[0:v:0]"+picture+",format=yuv420p[v];"+sound+"[a]", "-map", "[v]", "-map", "[a]",
+	args = append(args, "-filter_complex", "["+strconv.Itoa(shown)+":v:0]"+picture+",format=yuv420p[v];"+sound+"[a]", "-map", "[v]", "-map", "[a]",
 		"-frames:v", strconv.Itoa(frames), "-c:v", "libx264", "-preset", "veryfast", "-crf", quality, "-bf", "0", "-threads", threads,
 		"-c:a", "pcm_s16le", out)
 	return length, t.run(ctx, args...)
 }
 
-// fit makes a picture the common frame: one of nearly its shape fills it,
-// another is cropped to it or set over a blurred copy of itself.
-func (s postShape) fit(f SubtitleFrame, crop bool) string {
-	fill := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d", s.width, s.height, s.width, s.height)
+const pieceEase = 0.012 // seconds the sound takes in and out of a cut within a clip
+
+// turned are the filters that turn and mirror a picture (each ends in a
+// comma), and its frame as it is then.
+func (p Post) turned(f SubtitleFrame) (string, SubtitleFrame) {
+	chain := map[int]string{90: "transpose=1,", 180: "hflip,vflip,", 270: "transpose=2,"}[p.Turn]
+	if p.Turn == 90 || p.Turn == 270 {
+		f.Width, f.Height = f.Height, f.Width
+	}
+	if p.Flip {
+		chain += "hflip,"
+	}
+	return chain, f
+}
+
+// fit makes a picture the common frame: it fills it, what is too much of it
+// cropped away (of a tall picture made wide more at the foot than at the
+// top: faces are in the upper half of one); whole, one of another shape is
+// set over a blurred copy of itself instead, all of it to be seen.
+func (s postShape) fit(f SubtitleFrame, whole bool) string {
+	fill := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d:(iw-ow)/2:(ih-oh)*%s", s.width, s.height, s.width, s.height, num(cropUpper))
 	shape := float64(f.Width) / float64(f.Height) * float64(s.height) / float64(s.width)
-	if crop || math.Abs(math.Log(shape)) < 0.04 {
+	if !whole || math.Abs(math.Log(shape)) < 0.04 {
 		return fill
 	}
 	w, h := max(2, s.width/4/2*2), max(2, s.height/4/2*2)
@@ -172,22 +208,34 @@ func (s postShape) fit(f SubtitleFrame, crop bool) string {
 		w, h, w, h, blur, s.width, s.height, s.width, s.height)
 }
 
-// eraseFilter repairs the areas while they show, in the clip's own time.
+// eraseFilter repairs the areas while they show, in the clip's own time: one
+// place shown several times is repaired by one chain, on at each of them.
 func eraseFilter(frame SubtitleFrame, c PostClip) string {
-	var b strings.Builder
-	for _, area := range slices.Clone(c.Erase) {
+	places, shown, always := []core.SubtitleRemoval{}, map[core.SubtitleRemoval][]string{}, map[core.SubtitleRemoval]bool{}
+	for _, area := range c.Erase {
 		if area.End > 0 && area.End <= c.From || area.Start >= c.To {
 			continue
 		}
-		b.WriteString(frame.repair(area))
-		if area.End > 0 || area.Start > c.From {
-			end := area.End
-			if end == 0 {
-				end = c.To
-			}
-			fmt.Fprintf(&b, ":enable='between(t,%s,%s)'", num(max(0, area.Start-c.From)), num(end-c.From))
+		place, end := area, area.End
+		if place.Start, place.End = 0, 0; !slices.Contains(places, place) {
+			places = append(places, place)
 		}
-		b.WriteString(",")
+		if end == 0 {
+			end = c.To
+		}
+		if area.End > 0 || area.Start > c.From {
+			shown[place] = append(shown[place], "between(t,"+num(max(0, area.Start-c.From))+","+num(end-c.From)+")")
+		} else {
+			always[place] = true
+		}
+	}
+	var b strings.Builder
+	for i, place := range places {
+		when := strings.Join(shown[place], "+")
+		if always[place] {
+			when = ""
+		}
+		b.WriteString(frame.repair(place, "e"+strconv.Itoa(i), when) + ",")
 	}
 	return b.String()
 }

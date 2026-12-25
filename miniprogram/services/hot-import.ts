@@ -59,6 +59,7 @@ export type EditOptions = {
   imageSizeMB?: Record<string, number>;
   resolutions?: Record<string, string[]>;
   promptLimits?: Record<string, number>;
+  recastModes?: Record<string, string[]>; // 原片复刻: an edit on such a model needs a picture
 };
 
 export function editOptions(job: string) {

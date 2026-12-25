@@ -20,6 +20,7 @@ type AgentMemory struct {
 	Looks                      map[string]string // project label -> what a person's photo was seen to show
 	Pictures                   []string          // those this message carries, in order
 	revised, replaces          bool              // see Answered
+	recasts                    []RecastModel     // see OnRecasts
 	Analysis, Direction, Brief string
 	Pending                    bool // a turn since the last draft gave none
 	Subtitle                   int
@@ -33,6 +34,7 @@ type MemoryWork struct {
 	Duration                                      int
 	Edit                                          string
 	EditMode                                      bool   // draft offers native editing
+	Recast                                        string // …made for 复刻模式, this way of it (agent_recast.go)
 	SubmittedMode                                 string // only a generation job establishes the actual choice
 	Part                                          int    // of the project's long drama
 	Role                                          string // whom of its cast a picture draws
@@ -44,6 +46,7 @@ func planWork(j Job) MemoryWork {
 	for i := len(blocks) - 1; i >= 0; i-- {
 		var p struct {
 			Title, Kind, Prompt, Ratio, Resolution, EditVideo string
+			Recast                                            string
 			Duration, Part, From, FromAt, Role                json.RawMessage
 			EditMode                                          bool
 		}
@@ -65,7 +68,7 @@ func planWork(j Job) MemoryWork {
 		if vids := videoMentions(p.Prompt); edit == "" && len(vids) == 1 && containsAny(p.Prompt, "编辑@视频", "编辑 @视频") {
 			edit = vids[0]
 		}
-		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "",
+		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "", Recast: planRecast(p.Recast, p.EditMode && edit != ""),
 			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12)}
 	}
 	return MemoryWork{}
@@ -104,7 +107,7 @@ func confirmedWork(j Job, names map[string]string) (MemoryWork, map[string]strin
 	if !valid {
 		return MemoryWork{}, nil
 	}
-	w := MemoryWork{JobID: j.ID, Kind: in.Kind, SubmittedMode: NormalizeGenerationMode(in.Mode), Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration, Part: in.Part}
+	w := MemoryWork{JobID: j.ID, Kind: in.Kind, SubmittedMode: NormalizeGenerationMode(in.Mode), Prompt: prompt, Ratio: in.Ratio, Resolution: in.Resolution, Duration: in.Duration, Part: in.Part, Recast: in.RecastMode}
 	if v := videoMentions(prompt); len(v) == 1 && containsAny(prompt, "编辑@视频", "编辑 @视频") {
 		w.Edit = v[0]
 	}

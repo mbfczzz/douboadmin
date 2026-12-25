@@ -192,9 +192,14 @@ func TestAnOldVideoIsAtHand(t *testing.T) {
 	if note := d.request(j); !strings.Contains(note, "成片1：按「最早的一条。」生成，30秒") || strings.Contains(note, "成片2：") || !strings.Contains(note, "用户点着成片1说的") {
 		t.Fatal(note)
 	}
+	// Tapped and named by no word of the user's: the plan is for that one, whichever its writer took.
 	answer := markedPlan(t.Context(), d, j, "好。\n```plan\n{\"kind\":\"post\",\"clips\":[{\"video\":\"成片2\"}],\"speed\":1.5}\n```")
-	if in := planInput(t, answer); in.Assets[0] != second {
+	if in := planInput(t, answer); in.Assets[0] != oldest {
 		t.Error(answer)
+	}
+	answer = markedPlan(t.Context(), d, reelTurn(t.Context(), d, d.reelAsk("变速1.5倍")), "好。\n```plan\n{\"kind\":\"post\",\"clips\":[{\"video\":\"成片2\"}],\"speed\":1.5}\n```")
+	if in := planInput(t, answer); in.Assets[0] != second {
+		t.Error("none tapped:", answer)
 	}
 	for range 80 { // more than one page of them
 		d.make(0, "更晚的一条。")

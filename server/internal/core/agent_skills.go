@@ -42,6 +42,10 @@ type AgentTurn struct {
 	Editors []string `json:"editors,omitempty"`
 	// EditVideos: the project names (视频N) of the videos they can edit.
 	EditVideos []string `json:"editVideos,omitempty"`
+	// Recasts: the 原片复刻 models there are (recast.go); RecastOwn: the
+	// client has 复刻模式 as a way of its own on the plan's card.
+	Recasts   []RecastModel `json:"recasts,omitempty"`
+	RecastOwn bool          `json:"recastOwn,omitempty"`
 	// Film: sent by a mini-program that can follow a long drama made part by
 	// part (agent-film-v1).
 	Film bool `json:"film,omitempty"`
@@ -89,7 +93,8 @@ func AgentPinned(session AgentSession) []string {
 
 // AgentNextText, for a mini-program that shows a reply's 「接下来：」 line
 // as buttons (a project from one that pins skills): the next steps, in the
-// user's words, so a tap fills the draft.
+// user's words, so a tap fills the draft. (One that says a file was sent is
+// taken off the line afterwards, HonestNext: the prompt has no room to say so.)
 const AgentNextText = "\n【引导用户】用户说得笼统、不知道做什么或问能做什么时，按本项目固定的技能和已有素材给出 2–3 个具体可做的事，不要只问「你想做什么」；缺素材或信息时一次只问最关键的一件，并说清在哪里添加（如点「图片」上传正脸照）。" +
 	"没有输出方案代码块的回复，最后单独一行写「接下来：」加 2–3 个用户下一步最可能说的话，用「｜」分隔，例如「接下来：按这个提示词生成一条｜换成我的产品再写一版｜提示词再简洁些」：用用户的口吻，每个不超过 14 个字，点一下填入草稿，由用户发送；你在问用户问题时写成他可能的回答；只写本项目现在真能做到的事。出了方案代码块的回复不写这一行。"
 

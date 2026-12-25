@@ -39,6 +39,6 @@ export function joinNote({ part = 0, from, fromAt }: FilmPlan) {
 
 // Unsaid, music is as loud as the server lays it (api/mix_post.go postMusic).
 const score = (mix: Input["mix"]) => (mix?.aiMusic || mix?.music ? [!!mix.aiMusic, mix.music || "", mix.musicNote || "", mix.musicVolume || 0.3] : 0);
-const work = ({ assets, ratio, voice, mix }: Input) => JSON.stringify([assets, mix?.post, ratio || "", voice || "", score(mix), mix?.captionStyle || ""]);
+export const work = ({ assets, ratio, voice, mix }: Input) => JSON.stringify([assets, mix?.post, ratio || "", voice || "", score(mix), mix?.captionStyle || ""]);
 // Both jobs do the same to the same videos.
 export const sameWork = (a: Input, b: Input) => !!b.mix?.post && work(a) === work(b);

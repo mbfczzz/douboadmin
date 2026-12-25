@@ -141,8 +141,8 @@ func TestModeRecommendationPreservesContent(t *testing.T) {
 		{"建议使用编辑模式，可选模型有旧模型。", true, core.ReferenceTip},
 		{"这次采用参考模式。", false, core.EditTip},
 	} {
-		got := recommendMode(tc.lead+"\n"+plan, []string{"候选"}, tc.ref)
-		if got != tc.tip+"\n\n"+plan || recommendMode(got, []string{"候选"}, tc.ref) != got {
+		got := recommendMode(tc.lead+"\n"+plan, []string{"候选"}, tc.ref, "")
+		if got != tc.tip+"\n\n"+plan || recommendMode(got, []string{"候选"}, tc.ref, "") != got {
 			t.Fatal(got)
 		}
 	}

@@ -21,7 +21,7 @@ function selected(page: PlanPage, e: WechatMiniprogram.TouchEvent) {
   const plan = message?.plan;
   if (!message || !plan) return;
   const mode = modeOf(page, message);
-  const edit = mode === "edit";
+  const edit = mode === "edit" || mode === "recast";
   const sent = sentMaterials(modePrompt(plan, mode), materials);
   if (sent.missing.length) {
     error(new Error(`方案引用的${sent.missing.join("、")}已不可用，请重新选择素材`));
@@ -43,7 +43,7 @@ export const planHandlers = {
     const { plan, sent, original, sessionId, model } = data;
     wx.setStorageSync("edit-draft", {
       kind: plan.kind, sessionId, model, original,
-      ...(data.edit ? { mode: "video_edit" } : usesVideo(plan, sent.assets) ? { mode: "omni_ref" } : {}),
+      ...(data.edit ? { mode: "video_edit", ...(data.mode === "recast" ? { recast: plan.recast || true } : {}) } : usesVideo(plan, sent.assets) ? { mode: "omni_ref" } : {}),
       prompt: sent.prompt, ratio: plan.ratio, resolution: plan.resolution || "",
       duration: plan.kind === "image" ? 0 : plan.duration,
       assets: sent.assets.map((a) => a.id),

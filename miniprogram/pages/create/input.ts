@@ -3,6 +3,7 @@ import type { Input, Model } from "../../services/types";
 import type { EstimateInput } from "../../services/estimate";
 import type { creationData } from "./state";
 import { creationMode } from "../../services/creation/references";
+import { chosenWay, sentWay } from "../../services/recast";
 
 // The mode the submission will use (creationInput), so 火山方舟 prices
 // pictures and reference videos in the estimate as the confirmation does.
@@ -32,7 +33,7 @@ export function creationInput(data: typeof creationData, model: Model): Input {
     if (!original(data.assets)) throw new Error("请先添加一段 MP4 原视频");
     const input = pricingInput(data);
     const origin = data.sessionId ? { sessionId: data.sessionId } : { feature: "video_edit" };
-    return { ...input, ...origin, assets: input.assets!, prompt: data.prompt };
+    return { ...input, ...origin, assets: input.assets!, prompt: data.prompt, ...(data.recast ? sentWay(model, chosenWay(model, data.recastWay)) : {}) };
   }
   return {
     ...pricingInput(data),

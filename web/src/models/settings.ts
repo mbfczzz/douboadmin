@@ -33,6 +33,13 @@ export const acceptsRemake = (m: Model) =>
   m.kind === "video" && m.modes?.includes("omni_ref") &&
   (!m.settings?.modes?.length || m.settings.modes.includes("omni_ref")) &&
   m.referenceTypes?.includes("video") && m.settings?.omniReferences?.video !== false;
+// 原片复刻 (复刻模式): the relay's recast cards. They only edit a video, need a
+// reference picture with every edit, and the server sends their recast_mode.
+export const RECAST_MODES: Record<string, string> = { object_swap: "物体替换", motion_transfer: "动作迁移", creative_recast: "创意改写" };
+export const recastModes = (m: Pick<Model, "paramsSchema">): string[] => {
+  const modes = m.paramsSchema?.recast_modes; // the relay's own word for what the card takes
+  return Array.isArray(modes) ? modes.map(String) : [];
+};
 // AI混剪, rendered on this server (FFmpeg), also fixed.
 export const mixModel = (m: Pick<Model, "key">) => m.key === "local:mix";
 export function modelSource(m: Pick<Model, "key">) {

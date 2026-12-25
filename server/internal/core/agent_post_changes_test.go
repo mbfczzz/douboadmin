@@ -21,7 +21,7 @@ func TestAChangeIsToldByWhatChanges(t *testing.T) {
 		`{"music":{"volume":"小一点"}}`:                    "改配乐",
 		`{"music":false,"titleText":""}`:                "去掉配乐、去掉片名",
 		`{"look":["调亮","偏暖"],"logo":"雨夜影社"}`:            "改色调、加 logo",
-		`{"fit":"crop"}`:                                "改画面比例",
+		`{"fit":"whole"}`:                               "改画面比例",
 		`{"ratio":"1:1","speed":"1.5倍","joint":false}`:  "去掉转场、改速度、改画面比例",
 		`{"subtitles":"黄色大字"}`:                          "改字幕",
 		`{"subtitles":{"position":"底部"},"erase":true}`:  "去字幕、改字幕",

@@ -10,7 +10,7 @@ import { editOptions } from "../../services/hot-import";
 import { remakeNote } from "../../services/remake-entry";
 import { generationDetails } from "../../services/generation-confirm";
 import { pickerItems, savedModel, saveModel } from "../../utils/model-pick";
-import { canEdit, methodSpec, prepareRemake, remakeChoices, remakeModels, remakeSpecs } from "./remake-plan";
+import { canEdit, edits, methodSpec, prepareRemake, remakeChoices, remakeModels, remakeSpecs, RECAST_SLOW } from "./remake-plan";
 import type { Shape } from "./remake-plan";
 import { allowDraftChange, currentRemake, referenceBrief, remakeBusy, setDraft, validateDraft, guardDraft } from "./remake-draft";
 import type { RemakePage as Page } from "./remake-page";
@@ -88,7 +88,7 @@ export const remakeHandlers = {
     if (remakeBusy(this.data) || this.data.remakeModel === e.detail.id || !allowed()) return;
     if (this.dirtyDraft && !(await allowDraftChange(this))) return;
     if (this.editing !== edit || !allowed()) return;
-    saveModel(edit ? "remake-edit" : "remake", e.detail.id);
+    saveModel(this.prefs?.method === "recast" ? "remake-recast" : edit ? "remake-edit" : "remake", e.detail.id);
     this.setData({ remakeModel: e.detail.id });
     return this.refreshRemake();
   },
@@ -104,8 +104,8 @@ export const remakeHandlers = {
     const editable = canEdit(this.remakeConfig);
     const initial = editable && !this.prefs?.method && !this.dirtyDraft;
     // 参考复刻 comes first; an edit only when no reference model fits.
-    const editing = initial ? !choicesFor(this, job, this.remakeConfig).model : this.prefs?.method === "video_edit";
-    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, editable)];
+    const editing = initial ? !choicesFor(this, job, this.remakeConfig).model : edits(this.prefs?.method);
+    let fallback: Page["data"]["remakeSpecs"] = [methodSpec(editing, editable, this.prefs?.method === "recast")];
     try {
       const source = job.id + ":" + job.resultAssetId;
       if (this.editorSource !== source) {
@@ -137,14 +137,14 @@ export const remakeHandlers = {
         if (!active()) return;
       }
       // Pin the first choice; never downgrade a reviewed edit.
-      if (initial) this.prefs = { ...this.prefs, method: editing ? "video_edit" : "omni_ref" };
+      if (initial) this.prefs = { ...this.prefs, method: !editing ? "omni_ref" : editable === "r" ? "recast" : "video_edit" };
       let choices = choicesFor(this, job, this.remakeConfig);
       if (initial && !choices.model && (this.editors || this.editError)) {
         this.prefs = { ...this.prefs, method: "omni_ref" };
         choices = choicesFor(this, job, this.remakeConfig);
       }
       const { edit, list, model } = choices;
-      fallback = [methodSpec(edit, editable)];
+      fallback = [methodSpec(edit, editable, choices.recast)];
       this.editing = edit;
       const labels: Record<string, string> = {};
       choices.pictures.forEach((id, i) => (labels[id] = "图片" + (i + 1)));
@@ -152,7 +152,7 @@ export const remakeHandlers = {
       if (!model) {
         const draftError = !edit ? "暂无适合当前素材的参考复刻模型，请调整素材或切换为视频编辑"
           : this.remakeConfig.remakeVideoEdit && !this.editors ? (this.editError ? this.editError + "（也可切换为参考复刻）" : "暂时无法核实视频编辑能力，请重试或切换为参考复刻")
-          : "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻";
+          : choices.recast ? "暂无适合当前素材的复刻模型：原片复刻要带至少一张参考图，原片时长也要在模型范围内" : "暂无适合当前素材的编辑模型，请调整素材或切换为参考复刻";
         this.setData({ ...selection, draftLoading: false, remakeSpecs: fallback, draftError });
         return;
       }
@@ -268,7 +268,7 @@ export const remakeHandlers = {
       };
       const details = generationDetails(input, [model]);
       if (plan.edit) {
-        details.notes.push("视频编辑按完整原片计费，即使只修改其中一段。");
+        details.notes.push("视频编辑按完整原片计费，即使只修改其中一段。", ...(plan.recast ? [RECAST_SLOW] : []));
       } else if (pictures.length && this.remakeConfig?.remakeVideoEdit) {
         details.notes.push("本次使用参考复刻，模型将根据原片和图片生成新视频。");
       }

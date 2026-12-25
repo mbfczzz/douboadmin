@@ -107,7 +107,7 @@
               <view class="plan-cover">
                 <image wx:if="{{thumbs[item.plan.lead]||art[session.data.skill]}}" class="plan-cover-photo" src="{{thumbs[item.plan.lead]||art[session.data.skill]}}" mode="aspectFill" />
                 <view class="plan-cover-shade" />
-                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{planModes[item.id]==='ref'?'视频 · 参考模式':planModes[item.id]==='ask'?'视频':planModes[item.id]==='edit'?'视频 · 编辑模式':item.plan.meta}}</text></view>
+                <view class="plan-kind"><image class="gl gl-14" src="/assets/glyphs/{{item.plan.kind==='image'?'image':'video'}}.png" /><text>{{planModes[item.id]==='ref'?'视频 · 参考模式':planModes[item.id]==='ask'?'视频':planModes[item.id]==='edit'?'视频 · 编辑模式':planModes[item.id]==='recast'?'视频 · 复刻模式':item.plan.meta}}</text></view>
                 <text class="plan-version {{item.latest?'':'earlier'}}">方案 #{{item.version}}{{item.latest?'':' · 旧方案'}}</text>
                 <text class="plan-title">{{item.plan.title}}</text>
               </view>
@@ -124,9 +124,10 @@
               </view>
               <view wx:if="{{planModes[item.id]}}" class="mode-choice">
                 <text wx:if="{{planModes[item.id]==='ask'}}">请选择生成方式</text>
-                <view class="mode-options">
+                <view class="mode-options {{recastOn||planModes[item.id]==='recast'?'three':''}}">
                   <button class="mode-btn {{planModes[item.id]==='ref'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="ref" bindtap="selectMode">参考模式<text>参考素材重新生成</text></button>
                   <button class="mode-btn {{planModes[item.id]==='edit'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="edit" bindtap="selectMode">编辑模式<text>在原视频上修改</text></button>
+                  <button wx:if="{{recastOn||planModes[item.id]==='recast'}}" class="mode-btn {{planModes[item.id]==='recast'?'chosen':''}}" disabled="{{generating}}" data-id="{{item.id}}" data-mode="recast" bindtap="selectMode">复刻模式<text>照原片换人换物</text></button>
                 </view>
               </view>
               <view wx:elif="{{item.latest&&item.plan.kind==='video'&&!item.plan.part&&planPrice.id===item.id}}" class="review-row">

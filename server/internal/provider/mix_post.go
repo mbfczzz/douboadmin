@@ -13,6 +13,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -21,6 +22,8 @@ import (
 type postRenderer interface {
 	Audible(context.Context, string) bool
 	FindSubtitles(ctx context.Context, src string, top, foot float64) ([]core.SubtitleRemoval, error)
+	SamePicture(ctx context.Context, video, other string) bool
+	Quiet(ctx context.Context, path string) ([][2]float64, error)
 	Post(ctx context.Context, p mixrender.Post, out string) (float64, error)
 }
 
@@ -63,7 +66,11 @@ func (p *Mix) postVideo(ctx context.Context, j core.Job, row *core.Record, e Exe
 	if gone != "" { // said at once, before a sound is paid for
 		return "", p.fail(ctx, row, e, 5103, gone, "")
 	}
-	strips, err := p.postStrips(ctx, j, videos, row, e) // before a sound is paid for
+	clean, err := p.unsubtitledOf(ctx, j)
+	if err != nil {
+		return "", err
+	}
+	strips, err := p.postStrips(ctx, j, videos, clean, row, e) // before a sound is paid for
 	if err != nil {
 		return "", err
 	}
@@ -94,7 +101,13 @@ func (p *Mix) postVideo(ctx context.Context, j core.Job, row *core.Record, e Exe
 	run, cancel := context.WithTimeout(ctx, renderLimit)
 	defer cancel()
 	_ = p.Store.Progress(ctx, j, 25, "正在读取视频…")
-	work, err := p.postWork(run, j, dir, videos, made, strips, said)
+	work, err := p.postWork(run, j, dir, videos, made, strips, clean, said)
+	if err == nil && j.Input.Post().Tight && work.Paused < pausedLeast && len(j.Input.PostSteps()) == 1 {
+		return "", p.fail(ctx, row, e, 5103, notPaused+"，这条视频不用剪", "")
+	}
+	if err == nil && j.Input.Post().Erase && !erases(work) && len(j.Input.PostSteps()) == 1 {
+		return "", p.fail(ctx, row, e, 5103, "画面上没看到字幕。如果确实有，可以自己框选再试", "")
+	}
 	if err == nil {
 		if j.Input.Post().Subtitles != nil && len(work.Captions) == 0 && len(j.Input.PostSteps()) == 1 {
 			if missed {
@@ -108,7 +121,7 @@ func (p *Mix) postVideo(ctx context.Context, j core.Job, row *core.Record, e Exe
 		if seconds, err = tools.Post(run, work, out); err == nil {
 			result, err := p.saveRendered(ctx, j, row, e, out, seconds, 0, nil, nil)
 			if err == nil {
-				_ = p.Store.Progress(ctx, j, 99, leftOut(j.Input.Post(), strips, work, missed))
+				_ = p.Store.Progress(ctx, j, 99, leftOut(j.Input.Post(), work, missed))
 			}
 			return result, err
 		}
@@ -125,10 +138,13 @@ func (p *Mix) postVideo(ctx context.Context, j core.Job, row *core.Record, e Exe
 
 // leftOut is what a finished job could not do of what was asked, which its
 // card says (its stage, api/job_view.go). missed: 语音识别 failed on a video.
-func leftOut(edit *core.PostEdit, strips map[int]vision.Strip, work mixrender.Post, missed bool) string {
+func leftOut(edit *core.PostEdit, work mixrender.Post, missed bool) string {
 	left := []string{}
-	if edit.Erase && len(strips) == 0 {
+	if edit.Erase && !erases(work) {
 		left = append(left, notErased)
+	}
+	if edit.Tight && work.Paused < pausedLeast {
+		left = append(left, notPaused+"，没有剪")
 	}
 	switch none := len(work.Captions) == 0; {
 	case edit.Subtitles == nil:
@@ -142,12 +158,23 @@ func leftOut(edit *core.PostEdit, strips map[int]vision.Strip, work mixrender.Po
 	return strings.Join(left, "；")
 }
 
+// erases: subtitles were found in one of its videos, and are taken out, or
+// one is shown as it was before they were put on.
+func erases(work mixrender.Post) bool {
+	return slices.ContainsFunc(work.Clips, func(c mixrender.PostClip) bool { return len(c.Erase) > 0 || c.Picture != "" })
+}
+
 const (
-	notErased = "画面上没看到字幕，没有去字幕"
-	untitled  = "没有加字幕" // the mini-program looks for it too (utils/reworked.ts)
-	notTitled = "没听到清楚的说话声，" + untitled
-	notHeard  = "语音识别没有成功，" + untitled
+	notPaused   = "没听到明显的停顿"
+	pausedLeast = 0.05 // seconds cut away that are a cut at all
+	notErased   = "画面上没看到字幕，没有去字幕"
+	untitled    = "没有加字幕" // the mini-program looks for it too (utils/reworked.ts)
+	notTitled   = "没听到清楚的说话声，" + untitled
+	notHeard    = "语音识别没有成功，" + untitled
 )
+
+// CameOut is asItCameOut for the API.
+func CameOut(ctx context.Context, s store.Store, j core.Job) core.Job { return asItCameOut(ctx, s, j) }
 
 // asItCameOut is a finished 后期 without what it left out, so that can be
 // asked for again.
@@ -174,9 +201,10 @@ func asItCameOut(ctx context.Context, s store.Store, j core.Job) core.Job {
 }
 
 // postWork fetches everything and says how it is put together.
-func (p *Mix) postWork(ctx context.Context, j core.Job, dir string, videos []media.MixAsset, made map[string]string, strips map[int]vision.Strip, said map[int][]TranscriptLine) (mixrender.Post, error) {
+func (p *Mix) postWork(ctx context.Context, j core.Job, dir string, videos []media.MixAsset, made map[string]string, strips map[int]vision.Strip, clean map[int]string, said map[int][]TranscriptLine) (mixrender.Post, error) {
 	edit, mix := j.Input.Post(), j.Input.Mix
-	work := mixrender.Post{Ratio: j.Input.Ratio, Crop: edit.Crop, Fade: edit.Joint == core.PostFade, Speed: edit.Rate(), Title: edit.Title,
+	work := mixrender.Post{Ratio: j.Input.Ratio, Whole: !edit.Crop, Joint: edit.Joint, Speed: edit.Rate(), Title: edit.Title,
+		Reverse: edit.Reverse, Flip: edit.Flip, Turn: edit.Turn, Fades: edit.Fades, Texts: edit.Texts,
 		MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Levels: edit.Levels, Look: edit.Look, Dir: dir}
 	var failed error
 	file := func(id string, kinds ...string) string {
@@ -192,21 +220,36 @@ func (p *Mix) postWork(ctx context.Context, j core.Job, dir string, videos []med
 	sources, total := make([]mixrender.PostClip, len(videos)), 0.0
 	for i, a := range videos {
 		n := strconv.Itoa(i)
-		sources[i] = mixrender.PostClip{Path: file(a.ID, "video"), Mute: edit.Voice == "mute",
+		sources[i] = mixrender.PostClip{Path: file(a.ID, "video"), Mute: edit.Voice == "mute", Clean: edit.Clean,
 			Sound: file(cmp.Or(made["translate-"+n], made["separate-"+n]), "audio", "video"), Effects: file(made["effects-"+n], "audio", "video")}
-		if strip, ok := strips[i]; ok && failed == nil {
+		if edit.Erase && failed == nil { // where the model saw them; where it saw none, only lines the pictures themselves show coming and going
+			tools, src, top, foot := p.Renderer.(postRenderer), sources[i].Path, float64(strips[i].Top), float64(strips[i].Foot)
+			if was := p.before(ctx, j, clean[i], dir); was != "" && tools.SamePicture(ctx, src, was) {
+				// Put on here: the video as it was before is shown, and only subtitles that one has of its own are looked for.
+				sources[i].Picture, src, top, foot = was, was, 0, 0
+			}
 			var err error
-			if sources[i].Erase, err = p.Renderer.(postRenderer).FindSubtitles(ctx, sources[i].Path, float64(strip.Top), float64(strip.Foot)); err != nil {
+			if sources[i].Erase, err = tools.FindSubtitles(ctx, src, top, foot); err != nil {
 				return work, err
 			}
 		}
 	}
-	for _, c := range edit.Clips {
+	var parts []int // which clip each piece is of, once the pauses are cut out of them
+	if edit.Tight && failed == nil {
+		tight, err := p.tightened(ctx, edit, videos, sources)
+		if err != nil {
+			return work, err
+		}
+		edit, parts, work.Paused = tight.edit, tight.parts, tight.cut
+	}
+	spans := make([]float64, len(edit.Clips))
+	for i, c := range edit.Clips {
 		clip := sources[c.Asset]
 		clip.From, clip.To = c.Span(videos[c.Asset].Seconds)
-		total += (clip.To - clip.From) / edit.Rate()
+		clip.Piece, spans[i] = parts != nil && i > 0 && parts[i] == parts[i-1], clip.To-clip.From
 		work.Clips = append(work.Clips, clip)
 	}
+	_, total = edit.Laid(spans, parts)
 	work.Music = file(cmp.Or(made["music"], mix.MusicAsset()), "audio", "video")
 	work.Narration = file(made["reading"], "audio", "video")
 	if edit.Logo != nil {
@@ -229,7 +272,7 @@ func (p *Mix) postWork(ctx context.Context, j core.Job, dir string, videos []med
 			}
 		}
 	}
-	work.Captions = postCaptions(edit, videos, said, work.NarrationRate)
+	work.Captions = postCaptions(edit, videos, said, work.NarrationRate, parts...)
 	if s := edit.Subtitles; s != nil {
 		work.Track = &core.SubtitleTrack{Position: cmp.Or(s.Position, "bottom"), Size: cmp.Or(s.Size, "normal")}
 	}

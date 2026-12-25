@@ -52,13 +52,16 @@ type JobInput struct {
 	Purpose           string `json:"purpose,omitempty"`
 	Quality           string `json:"quality,omitempty"`
 	Mode              string `json:"mode,omitempty"`
-	Kind              string `json:"kind"`
-	Prompt            string `json:"prompt"`
-	Model             string `json:"model"`
-	Resolution        string `json:"resolution"`
-	Ratio             string `json:"ratio"`
-	Duration          int    `json:"duration"`
-	TemplateID        string `json:"templateId,omitempty"`
+	// RecastMode is the relay's recast_mode of a video edit on a 原片复刻
+	// card (recast.go), set when the job is checked.
+	RecastMode string `json:"recastMode,omitempty"`
+	Kind       string `json:"kind"`
+	Prompt     string `json:"prompt"`
+	Model      string `json:"model"`
+	Resolution string `json:"resolution"`
+	Ratio      string `json:"ratio"`
+	Duration   int    `json:"duration"`
+	TemplateID string `json:"templateId,omitempty"`
 	// Feature: the 创作 preset it came from (ad, idphoto, tryon, remake …),
 	// for 功能使用 statistics only.
 	Feature  string   `json:"feature,omitempty"`

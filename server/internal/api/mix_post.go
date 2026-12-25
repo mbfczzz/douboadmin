@@ -4,6 +4,7 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/media"
+	"doubo/server/internal/provider"
 	"doubo/server/internal/store"
 	"doubo/server/internal/vision"
 	"encoding/json"
@@ -31,7 +32,8 @@ func (a *Server) postTools(ctx context.Context) *core.PostTools {
 	if _, ready := a.mixReady(ctx); !ready {
 		return nil
 	}
-	tools := &core.PostTools{Erase: a.MixTools.CanErase && a.Vision.Ready(), Hear: a.Speech.Ready() && a.Objects != nil}
+	tools := &core.PostTools{Erase: a.MixTools.CanErase && a.Vision.Ready(), Hear: a.Speech.Ready() && a.Objects != nil,
+		Tight: a.MixTools.CanQuiet, Clean: a.MixTools.CanClean}
 	if a.Objects != nil {
 		tools.Dub = a.postSoundModel(ctx, core.SoundDub) != ""
 		tools.Translate = a.postSoundModel(ctx, core.SoundTranslate) != ""
@@ -73,8 +75,46 @@ func (a *Server) postReader(ctx context.Context) (string, []string) {
 }
 
 // validatePost checks a 后期 job, says in its prompt what it does, and gives
-// it the length it comes out at.
+// it the length it comes out at. One that only gives a new frame or colour
+// to a video another 后期 laid words on, or takes its subtitles off, becomes
+// that 后期 done again with the change (core/post_under.go): where that can
+// be done for nothing more than the job asked itself.
 func (a *Server) validatePost(ctx context.Context, user string, in *core.JobInput) error {
+	if under, ok := a.underWords(ctx, user, *in); ok && a.checkPost(ctx, user, &under) == nil {
+		p := under.Post()
+		if !slices.ContainsFunc(p.SoundParts(len(under.Assets), under.Mix.AIMusic), func(part string) bool { return p.Made[part] == "" }) {
+			*in = under // every sound it had is there to be used again: none is made, none paid for
+			return nil
+		}
+	}
+	return a.checkPost(ctx, user, in)
+}
+
+// underWords is a job on one video as core.JobInput.Under makes it, when a
+// 后期 of this user made that video.
+func (a *Server) underWords(ctx context.Context, user string, in core.JobInput) (core.JobInput, bool) {
+	if in.Post() == nil || len(in.Assets) != 1 {
+		return in, false
+	}
+	page, err := a.Store.JobPage(ctx, core.JobQuery{User: user, Kind: "mix", Status: "succeeded", Page: 1, Size: 100})
+	if err != nil {
+		return in, false
+	}
+	video := strings.TrimPrefix(in.Assets[0], "asset:")
+	for _, j := range page.Items {
+		if core.ResultID(j.ID) == video {
+			j = provider.CameOut(ctx, a.Store, j)
+			made := map[string]string{}
+			if j.Input.Post() != nil {
+				made = provider.MadeFor(ctx, a.Store, j)
+			}
+			return in.Under(j.Input, made)
+		}
+	}
+	return in, false
+}
+
+func (a *Server) checkPost(ctx context.Context, user string, in *core.JobInput) error {
 	asked, tools := in.Mix, a.postTools(ctx)
 	if tools == nil || asked.Post == nil || asked.Style != core.PostStyle {
 		return fmt.Errorf("请重新选择要做的处理")
@@ -96,6 +136,10 @@ func (a *Server) validatePost(ctx context.Context, user string, in *core.JobInpu
 		return fmt.Errorf("请选择字幕样式")
 	case p.Erase && !tools.Erase:
 		return fmt.Errorf("去字幕暂不可用，请去掉这一项再试")
+	case p.Tight && !tools.Tight:
+		return fmt.Errorf("剪掉停顿暂不可用，请去掉这一项再试")
+	case p.Clean && !tools.Clean:
+		return fmt.Errorf("降噪暂不可用，请去掉这一项再试")
 	case p.Subtitles != nil && len(p.Subtitles.Lines) == 0 && !tools.Hear && p.Narration == "":
 		return fmt.Errorf("自动识别字幕暂不可用，可以自己填写字幕")
 	}

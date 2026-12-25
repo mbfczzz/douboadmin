@@ -60,3 +60,20 @@ func TestAgentEditUsesConfiguredRoutes(t *testing.T) {
 		t.Fatal("an edit with no source")
 	}
 }
+
+// On a 原片复刻 card the edit goes with its recast_mode, and with a prompt
+// that names the source by no number: the relay refuses @视频1 there.
+func TestARecastEditIsSentWithItsModeAndAPromptWithoutTheSourcesNumber(t *testing.T) {
+	in := core.JobInput{Kind: "video", Mode: core.VideoEdit, Feature: core.VideoEdit, Duration: 12, Resolution: "720p",
+		Prompt: "编辑@视频1。将@视频1中的女主主体替换为@图片1中的人物。", RecastMode: core.RecastSwap}
+	refs := []core.Reference{{Type: "video", URL: "source.mp4"}, {Type: "image", URL: "person.jpg"}}
+	_, body, err := Request(in, "video-recast", refs)
+	if err != nil || body["mode"] != "video_edit" || body["recast_mode"] != "object_swap" || body["prompt"] != "编辑原片。将原片中的女主主体替换为@图片1中的人物。" ||
+		body["duration"] != nil || body["ratio"] != nil || !slices.Equal(body["image_urls"].([]string), []string{"person.jpg"}) {
+		t.Fatal(body, err)
+	}
+	in.RecastMode = ""
+	if _, body, _ = Request(in, "happywan-edit", refs); body["recast_mode"] != nil || body["prompt"] != in.Prompt {
+		t.Error("any other edit is sent as it was:", body)
+	}
+}

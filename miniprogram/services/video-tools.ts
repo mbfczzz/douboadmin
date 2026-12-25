@@ -70,8 +70,13 @@ export function soundTools(config: MixConfig, asset: string): Tool[] {
       { key: "backing", title: "去掉人声", hint: "只留背景音乐和环境声", icon: "sound", ...job({ voice: "backing" }) },
     ],
   });
-  if (!rows.length || own.length < 2) return [...rows, ...own];
-  return [...rows, { key: "own", title: "自己调整", hint: "上传音乐，或换音色重新配音", icon: "adjustment", menu: own }];
+  const mute: Tool[] = config.post ? [
+    ...(post.clean ? [{ key: "clean", title: "降噪", hint: "压低底噪和电流声", icon: "sound-low", ...job({ clean: true }), ...free }] : []),
+    { key: "mute", title: "去掉声音", hint: "只留画面，原来的声音全部去掉", icon: "sound-mute", ...job({ voice: "mute" }), ...free },
+  ] : [];
+  if (!rows.length) return [...own, ...mute];
+  if (own.length < 2) return [...rows, ...mute, ...own];
+  return [...rows, ...mute, { key: "own", title: "自己调整", hint: "上传音乐，或换音色重新配音", icon: "adjustment", menu: own }];
 }
 
 // 字幕: as it is said, in one tap; or line by line on its page. What was done
@@ -94,17 +99,24 @@ export function titleTools(config: MixConfig, asset: string, { titled, redo = ""
 
 const FRAMES = [["9:16", "竖屏 9:16"], ["16:9", "横屏 16:9"], ["1:1", "方形 1:1"], ["3:4", "竖版 3:4"]];
 const SPEEDS = [[0.75, "放慢到 0.75 倍"], [1.25, "加快到 1.25 倍"], [1.5, "加快到 1.5 倍"], [2, "加快到 2 倍"]] as const;
+const MOVES: [string, string, string, Edit][] = [["flip", "左右镜像", "swap", { flip: true }], ["turn", "顺时针转 90 度", "rotate", { turn: 90 }], ["left", "逆时针转 90 度", "rotate", { turn: 270 }],
+  ["reverse", "倒放", "rollback", { reverse: true }], ["fades", "片头淡入、片尾淡出", "brightness", { fades: "both" }]];
 const LOOKS = [["bright", "调亮"], ["vivid", "更鲜艳"], ["warm", "偏暖"], ["cool", "偏冷"], ["film", "电影感"], ["mono", "黑白"]];
 export function shapeTools(config: MixConfig, asset: string): Tool[] {
-  if (!config.post) return [];
+  const { post } = config;
+  if (!post) return [];
   const job = (edit: Edit) => ({ input: postInput(config, asset, edit), ...free });
   return [
-    { key: "ratio", title: "改横竖屏", hint: "不裁画面，空处虚化补上", icon: "rotate", ...free,
-      menu: FRAMES.map(([ratio, title]) => ({ key: ratio, title, icon: "rotate", ...job({ ratio }) })) },
+    ...(post.tight ? [{ key: "tight", title: "剪掉停顿", hint: "口播、对话里的空白自动剪掉", icon: "cut-1", ...job({ tight: true }) }] : []),
+    // crop: the picture fills the new frame.
+    { key: "ratio", title: "改横竖屏", hint: "铺满画面，裁掉多出的边", icon: "rotate", ...free,
+      menu: FRAMES.map(([ratio, title]) => ({ key: ratio, title, icon: "rotate", ...job({ ratio, crop: true }) })) },
     { key: "speed", title: "变速", hint: "放慢或加快，声音一起变", icon: "time", ...free,
       menu: SPEEDS.map(([speed, title]) => ({ key: String(speed), title, icon: "time", ...job({ speed }) })) },
     { key: "look", title: "调色", hint: "调亮、鲜艳、偏暖、黑白", icon: "palette", ...free,
       menu: LOOKS.map(([look, title]) => ({ key: look, title, icon: "palette", ...job({ look: [look] }) })) },
+    ...(post.tight || post.clean ? [{ key: "moves", title: "镜像、旋转、倒放", hint: "也能加片头片尾淡入淡出", icon: "swap", ...free,
+      menu: MOVES.map(([key, title, icon, edit]) => ({ key, title, icon, ...job(edit) })) }] : []),
   ];
 }
 

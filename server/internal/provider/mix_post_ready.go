@@ -46,13 +46,17 @@ func (p *Mix) postGone(ctx context.Context, j core.Job) (what string, err error)
 }
 
 // postStrips are where each video's subtitles are burned in, as the whole
-// video was seen (video_read.go); one without any is left as it is.
-func (p *Mix) postStrips(ctx context.Context, j core.Job, videos []media.MixAsset, row *core.Record, e Execution) (map[int]vision.Strip, error) {
+// video was seen (video_read.go); one without any is left as it is. clean:
+// the videos that are shown as they were before subtitles were put on here.
+func (p *Mix) postStrips(ctx context.Context, j core.Job, videos []media.MixAsset, clean map[int]string, row *core.Record, e Execution) (map[int]vision.Strip, error) {
 	strips := map[int]vision.Strip{}
 	if !j.Input.Post().Erase {
 		return strips, nil
 	}
 	for i, a := range videos {
+		if clean[i] != "" { // they were put on here: no model is asked where (mix_clean.go)
+			continue
+		}
 		if left(ctx) < soundRound { // cut off midway, the look would be lost
 			return nil, ErrPending
 		}
@@ -68,8 +72,5 @@ func (p *Mix) postStrips(ctx context.Context, j core.Job, videos []media.MixAsse
 			strips[i] = seen.Caption
 		}
 	}
-	if len(strips) == 0 && len(j.Input.PostSteps()) == 1 {
-		return nil, p.fail(ctx, row, e, 5103, "画面上没看到字幕。如果确实有，可以自己框选再试", "")
-	}
-	return strips, nil
+	return strips, nil // none seen: the pictures themselves are gone through for lines that come and go (postWork)
 }

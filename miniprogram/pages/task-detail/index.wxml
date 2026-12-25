@@ -127,7 +127,7 @@
         </view>
       </view>
       <view class="remake-ready">
-        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" scope="{{job.id+remakeSpecs[0].value}}" title="{{remakeSpecs[0].value==='video_edit'?'视频编辑模型':'参考复刻模型'}}" disabled="{{busy||rebreaking||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
+        <view class="remake-copy"><model-picker compact models="{{remakeModels}}" value="{{remakeModel}}" scope="{{job.id+remakeSpecs[0].value}}" title="{{remakeSpecs[0].value==='video_edit'?'视频编辑模型':remakeSpecs[0].value==='recast'?'原片复刻模型':'参考复刻模型'}}" disabled="{{busy||rebreaking||swapUploading>=0}}" bind:change="chooseRemakeModel" /></view>
         <button class="retry-pill remake-go" loading="{{busy}}" disabled="{{busy||!swapLoaded||rebreaking||swapUploading>=0||loadingAssets||assetError||draftLoading||draftError||!remakePrompt||remakeCount>remakeLimit}}" bindtap="generateRemake">生成同款</button>
       </view>
     </block>

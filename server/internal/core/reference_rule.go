@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // Public upload constraints contain no provider credentials or pricing rules.
 type ReferenceRule struct {
@@ -41,13 +44,17 @@ func RefAudioSeconds(m Model) int {
 // RefVideoSeconds is how long a reference video may be for this model: the
 // operator's setting (模型配置 → 全能参考 · 参考视频时长), else the official
 // limit of the family (火山方舟: Seedance 2.5 takes up to 30 s, 2.0 up to 15 s),
-// or 15 s for other cards. Edit-only HappyWan cards take the full original.
+// or 15 s for other cards. Edit-only HappyWan cards take the full original,
+// and so do 原片复刻 cards: as long a one as they list (30 s, Lite 15 s).
 func RefVideoSeconds(m Model) int {
 	if n := m.Settings.RefLimits["omniRef.videoSeconds"]; n > 0 {
 		return int(n)
 	}
 	if m.Key == "happywan-edit" || m.Key == "happywan-prime-edit" {
 		return 45
+	}
+	if len(m.RecastModes()) > 0 && len(m.Durations) > 0 {
+		return slices.Max(m.Durations)
 	}
 	if seedance25(m) {
 		return 30

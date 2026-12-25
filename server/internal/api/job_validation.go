@@ -176,11 +176,17 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		}
 	}
 	if edit {
-		if err := a.validateRemakeEdit(ctx, user, m, *in, counts, sizes); err != nil {
+		recast, err := a.validateRemakeEdit(ctx, user, m, *in, counts, sizes)
+		if err != nil {
 			return err
+		}
+		if in.RecastMode = recast; recast != "" { // it takes far longer than other videos (core/recast.go)
+			in.VideoTimeoutMinutes = max(in.VideoTimeoutMinutes, core.RecastMinutes)
 		}
 		// Editing inherits all local restrictions on video and image references.
 		mode = "omni_ref"
+	} else {
+		in.RecastMode = "" // only a checked edit has one
 	}
 	if mode == "" {
 		mode = core.GenerationMode(in.Kind, m.Modes, counts, len(in.Assets))

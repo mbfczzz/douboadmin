@@ -7,6 +7,7 @@ import { modePrompt, sentMaterials, nearestResolution } from "./plan";
 import type { EditOptions } from "../../services/hot-import";
 import type { Model, Row, Asset, Input, Plan } from "../../services/types";
 import type { ModelChoice } from "../create/editor-types";
+import { isRecast, recastWays, sentWay, RECAST_WAYS } from "../../services/recast";
 
 // 编辑模式: a plan that edits a project video (its editVideo) is made by the
 // relay's native video editing when a model can (the server lists them per
@@ -82,6 +83,7 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
   if (sent.assets.some((a) => kind(a, "audio"))) return fail("编辑模式不能带音频");
   if (!(model.id in options.models)) return fail("所选模型不支持编辑模式");
   if (images.length > options.models[model.id]) return fail(`编辑模式最多用 ${options.models[model.id]} 张替换图`);
+  if (recastWays(model, options.recastModes).length && !images.length) return fail("复刻模式要带一张参考图，请让 Agent 在方案里用上要换上去的图片");
   const mb = options.imageSizeMB?.[model.id];
   if (mb && images.some((a) => (a.data.size || 0) > mb * 1024 * 1024)) return fail(`替换图超过编辑模型的 ${mb}MB 上限`);
   if (!model.durations?.includes(options.seconds)) return fail(`所选模型不支持原片的 ${options.seconds} 秒`);
@@ -102,20 +104,26 @@ function editInputOr(plan: Plan, model: ModelChoice, assets: Row<Asset>[], sessi
     input: {
       kind: "video", model: model.id, resolution: s.resolution, ratio: "", duration: options.seconds, quality: s.quality,
       mode: "video_edit", prompt: sent.prompt, assets: used.map((a) => a.id), sessionId: session,
+      ...sentWay(model, plan.recast, options.recastModes),
     } as Input,
   };
 }
 
+// 原片复刻 models are those of 复刻模式 (recast); the others those of 编辑模式.
+const listed = (models: Model[], recast: boolean) =>
+  modelChoices(models, "video", "video_edit").filter((m) => isRecast(m) === recast);
+
 // The models that can make this edit, in the admin's order; refused: those
 // the server turned down for this plan (their reason kept by the page).
-export function editModels(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit, refused: string[] = []) {
+export function editModels(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit, refused: string[] = [], recast = false) {
   if (!edit) return [];
-  return modelChoices(models, "video", "video_edit").filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit))
-    .map(m => ({ ...m, description: ["支持编辑模式：在原片上修改", m.description ?? m.settings?.description].filter(Boolean).join(" · ") }));
+  const about = (m: ModelChoice) => recast ? "复刻模式：" + recastWays(m, edit.options.recastModes).map((w) => RECAST_WAYS[w] || w).join(" / ") : "支持编辑模式：在原片上修改";
+  return listed(models, recast).filter((m) => !refused.includes(m.id) && !editProblem(plan, m, assets, edit))
+    .map(m => ({ ...m, description: [about(m), m.description ?? m.settings?.description].filter(Boolean).join(" · ") }));
 }
 
 // Why no model can make the edit: as the first model the server listed says it.
-export function noEditWhy(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit) {
-  const listed = edit ? modelChoices(models, "video", "video_edit").find((m) => m.id in edit.options.models) : undefined;
-  return listed && edit ? editProblem(plan, listed, assets, edit) : "";
+export function noEditWhy(plan: Plan, models: Model[], assets: Row<Asset>[], edit?: Edit, recast = false) {
+  const first = edit ? listed(models, recast).find((m) => m.id in edit.options.models) : undefined;
+  return first && edit ? editProblem(plan, first, assets, edit) : "";
 }

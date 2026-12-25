@@ -64,7 +64,9 @@ func TestAgentKnowsEachModelsLimits(t *testing.T) {
 		"- Seedance 2.5：4–15、30 秒；480p、720p；可参考图片、视频（每个最长 30 秒）\n- Seedance 2.0：4–15 秒；480p、720p；可参考图片、视频（每个最长 15 秒）\n- Kling：5、10 秒；480p、720p；可参考图片、视频（每个最长 10 秒）\n- Veo：8 秒；480p、720p；可参考图片\n- Wan：可参考图片\n- Hailuo：6 秒；只能用图片作首帧或首尾帧",
 		"- Seedance 2.0 官方：4–15 秒；480p、720p；可参考图片、视频（合计最长 15 秒）",
 		"- Vidu：8 秒；只能文生视频",
-		"不要在回复里罗列", "由同一个模型做到", "按所有参考视频加起来的时长算", "请用户剪短后重新上传", "只有能参考这么长视频的模型可用",
+		"不要在回复里罗列", "由同一个模型做到", "按所有参考视频加起来的时长算", "只有能参考这么长视频的模型可用",
+		// Too long a video is cut here, to the longest any model takes; the user is not sent away to cut it.
+		"超过所有模型的上限（现在最长 30 秒）", "不要让用户自己剪了重新上传", "「把它剪到 30 秒以内」", "没有【后期】才请用户剪短后重新上传", "不说「第3段」",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in\n%s", want, got)

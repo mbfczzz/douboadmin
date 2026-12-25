@@ -24,10 +24,10 @@ test("a finished video's card offers only what the server takes", async () => {
   const picture = { ...video("i"), input: { kind: "image", prompt: "画", sessionId: "p", assets: [] } };
   const { p } = await openAgent([picture, video("v")], { "/mix/config": () => old });
   const both = (more) => cards({ ...plain(p.data), ...more });
-  assert.deepEqual(both({}), [{ actions: true, taps: ["goOn", "addSubtitles", "addSound", "moreTools"] }, { actions: true, taps: ["animate"] }]);
+  assert.deepEqual(both({}), [{ actions: true, taps: ["goOn", "addSubtitles", "addSound", "moreTools", "polish"] }, { actions: true, taps: ["animate"] }]);
   assert.deepEqual(both({ filmAvailable: false }), [{ actions: true, taps: ["addSubtitles", "addSound", "moreTools"] }, { actions: false, taps: [] }]);
   assert.deepEqual(both({ filmAvailable: false, subtitlesAvailable: false, soundSkills: [] }), [{ actions: false, taps: [] }, { actions: false, taps: [] }]);
-  assert.deepEqual(both({ subtitlesAvailable: false, soundSkills: [] }), [{ actions: true, taps: ["goOn", "captureFrame"] }, { actions: true, taps: ["animate"] }]);
+  assert.deepEqual(both({ subtitlesAvailable: false, soundSkills: [] }), [{ actions: true, taps: ["goOn", "captureFrame", "polish"] }, { actions: true, taps: ["animate"] }]);
 });
 
 test("更多 and 后期 list no 截帧, 做封面 or one-tap work on a server without them, and what is listed opens its page", async () => {

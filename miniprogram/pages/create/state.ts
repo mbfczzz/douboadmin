@@ -1,8 +1,14 @@
 import type { Row, Asset } from "../../services/types";
 import type { ModelChoice } from "./editor-types";
+import { RECAST_WAYS } from "../../services/recast";
 
 export const creationData = {
   manualEdit: false,
+  // 复刻模式 (services/recast): an edit by a 原片复刻 model, with the way it works.
+  recast: false,
+  recastOn: false, // such a model is on offer: its tab shows
+  recastWay: "",
+  recastNames: RECAST_WAYS,
   agentReference: false,
   maxPromptChars: 20000,
   maxReferences: 0,

@@ -59,6 +59,16 @@ func TestAFinishedDramaIsPutTogether(t *testing.T) {
 	if !strings.Contains(note, "它第 12.5 秒的画面最适合往下接") || !strings.Contains(note, "她推开门") || !strings.Contains(note, "已经演过、说过的不重复") {
 		t.Fatal(note)
 	}
+	// Subtitles put on afterwards are not in the picture it goes on from: the user is not sent to take them off.
+	// Only ones burned into that very picture are spoken of.
+	if !strings.Contains(note, "不要让用户先去字幕") || strings.Contains(note, "提醒用户") {
+		t.Fatal(note)
+	}
+	s.Captioned = true
+	if note = m.filmNote(s, filmInput("接着拍", s), nil); !strings.Contains(note, "有烧录的字幕") || !strings.Contains(note, "可以先说「去字幕」") || strings.Contains(note, "不要让用户先去字幕") {
+		t.Fatal(note)
+	}
+	s.Captioned = false
 	if again := m.BindFilm(filmReply(map[string]any{"kind": "video", "prompt": "她追出去。", "part": 2, "startAt": 9}), filmInput("接着拍", s), filmHave); !strings.Contains(again, `"fromAt":12.5`) || strings.Contains(again, "startAt") || PlannedStart(filmReply(map[string]any{"prompt": "x", "startAt": "9秒"})) != 9 {
 		t.Fatal(again)
 	}

@@ -228,13 +228,21 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			fields["shots"] = Data([]string{})
 		}
-		delete(fields, "editMode") // only the server says a plan is in 编辑模式
+		delete(fields, "editMode") // only the server says a plan is in 编辑模式, or made for 复刻模式
+		delete(fields, "recast")
 		if reference {
 			delete(fields, "editVideo")
 		} else if edit {
 			fields["editVideo"], _ = json.Marshal(plan.EditVideo)
 			if AgentEditing(question) { // 编辑模式: the client submits a native edit (pages/agent/edit-mode)
 				fields["editMode"] = json.RawMessage("true")
+				way, issue := m.recastField(question, prompt, string(fields["editPrompt"]))
+				if issue != "" {
+					return issue
+				}
+				if way != "" { // 复刻模式: the card opens on such a model (agent_recast.go)
+					fields["recast"] = Data(way)
+				}
 			}
 		}
 		updated, _ := json.Marshal(fields)

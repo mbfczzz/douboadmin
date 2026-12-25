@@ -59,7 +59,7 @@ func TestAPartOfADramaFitsTheHold(t *testing.T) {
 		page, _ := d.JobPage(t.Context(), core.JobQuery{User: "u", Session: "proj", Kind: "video", Page: 1, Size: 10})
 		d.reads[core.ResultID(page.Items[i].ID)] = vision.Reading{Shots: shots, End: vision.Ending{State: strings.Repeat("她站在画面右侧", 28), Scene: strings.Repeat("雨夜街口", 25)}}
 	}
-	for _, q := range []string{"接着拍下一段", "接着拍下一段，再看看第6段怎么样，加个字幕", "看看每一段有没有问题，拼成完整一部"} {
+	for _, q := range []string{"接着拍下一段", "接着拍下一段，再看看第6段怎么样，加个字幕", "看看每一段有没有问题，拼成完整一部", "看看第6段怎么样，剪掉停顿，加个叠化转场和片尾淡出", "看完第6段，帮我精修成可以直接发布的成片"} {
 		for _, sk := range core.AgentSkills {
 			j := d.reelAsk(q)
 			j.Input.AgentTurn.Skills = []string{sk.ID}

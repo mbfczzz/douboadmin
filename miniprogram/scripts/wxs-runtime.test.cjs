@@ -7,18 +7,28 @@ const { wxmlToJs } = require("miniprogram-compiler");
 // compiler and executed in its WXS runtime (nv_ shims, $gdc data passing).
 // A plain-Node run once passed while devices showed nothing (WXS regexes
 // expose no lastIndex), so this test uses the real runtime.
-function compiledMentions() {
-  const code = wxmlToJs(process.cwd(), { wxmlList: ["pages/create/index.wxml"], wxsList: ["utils/mentions.wxs"] });
+// index: which of the page's WXS modules (0 utils/mentions.wxs, 1 utils/recast.wxs).
+function compiledMentions(index = 0) {
+  const code = wxmlToJs(process.cwd(), { wxmlList: ["pages/create/index.wxml"], wxsList: ["utils/mentions.wxs", "utils/recast.wxs"] });
   const start = code.indexOf("var nf_init=function"), end = code.indexOf("function _af(");
-  const module = code.split("\n").find((line) => line.startsWith("function np_0("));
+  const module = code.split("\n").find((line) => line.startsWith(`function np_${index}(`));
   assert.ok(start >= 0 && end > start && module, "WXS runtime found in compiler output");
   const ctx = { console, wh: { rv: (x) => x }, __WXML_GLOBAL__: {} };
   vm.createContext(ctx);
   vm.runInContext(code.slice(start, end) + "\n" + module + "\n;nf_init();", ctx);
   // Data and calls stay inside the runtime's realm, as on the device.
   return (name, args) => JSON.parse(vm.runInContext(
-    `JSON.stringify($gdc(np_0()["nv_${name}"].apply(null, $gdc(${JSON.stringify(args)}, "nv_"))))`, ctx));
+    `JSON.stringify($gdc(np_${index}()["nv_${name}"].apply(null, $gdc(${JSON.stringify(args)}, "nv_"))))`, ctx));
 }
+
+test("on the device runtime, 复刻模式 shows the way picked when the model has it, else its first", () => {
+  const call = compiledMentions(1);
+  assert.equal(call("chosen", [["object_swap", "motion_transfer"], "motion_transfer"]), "motion_transfer");
+  assert.equal(call("chosen", [["object_swap", "motion_transfer"], ""]), "object_swap");
+  assert.equal(call("chosen", [["creative_recast"], "motion_transfer"]), "creative_recast");
+  assert.equal(call("chosen", [[], "motion_transfer"]), "");
+  assert.equal(call("chosen", [null, ""]), "");
+});
 
 test("on the device runtime, @ references become chips and the referenced row", () => {
   const call = compiledMentions();

@@ -14,7 +14,7 @@ type postAsked struct {
 	joint, voice, say  string // say: the voice a 旁白 is read in
 	speed, volume      float64
 	ratio              string
-	crop, erase        bool
+	whole, erase       bool // whole: a new ratio keeps all of the picture
 	effects, narration string
 	music, file        string // what music to make; 音频N
 	wantsMusic         bool
@@ -26,6 +26,7 @@ type postAsked struct {
 	strange            bool // a colour there is none of
 	logo               *PostLogo
 	logoFile           string // 图片N
+	postMoves                 // agent_post_moves.go
 }
 
 type postCut struct {
@@ -128,7 +129,7 @@ func saidAs(word string, table [][]string) string {
 
 // Each row is a choice's name, then how it is said.
 var postWords = struct{ voice, ratio, language, place, corner, size, style [][]string }{
-	voice: [][]string{{"vocal", "只留人声", "保留人声"}, {"backing", "去人声", "去掉人声", "伴奏"}, {"mute", "静音", "去掉原声", "去原声", "none"}},
+	voice: [][]string{{"vocal", "只留人声", "保留人声"}, {"backing", "去人声", "去掉人声", "伴奏"}, {"mute", "静音", "去掉原声", "去原声", "去音频", "去掉音频", "去掉声音", "无声", "消音", "none"}},
 	ratio: [][]string{{"3:4", "3:4", "3：4"}, {"4:3", "4:3", "4：3"}, {"9:16", "9:16", "9：16", "竖"}, {"16:9", "16:9", "16：9", "横"}, {"1:1", "1:1", "1：1", "方"}},
 	language: [][]string{{"英语", "英语", "英文", "english"}, {"日语", "日语", "日文", "japanese"}, {"韩语", "韩语", "韩文", "korean"}, {"法语", "法语", "法文"},
 		{"德语", "德语", "德文"}, {"俄语", "俄语", "俄文"}, {"泰语", "泰语", "泰文"}, {"西班牙语", "西班牙", "西语"}, {"葡萄牙语", "葡萄牙", "葡语"},
@@ -153,11 +154,11 @@ func readPost(v map[string]any) (p postAsked) {
 			p.clips = append(p.clips, postCut{readText(c["video"], 40), readSeconds(c["from"]), readSeconds(c["to"])})
 		}
 	}
-	if joint := readText(v["joint"], 20); containsAny(joint, "fade", "淡", "黑场") {
-		p.joint = PostFade
-	}
+	p.readMoves(v)
 	p.speed, p.ratio = readSeconds(v["speed"]), wordFor(v["ratio"], postWords.ratio)
-	p.crop = containsAny(readText(v["fit"], 20), "crop", "裁", "铺满")
+	if fit := readText(v["fit"], 20); !containsAny(fit, "不完整", "铺满", "crop") {
+		p.whole = containsAny(fit, "whole", "完整", "不裁", "虚化", "留边", "contain")
+	}
 	p.erase, p.voice = readYes(v["erase"]), wordFor(v["voice"], postWords.voice)
 	if p.effects = readText(v["effects"], MaxPostNote); p.effects == "" && v["effects"] == true {
 		p.effects = "按画面配上动作声和环境声"

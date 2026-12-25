@@ -97,7 +97,8 @@ func TestARemakeThatWaitsIsNotLedAway(t *testing.T) {
 		d.save(edits(d.reelAsk("把@视频2里的杯子换成@图片2的水壶", "source", "actor")), reply)
 		for _, q := range append(planChanges, "视频2的字幕也去掉") {
 			now, before := projectTurn(t.Context(), d, edits(d.reelAsk(q)), true), edits(d.ask(q))
-			if strings.Replace(d.system(now), now.Input.AgentTurn.Post.Guide(), "", 1) != d.system(before) || d.request(now) != d.request(before) {
+			// But for how it is told of the tools for a finished video: by the buttons on its card, not by the pages before them.
+			if strings.Replace(d.system(now), now.Input.AgentTurn.Post.Guide(), "", 1) != strings.Replace(d.system(before), core.AgentToolPages, "", 1) || d.request(now) != d.request(before) {
 				t.Error("another turn than before:", q)
 			}
 		}

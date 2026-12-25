@@ -3,6 +3,12 @@
     <view class="sheet-handle" />
     <view class="reference-heading"><text>参数设置</text><view class="close-sheet" bindtap="closeParams"><t-icon name="close" size="20" /></view></view>
     <view class="settings {{modelsLoading||busy?'controls-busy':''}}">
+    <block wx:if="{{recast&&availableModels[modelIndex].recastModes.length>1}}">
+    <text class="setting-title">复刻方式</text>
+    <view class="resolution-options">
+      <view wx:for="{{availableModels[modelIndex].recastModes}}" wx:key="*this" class="resolution-option {{way.chosen(availableModels[modelIndex].recastModes,recastWay)===item?'selected':''}}" data-value="{{item}}" bindtap="chooseWay" aria-role="button">{{recastNames[item]||item}}</view>
+    </view>
+    </block>
     <block wx:if="{{resolutions.length}}">
     <text class="setting-title">分辨率</text>
     <view class="resolution-options">

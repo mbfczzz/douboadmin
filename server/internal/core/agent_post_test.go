@@ -50,7 +50,7 @@ func TestAPostPlanBecomesOneJob(t *testing.T) {
 		!in.Mix.AIMusic || in.Mix.MusicNote != "舒缓的钢琴" || in.Mix.MusicVolume != 0.25 || p.Title != "雨夜来电" {
 		t.Fatalf("%s", Data(in))
 	}
-	if steps := fmt.Sprint(fields["steps"]); steps != "[拼接 2 段 剪辑 改成 16:9 去字幕 翻译成英语 配音效 配乐 旁白 加字幕 加片名]" || fields["prompt"] != nil || fields["duration"] != 28.2 {
+	if steps := fmt.Sprint(fields["steps"]); steps != "[拼接 2 段 剪辑 淡出淡入转场 改成 16:9 去字幕 翻译成英语 配音效 配乐 旁白 加字幕 加片名]" || fields["prompt"] != nil || fields["duration"] != 28.2 {
 		t.Error(steps, fields["prompt"], fields["duration"])
 	}
 	// The next turn is shown what the model wrote, not what the client sends.
@@ -212,5 +212,39 @@ func TestWordsThatFitTwoChoicesMeanOne(t *testing.T) {
 		if wordFor("竖版3:4", postWords.ratio) != "3:4" || wordFor("保留人声，去掉伴奏", postWords.voice) != "vocal" || wordFor("右下角", postWords.corner) != "bottom-right" {
 			t.Fatal("a shape, a voice or a corner is misread")
 		}
+	}
+}
+
+// A tap on a video and "这条视频": the plan is for that one, though its writer
+// took a newer version of it. Words that name another video, a plan of
+// several, or a change to a finished 后期 stay as written. A plan given up
+// for another in the same reply is not shown beside it.
+func TestAPlanIsForTheVideoTheUserTapped(t *testing.T) {
+	for name, c := range map[string]struct {
+		about, said, plan string
+		assets            []string
+	}{
+		"tapped, a newer one written":   {"成片2", "看完这条视频，写一段贴合画面的旁白", `{"kind":"post","clips":[{"video":"成片3"}],"speed":1.5}`, []string{"old2"}},
+		"…twice, to cut its middle out": {"成片2", "把这条剪短一点", `{"kind":"post","clips":[{"video":"成片3","to":4},{"video":"成片3","from":8}]}`, []string{"old2"}},
+		"the user's own":                {"视频1", "把这条视频调亮", `{"kind":"post","clips":[{"video":"第2段"}],"look":"调亮"}`, []string{"own"}},
+		"none written":                  {"成片2", "这条加快一点", `{"kind":"post","speed":1.5}`, []string{"old2"}},
+		"another named in the words":    {"成片2", "把成片3加快一点", `{"kind":"post","clips":[{"video":"成片3"}],"speed":1.5}`, []string{"a2"}},
+		"a part named in the words":     {"成片2", "把第2段加快一点", `{"kind":"post","clips":[{"video":"第2段"}],"speed":1.5}`, []string{"a2"}},
+		"several joined":                {"成片2", "把这条接在第1段后面", `{"kind":"post","clips":[{"video":"第1段"},{"video":"成片2"}]}`, []string{"a1", "old2"}},
+		"no tap":                        {"", "把这条视频加快一点", `{"kind":"post","clips":[{"video":"成片3"}],"speed":1.5}`, []string{"a2"}},
+		"the tapped one still made":     {"成片4", "把这条视频加快一点", `{"kind":"post","clips":[{"video":"成片3"}],"speed":1.5}`, []string{"a2"}},
+	} {
+		r := testReel(allTools)
+		r.About, r.Said = c.about, c.said
+		out, in, _ := boundPost(t, r, c.plan)
+		if !slices.Equal(in.Assets, c.assets) {
+			t.Errorf("%s: works on %v, want %v\n%s", name, in.Assets, c.assets, out)
+		}
+	}
+	r := testReel(allTools)
+	r.About, r.Said = "成片2", "看完这条视频，写一段旁白"
+	out := r.BindPost("先写一版。\n\n```plan\n{\"kind\":\"post\",\"clips\":[{\"video\":\"成片3\"}],\"narration\":{\"text\":\"太长的一版\"}}\n```\n\n精简后：\n\n```plan\n{\"kind\":\"post\",\"clips\":[{\"video\":\"成片3\"}],\"speed\":1.5}\n```")
+	if strings.Count(out, "```plan") != 1 || strings.Contains(out, "太长的一版") || !strings.Contains(out, "先写一版。") || !strings.Contains(out, "精简后：") || !strings.Contains(out, `"old2"`) {
+		t.Errorf("one reply shows one plan:\n%s", out)
 	}
 }

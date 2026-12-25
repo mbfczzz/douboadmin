@@ -1,7 +1,7 @@
 import type { Model, Row } from "../api";
 import { ModelIcon } from "./brands";
 import ModelState from "./ModelState";
-import { acceptsRemake, mixModel, modelKinds, officialModel } from "./settings";
+import { acceptsRemake, mixModel, modelKinds, officialModel, RECAST_MODES, recastModes } from "./settings";
 import { modelSections, sectionsFor, type ModelSection } from "./sections";
 
 export default function ModelTable({
@@ -55,6 +55,11 @@ export default function ModelTable({
                       )}
                       {acceptsRemake(r.data) && !officialModel(r.data) && r.data.settings?.remakeVideoEditEnabled && (
                         <small className="official" title="一键复刻与 Agent 编辑模式已开启视频编辑">视频编辑</small>
+                      )}
+                      {recastModes(r.data).length > 0 && (
+                        <small className="official" title={"原片复刻：传一段原片和参考图，保持原片时长和画幅。小程序里列在「复刻模式」（一键复刻里叫「原片复刻」），" + (r.data.settings?.remakeVideoEditEnabled ? "已开启" : "在「生成能力」里开启「复刻模式」后可用")}>
+                          复刻模式 · {recastModes(r.data).map(mode => RECAST_MODES[mode] || mode).join(" / ")}{r.data.settings?.remakeVideoEditEnabled ? "" : "（未开启）"}
+                        </small>
                       )}
                       {officialModel(r.data) && (
                         <small

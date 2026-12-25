@@ -8,6 +8,7 @@ import { hasSession, sessionToken } from "../../utils/api";
 import type { Config } from "../../services/types";
 import type { ChatPricePage as Page } from "../../services/page-contracts";
 import { CHAT_CHOICE, chatItems, preferredChat } from "../../services/chat-model";
+import { recastOn } from "../../services/recast";
 
 // Which chat model the Agent talks to (DeepSeek / 豆包 / relay chat models),
 // remembered across visits, and what one turn costs on it.
@@ -81,7 +82,7 @@ export const agentModels = {
     const model = current?.id || "";
     patch(this, {
       models, model, current: current || null, sees: !!current?.sees, limit: current?.limit || 20000,
-      audio: audioLimit(config.models), voiceReady,
+      audio: audioLimit(config.models), voiceReady, recastOn: recastOn(config.models),
       ...(model && model === this.data.model && hasSession() ? {} : { priceHint: "" }),
     });
     loaded?.();

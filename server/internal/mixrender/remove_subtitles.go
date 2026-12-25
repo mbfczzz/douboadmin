@@ -15,6 +15,7 @@ type SubtitleFrame struct {
 	Width, Height int
 	HasTrack      bool
 	JPEG          []byte
+	fills, clears bool // this FFmpeg can fill a box with the picture beside it (repair.go), take only letters out (repair_letters.go)
 }
 
 func (t Tools) subtitleInfo(ctx context.Context, src string) (SubtitleFrame, error) {
@@ -30,7 +31,7 @@ func (t Tools) subtitleInfo(ctx context.Context, src string) (SubtitleFrame, err
 			Side          []struct{ Rotation int } `json:"side_data_list"`
 		}
 	}
-	var frame SubtitleFrame
+	frame := SubtitleFrame{fills: t.CanFill, clears: t.CanClear}
 	if err := json.Unmarshal([]byte(data), &info); err != nil {
 		return frame, err
 	}
@@ -59,35 +60,33 @@ func (t Tools) subtitleInfo(ctx context.Context, src string) (SubtitleFrame, err
 	return frame, nil
 }
 
-func (f SubtitleFrame) repair(box core.SubtitleRemoval) string {
-	// delogo samples a one-pixel border around the selected rectangle.
-	span := func(total, pos, length int) (int, int) {
-		from := min(total-6, max(2, total*pos/100))
-		to := min(total-2, max(from+4, (total*(pos+length)+99)/100))
-		return from, to - from
-	}
-	x, w := span(f.Width, box.X, box.Width)
-	y, h := span(f.Height, box.Y, box.Height)
-	return fmt.Sprintf("delogo=x=%d:y=%d:w=%d:h=%d", x, y, w, h)
-}
-
-func (t Tools) SubtitlePreview(ctx context.Context, src, out string, at float64, box *core.SubtitleRemoval) (SubtitleFrame, error) {
+// SubtitlePreview is one picture of a video as RemoveSubtitles would leave
+// it (clean: as there).
+func (t Tools) SubtitlePreview(ctx context.Context, src, clean, out string, at float64, box *core.SubtitleRemoval) (SubtitleFrame, error) {
 	frame, err := t.subtitleInfo(ctx, src)
 	if err != nil {
 		return frame, err
 	}
-	filter := "scale='min(720,iw)':'min(900,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+	filter, shown := "scale='min(720,iw)':'min(900,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2", src
 	if box != nil && !box.TrackOnly {
-		filter = frame.repair(*box) + "," + filter
+		if clean != "" && t.added(ctx, src, clean, *box, at) {
+			shown = clean
+		} else { // as this picture has it: the video is not gone through for a preview
+			filter = frame.repair(t.drawn(ctx, src, frame, *box, at), "", "") + "," + filter
+		}
 	}
-	err = t.run(ctx, "-ss", num(at), "-i", src, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-vf", filter, "-q:v", "5", out)
+	err = t.run(ctx, "-ss", num(at), "-i", shown, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-vf", filter, "-q:v", "5", out)
 	if err == nil {
 		frame.JPEG, err = os.ReadFile(out)
 	}
 	return frame, err
 }
 
-func (t Tools) RemoveSubtitles(ctx context.Context, src, out string, in core.JobInput) (float64, error) {
+// RemoveSubtitles takes what is in the job's box out of a video. clean: the
+// video it was before subtitles were put on it here ("": not known). Where
+// it is they that are in the box, that one's picture is shown while the box
+// is on, and nothing is repaired.
+func (t Tools) RemoveSubtitles(ctx context.Context, src, clean, out string, in core.JobInput) (float64, error) {
 	seconds, err := t.Duration(ctx, src)
 	box := in.Mix.RemoveSubtitles
 	if err != nil || seconds > float64(in.Duration)+0.1 || box == nil || !box.Valid(seconds) {
@@ -108,13 +107,19 @@ func (t Tools) RemoveSubtitles(ctx context.Context, src, out string, in core.Job
 		if end == 0 {
 			end = seconds
 		}
-		filter := frame.repair(*box) + ":enable='between(t," + num(box.Start) + "," + num(end) + ")'"
+		when := "between(t," + num(box.Start) + "," + num(end) + ")"
 		w, h := core.MixSize(in.Resolution, "16:9")
 		if frame.Height > frame.Width {
 			w, h = h, w
 		}
-		filter += fmt.Sprintf(",scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2", w, h)
-		args = append(args, "-vf", filter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", threads, "-pix_fmt", "yuv420p", "-c:a", "copy")
+		fit := fmt.Sprintf("scale='min(iw,%d)':'min(ih,%d)':force_original_aspect_ratio=decrease:force_divisible_by=2", w, h)
+		if clean != "" && t.added(ctx, src, clean, *box, -1) {
+			args = []string{"-i", src, "-i", clean, "-filter_complex", fmt.Sprintf("[1:v:0]scale=%d:%d,setsar=1[was];[0:v:0][was]overlay=enable='%s',%s[v]",
+				frame.Width&^1, frame.Height&^1, when, fit), "-map", "[v]", "-map", "0:a?", "-sn"}
+		} else {
+			args = append(args, "-vf", frame.repair(t.drawn(ctx, src, frame, *box, -1), "", when)+","+fit)
+		}
+		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-threads", threads, "-pix_fmt", "yuv420p", "-c:a", "copy")
 	}
 	if err := t.run(ctx, append(args, "-movflags", "+faststart", out)...); err != nil {
 		return 0, err

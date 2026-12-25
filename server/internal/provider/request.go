@@ -76,6 +76,9 @@ func Request(in core.JobInput, key string, assets []core.Reference) (string, map
 				return "", nil, fmt.Errorf("视频编辑需要一段原片")
 			}
 			// Managed measures the original. Duration is only for local pricing.
+			if in.RecastMode != "" { // 原片复刻: its own word, and a prompt that names the source by no number
+				body["recast_mode"], body["prompt"] = in.RecastMode, core.RecastPrompt(in.Prompt)
+			}
 		} else {
 			put("ratio", in.Ratio)
 			if in.Duration > 0 {

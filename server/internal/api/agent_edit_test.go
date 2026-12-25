@@ -114,16 +114,16 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 	var s core.AgentSession
 	row, _ := a.Store.Get(ctx, "agent_sessions", "project")
 	_ = json.Unmarshal(row.Data, &s)
-	if names, videos := a.agentEditors(ctx, "user-a", s); !slices.Equal(names, []string{"sd"}) || !slices.Equal(videos, []string{"视频1"}) {
+	if names, videos, _ := a.agentEditors(ctx, "user-a", s); !slices.Equal(names, []string{"sd"}) || !slices.Equal(videos, []string{"视频1"}) {
 		t.Fatal(names, videos)
 	}
-	if names, _ := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"girl"}}); names != nil {
+	if names, _, _ := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"girl"}}); names != nil {
 		t.Fatal("a project without a video", names)
 	}
 	// Numbered as the project numbers its videos; one with no recorded
 	// length is never measured on a chat send (left out).
 	put("assets", "unmeasured", "user-a", media.Asset{Type: "video/mp4", Key: "u.mp4", Width: 720, Height: 1280, Size: 2048})
-	if names, videos := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"unmeasured", "girl", "source"}}); !slices.Equal(videos, []string{"视频2"}) || len(names) != 1 {
+	if names, videos, _ := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"unmeasured", "girl", "source"}}); !slices.Equal(videos, []string{"视频2"}) || len(names) != 1 {
 		t.Fatal(names, videos)
 	}
 }

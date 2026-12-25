@@ -8,6 +8,9 @@ import { chosenSwaps } from "./swap";
 import { savedModel } from "../../utils/model-pick";
 import type { SwapRow } from "./swap";
 import type { Job, Row, Asset, Model, Config } from "../../services/types";
+import { isRecast, RECAST_SLOW } from "../../services/recast";
+
+export { RECAST_SLOW };
 
 export type AssetView = ReturnType<typeof import("./assets").assetViews>[number];
 export type Shape = { width: number; height: number };
@@ -23,9 +26,12 @@ const ORIGINAL = { id: "original", data: { type: "video/mp4", size: 0 } } as Row
 // Outside the priority group, prefer direct Ark and larger image capacity.
 const keepsSwaps = (m: Model) =>
   (m.key?.startsWith("arkvideo:") ? 1000 : 0) + (referenceSettings(m).allowImage ? 100 : 0) + Math.min(m.referenceRules?.omni_ref?.image?.maxCount || 0, 99);
-export function remakeModels(config: Config, edit = false) {
+// 原片复刻 (prefs.method "recast") is 视频编辑 by a 原片复刻 model: it lists
+// those alone, and 视频编辑 the others (services/recast).
+export const edits = (method?: string) => method === "video_edit" || method === "recast";
+export function remakeModels(config: Config, edit = false, recast = false) {
   const list = modelChoices(config.models, "video", edit ? "video_edit" : "remake")
-    .filter(m => !referenceError(m, [ORIGINAL], true));
+    .filter(m => !referenceError(m, [ORIGINAL], true) && (!edit || isRecast(m) === recast));
   return list.sort((a, b) => a.preferred || b.preferred ? Number(!!b.preferred) - Number(!!a.preferred) : keepsSwaps(b) - keepsSwaps(a));
 }
 
@@ -37,8 +43,8 @@ function editSizes(m: Model, options?: EditOptions) {
 export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pictureAssets: AssetView[],
   chosen: string, wasEditing: boolean, prefs: Settings, options?: EditOptions) {
   const { swaps, pictures } = pictureSwaps(swapRows, pictureAssets);
-  const edit = prefs.method === "video_edit";
-  const models = remakeModels(config, edit);
+  const recast = prefs.method === "recast", edit = edits(prefs.method);
+  const models = remakeModels(config, edit, recast);
   const seconds = options?.seconds || 0;
   const duration = edit ? seconds : job.input.duration || 0;
   const references = [
@@ -53,18 +59,18 @@ export function remakeChoices(config: Config, job: Job, swapRows: SwapRow[], pic
     if (!edit) return true;
     if (!config.remakeVideoEdit || !options || seconds <= 0) return false;
     const mb = options.imageSizeMB?.[m.id];
-    return (options.models[m.id] ?? -1) >= pictures.length &&
+    return (options.models[m.id] ?? -1) >= pictures.length && !(recast && !pictures.length) &&
       m.durations?.includes(seconds) &&
       (!mb || !references.some(a => a.data.size > mb * 1024 * 1024));
   });
   const keep = edit === wasEditing && list.find(m => m.id === chosen);
-  const model = keep || savedModel(edit ? "remake-edit" : "remake", list);
-  return { swaps, pictures, references, list, model, edit, seconds };
+  const model = keep || savedModel(recast ? "remake-recast" : edit ? "remake-edit" : "remake", list);
+  return { swaps, pictures, references, list, model, edit, recast, seconds };
 }
 
 export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>,
   prefs: Settings, shape?: Shape, options?: EditOptions) {
-  const { swaps, pictures, references, model, edit, seconds: editSeconds } = choice;
+  const { swaps, pictures, references, model, edit, recast, seconds: editSeconds } = choice;
   if (!model) throw new Error("请选择可用的复刻模型");
   const original = remakeOriginal(job);
   const resolutions = edit && editSizes(model, options);
@@ -79,7 +85,7 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
   const binding = JSON.stringify([job.id, job.resultAssetId, mode, seconds, pictures, swaps]);
   const key = JSON.stringify([binding, model.id, limit]);
   return {
-    key, binding, model, original, settings, seconds, limit, pictures, swaps, mode, edit,
+    key, binding, model, original, settings, seconds, limit, pictures, swaps, mode, edit, recast,
     brief: async () => {
       const result = await remakeBrief(job.id, seconds, limit, pictures.length, swaps, pictures, edit);
       if (!!result?.edit !== edit) throw new Error("复刻方式已变化，请重新打开任务");
@@ -90,17 +96,25 @@ export function prepareRemake(job: Job, choice: ReturnType<typeof remakeChoices>
 
 export type RemakePlan = ReturnType<typeof prepareRemake>;
 
-// 视频编辑 is offered only where the admin turned it on and a model does it.
-export const canEdit = (config?: Config) => !!config?.remakeVideoEdit && remakeModels(config, true).length > 0;
+// 视频编辑 and 原片复刻 are offered only where the admin turned editing on and
+// a model does it: "e" for 视频编辑, "r" for 原片复刻, "" for neither.
+export const canEdit = (config?: Config) => !config?.remakeVideoEdit ? ""
+  : (remakeModels(config, true).length ? "e" : "") + (remakeModels(config, true, true).length ? "r" : "");
 
-export function methodSpec(edit: boolean, editable = true) {
-  const labels = editable || edit ? ["视频编辑", "参考复刻"] : ["参考复刻"];
-  const index = editable && !edit ? 1 : 0;
-  const values = editable || edit ? ["video_edit", "omni_ref"] : ["omni_ref"];
+// editable: what canEdit says, or all that there is to choose from.
+export function methodSpec(edit: boolean, editable: string | boolean = true, recast = false) {
+  const can = (way: string) => editable === true || editable !== false && editable.includes(way);
+  const shown = [
+    { id: "video_edit", label: "视频编辑", on: can("e") || edit && !recast },
+    { id: "omni_ref", label: "参考复刻", on: true },
+    { id: "recast", label: "原片复刻", on: editable !== true && can("r") || recast },
+  ].filter((m) => m.on);
+  const values = shown.map((m) => m.id), labels = shown.map((m) => m.label);
+  const index = values.indexOf(recast ? "recast" : edit ? "video_edit" : "omni_ref");
   return { key: "method", label: "复刻方式", values, labels, index, text: labels[index], value: values[index], suffix: "" };
 }
 
-export function remakeSpecs(plan: RemakePlan, shape?: Shape, editable = true) {
+export function remakeSpecs(plan: RemakePlan, shape?: Shape, editable: string | boolean = true) {
   const s = plan.settings;
   const ratio = shape?.width && shape.height ? nearestRatio(s.ratios, shape) : s.ratio;
   const specs = [
@@ -113,5 +127,5 @@ export function remakeSpecs(plan: RemakePlan, shape?: Shape, editable = true) {
     const index = r.values.findIndex((v) => v === r.value);
     return { ...r, labels, index, text: labels[index] };
   });
-  return [methodSpec(plan.edit, editable), ...specs];
+  return [methodSpec(plan.edit, editable, plan.recast), ...specs];
 }

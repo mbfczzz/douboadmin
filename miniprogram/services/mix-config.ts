@@ -35,5 +35,7 @@ export interface PostTools {
   dub?: boolean; // AI makes effects and music
   translate?: boolean;
   separate?: boolean;
+  tight?: boolean; // cut the pauses out of what is said
+  clean?: boolean; // the hiss under it down; one of these two: also 倒放, 镜像, 旋转, 淡入淡出
   voices?: string[];
 }

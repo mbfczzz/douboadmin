@@ -47,7 +47,7 @@ export const modelFieldLabels: Record<string, string> = {
   videoBillingMode: "视频计费方式",
   remakePreferred: "复刻优先",
   remakeReferenceEnabled: "一键复刻 · 参考复刻",
-  remakeVideoEditEnabled: "一键复刻 · 视频编辑（含 Agent 编辑模式）",
+  remakeVideoEditEnabled: "一键复刻 · 视频编辑 / 复刻模式（含 Agent）",
   referenceVideoBillingEnabled: "参考视频计费",
   referenceVideoPricePercent: "参考视频价格比例",
   referenceVideoTotalEnabled: "参考视频总时长限制",

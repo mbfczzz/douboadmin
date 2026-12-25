@@ -136,7 +136,7 @@ func TestPostReshapesSpeedsAndWrites(t *testing.T) {
 	tools, dir := postFixtures(t)
 	red, wide, out := filepath.Join(dir, "red.mp4"), filepath.Join(dir, "wide.mp4"), filepath.Join(dir, "out.mp4")
 	clips := []PostClip{{Path: wide}, {Path: red}}
-	seconds, err := tools.Post(t.Context(), Post{Dir: dir, Clips: clips, Ratio: "9:16", Fade: true, Speed: 2}, out)
+	seconds, err := tools.Post(t.Context(), Post{Dir: dir, Clips: clips, Ratio: "9:16", Whole: true, Joint: core.PostFade, Speed: 2}, out)
 	if err != nil || math.Abs(seconds-2.5) > 0.05 {
 		t.Fatal(seconds, err)
 	}
@@ -152,11 +152,25 @@ func TestPostReshapesSpeedsAndWrites(t *testing.T) {
 	if amp := toneMeter(t, t.Context(), tools, out); amp(440, 1.8) < 200 {
 		t.Error("the pitch stays as it was", amp(440, 1.8))
 	}
-	if _, err := tools.Post(t.Context(), Post{Dir: dir, Clips: clips[:1], Ratio: "9:16", Crop: true}, out); err != nil {
+	if _, err := tools.Post(t.Context(), Post{Dir: dir, Clips: clips[:1], Ratio: "9:16"}, out); err != nil { // unless all of it is asked for
 		t.Fatal(err)
 	}
 	if top := pixel(t, tools, out, 0.5, 50, 5); !like(top, "HHH") {
 		t.Error("cropped to fill", top)
+	}
+	// A tall picture made wide keeps more of its upper half than of its lower: that is where the faces are.
+	tall := filepath.Join(dir, "tall.mp4")
+	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "color=blue:size=360x640:rate=24:d=1", "-vf", "drawbox=x=0:y=ih*30/100:w=iw:h=ih*35/1000:color=white:t=fill", "-c:v", "libx264", "-pix_fmt", "yuv420p", tall); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tools.Post(t.Context(), Post{Dir: t.TempDir(), Clips: []PostClip{{Path: tall}}, Ratio: "16:9"}, out); err != nil {
+		t.Fatal(err)
+	}
+	if w, h, _ := streamOf(t, tools, out); w != 640 || h != 360 {
+		t.Error("made wide", w, h)
+	}
+	if band, below := pixel(t, tools, out, 0.5, 50, 9), pixel(t, tools, out, 0.5, 50, 50); !like(band, "HHH") || !like(below, "LLH") {
+		t.Error("its frame sits above the middle of the tall picture:", band, below)
 	}
 	words := Post{Dir: dir, Clips: []PostClip{{Path: red}}, Title: "雨夜归人", Captions: []mixplan.Caption{{Text: "你回来了", In: 0.2, Out: 2}}, CaptionStyle: "box", Track: &core.SubtitleTrack{Position: "bottom", Size: "large"}}
 	if seconds, err := tools.Post(t.Context(), words, out); err != nil || math.Abs(seconds-3) > 0.05 {

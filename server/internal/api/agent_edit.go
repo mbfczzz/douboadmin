@@ -52,10 +52,10 @@ func (a *Server) agentEditOptions(w http.ResponseWriter, r *http.Request) {
 // measured here (a chat send must stay quick): a video whose length was not
 // recorded on upload is left out. Kept with the turn, so a retried send asks
 // the same; the relay's own support is checked when the user confirms.
-func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSession) (names, videos []string) {
+func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSession) (names, videos []string, recasts []core.RecastModel) {
 	rows, err := store.AllRecords(ctx, a.Store, "models", "")
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	var models []core.Model
 	for _, row := range rows {
@@ -65,7 +65,12 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 		}
 	}
 	if len(models) == 0 { // the default: nothing of the project is read
-		return nil, nil
+		return nil, nil, nil
+	}
+	for _, m := range models { // 原片复刻 (core/recast.go): told of whether or not a video is there for it
+		if r, ok := core.RecastModelOf(m); ok && len(recasts) < 3 {
+			recasts = append(recasts, r)
+		}
 	}
 	n := 0
 	for _, id := range s.Assets {
@@ -86,6 +91,9 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 				if !slices.Contains(names, m.Name) && len(names) < 4 {
 					names = append(names, m.Name)
 				}
+				if i := slices.IndexFunc(recasts, func(r core.RecastModel) bool { return r.Name == m.Name }); i >= 0 && len(m.RecastModes()) > 0 {
+					recasts[i].Fits = true
+				}
 			}
 		}
 		if fit {
@@ -93,9 +101,9 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 		}
 	}
 	if len(videos) == 0 {
-		return nil, nil
+		return nil, nil, recasts
 	}
-	return names, videos
+	return names, videos, recasts
 }
 
 // fits is allows without the relay's card: what the model's own settings permit.
@@ -123,11 +131,11 @@ func (a *Server) agentEditSource(ctx context.Context, user string, in core.JobIn
 	return source, nil
 }
 
-func (a *Server) agentEditorsFor(ctx context.Context, user, session string) ([]string, []string) {
+func (a *Server) agentEditorsFor(ctx context.Context, user, session string) (names, videos []string, recasts []core.RecastModel) {
 	row, err := a.Store.Get(ctx, "agent_sessions", session)
 	var s core.AgentSession
 	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &s) != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	return a.agentEditors(ctx, user, s)
 }

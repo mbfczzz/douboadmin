@@ -1,4 +1,5 @@
 import { rememberRows } from "../../utils/view-cache";
+import { RECAST_SLOW } from "../../services/recast";
 import { error, isNavigating, openTask, submitInput } from "../../utils/api";
 import { referenceError, selectedModel } from "../../services/creation/references";
 import { creationInput } from "./input";
@@ -34,6 +35,10 @@ export async function generate(page: Editor) {
     error(new Error("请先添加一段 MP4 原视频"));
     return;
   }
+  if (data.recast && !data.assets.some(a => a.isImage)) {
+    error(new Error("复刻模式还要一张参考图：请添加要换上去的人物或商品图片"));
+    return;
+  }
   const problem = referenceError(previous, checked, true) || featureProblem(data);
   if (problem) {
     error(new Error(problem));
@@ -67,7 +72,7 @@ export async function generate(page: Editor) {
     // 一键复刻: an original longer than the model takes cannot be remade;
     // otherwise it goes without its sound, cut to the model's limit (so the
     // limit is no warning here).
-    if (data.manualEdit) details.notes = ["编辑模式：时长和画幅跟随原片"];
+    if (data.manualEdit) details.notes = data.recast ? ["复刻模式：时长和画幅跟随原片", RECAST_SLOW] : ["编辑模式：时长和画幅跟随原片"];
     if (data.feature === "remake") {
       details.notes = ["原视频会去掉声音，按模型的参考上限截取后作为参考"];
       const tooLong = lengthProblem(data.remakeSource?.duration || 0, model, data.availableModels);

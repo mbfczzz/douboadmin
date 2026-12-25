@@ -120,6 +120,7 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 	promptLimits := map[string]int{}
 	imageLimits := map[string]float64{}
 	resolutions := map[string][]string{}
+	recast := map[string][]string{} // 原片复刻 cards: an edit on one needs a picture (core/recast.go)
 	for _, row := range rows {
 		var m core.Model
 		if json.Unmarshal(row.Data, &m) != nil || !m.RemakeEditEnabled() || !m.Usable() {
@@ -147,6 +148,9 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 		}
 		if len(resolutions[row.ID]) > 0 || len(m.Resolutions) == 0 && card.SupportsResolution("") {
 			models[row.ID] = card.Images
+			if len(card.Recast) > 0 {
+				recast[row.ID] = card.Recast
+			}
 			if limit := card.ImageSizeMB(); limit > 0 {
 				imageLimits[row.ID] = limit
 			}
@@ -156,61 +160,78 @@ func (a *Server) writeEditOptions(w http.ResponseWriter, r *http.Request, source
 		}
 	}
 	reply(w, 200, map[string]any{"seconds": source.seconds, "models": models, "resolutions": resolutions,
-		"imageSizeMB": imageLimits, "promptLimits": promptLimits})
+		"imageSizeMB": imageLimits, "promptLimits": promptLimits, "recastModes": recast})
 }
 
-func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) error {
+// validateRemakeEdit checks a video edit against what the relay takes now,
+// and returns the recast_mode it is sent with ("" on any card but 原片复刻).
+func (a *Server) validateRemakeEdit(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) (string, error) {
+	card, err := a.editCard(ctx, user, m, in, counts, sizes)
+	if err != nil || len(card.Recast) == 0 {
+		return "", err
+	}
+	if counts["image"] < 1 {
+		return "", fmt.Errorf("「%s」要有一张参考图才能做：请添加要换上去的人物或商品图片，或换一个编辑模型", m.Name)
+	}
+	mode, ok := core.RecastModeFor(in.RecastMode, in.Prompt, card.Recast)
+	if !ok {
+		return "", fmt.Errorf("所选模型不支持这种复刻方式，请重新选择")
+	}
+	return mode, nil
+}
+
+func (a *Server) editCard(ctx context.Context, user string, m core.Model, in core.JobInput, counts map[string]int, sizes map[string][]int64) (*relay.VideoEditor, error) {
 	origin := in.VideoEditOrigin()
 	if !m.RemakeEditEnabled() {
 		if origin == core.AgentEdit || origin == core.CreateEdit {
-			return fmt.Errorf("所选模型不支持编辑模式，请换用支持编辑的模型")
+			return nil, fmt.Errorf("所选模型不支持编辑模式，请换用支持编辑的模型")
 		}
-		return fmt.Errorf("该模型未开放一键复刻视频编辑，请重新选择模型")
+		return nil, fmt.Errorf("该模型未开放一键复刻视频编辑，请重新选择模型")
 	}
 	if in.Kind != "video" || origin == core.InvalidEdit || in.Ratio != "" ||
 		counts["video"] != 1 || len(in.Assets) != 1+counts["image"] || core.ArkDirect(m.Key) {
 		if origin == core.AgentEdit {
-			return fmt.Errorf("编辑模式需要项目里的一段原片在最前，并跟随原片画幅")
+			return nil, fmt.Errorf("编辑模式需要项目里的一段原片在最前，并跟随原片画幅")
 		}
-		return fmt.Errorf("视频编辑需要一段原片和可选的参考图，画幅跟随原片")
+		return nil, fmt.Errorf("视频编辑需要一段原片和可选的参考图，画幅跟随原片")
 	}
 	var source editSource
 	var err error
 	if origin == core.CreateEdit {
 		source, err = a.videoForEdit(ctx, user, in.Assets[0])
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if source.seconds != in.Duration {
-			return fmt.Errorf("编辑模式跟随原片时长 %d 秒，请重新确认", source.seconds)
+			return nil, fmt.Errorf("编辑模式跟随原片时长 %d 秒，请重新确认", source.seconds)
 		}
 	} else if origin == core.AgentEdit {
 		if source, err = a.agentEditSource(ctx, user, in); err != nil {
-			return err
+			return nil, err
 		}
 	} else {
 		if source, err = a.originalForEdit(ctx, user, in.SourceID); err != nil {
-			return err
+			return nil, err
 		}
 		if in.Assets[0] != source.id || source.seconds != in.Duration {
-			return fmt.Errorf("原片或时长不一致，请重新打开复刻任务")
+			return nil, fmt.Errorf("原片或时长不一致，请重新打开复刻任务")
 		}
 	}
 	cards := a.editCatalog(ctx, true)
 	if cards == nil {
-		return fmt.Errorf("视频编辑能力暂时无法核实，请稍后重试")
+		return nil, fmt.Errorf("视频编辑能力暂时无法核实，请稍后重试")
 	}
 	card := cards[m.Key]
 	if !source.allows(m, card) || counts["image"] > card.Images || !card.SupportsResolution(in.Resolution) {
-		return fmt.Errorf("当前模型无法按所选参数编辑原片，请更换模型或选择参考复刻")
+		return nil, fmt.Errorf("当前模型无法按所选参数编辑原片，请更换模型或选择参考复刻")
 	}
 	if limit := card.PromptLimit(); limit > 0 && len([]rune(in.Prompt)) > limit {
-		return fmt.Errorf("视频编辑提示词最多 %d 字，请精简后再试", limit)
+		return nil, fmt.Errorf("视频编辑提示词最多 %d 字，请精简后再试", limit)
 	}
 	for _, size := range sizes["image"] {
 		if !card.AllowsSize("image", size) {
-			return fmt.Errorf("替换图片超过当前编辑模型的大小限制")
+			return nil, fmt.Errorf("替换图片超过当前编辑模型的大小限制")
 		}
 	}
-	return nil
+	return card, nil
 }

@@ -104,9 +104,9 @@ test("a 旁白 is offered where something can read it, after what is made at onc
     await settle();
     return plain(component.data.items.map((i) => i.key));
   };
-  assert.deepEqual(await keys({ dub: true }), ["both", "music", "effects", "read", "own"]);
-  assert.deepEqual(await keys({ translate: true, voices: ["女声"] }), ["read", "translate", "own"]);
-  assert.deepEqual(await keys({ translate: true }), ["translate", "own"]);
+  assert.deepEqual(await keys({ dub: true }), ["both", "music", "effects", "read", "mute", "own"]);
+  assert.deepEqual(await keys({ translate: true, voices: ["女声"] }), ["read", "translate", "mute", "own"]);
+  assert.deepEqual(await keys({ translate: true }), ["translate", "mute", "own"]);
 });
 
 test("what the server can do is asked again after it could not be read", async () => {

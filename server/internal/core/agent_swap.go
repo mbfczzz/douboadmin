@@ -17,7 +17,8 @@ var (
 		`|[用按照](?:回|着)?(?:原声|(?:原|视频[里中的原])[^` + clauseEnd + `换改加配@]{0,4}?` + filmSound + `)` +
 		`|` + filmSound + `(?:` + filmSound + `|[^` + clauseEnd + `换改加配比在]){0,8}?(?:` + restNever + `|保留|留着|照旧|原样|一致|恢复|还原|不用管|别管|` +
 		`(?:[按照随用是要跟和与同像]|参考|[换改变][成回为])(?:原|视频[里中的原])|原来的?(?:$|[就那` + clauseEnd + `]))`)
-	refusedSound = regexp.MustCompile(lookNever + `(?:保留|沿用|延续|留|用|要|按|照)?(?:原|视频[里中的原])`)
+	refusedReference = regexp.MustCompile(`(?:不要用?|不用|别用|不使用|不想用)参考(?:模式|复刻)`)
+	refusedSound     = regexp.MustCompile(lookNever + `(?:保留|沿用|延续|留|用|要|按|照)?(?:原|视频[里中的原])`)
 )
 
 const filmSound = `(?:背景)?(?:音乐|配乐|音频|配音|旁白|原声|声音)`
@@ -41,7 +42,7 @@ func (m AgentMemory) swapRequest(q string) bool {
 		if negativeSwap.MatchString(part) {
 			continue
 		}
-		if AgentFaceIntent(part, true) || replacesWithMaterial(part) {
+		if AgentFaceIntent(part, true) || replacesWithMaterial(part) || m.asksRecast(part, q) { // 复刻模式 edits the video as a swap does
 			return true
 		}
 		part = keepSound.ReplaceAllString(part, "")
@@ -76,6 +77,10 @@ func onlyAdvice(q string) bool {
 }
 
 func (m AgentMemory) excludesVideoEdit(q string) bool {
+	q = refusedReference.ReplaceAllString(q, "") // 不要参考模式 asks for the other way, not against editing
+	if len(m.recasts) > 0 {
+		q = recastRefused.ReplaceAllString(q, "") // 不用复刻模式 turns that model down, not the edit
+	}
 	return m.storyboardOnly(q) || declinesRemake(q) || reportedFaceMiss(q) || declinedEdit.MatchString(q) ||
 		containsAny(q, "参考复刻", "参考模式", "重新拍", "重拍", "重新生成", "重新做", "重做", "不要编辑", "不用编辑", "不编辑", "不要用编辑", "不想用编辑", "别用编辑", "不使用编辑", "一张海报", "生成图片", "做一张", "生成一张", "只要图片", "视频封面", "做海报", "生成海报") ||
 		ownSound(q)

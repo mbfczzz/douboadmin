@@ -64,8 +64,11 @@ func referenceLengths(models []core.Model) string {
 	}
 	models = slices.Clone(models)
 	slices.SortStableFunc(models, func(a, b core.Model) int { return a.Sort - b.Sort })
-	lines, anyVideo, anyAudio := []string{}, false, false
+	lines, anyVideo, anyAudio, longest := []string{}, false, false, 0
 	for _, m := range models {
+		if slices.Contains(references(m), "视频") {
+			longest = max(longest, core.RefVideoSeconds(m))
+		}
 		if len(lines) >= 10 {
 			refs := references(m)
 			anyVideo = anyVideo || slices.Contains(refs, "视频")
@@ -116,7 +119,7 @@ func referenceLengths(models []core.Model) string {
 	if !anyVideo {
 		return text + "普通参考模式没有能参考视频的模型，不推荐参考模式。编辑模式单独判断，编辑原片时仍需绑定视频。"
 	}
-	return text + "方案引用的参考视频超过所有模型的上限时会生成失败：回复里先直接告诉用户是哪个视频、多长、最长只能用多少秒，请用户剪短后重新上传再生成；只超过部分模型的上限时，提醒用户只有能参考这么长视频的模型可用，或把视频剪短。"
+	return text + fmt.Sprintf("方案引用的参考视频超过所有模型的上限（现在最长 %d 秒）时会生成失败：回复里先直接告诉用户是哪个视频（说素材名，如 视频3，不说「第3段」）、多长、最长能用几秒；有【后期】就告诉用户说一句「把它剪到 %d 秒以内」便能剪好再做（不扣积分），不要让用户自己剪了重新上传，没有【后期】才请用户剪短后重新上传。只超过部分模型的上限时，提醒用户只有能参考这么长视频的模型可用，或把视频剪短。", longest, longest)
 }
 
 // references are what a model takes in 全能参考 (a type switched off left out).

@@ -15,7 +15,7 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 }
 
 func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
-	reply = core.RepairPlan(reply) // a plan the model broke (straight quotes …) still makes a card
+	reply = core.HonestNext(core.RepairPlan(reply)) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID == "" {
 		return reply
 	}
@@ -128,13 +128,13 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 				}
 				return "当前未确认有匹配的参考模型。可以先核对人物与参考图的对应关系，或补充清晰的正脸照。"
 			}
-			return recommendMode(reply, editors, false)
+			return recommendMode(reply, editors, false, recastTip(j, reply))
 		}
 	}
 	if retry != "" {
 		return faceRetryTip(reply, retry)
 	}
-	return recommendMode(reply, editors, prefer)
+	return recommendMode(reply, editors, prefer, recastTip(j, reply))
 }
 
 func faceRetryTip(reply, tip string) string {
@@ -212,6 +212,23 @@ func turnEdit(j core.Job) (editors, videos []string) {
 	return nil, nil
 }
 
+// turnRecasts: the 原片复刻 models there are, with or without a video of the
+// project for them (core/agent_recast.go).
+func turnRecasts(j core.Job) []core.RecastModel {
+	if t := j.Input.AgentTurn; t != nil && t.Step == nil && !postOnly(j) && coverOf(j) == nil {
+		return t.Recasts
+	}
+	return nil
+}
+
+// recastTip leads a reply whose plan was made for 复刻模式 (core.RecastTip).
+func recastTip(j core.Job, reply string) string {
+	if models := turnRecasts(j); len(models) > 0 {
+		return core.RecastTip(reply, models, j.Input.AgentTurn.RecastOwn)
+	}
+	return ""
+}
+
 // turnQuestion is what a turn asks, marked when an original is to be edited,
 // and how many it may be about: a part of a long drama is a new video, a
 // cover a picture, and 后期 edits none by generating it again.
@@ -242,7 +259,7 @@ func cleanModeIntro(reply string) string {
 
 // The model may return a plan alone. Keep the recommendation outside its
 // JSON so it never becomes part of the generation prompt.
-func recommendMode(reply string, editors []string, preferRef bool) string {
+func recommendMode(reply string, editors []string, preferRef bool, recast string) string {
 	if len(editors) == 0 || strings.TrimSpace(reply) == "" {
 		return reply
 	}
@@ -254,8 +271,12 @@ func recommendMode(reply string, editors []string, preferRef bool) string {
 		}
 		return core.ReferenceTip + "\n\n" + reply
 	}
-	if strings.Contains(prose, "编辑模式") {
+	tip, said := core.EditTip, "编辑模式"
+	if recast != "" { // made for 复刻模式: where to confirm it, and how long it takes
+		tip, said = recast, "已按复刻模式出方案"
+	}
+	if strings.Contains(prose, said) {
 		return reply
 	}
-	return core.EditTip + "\n\n" + reply
+	return tip + "\n\n" + reply
 }

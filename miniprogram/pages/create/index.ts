@@ -20,6 +20,7 @@ import { removeOrReplace } from "./replace";
 import { applyFeature, featureHandlers, featureModel, scriptOptions } from "./feature";
 import { optimizeHandlers, restorePlanSource } from "./optimize";
 import { restoreEditorAssets, clearEditorAssets } from "../../utils/editor-assets";
+import { recastOn } from "../../services/recast";
 Page({
   ...reviewHandlers,
   data: creationData,
@@ -58,13 +59,13 @@ Page({
     if (owner !== this.quoteOwner) cancelEstimate(this, true);
     this.quoteOwner = owner;
     enterPage(this);
-    const draft = wx.getStorageSync("edit-draft") as Input & { original?: Record<string, string> };
+    const draft = wx.getStorageSync("edit-draft") as Input & { original?: Record<string, string>; recast?: string | boolean };
     if (draft) {
       wx.removeStorageSync("edit-draft");
       const prompt = draft.kind === "video" && draft.feature === "remake" && !removing(draft.prompt || "")
         ? subtitleText(draft.prompt || "", false) : draft.prompt;
       this.setData({
-        manualEdit: draft.mode === "video_edit",
+        manualEdit: draft.mode === "video_edit", recast: !!draft.recast, recastWay: typeof draft.recast === "string" ? draft.recast : "",
         agentReference: !!draft.sessionId && draft.mode === "omni_ref",
         kind: draft.kind === "image" ? "image" : "video",
         maxPromptChars: defaultPromptChars(draft.kind),
@@ -138,7 +139,7 @@ Page({
       const first = modelChoices(known.models, this.data.kind, feature);
       const m = pick(first);
       if (m) this.setData({ availableModels: first, modelIndex: first.indexOf(m), ...editorSettings(m, this.data) });
-      this.setData(scriptOptions(known.models));
+      this.setData({ ...scriptOptions(known.models), recastOn: recastOn(known.models) });
     }
     this.setData({
       modelsLoading: this.data.manualEdit || !this.data.availableModels.some((m: ModelChoice) => m.kind === this.data.kind),
@@ -149,8 +150,8 @@ Page({
       // Always refresh: a model changed in the admin must show on return.
       const c = await loadConfig(true);
       if (version !== this.modelVersion) return;
-      this.setData(scriptOptions(c.models));
-      const available = this.data.manualEdit ? await editors(c.models, this.data.assets) : modelChoices(c.models, this.data.kind, feature);
+      this.setData({ ...scriptOptions(c.models), recastOn: recastOn(c.models) });
+      const available = this.data.manualEdit ? await editors(c.models, this.data.assets, this.data.recast) : modelChoices(c.models, this.data.kind, feature);
       if (version !== this.modelVersion) return;
       if (available.length) {
         const m = pick(available);
@@ -161,7 +162,7 @@ Page({
           modelIndex: available.indexOf(m),
           ...editorSettings(m, this.data),
         });
-      } else this.setData({ ...NO_MODELS, ...(this.data.manualEdit ? { modelError: "暂无符合当前素材的编辑模型" } : {}) });
+      } else this.setData({ ...NO_MODELS, ...(this.data.manualEdit ? { modelError: this.data.recast ? "暂无符合当前素材的复刻模型" : "暂无符合当前素材的编辑模型" } : {}) });
     } catch (e) {
       if (version === this.modelVersion)
         this.setData({ ...(this.data.manualEdit ? NO_MODELS : {}), modelError: this.data.manualEdit ? (e as Error).message || "编辑能力读取失败，请重试" : "模型加载失败，请点击重试" });

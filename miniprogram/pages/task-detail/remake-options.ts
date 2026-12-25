@@ -12,6 +12,7 @@ export const specState = {
 function option(id: string, label: string): Option {
   if (id === "omni_ref") return { id, label, iconName: "movie-clapper", description: "参考原片动作和运镜，生成同款" };
   if (id === "video_edit") return { id, label, iconName: "edit-1", description: "保留原片时长，修改指定画面" };
+  if (id === "recast") return { id, label, iconName: "swap", description: "照着原片换成图里的人或物，要带参考图，生成较慢" };
   return { id, label };
 }
 

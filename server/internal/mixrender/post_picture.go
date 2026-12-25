@@ -3,6 +3,7 @@ package mixrender
 import (
 	"doubo/server/internal/core"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,8 +27,9 @@ var postLooks = map[string]string{
 
 // postPicture is the graph from the joined picture to [v], none when nothing
 // is laid over it (it is then copied); the logo's picture is input logo.
-func (t Tools) postPicture(p Post, s postShape, logo int) ([]string, error) {
+func (t Tools) postPicture(p Post, s postShape, logo int, total float64) ([]string, error) {
 	filters := []string{fmt.Sprintf("[0:v:0]scale=%d:%d", s.width, s.height), "setsar=1"}
+	dark := fades(p.Fades, total, "fade") // after all that is laid on it: the words go dark with the picture
 	for _, look := range p.Look {
 		filters = append(filters, postLooks[look])
 	}
@@ -37,10 +39,10 @@ func (t Tools) postPicture(p Post, s postShape, logo int) ([]string, error) {
 	}
 	filters = append(filters, words...)
 	if !p.pictured() {
-		if len(filters) == 2 {
+		if len(filters) == 2 && dark == "" {
 			return nil, nil
 		}
-		return []string{strings.Join(filters, ",") + ",format=yuv420p[v]"}, nil
+		return []string{strings.Join(filters, ",") + dark + ",format=yuv420p[v]"}, nil
 	}
 	size, pad := logoSize(p.Logo, s)
 	x, y := fmt.Sprintf("W-w-%d", pad), fmt.Sprint(pad)
@@ -52,7 +54,22 @@ func (t Tools) postPicture(p Post, s postShape, logo int) ([]string, error) {
 	}
 	return []string{strings.Join(filters, ",") + "[base]",
 		fmt.Sprintf("[%d:v]scale=%d:%d:force_original_aspect_ratio=decrease,format=rgba[logo]", logo, size*3/2, size),
-		fmt.Sprintf("[base][logo]overlay=%s:%s:repeatlast=1,format=yuv420p[v]", x, y)}, nil
+		fmt.Sprintf("[base][logo]overlay=%s:%s:repeatlast=1%s,format=yuv420p[v]", x, y, dark)}, nil
+}
+
+const fadeEnds = 0.5 // seconds a film takes to come out of black, and to go into it
+
+// fades are the filters (fade for a picture, afade for a sound) that bring a
+// film this long in from black and out to it: ",fade=…" or "".
+func fades(which string, total float64, filter string) (chain string) {
+	long := math.Min(fadeEnds, total/3)
+	if which == "in" || which == "both" {
+		chain += fmt.Sprintf(",%s=t=in:st=0:d=%s", filter, num(long))
+	}
+	if which == "out" || which == "both" {
+		chain += fmt.Sprintf(",%s=t=out:st=%s:d=%s", filter, num(max(0, total-long)), num(long))
+	}
+	return chain
 }
 
 func (p Post) pictured() bool { return p.Logo != nil && p.Logo.Image != "" }
@@ -92,6 +109,9 @@ func (t Tools) postWords(p Post, s postShape) (filters []string, err error) {
 	}
 	if p.Title != "" {
 		burn("title.ass", func(path string) error { return t.writeTitle(path, p.Title, s.width, s.height) })
+	}
+	if len(p.Texts) > 0 {
+		burn("texts.ass", func(path string) error { return t.writeTexts(path, p.Texts, s) })
 	}
 	if p.Logo != nil && p.Logo.Text != "" {
 		burn("logo.ass", func(path string) error { return t.writeLogo(path, p.Logo, s) })

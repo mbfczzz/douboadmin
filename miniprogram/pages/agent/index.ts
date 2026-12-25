@@ -106,11 +106,13 @@ Page({
     ready: false, // first history load finished (or a cached copy shown)
     // Follow-ups under the latest reply; they fill the composer like starters.
     planPrice: { id: "", text: "", note: "", spec: "" }, // the newest plan's points, what it makes, on 确认生成
+    polishId: "", // the video 一键精修 is on
     postPrice: { id: "", text: "", note: "" }, // the newest 后期 plan's, on 确认处理
     working: "", // the finished video a tap has just sent to be worked over
     planModels: [] as { id: string; label: string }[], // models that fit it (model-picker)
     planModel: "",
     planModes: {} as Record<string, string>,
+    recastOn: false, // 复刻模式 is on offer (a 原片复刻 model is published)
     modeText: {} as Record<string, string>,
     expanded: {} as Record<string, boolean>, // earlier plans opened to their full card
     attached: [] as Labelled[], // go with the message being written only

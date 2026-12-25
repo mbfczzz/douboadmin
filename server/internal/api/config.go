@@ -17,6 +17,8 @@ const catalogTimeout = 40 * time.Second
 type publicModel struct {
 	core.Model
 	PerRequest bool `json:"perRequest,omitempty"`
+	// RecastModes: the ways of a 原片复刻 model, which is listed under 复刻模式.
+	RecastModes []string `json:"recastModes,omitempty"`
 }
 
 func (a *Server) config(w http.ResponseWriter, r *http.Request) {
@@ -54,9 +56,10 @@ func (a *Server) config(w http.ResponseWriter, r *http.Request) {
 			m.Settings.ErrorHints = nil
 			m.ReferenceRules = publicReferenceRules(m)
 			m.ResolutionByMode = publicModeResolutions(m)
+			recast := m.RecastModes()
 			m.ParamsSchema = nil
 			m.PriceModifiers = nil
-			models = append(models, publicModel{Model: m, PerRequest: billing.PerRequestVideo(m)})
+			models = append(models, publicModel{Model: m, PerRequest: billing.PerRequestVideo(m), RecastModes: recast})
 			visibleModels[row.ID] = true
 		}
 	}

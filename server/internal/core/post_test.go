@@ -34,7 +34,7 @@ func TestAPostEditIsKeptToItsVideos(t *testing.T) {
 		"backwards":   {Clips: []PostClip{{}, {Asset: 1, From: 5, To: 2}}},
 		"too fast":    {Clips: append([]PostClip{{Asset: 1}}, whole...), Speed: 3},
 		"too long":    {Clips: append([]PostClip{{Asset: 1}}, slices.Repeat(whole, 28)...)},
-		"transition":  {Clips: append([]PostClip{{Asset: 1}}, whole...), Joint: "wipe"},
+		"transition":  {Clips: append([]PostClip{{Asset: 1}}, whole...), Joint: "spin"},
 		"voice":       {Clips: append([]PostClip{{Asset: 1}}, whole...), Voice: "loud"},
 		"both voices": {Clips: append([]PostClip{{Asset: 1}}, whole...), Voice: "mute", Translate: "英语"},
 		"language":    {Clips: append([]PostClip{{Asset: 1}}, whole...), Translate: "火星语"},

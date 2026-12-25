@@ -7,10 +7,12 @@ package mixrender
 import (
 	"bytes"
 	"context"
+	"doubo/server/internal/core"
 	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,7 +26,11 @@ type Tools struct {
 	CanZoom         bool // optional photo motion for automatic cuts
 	CanSeparate     bool // optional stereo spectral filter, independent of ordinary mixing
 	CanErase        bool // optional subtitle region repair
+	CanFill         bool // …with the picture beside the region (repair.go); else drawn out from its edge
+	CanClear        bool // …or only the letters in it taken out (repair_letters.go)
 	CanInspect      bool // optional black / freeze / silence checks of a finished cut
+	CanQuiet        bool // optional: the pauses in a sound found, to cut them out (quiet.go)
+	CanClean        bool // optional: the hiss under a sound taken down
 	FFmpeg, FFprobe string
 	Font, FontsDir  string   // family and the directory holding its file
 	cell            float64  // how high a line of it is, in ems (font.go)
@@ -55,7 +61,16 @@ func Find() Tools {
 	t.CanZoom = strings.Contains(filters, " zoompan ")
 	t.CanSeparate = strings.Contains(filters, " afftfilt ")
 	t.CanErase = strings.Contains(filters, " delogo ")
+	t.CanFill = !slices.ContainsFunc([]string{"gblur", "avgblur", "alphamerge", "lutyuv", "drawbox", "vflip", "overlay", "split", "crop"}, func(name string) bool {
+		return !strings.Contains(filters, " "+name+" ")
+	})
+	if clear := (SubtitleFrame{Width: 96, Height: 96, clears: true}).letters(core.SubtitleRemoval{X: 10, Y: 40, Width: 80, Height: 20, Letters: 100}, "", ""); t.CanErase {
+		// Tried once on a picture of nothing: what an older FFmpeg lacks of it is not all in its list of filters.
+		t.CanClear = exec.CommandContext(ctx, ff, "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=gray:s=96x96", "-frames:v", "1", "-vf", clear, "-f", "null", "-").Run() == nil
+	}
 	t.CanInspect = strings.Contains(filters, " blackdetect ") && strings.Contains(filters, " freezedetect ") && strings.Contains(filters, " silencedetect ")
+	t.CanQuiet = strings.Contains(filters, " silencedetect ") && strings.Contains(filters, " volumedetect ")
+	t.CanClean = strings.Contains(filters, " afftdn ")
 	for _, need := range []struct{ list, name, label string }{
 		{encoders, " libx264 ", "libx264 编码"}, {encoders, " aac ", "aac 编码"},
 		{filters, " xfade ", "xfade 滤镜"}, {filters, " acrossfade ", "acrossfade 滤镜"}, {filters, " subtitles ", "subtitles 滤镜（libass）"},

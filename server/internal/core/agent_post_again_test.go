@@ -1,6 +1,7 @@
 package core
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -127,7 +128,7 @@ func TestAChangeIsOfAPostOnly(t *testing.T) {
 	if out := gone.BindPost(postReply(`{"kind":"post","base":"成片5","music":{"volume":10}}`)); HasPostPlan(out) || !strings.Contains(out, "原片已经删掉了") {
 		t.Error(out)
 	}
-	if v := (*Reel)(nil).Revised(postReply(`{"kind":"post","base":"成片5"}`)); v != nil {
+	if v := (*Reel)(nil).Reworked(postReply(`{"kind":"post","base":"成片5"}`)); v != nil {
 		t.Error(v)
 	}
 	// Its own music and logo are known by their place among the files, or by
@@ -152,6 +153,73 @@ func TestTheLastPostsAreToldInFull(t *testing.T) {
 	for _, want := range []string{`"music":{"note":"舒缓的钢琴","volume":30}`, `"subtitles":{"auto":true,"position":"top","style":"box"}`, `"to":13`, strings.Repeat("字", 40) + "…\""} {
 		if !strings.Contains(note, want) {
 			t.Error("missing", want, "in", note)
+		}
+	}
+}
+
+// subtitledReel has 成片5: 视频1 with subtitles put on it (and whatever more
+// is changed in the job).
+func subtitledReel(t *testing.T, change func(*JobInput)) *Reel {
+	t.Helper()
+	r := testReel(allTools)
+	in := postInput(PostEdit{Clips: []PostClip{{}}, Subtitles: &PostSubtitles{Lines: []PostLine{{Text: "你回来了", At: 1, To: 3}}, Size: "large"}}, "asset:own")
+	in.Duration, in.Mix.CaptionStyle = 32, "box"
+	if change != nil {
+		change(&in)
+	}
+	r.Videos = append(r.Videos, ReelVideo{Name: "成片5", Asset: "worded", Seconds: 32, What: "视频1 加字幕", Edit: &Job{ID: "j5", Input: in}})
+	return r
+}
+
+// Words put on a video here are part of how it was made, not of its picture:
+// another frame is cut from the video before them and they are set in it
+// again, not cropped away with its foot; taken off, it is made again without
+// them, and nothing is repaired. Only a video that has nothing but them is
+// left to the job that takes subtitles off, which shows the one before.
+func TestWordsPutOnHereAreSetAgainNotCutOrRepaired(t *testing.T) {
+	titled := func(in *JobInput) { in.Mix.Post.Title = "雨夜" }
+	for name, c := range map[string]struct {
+		plan             string
+		made             func(*JobInput)
+		asset            string // what the job works on
+		subtitles, erase bool
+		ratio            string
+	}{
+		"another frame":               {`{"kind":"post","clips":[{"video":"成片5"}],"ratio":"16:9"}`, nil, "own", true, false, "16:9"},
+		"…of the newest, none named":  {`{"kind":"post","ratio":"横屏"}`, nil, "own", true, false, "16:9"},
+		"…with a title only":          {`{"kind":"post","clips":[{"video":"成片5"}],"ratio":"1:1"}`, func(in *JobInput) { in.Mix.Post.Subtitles, in.Mix.Post.Title = nil, "雨夜" }, "own", false, false, "1:1"},
+		"…the one it has":             {`{"kind":"post","clips":[{"video":"成片5"}],"ratio":"16:9","speed":1.5}`, func(in *JobInput) { in.Ratio = "16:9" }, "worded", false, false, "16:9"},
+		"taken off, more done then":   {`{"kind":"post","clips":[{"video":"成片5"}],"erase":true}`, titled, "own", false, false, ""},
+		"taken off, nothing but them": {`{"kind":"post","clips":[{"video":"成片5"}],"erase":true}`, nil, "worded", false, true, ""},
+		"others written instead":      {`{"kind":"post","clips":[{"video":"成片5"}],"erase":true,"narration":{"text":"那一夜，雨很大。"},"subtitles":{"auto":true}}`, nil, "own", true, false, ""},
+		"faster, no words touched":    {`{"kind":"post","clips":[{"video":"成片5"}],"speed":1.5}`, nil, "worded", false, false, ""},
+		// As the job would be taken in one tap (post_under.go): the card shows what is made.
+		"another colour":             {`{"kind":"post","clips":[{"video":"成片5"}],"look":"更鲜艳"}`, nil, "own", true, false, ""},
+		"others' taken off, a title": {`{"kind":"post","clips":[{"video":"成片5"}],"erase":true}`, func(in *JobInput) { in.Mix.Post.Subtitles, in.Mix.Post.Title = nil, "雨夜" }, "own", false, true, ""},
+	} {
+		out, in, _ := boundPost(t, subtitledReel(t, c.made), c.plan)
+		p := in.Post()
+		if p == nil || len(in.Assets) != 1 || in.Assets[0] != c.asset || (p.Subtitles != nil) != c.subtitles || p.Erase != c.erase || in.Ratio != c.ratio {
+			t.Errorf("%s: %s", name, out)
+			continue
+		}
+		switch name {
+		case "another frame", "…of the newest, none named": // as they were written, to the letter
+			if len(p.Subtitles.Lines) != 1 || p.Subtitles.Lines[0].Text != "你回来了" || p.Subtitles.Size != "large" || in.Mix.CaptionStyle != "box" {
+				t.Errorf("%s: %+v %s", name, p.Subtitles, in.Mix.CaptionStyle)
+			}
+		case "others written instead":
+			if len(p.Subtitles.Lines) != 0 || p.Narration != "那一夜，雨很大。" {
+				t.Errorf("%s: %+v %q", name, p.Subtitles, p.Narration)
+			}
+		case "taken off, more done then", "others' taken off, a title":
+			if p.Title != "雨夜" {
+				t.Errorf("%s: the title stays: %+v", name, p)
+			}
+		case "another colour":
+			if !slices.Equal(p.Look, []string{"vivid"}) || len(p.Subtitles.Lines) != 1 || !slices.Equal(in.PostSteps(), []string{"加字幕", "画面更鲜艳"}) {
+				t.Errorf("%s: %+v %v", name, p, in.PostSteps())
+			}
 		}
 	}
 }

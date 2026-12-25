@@ -18,7 +18,8 @@ import { RequestError } from "../../services/errors";
 function choose(page: Page, message: ChatMessage, models: Model[], look: EditLook) {
   const picked = page.picked?.plan === message.id ? page.picked.model : "";
   const plan = message.plan!, before = plan.part ? page.history.find((j) => j.input.part && j.status !== "failed")?.input.model : "";
-  return pickPlanModel(plan, models, page.data.materials, picked, look.edit, page.refused?.[message.id], page.data.planModes[message.id] === "edit", before);
+  const mode = page.data.planModes[message.id];
+  return pickPlanModel(plan, models, page.data.materials, picked, look.edit, page.refused?.[message.id], edits(mode), before, mode === "recast");
 }
 
 // The server adds what was made here to the project as it plans with it (the
@@ -27,6 +28,9 @@ function choose(page: Page, message: ChatMessage, models: Model[], look: EditLoo
 function unread(page: Page, { id, plan }: ChatMessage) {
   return !!plan && page.reread !== id && sentMaterials(planPrompt(plan), page.data.materials).missing.length > 0;
 }
+
+// 编辑模式 and 复刻模式 both edit the plan's original (pages/agent/edit-mode).
+const edits = (mode?: string) => mode === "edit" || mode === "recast";
 
 function activePlan(page: Page, message: ChatMessage) {
   const mode = page.data.planModes[message.id];
@@ -57,15 +61,19 @@ type Page = PlanPage & {
 
 type Quote = { units: number; billingEnabled: boolean; perToken?: boolean };
 
+function setMode(page: Page, msg: ChatMessage, mode: string) {
+  page.setData({
+    planModes: { ...page.data.planModes, [msg.id]: mode },
+    ...(!msg.plan!.shots.length ? { modeText: { ...page.data.modeText, [msg.id]: modePrompt(msg.plan!, mode) } } : {}),
+  });
+}
+
 export const generateHandlers = {
   selectMode(this: Page, e: WechatMiniprogram.TouchEvent) {
     const { id, mode } = e.currentTarget.dataset;
     const msg = this.data.messages.find(m => m.id === id);
-    if (this.data.generating || msg?.plan?.kind !== "video" || !["ref","edit"].includes(mode) || this.data.planModes[id] === mode) return;
-    this.setData({
-      planModes: { ...this.data.planModes, [id]: mode },
-      ...(!msg.plan.shots.length ? { modeText: { ...this.data.modeText, [id]: modePrompt(msg.plan, mode) } } : {}),
-    });
+    if (this.data.generating || msg?.plan?.kind !== "video" || !["ref","edit","recast"].includes(mode) || this.data.planModes[id] === mode) return;
+    setMode(this, msg, mode);
     if (!msg.latest) return;
     this.priceKey = "";
     this.quoted = undefined;
@@ -78,6 +86,8 @@ export const generateHandlers = {
   async priceLatest(this: Page, refresh = false) {
     const { messages, session } = this.data;
     const latest = messages.find((m) => m.latest);
+    // A plan made for 复刻模式 (the server says so) opens on it, its model chosen.
+    if (latest?.plan?.recast && !this.data.planModes[latest.id] && autoEditPlan(latest.plan, "", this.data.materials, true)) setMode(this, latest, "recast");
     const message = latest && activePlan(this, latest);
     const mode = message && modeOf(this, message);
     if (!message?.plan || !session || mode === "ask") {
@@ -109,7 +119,7 @@ export const generateHandlers = {
     let text = "", note = "", spec = "", failed = false, count = 0;
     try {
       const config = await loadConfig();
-      const look: EditLook = mode === "edit" ? await loadEdit(message.plan, materials) : {};
+      const look: EditLook = edits(mode) ? await loadEdit(message.plan, materials) : {};
       if (!active() || this.priceKey !== key) return;
       const choice = choose(this, message, config.models, look);
       const { fits, model: chosen } = choice;
@@ -127,9 +137,9 @@ export const generateHandlers = {
       }
       if (input) {
         count = input.assets.length;
-        const details = planDetails(message.plan, input, config.models, materials);
+        const details = planDetails(message.plan, input, config.models, materials, choice.recast);
         spec = details.spec;
-        note = [details.changes, editNote(message.plan, input)].filter(Boolean).join("；");
+        note = [details.changes, editNote(message.plan, input, choice.recast)].filter(Boolean).join("；");
         const q = await request<Quote>("/jobs/quote", "POST", input).catch((e) => {
           // A rejected editor may only be replaced by another editor.
           if (active() && input!.mode === "video_edit" && e instanceof RequestError && e.status >= 400 && e.status < 500) {
@@ -180,7 +190,7 @@ export const generateHandlers = {
     this.setData({ generating: true });
     try {
       const config = await loadConfig(plan.kind === "video");
-      const look: EditLook = mode === "edit" ? await loadEdit(plan, materials) : {};
+      const look: EditLook = edits(mode) ? await loadEdit(plan, materials) : {};
       if (!active()) return;
       const choice = choose(this, message, config.models, look);
       let input: Input;
@@ -207,8 +217,8 @@ export const generateHandlers = {
         await ask({ title: "生成方式有变化", content: "可用的模型或生成方式刚刚有变化，已重新核价，请看过价格后再确认生成。", confirmText: "知道了", showCancel: false });
         return;
       }
-      const details = planDetails(plan, input, config.models, materials);
-      const why = editNote(plan, input);
+      const details = planDetails(plan, input, config.models, materials, choice.recast);
+      const why = editNote(plan, input, choice.recast);
       const job = await submitInput(input, "agent-gen", false, { ...details, notes: why ? [why, ...details.notes] : details.notes, active });
       if (!sameProject()) return;
       rememberRows([job]);
@@ -229,7 +239,7 @@ export const generateHandlers = {
     if (this.data.generating) return;
     const latest = this.data.messages.find((m) => m.latest);
     if (!latest || modeOf(this, latest) === "ask" || !this.data.planModels.some(m => m.id === e.detail.id)) return;
-    if (latest.plan && this.data.planModes[latest.id] !== "edit") saveModel("agent-" + latest.plan.kind, e.detail.id);
+    if (latest.plan && !edits(this.data.planModes[latest.id])) saveModel("agent-" + latest.plan.kind, e.detail.id);
     this.picked = { plan: latest.id, model: e.detail.id };
     this.setData({ planModel: e.detail.id });
     void this.priceLatest();

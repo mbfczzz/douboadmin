@@ -52,6 +52,17 @@ func (in JobInput) SameTime() bool {
 	return in.editor() || p != nil && len(p.Clips) == 1 && p.Clips[0].From <= 0 && p.Rate() == 1
 }
 
+// OnlySubtitled: its video is the same but for the subtitles put on it, and
+// what was done to its sound. The picture under them is still that video's,
+// which is shown again when they are to come off (provider/mix_clean.go).
+func (in JobInput) OnlySubtitled() bool {
+	if p := in.Post(); p != nil {
+		_, picture := p.layerSteps()
+		return p.Subtitles != nil && len(in.Assets) == 1 && in.SameTime() && in.Ratio == "" && !p.Erase && p.Title == "" && len(picture) == 0
+	}
+	return in.editor() && in.Mix.Subtitles != nil
+}
+
 // OnlyCleaned: its video is the same but for the subtitles taken off.
 func (in JobInput) OnlyCleaned() bool {
 	if p := in.Post(); p != nil {

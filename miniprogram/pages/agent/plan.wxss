@@ -184,4 +184,11 @@ button.plan-go[disabled] {
   border-radius: 12px;
 }
 .mode-options text { display: block; color: var(--ui-muted); font-size: 11px; font-weight: 400; }
+/* 参考 / 编辑 / 复刻: three to a row, their second line folds where it must */
+.mode-options.three { gap: 6px; }
+.mode-options.three button.mode-btn { padding: 10px 2px; white-space: normal; }
+.mode-options.three text { font-size: 10px; line-height: 1.4; }
+@media (max-width: 349px) {
+  .mode-options.three text { font-size: 9px; }
+}
 .mode-options button.chosen { border-color: #00c8dc; background: rgba(0,200,220,.1); }

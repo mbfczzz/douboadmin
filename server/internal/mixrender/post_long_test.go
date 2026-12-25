@@ -94,9 +94,11 @@ func TestPostTakesWhatItIsGivenOrSaysWhy(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, ratio := range []string{"9:16", "16:9"} {
-			post := Post{Dir: t.TempDir(), Clips: []PostClip{{Path: small}}, Ratio: ratio}
-			if _, err := tools.Post(t.Context(), post, filepath.Join(post.Dir, "out.mp4")); err != nil {
-				t.Errorf("%s made %s: %v", size, ratio, err)
+			for _, whole := range []bool{false, true} { // cropped to it; set over a blurred copy of itself
+				post := Post{Dir: t.TempDir(), Clips: []PostClip{{Path: small}}, Ratio: ratio, Whole: whole}
+				if _, err := tools.Post(t.Context(), post, filepath.Join(post.Dir, "out.mp4")); err != nil {
+					t.Errorf("%s made %s (whole %v): %v", size, ratio, whole, err)
+				}
 			}
 		}
 	}

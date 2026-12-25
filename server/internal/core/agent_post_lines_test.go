@@ -127,7 +127,8 @@ func TestTheVideoSentWithAMessageIsTheOneMeant(t *testing.T) {
 	if got := of(r); got != "a1" {
 		t.Error("tapped:", got)
 	}
-	// Named, it is that one whatever was sent.
+	// Named in the user's words, it is that one whatever was sent or tapped.
+	r.Said = "给第2段加字幕"
 	if _, in, _ := boundPost(t, r, `{"kind":"post","title":"加字幕","clips":[{"video":"成片3"}],"subtitles":{"auto":true}}`); len(in.Assets) != 1 || in.Assets[0] != "a2" {
 		t.Error("named:", in.Assets)
 	}

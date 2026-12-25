@@ -24,9 +24,11 @@ export function updateEstimate(page: Editor, force = false) {
   if (!page.visible || page.destroyed) return;
   const owner = sessionToken();
   const data = page.data;
-  if (data.manualEdit && !data.assets.some(a => a.isVideo)) {
+  const lacks = !data.manualEdit ? "" : !data.assets.some(a => a.isVideo) ? "请先添加原视频"
+    : data.recast && !data.assets.some(a => a.isImage) ? "请再添加一张参考图" : ""; // 复刻模式 needs both
+  if (lacks) {
     cancelEstimate(page, true);
-    page.setData({quoteText:"请先添加原视频",quoteMode:"",quoteRate:""});
+    page.setData({quoteText:lacks,quoteMode:"",quoteRate:""});
     return;
   }
   if (

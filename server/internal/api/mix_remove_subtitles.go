@@ -3,12 +3,14 @@ package api
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/provider"
 	"encoding/base64"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -98,7 +100,14 @@ func (a *Server) subtitleFrame(w http.ResponseWriter, r *http.Request) {
 		fail(w, 502, "原片读取失败，请稍后重试")
 		return
 	}
-	frame, err := a.MixTools.SubtitlePreview(ctx, path, filepath.Join(dir, "preview.jpg"), v.At, v.Box)
+	// Subtitles put on here: the preview is the video before them, as the job will show it (provider/mix_clean.go).
+	clean := ""
+	if was, _ := provider.Unsubtitled(ctx, a.Store, user, strings.TrimPrefix(v.AssetID, "asset:"), time.Time{}); was != "" && v.Box != nil {
+		if before, err := a.Media.MixAsset(ctx, user, was, "video"); err == nil {
+			clean, _, _ = a.Media.MixFetch(ctx, before, dir)
+		}
+	}
+	frame, err := a.MixTools.SubtitlePreview(ctx, path, clean, filepath.Join(dir, "preview.jpg"), v.At, v.Box)
 	if err != nil || len(frame.JPEG) == 0 || len(frame.JPEG) > 512<<10 {
 		fail(w, 422, "暂时无法读取这一帧，请换个时间点重试")
 		return

@@ -109,7 +109,8 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 		a.attachMade(r.Context(), user, &in)
 	}
 	if in.AgentTurn != nil && clientCapability(r, capabilityAgentEdit) { // 编辑模式 (agent_edit.go)
-		in.AgentTurn.Editors, in.AgentTurn.EditVideos = a.agentEditorsFor(r.Context(), user, in.SessionID)
+		in.AgentTurn.Editors, in.AgentTurn.EditVideos, in.AgentTurn.Recasts = a.agentEditorsFor(r.Context(), user, in.SessionID)
+		in.AgentTurn.RecastOwn = clientCapability(r, capabilityRecastMode)
 	}
 	j.Input = in
 	j, e = a.Store.CreateJob(r.Context(), j)

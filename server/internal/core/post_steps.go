@@ -20,6 +20,8 @@ type PostTools struct {
 	Dub       bool     `json:"dub,omitempty"`       // make effects, music and a 旁白
 	Translate bool     `json:"translate,omitempty"` // speak another language
 	Separate  bool     `json:"separate,omitempty"`  // keep the voices only, or all but them
+	Tight     bool     `json:"tight,omitempty"`     // cut the pauses out of what is said (post_moves.go)
+	Clean     bool     `json:"clean,omitempty"`     // take the hiss under a video's sound down
 	Voices    []string `json:"voices,omitempty"`    // of the 配音 model that reads a 旁白; none: a voice is described
 	ReadMost  int      `json:"readMost,omitempty"`  // characters that model reads at once; 0: no such model
 }
@@ -64,8 +66,10 @@ func (in JobInput) PostSteps() []string {
 		}
 	}
 	cut := slices.ContainsFunc(p.Clips, func(c PostClip) bool { return !c.Whole() })
+	shape, laid := p.moveSteps()
 	add(len(in.Assets) > 1, "拼接 "+strconv.Itoa(len(p.Clips))+" 段")
 	add(cut, "剪辑")
+	steps = append(steps, shape...)
 	add(p.Rate() != 1, "变速 "+strconv.FormatFloat(p.Rate(), 'g', 3, 64)+" 倍")
 	add(in.Ratio != "", "改成 "+in.Ratio)
 	add(p.Erase, "去字幕")
@@ -79,7 +83,7 @@ func (in JobInput) PostSteps() []string {
 	add(p.Subtitles != nil, "加字幕")
 	add(p.Title != "", "加片名")
 	sound, picture := p.layerSteps()
-	return append(append(steps, sound...), picture...)
+	return append(append(append(steps, sound...), picture...), laid...)
 }
 
 // SoundParts names the sounds an edit of so many videos has made for it: what
@@ -109,6 +113,9 @@ func (p PostEdit) SoundParts(videos int, music bool) (parts []string) {
 // 内容安全 reads.
 func (p *PostEdit) words() []string {
 	texts := []string{p.Effects, p.Narration, p.Title}
+	for _, t := range p.Texts {
+		texts = append(texts, t.Text)
+	}
 	if p.Logo != nil {
 		texts = append(texts, p.Logo.Text)
 	}
@@ -143,7 +150,7 @@ func (p *PostEdit) Clone() *PostEdit {
 		return nil
 	}
 	c := *p
-	c.Clips, c.Look, c.Made = slices.Clone(p.Clips), slices.Clone(p.Look), maps.Clone(p.Made)
+	c.Clips, c.Look, c.Made, c.Texts = slices.Clone(p.Clips), slices.Clone(p.Look), maps.Clone(p.Made), slices.Clone(p.Texts)
 	if p.Logo != nil {
 		logo := *p.Logo
 		c.Logo = &logo

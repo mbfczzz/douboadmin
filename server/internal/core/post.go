@@ -31,9 +31,16 @@ var PostRatios = []string{"9:16", "16:9", "1:1", "3:4", "4:3"}
 // PostEdit is what is done, in this order whatever order it was asked in.
 type PostEdit struct {
 	Clips     []PostClip     `json:"clips"`               // as they play
-	Joint     string         `json:"joint,omitempty"`     // PostFade; "": cut
+	Tight     bool           `json:"tight,omitempty"`     // the pauses in what is said cut out (post_moves.go, as the rest down to Clean)
+	Joint     string         `json:"joint,omitempty"`     // PostFade, PostDissolve, PostSlide, PostWipe; "": cut
 	Speed     float64        `json:"speed,omitempty"`     // 0.5–2; 0: as it is
-	Crop      bool           `json:"crop,omitempty"`      // a new ratio is cropped to, not filled with a blurred copy
+	Reverse   bool           `json:"reverse,omitempty"`   // played backwards, its sound too
+	Flip      bool           `json:"flip,omitempty"`      // mirrored, left to right
+	Turn      int            `json:"turn,omitempty"`      // turned clockwise by 90, 180 or 270 degrees
+	Fades     string         `json:"fades,omitempty"`     // in, out, both: from black as it begins, to black as it ends
+	Clean     bool           `json:"clean,omitempty"`     // the hiss under its own sound taken down
+	Texts     []PostText     `json:"texts,omitempty"`     // words shown on the picture for a while
+	Crop      bool           `json:"crop,omitempty"`      // a new ratio fills the frame, what is too much cropped away; else the whole picture is set over a blurred copy of itself
 	Erase     bool           `json:"erase,omitempty"`     // the subtitles burned into the picture
 	Voice     string         `json:"voice,omitempty"`     // kept of its own sound: vocal, backing, mute (none); "": all
 	Translate string         `json:"translate,omitempty"` // its speech in another language
@@ -104,7 +111,7 @@ func (p *PostEdit) Check(lengths []float64) (float64, error) {
 	if len(p.Clips) == 0 || len(p.Clips) > MaxPostClips {
 		return 0, fmt.Errorf("请选择 1 至 %d 段视频", MaxPostClips)
 	}
-	total, used := 0.0, make([]bool, len(lengths))
+	spans, used := make([]float64, len(p.Clips)), make([]bool, len(lengths))
 	for i := range p.Clips {
 		c := &p.Clips[i]
 		if c.Asset < 0 || c.Asset >= len(lengths) {
@@ -120,7 +127,7 @@ func (p *PostEdit) Check(lengths []float64) (float64, error) {
 		if c.To < 0 || c.end(seconds)-c.From < postClipMin {
 			return 0, fmt.Errorf("第 %d 段的起止时间不对，这条视频长 %s 秒", i+1, trimNumber(seconds))
 		}
-		total, used[c.Asset] = total+c.end(seconds)-c.From, true
+		spans[i], used[c.Asset] = c.end(seconds)-c.From, true
 	}
 	if slices.Contains(used, false) {
 		return 0, fmt.Errorf("有视频没有用到，请重新选择")
@@ -131,14 +138,17 @@ func (p *PostEdit) Check(lengths []float64) (float64, error) {
 	if p.Speed != 0 && (p.Speed < 0.5 || p.Speed > 2) {
 		return 0, fmt.Errorf("速度只能在 0.5 到 2 倍之间")
 	}
-	total /= p.Rate()
-	if total > MaxPostSeconds {
-		return 0, fmt.Errorf("成片最长 %d 分钟，请分成几条处理", MaxPostSeconds/60)
-	}
 	if len(p.Clips) == 1 {
 		p.Joint = ""
 	}
+	_, total := p.Laid(spans, nil)
+	if total > MaxPostSeconds {
+		return 0, fmt.Errorf("成片最长 %d 分钟，请分成几条处理", MaxPostSeconds/60)
+	}
 	if err := p.checkWords(total); err != nil {
+		return 0, err
+	}
+	if err := p.checkMoves(spans, total); err != nil {
 		return 0, err
 	}
 	return total, p.checkLayers()
@@ -151,7 +161,7 @@ func (p *PostEdit) checkWords(total float64) error {
 		}
 	}
 	switch {
-	case p.Joint != "" && p.Joint != PostFade:
+	case !slices.Contains([]string{"", PostFade, PostDissolve, PostSlide, PostWipe}, p.Joint):
 		return fmt.Errorf("不支持这种转场")
 	case !slices.Contains([]string{"", "vocal", "backing", "mute"}, p.Voice):
 		return fmt.Errorf("请选择保留人声、去掉人声或去掉原声")

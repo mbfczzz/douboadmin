@@ -13,19 +13,61 @@ import (
 // rest, and the sounds made for it, come from that job. So nothing is laid
 // over twice, made anew or paid for again.
 
-// Revised is the finished 后期 a reply's plan changes, nil for none.
-func (r *Reel) Revised(reply string) *ReelVideo {
-	if _, fields := lastPostPlan(reply); r != nil && fields != nil {
-		return r.revised(fields)
+// Reworked are the finished 后期 a reply's plan may be done over, or under
+// the words of: the ones whose sounds are to be known before it is bound.
+func (r *Reel) Reworked(reply string) (videos []*ReelVideo) {
+	_, fields := lastPostPlan(reply)
+	if r == nil || fields == nil {
+		return nil
 	}
-	return nil
+	names := []string{readText(fields["base"], 40), r.About}
+	for _, c := range readPost(fields).clips {
+		names = append(names, c.video)
+	}
+	for _, v := range append([]*ReelVideo{r.revised(fields), r.meant()}, func() (named []*ReelVideo) {
+		for _, name := range names {
+			named = append(named, r.find(name))
+		}
+		return named
+	}()...) {
+		if v != nil && v.Edit != nil && v.Asset != "" && !slices.Contains(videos, v) {
+			videos = append(videos, v)
+		}
+	}
+	return videos
+}
+
+// under is a plan's job as it will be taken when its one video has words
+// laid on it here: done under them (post_under.go), from the videos that one
+// was made of.
+func (r *Reel) under(in JobInput, total float64) (JobInput, float64) {
+	if len(in.Assets) != 1 {
+		return in, total
+	}
+	v := r.of(in.Assets[0])
+	if v == nil || v.Edit == nil {
+		return in, total
+	}
+	out, ok := in.Under(v.Edit.Input, v.Sounds)
+	if !ok || slices.ContainsFunc(out.Assets, func(id string) bool { return r.of(id) == nil }) {
+		return in, total
+	}
+	seconds, err := out.Mix.Post.Check(r.lengths(out.Assets))
+	if err != nil {
+		return in, total
+	}
+	return out, seconds
 }
 
 // revised is the one a plan names, else the one whose sounds, words or logo
-// it would lay a second time.
+// it would lay a second time, cut off with a new frame, or have to repair
+// away.
 func (r *Reel) revised(fields map[string]any) *ReelVideo {
 	done := func(v *ReelVideo) bool { return v != nil && v.Edit != nil && v.Asset != "" }
 	if v := r.find(readText(fields["base"], 40)); done(v) {
+		if r.overDone(v, fields) {
+			return nil
+		}
 		return v
 	}
 	asked := readPost(fields)
@@ -40,11 +82,18 @@ func (r *Reel) revised(fields map[string]any) *ReelVideo {
 		}
 		one = v
 	}
-	if !done(one) {
+	if !done(one) || r.overDone(one, fields) {
 		return nil
 	}
 	in, p := one.Edit.Input, one.Edit.Input.Post()
 	scored := in.scored()
+	// Words laid on its picture then would be cut off by another frame, or burned in under what takes them off:
+	// done again from the video before them, they are set in the new frame, or left out.
+	worded := p.Subtitles != nil || p.Title != "" || p.Logo != nil || len(p.Texts) > 0
+	if asked.ratio != "" && asked.ratio != in.Ratio && worded || asked.erase && p.Subtitles != nil && len(in.PostSteps()) > 1 ||
+		(asked.flip || asked.turn != 0) && worded && in.turnsUnder(asked.flip, asked.turn) {
+		return one
+	}
 	if asked.wantsMusic && scored || asked.narration != "" && p.Narration != "" || asked.subtitles != nil && p.Subtitles != nil || asked.title != "" && p.Title != "" ||
 		asked.logo != nil && p.Logo != nil || asked.levels.Own > 0 && (scored || p.Effects != "" || p.Narration != "") ||
 		asked.levels.Effects > 0 && asked.effects == "" || asked.levels.Narration > 0 && asked.narration == "" {

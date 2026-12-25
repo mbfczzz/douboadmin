@@ -28,7 +28,7 @@ const (
 // sees: the chat model is shown pictures.
 func projectTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core.Job {
 	j = coverAgain(ctx, s, j)
-	return coverTurn(ctx, s, reelTurn(ctx, s, filmTurn(ctx, s, j, sees)), sees)
+	return coverTurn(ctx, s, stillTurn(ctx, s, reelTurn(ctx, s, filmTurn(ctx, s, j, sees))), sees)
 }
 
 // reelTurn adds the project's videos to a turn of a client that takes 后期.
@@ -49,8 +49,9 @@ func reelTurn(ctx context.Context, s store.Store, j core.Job) core.Job {
 	paint := core.AsksPaint(q, true)
 	asked := core.AsksPost(q) && (core.PostOnly(q) || !core.AgentTextOnly(q)) || paint && r.Paints(j.Input, r.VideoLast(latest)) || r.Answers(j.Input, latest)
 	of := r.About != "" || core.AsksOfVideo(q) || made && core.AsksToJudge(q) && afterVideo(ctx, s, j)
-	r.Told = !cover && (asked || made && !paint && t.Step == nil && !core.AgentTextOnly(q) && !core.AgentRemakeEdit(q, true) && (of || core.AsksFilm(q)))
-	if !r.Told && !of && !cover {
+	still := core.AsksStill(q) // cut here and now (chat_still.go): nothing is planned for it
+	r.Told = !cover && (asked || !still && made && !paint && t.Step == nil && !core.AgentTextOnly(q) && !core.AgentRemakeEdit(q, true) && (of || core.AsksFilm(q)))
+	if !r.Told && !of && !cover && !still {
 		return j
 	}
 	// Watched whole for work on it, or a question about what it shows; not for one about the app (视频如何下载).
@@ -142,6 +143,7 @@ func openReel(ctx context.Context, s store.Store, j core.Job) *core.Reel {
 	if sent := core.TurnFiles(j.Input, told, ""); len(sent) == 1 {
 		r.Sent = sent[0] // a request that names no video is about the one sent with it
 	}
+	r.Said = j.Input.Prompt
 	if r.About = told[j.Input.About]; r.About == "" && j.Input.About != "" {
 		if seconds := videoSeconds(ctx, s, j.Input.About); seconds > 0 { // made longer ago than is listed
 			r.About = core.ReelTapped
