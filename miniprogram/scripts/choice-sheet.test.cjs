@@ -125,3 +125,14 @@ test("a row shows its points, else that it leads on; one that cannot be done is 
   ]);
   assert.ok(all.some((n) => n.attr.ariaLabel === "关闭" && n.attr.bindtap === "close"));
 });
+
+// t-popup holds back every touchmove on its content: a view with overflow does
+// not move under a finger there, a scroll-view does.
+test("a long list in the choice sheet is moved by a scroll-view, its last row clear of the bottom", () => {
+  const fs = require("node:fs");
+  const wxml = fs.readFileSync("components/choice-sheet/index.wxml", "utf8"), wxss = fs.readFileSync("components/choice-sheet/index.wxss", "utf8");
+  assert.match(wxml, /<scroll-view scroll-y class="choice-rows"[^>]*>[\s\S]*wx:for="\{\{items\}\}"[\s\S]*<\/scroll-view>/);
+  assert.match(wxss, /\.choice-rows \{\s*max-height:/);
+  assert.match(wxss, /\.choice-list \{\s*padding-bottom:[^}]*safe-area-inset-bottom/);
+  assert.doesNotMatch(wxss, /overflow-y/);
+});
