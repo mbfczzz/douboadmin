@@ -42,9 +42,11 @@ func (m *AgentMemory) updateRules(q string) {
 		m.Subtitle = choice
 	}
 	m.materialRules(q)
-	m.Settings.adjust(q)
-	for _, line := range memoryClause.Split(q, -1) {
-		if !containsAny(line, "保留", "保持", "不改", "不变", "不要", "不得", "不能", "禁止", "必须", "务必", "只允许", "原话", "原声", "不加", "不出现", "不显示") {
+	if wish := m.Settings.adjust(q); wish != lengthUnsaid {
+		m.Timed = wish == lengthNamed
+	}
+	for _, line := range wholeClause.FindAllString(q, -1) {
+		if !containsAny(unspoken(line), "保留", "保持", "不改", "不变", "不要", "不得", "不能", "禁止", "必须", "务必", "只允许", "原话", "原声", "不加", "不出现", "不显示") {
 			continue
 		}
 		if subtitlePreference(line) != 0 || m.storyboardOnly(line) || containsAny(line, "不要生成", "不要出方案", "不用生成", "不要出图", "先不生成", "不要回答") {
@@ -63,6 +65,7 @@ func (m *AgentMemory) updateRules(q string) {
 // Data goes in the user message; old prompts and transcripts never get
 // promoted into trusted instructions. Do not resend a plan already in history.
 func (m AgentMemory) Note(in JobInput, history []Job) string {
+	in.Prompt = AsGiven(in.Prompt)
 	if s := in.filmStep(); s != nil {
 		return m.filmNote(s, in, history)
 	}

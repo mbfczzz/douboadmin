@@ -2,7 +2,6 @@ package core
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -24,40 +23,33 @@ func instructions(q string) string { return spokenCopy.ReplaceAllString(q, "${1}
 
 func digitAt(s string, i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' && s[i] <= '9' }
 
-func (s *MemorySpec) adjust(q string) {
-	lead := strings.ToLower(strings.SplitN(instructions(q), "\n", 2)[0])
-	lead = strings.NewReplacer("：", ":", " ", "").Replace(lead)
-	for _, part := range memoryClause.Split(lead, -1) {
-		if part == "" || sceneTiming.MatchString(part) {
-			continue
+// adjust also tells what it found of the length.
+func (s *MemorySpec) adjust(q string) (wish lengthWish) {
+	lead, more, _ := strings.Cut(instructions(q), "\n")
+	for _, part := range memoryClause.Split(unspoken(more), -1) {
+		if n := int(countIn(named(wholeLength, part)["n"])); cutsPart(part) {
+			s.Duration, wish = 0, lengthOpen
+		} else if n > 0 && n <= MaxVideoSeconds && !sceneTiming.MatchString(part) && !memoryPart.MatchString(part) {
+			s.Duration, wish = n, lengthNamed
 		}
-		if !containsAny(part, "开头", "结尾", "镜头", "分镜", "台词", "转场", "片头", "片尾", "旁白", "文案", "口播") && flexibleLength.MatchString(part) &&
-			!containsAny(part, "不要缩短", "不要加长", "不缩短", "不延长", "别缩短", "别加长") {
-			s.Duration = 0
+	}
+	lead = strings.NewReplacer("：", ":", " ", "").Replace(strings.ToLower(lead))
+	for _, part := range memoryClause.Split(lead, -1) {
+		timed := sceneTiming.MatchString(part)
+		if !timed || cutsPart(part) {
+			wish = s.length(part, wish)
+		}
+		if timed && containsAny(part, "之间", "都可以", "都行") { // 15到20秒之间的都可以
+			s.Duration, wish = 0, lengthOpen
+		}
+		if part == "" || timed {
+			continue
 		}
 		if containsAny(part, "比例你定", "比例随意", "画幅你定", "比例自动", "画幅不限") {
 			s.Ratio = ""
 		}
 		if containsAny(part, "清晰度你定", "分辨率你定", "分辨率不限", "清晰度自动", "调高清晰度", "调低清晰度") {
 			s.Resolution = ""
-		}
-		for _, ix := range adDuration.FindAllStringSubmatchIndex(part, -1) {
-			prefix, tail := part[:ix[0]], part[ix[1]:]
-			if digitAt(part, ix[0]-1) || endsWithAny(prefix, ".", "．", "第", "前", "后", "减少", "增加", "缩短", "延长", "加长") ||
-				startsWithAny(tail, "内", "开", "充", "后", "前", "钟后") || memoryPart.MatchString(part[:ix[1]]) {
-				continue
-			}
-			n, _ := strconv.Atoi(part[ix[2]:ix[3]])
-			if n < 1 || n > MaxVideoSeconds {
-				continue
-			}
-			if rejectSetting.MatchString(prefix) {
-				if s.Duration == n {
-					s.Duration = 0
-				}
-			} else {
-				s.Duration = n
-			}
 		}
 		part = exactCopy.ReplaceAllString(part, "")
 		for _, ix := range aspectChoice.FindAllStringIndex(part, -1) {
@@ -93,6 +85,7 @@ func (s *MemorySpec) adjust(q string) {
 			}
 		}
 	}
+	return wish
 }
 
 var (

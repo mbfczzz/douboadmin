@@ -72,6 +72,9 @@ func videoPrompt(prompt, request string) string {
 	if !already && (choice > 0 || choice == 0 && subtitlePreference(body) >= 0) {
 		return prompt
 	}
+	if choice <= 0 {
+		body = captionOnce(body)
+	}
 	body = strings.TrimLeftFunc(body, unicode.IsSpace)
 	if choice > 0 || body == "" {
 		return body
@@ -103,8 +106,11 @@ func PrepareVideoPrompt(in *JobInput) {
 // Keep spoken lines intact and remove only standalone subtitle instructions.
 var (
 	quotedOrClause  = regexp.MustCompile(`“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"|[^“「『"，。；\n]+[。；，]?`)
-	removalSentence = regexp.MustCompile(`^(?:画面中)?(?:不出现字幕|不要字幕|无字幕|(?:去掉|移除|删除|去除)(?:原片|原视频)?(?:叠加|已有)?的?字幕|不显示字幕|不要出现字幕、水印和平台标识)[。；，]?$`)
+	removalSentence = regexp.MustCompile(`^` + captionRemoval + `$`)
+	removalLast     = regexp.MustCompile(`[，、；]` + captionRemoval + `(\n|$)`)
 )
+
+const captionRemoval = `(?:画面中)?(?:不出现字幕|不要字幕|无字幕|(?:去掉|移除|删除|去除)(?:原片|原视频)?(?:叠加|已有)?的?字幕|不显示字幕|不要出现字幕、水印和平台标识)[。；，]?`
 
 func agentSubtitleText(visual, request string) string {
 	choice := subtitlePreference(request)
@@ -114,7 +120,7 @@ func agentSubtitleText(visual, request string) string {
 	if choice > 0 {
 		visual = strings.ReplaceAll(visual, noSubtitlePrefix+"\n", "")
 	}
-	visual = quotedOrClause.ReplaceAllStringFunc(visual, func(part string) string {
+	visual = quotedOrClause.ReplaceAllStringFunc(removalLast.ReplaceAllString(visual, "。$1"), func(part string) string {
 		if removalSentence.MatchString(strings.TrimSpace(part)) {
 			return ""
 		}

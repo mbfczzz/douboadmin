@@ -7,6 +7,7 @@ import (
 	"doubo/server/internal/store"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"time"
 )
 
@@ -51,7 +52,7 @@ func run(ctx context.Context, s store.Store, p provider.Provider, claim func(con
 			limit := roundLimit(j, time.Now())
 			taskCtx, cancel := context.WithTimeout(ctx, limit)
 			stopLease := keepLease(taskCtx, s, j, cancel)
-			result, err := p.Generate(taskCtx, j)
+			result, err := generate(taskCtx, p, j)
 			stopLease()
 			cancel()
 			if ctx.Err() != nil {
@@ -80,4 +81,20 @@ func run(ctx context.Context, s store.Store, p provider.Provider, claim func(con
 			}
 		}
 	}
+}
+
+// generate runs a task so that a fault in it ends that one, not the server with
+// all the others, and again after each restart. One that a time limit ends may
+// be paid for already: it is taken up again later.
+func generate(ctx context.Context, p provider.Provider, j core.Job) (result string, err error) {
+	defer func() {
+		if e := recover(); e != nil {
+			slog.Error("task panic", "task", j.ID, "kind", j.Input.Kind, "error", e, "stack", string(debug.Stack()))
+			result, err = "", provider.ErrRetryLater
+			if core.JobDeadline(j).IsZero() {
+				err = errors.New("处理中断，请重新发送")
+			}
+		}
+	}()
+	return p.Generate(ctx, j)
 }

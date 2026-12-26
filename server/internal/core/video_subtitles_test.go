@@ -144,3 +144,11 @@ func TestShortRemovalDoesNotImplySubtitles(t *testing.T) {
 		t.Fatal("explicit correction ignored")
 	}
 }
+
+// A caption clause at the end of a row takes the comma before it along.
+func TestARowEndsWellWithoutItsCaptionClause(t *testing.T) {
+	const visual = "编辑视频1。\n【约束】画面稳定，人物自然，不出现字幕。\n【声音】保留原声、去掉原片字幕"
+	if got := agentSubtitleText(visual, "编辑视频1"); got != "编辑视频1。\n【约束】画面稳定，人物自然。\n【声音】保留原声。" {
+		t.Error(got)
+	}
+}

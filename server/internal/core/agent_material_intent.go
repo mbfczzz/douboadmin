@@ -72,11 +72,15 @@ func MaterialDirections(text string) string {
 }
 
 const roleName = `(女主角|男主角|男主|女主|主角|主体|背景音乐|背景|人物|模特|商品|产品|服装|配乐|音色|动作|运镜|首帧|尾帧|起始帧|结束帧)`
+const roleTakes = roleName + `(?:主体)?(?:的?(?:外观|形象|长相|造型))?(?:只|仅)?(?:用|使用|选用|来自|参考|采用|换成|改为|改用|替换为|替换成|是|以|[:：])`
 const sourceName = `@((?:图片|视频|音频)[0-9]+)`
 
 var (
-	roleFirst    = regexp.MustCompile(roleName + `(?:主体)?(?:的?(?:外观|形象|长相|造型))?(?:只|仅)?(?:用|使用|选用|来自|参考|采用|换成|改为|改用|替换为|替换成|是|以|[:：])` + sourceName)
+	roleFirst    = regexp.MustCompile(roleTakes + sourceName)
+	roleBefore   = regexp.MustCompile(roleTakes + `$`)
 	fileFirst    = regexp.MustCompile(sourceName + `(?:用作|用于|作为|作|当作|做|是|就是|对应|为|[:：])` + roleName)
+	alsoFile     = regexp.MustCompile(`^(?:[、和与跟及]|以及)?` + sourceName)
+	fileToo      = regexp.MustCompile(sourceName + `(?:[、和与跟及]|以及)?$`)
 	borrowObject = regexp.MustCompile(`^(?:中|里)?的(服装|外套|衣服|裙子|穿搭|风衣|大衣|衬衫|上衣|裤子|鞋子|配饰|商品|产品|背景|动作|运镜|音色)`)
 )
 
@@ -92,10 +96,23 @@ func MaterialRoles(text string) map[string][]string {
 		}
 	}
 	for _, ix := range roleFirst.FindAllStringSubmatchIndex(text, -1) {
-		add(borrowedRole(text[ix[2]:ix[3]], text[ix[1]:]), text[ix[4]:ix[5]])
+		role, rest := text[ix[2]:ix[3]], text[ix[1]:]
+		add(borrowedRole(role, rest), text[ix[4]:ix[5]])
+		for m := alsoFile.FindStringSubmatch(rest); m != nil; m = alsoFile.FindStringSubmatch(rest) { // "女主用@图片1和@图片2"
+			if rest = rest[len(m[0]):]; !fileFirst.MatchString("@" + m[1] + rest[:min(len(rest), 30)]) {
+				add(borrowedRole(role, rest), m[1])
+			}
+		}
 	}
 	for _, ix := range fileFirst.FindAllStringSubmatchIndex(text, -1) {
-		add(borrowedRole(text[ix[4]:ix[5]], text[ix[1]:]), text[ix[2]:ix[3]])
+		role := borrowedRole(text[ix[4]:ix[5]], text[ix[1]:])
+		var files []string // "@图片1和@图片2作为男主"
+		for m := fileToo.FindStringSubmatchIndex(text[:ix[0]]); m != nil && !roleBefore.MatchString(text[:m[0]]); m = fileToo.FindStringSubmatchIndex(text[:m[0]]) {
+			files = append(files, text[m[2]:m[3]])
+		}
+		for _, file := range slices.Backward(append([]string{text[ix[2]:ix[3]]}, files...)) {
+			add(role, file)
+		}
 	}
 	return roles
 }

@@ -90,13 +90,23 @@ func pairQuotes(line string) string {
 
 func unquoted(line string) string { return dialogueQuote.ReplaceAllString(line, "…") }
 
-// openWords is where the words of a line without quotes start, -1 for none.
+// openWords is where the words of a line without quotes start, -1 for none. A
+// quote may itself tell what somebody says ("她说：“我妈常说：吃亏是福”").
 func openWords(line string) int {
-	if m := openLine.FindStringSubmatchIndex(line); m != nil {
-		return m[2*openLine.SubexpIndex("words")]
+	if !openLine.MatchString(line) {
+		return -1
 	}
-	return -1
+	at := openLine.FindStringSubmatchIndex(line)[2*openLine.SubexpIndex("words")]
+	for _, quote := range dialogueQuote.FindAllStringIndex(line, -1) {
+		if quote[1] > at {
+			return -1
+		}
+	}
+	return at
 }
+
+// opensLine: a line without quotes, which the next clause may be part of.
+func opensLine(line string) bool { return openWords(line) >= 0 }
 
 // wordsAt is where a clause has its words to be said, or any in quotes.
 func wordsAt(part string) [][]int {
@@ -153,7 +163,7 @@ func eachClause(text string, rewrite func(part, next string) string) string {
 			next = text[spans[i+1][0]:spans[i+1][1]]
 		}
 		if open = open && strings.Trim(gap, "，,") == "" && !directs(strings.TrimSpace(part)); !open {
-			open = openLine.MatchString(part)
+			open = opensLine(part)
 			part = rewrite(part, next)
 		}
 		out.WriteString(gap + part)

@@ -88,9 +88,11 @@ func TestAgentLeavesNarrationAndAmbiguousAudioAlone(t *testing.T) {
 			t.Errorf("%s: %s", tc.q, got)
 		}
 	}
+	// A voice-over is told as one in its shot: the app would add it as a 台词.
 	raw := dialogueCard("镜头1：她说：“出发。”镜头2：山间空镜。", map[string]any{"line": "出发。"}, map[string]any{"line": "山顶在云端。", "scene": "旁白响起"})
-	if got := PrepareAgentVideoPlan(raw, "台词都由女主说出", nil); got != raw {
-		t.Fatal(got)
+	p := dialoguePlan(t, PrepareAgentVideoPlan(raw, "台词都由女主说出", nil))
+	if p.Prompt != "镜头1：她说：“出发。”镜头2：山间空镜。旁白：“山顶在云端。”" {
+		t.Fatal(p.Prompt)
 	}
 }
 
@@ -113,13 +115,22 @@ func TestAgentKeepsLocalSpeakerLocal(t *testing.T) {
 		"第一句台词由男主说，第二句台词由女主说。",
 		"不要只有男主说话，两个角色轮流讲。",
 		"做一段两人谈话的视频。",
-		"女主说：“台词全部由男主说出。”",
 	} {
 		raw := dialogueCard("镜头1：只有男主说话。镜头2：女主回应。",
 			map[string]any{"line": "你在吗？"}, map[string]any{"line": "我在。"})
-		if got := PrepareAgentVideoPlan(raw, question, nil); got != raw {
-			t.Fatal(question, got)
+		p := dialoguePlan(t, PrepareAgentVideoPlan(raw, question, nil))
+		if one, two, _ := strings.Cut(p.Prompt, "镜头2："); strings.Contains(one, "女主") || strings.Contains(two, "男主") ||
+			!strings.Contains(one, "男主开口说：“你在吗？”") || !strings.Contains(two, "女主开口说：“我在。”") {
+			t.Fatal(question, p.Prompt)
 		}
+	}
+	// What is said in quotes is a line of hers, no wish that he says them all.
+	raw := dialogueCard("镜头1：只有男主说话。镜头2：女主回应。",
+		map[string]any{"line": "你在吗？"}, map[string]any{"line": "我在。"})
+	p := dialoguePlan(t, PrepareAgentVideoPlan(raw, "女主说：“台词全部由男主说出。”", nil))
+	if one, two, _ := strings.Cut(p.Prompt, "镜头2："); strings.Count(p.Prompt, "男主开口说") != 1 || !strings.Contains(one, "男主开口说：“你在吗？”") ||
+		!strings.Contains(two, "女主开口说：“我在。”") || !strings.Contains(two, "女主按这个顺序逐句说，一字不改，不加别的话：“台词全部由男主说出。”") {
+		t.Fatal(p.Prompt)
 	}
 }
 

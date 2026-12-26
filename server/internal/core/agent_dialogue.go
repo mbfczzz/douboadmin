@@ -33,10 +33,10 @@ func withoutLineAppendix(text string, plan facePlan) string {
 // unlabelled 台词 list. Preserve the entire audio arrangement of mixed plans.
 func bindSceneDialogue(plan facePlan, visual, request string) (string, string, map[int]string) {
 	n := len(plan.Shots)
-	if n == 0 || n > 12 || visual == "" || sceneTiming.MatchString(visual) || len(videoMentions(visual)) > 0 {
+	if n == 0 || n > maxRows || visual == "" || sceneTiming.MatchString(visual) || len(videoMentions(visual)) > 0 {
 		return visual, "", nil
 	}
-	script := strings.ReplaceAll(visual, noSubtitlePrefix, "")
+	script := strings.ReplaceAll(captionOnce(visual), noSubtitlePrefix, "")
 	if hasOtherAudio(plan, request, script) {
 		return visual, "", nil
 	}

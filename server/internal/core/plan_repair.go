@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"strings"
@@ -13,10 +14,11 @@ var trailingComma = regexp.MustCompile(`,\s*([}\]])`)
 // RepairPlan makes a reply's plan block valid JSON when the model broke it
 // in the usual ways: straight double quotes inside a value (「说"欢迎光临"」),
 // raw line breaks in a value, trailing commas. Every client then shows the
-// plan card instead of 「方案没有完整输出」. Inner quotes become “ ”; a block
-// that still does not parse, or has no prompt (后期 needs none), is left as it was.
+// plan card instead of 「方案没有完整输出」. Inner quotes become “ ”; brackets
+// are put right by plan_mend.go. A block that still does not parse, or has no
+// prompt (后期 needs none), is left as it was.
 func RepairPlan(reply string) string {
-	return planFence.ReplaceAllStringFunc(reply, func(block string) string {
+	return closedPlan(planFence.ReplaceAllStringFunc(reply, func(block string) string {
 		m := planFence.FindStringSubmatch(block)
 		body := strings.TrimSpace(m[2])
 		if m[1] != "plan" && !strings.Contains(body, `"prompt"`) || json.Valid([]byte(body)) {
@@ -24,11 +26,14 @@ func RepairPlan(reply string) string {
 		}
 		fixed := trailingComma.ReplaceAllString(repairStrings(body), "$1")
 		var plan struct{ Prompt, Kind string }
-		if json.Unmarshal([]byte(fixed), &plan) != nil || strings.TrimSpace(plan.Prompt) == "" && !PostPlan(plan.Kind) {
+		if json.Unmarshal([]byte(fixed), &plan) != nil {
+			return cmp.Or(mendedBlock(fixed, true), block)
+		}
+		if strings.TrimSpace(plan.Prompt) == "" && !PostPlan(plan.Kind) {
 			return block
 		}
 		return "```" + m[1] + "\n" + fixed + "\n```"
-	})
+	}))
 }
 
 // repairStrings escapes what may not appear raw in a JSON string. A straight
@@ -61,6 +66,11 @@ func repairStrings(s string) string {
 			if closes(rs, i+1) {
 				in = false
 				b.WriteRune(r)
+			} else if looseKey.MatchString(string(rs[i+1 : min(i+40, len(rs))])) { // the next key lost its comma and quote
+				b.WriteString(`","`)
+				for unicode.IsSpace(rs[i+1]) {
+					i++
+				}
 			} else {
 				b.WriteString(map[bool]string{true: "“", false: "”"}[opening])
 				opening = !opening

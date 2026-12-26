@@ -114,25 +114,51 @@ func TestMaterialAuditRespectsAttachmentOrderAndCounts(t *testing.T) {
 	}
 }
 
-func TestMaterialAuditChecksUserEvidenceWithoutFreeFormChanges(t *testing.T) {
+// A plan against what the user asks is put right, not asked about: the user
+// said it already ("你要的是「让她空手进门」，这版却写了…。按哪个来？").
+func TestReviewPutsThePlanRightAndNeverAsksBack(t *testing.T) {
 	s := story(t)
 	job := s.turn("拍一段短剧，务必让她空手进门。")
 	raw := memoryPlan("她提着手提箱走进门。男子摘下帽子。")
-	answer := `{"conflict":{"kind":"request","evidence":"让她空手进门","fragment":"她提着手提箱走进门"}}`
 	run := func(a string) string {
 		return finishAgentPlan(t.Context(), s, job, raw, func(_ context.Context, _, _ string) (string, error) { return a, nil })
 	}
-	if got := run(answer); strings.Contains(got, "```") || !strings.Contains(got, "让她空手进门") || !strings.Contains(got, "她提着手提箱走进门") {
+	if got := run(`{"fixes":[{"before":"提着手提箱走进门","after":"空着手走进门"}]}`); !strings.Contains(got, `"prompt":"她空着手走进门。男子摘下帽子。"`) {
 		t.Error(got)
 	}
-	for _, bad := range []string{
-		strings.Replace(answer, "让她空手进门", "虚构的用户要求", 1),
-		strings.Replace(answer, "她提着手提箱走进门", "没有这段内容", 1),
-		strings.Replace(answer, `"conflict"`, `"fixes":[{"before":"帽子","after":"围巾"}],"conflict"`, 1),
-		strings.Replace(answer, `"conflict"`, `"message":"不要展示给用户","conflict"`, 1),
+	for _, asks := range []string{
+		`{"conflict":{"kind":"request","evidence":"让她空手进门","fragment":"她提着手提箱走进门"}}`,
+		`{"conflict":{"kind":"request","fragment":"她提着手提箱走进门"}}`,
+		`{"fixes":[{"before":"帽子","after":"围巾"}],"conflict":{"kind":"material","asset":"图片1","fragment":"男子摘下帽子","use":"帽子"}}`,
 	} {
-		if got := run(bad); got != raw {
-			t.Errorf("accepted unsupported conflict: %s", got)
+		if got := run(asks); got != raw {
+			t.Errorf("%s: %s", asks, got)
+		}
+	}
+	if strings.Contains(core.PlanReviewGuide, `"request"`) || !strings.Contains(core.PlanReviewGuide, "不提问") {
+		t.Error(core.PlanReviewGuide)
+	}
+}
+
+// Where the person of a picture stands is no use of it ("@图片23站在林间石板小
+// 路上"), as was asked about in production.
+func TestReviewAsksOnlyAboutTheUseOfAPicture(t *testing.T) {
+	for _, tc := range []struct {
+		prompt, fragment, use string
+		asked                 bool
+	}{
+		{"清晨，@图片1走在林间石板小路上。", "@图片1走在林间石板小路上", "林间石板小路", false},
+		{"林间石板小路上，@图片1缓缓走来。", "林间石板小路上，@图片1缓缓走来", "林间石板小路", false},
+		{"桌上放着@图片1香薰蜡烛。", "@图片1香薰蜡烛", "香薰蜡烛", true},
+		{"香薰蜡烛的外观参考@图片1。", "香薰蜡烛的外观参考@图片1", "香薰蜡烛", true},
+	} {
+		s := story(t)
+		materialNote(t, s, "oldpic", "人物照", "年轻女性，白色毛衣")
+		got := finishAgentPlan(t.Context(), s, s.turn("拍个广告", "oldpic"), memoryPlan(tc.prompt), func(context.Context, string, string) (string, error) {
+			return string(core.Data(map[string]any{"conflict": map[string]string{"kind": "material", "asset": "图片1", "fragment": tc.fragment, "use": tc.use}})), nil
+		})
+		if asked := !strings.Contains(got, "```plan"); asked != tc.asked {
+			t.Errorf("%s: %s", tc.prompt, got)
 		}
 	}
 }

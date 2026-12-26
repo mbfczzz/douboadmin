@@ -23,6 +23,8 @@ type planCheck struct {
 
 func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
 	j = filmAnswer(ctx, s, j, reply)
+	message := j.Input.Prompt
+	j.Input.Prompt = core.AsGiven(message) // the lines of a script are no wishes
 	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
 	planned := planBlock.MatchString(reply)
 	session, err := loadSession(ctx, s, j)
@@ -41,9 +43,15 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		c.have[name] = true
 	}
 	c.attached = core.TurnFiles(j.Input, names, materialWords["video"])
-	if editors, _ := turnEdit(j); len(editors) > 0 || strings.Contains(reply, "```") {
-		c.memory = projectMemory(ctx, s, j, names).Planned(reply, j.Input)
+	if editors, _ := turnEdit(j); len(editors) > 0 || strings.Contains(reply, "```") || strings.Contains(reply, "图片") {
+		c.memory = projectMemory(ctx, s, j, names)
+		if filmStep(j) == nil { // whose cast has pictures of its own
+			reply = c.memory.InPlace(reply, j.Input.Prompt, names)
+		}
+		j.Input = c.memory.Asked(j.Input, names)
+		c.j, c.memory = j, c.memory.Planned(reply, j.Input)
 	}
+	c.memory = c.memory.Hearing(message)
 	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
 	c.question, _ = turnQuestion(j, c.memory, pinned, videosIn(c.have), c.attached...)
 	if strings.Contains(reply, "```") {
@@ -51,21 +59,22 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		c.memory.Looks, c.memory.Pictures, c.memory.Videos = personLooks(c.seen), core.TurnFiles(j.Input, names, materialWords["image"]), c.attached
 		c.memory.Sounds = core.TurnFiles(j.Input, names, materialWords["audio"])
 	}
+	calls := c.memory.Sent.Calls(names) // as the user does
 	checked, drafted := c.run(ctx, reply, ask)
 	if planned && !planBlock.MatchString(checked) && !core.AgentTextOnly(c.question) {
-		return c.wayOn(ctx, reply, checked)
+		return core.CallPictures(c.wayOn(ctx, reply, checked), calls)
 	}
 	if filmStep(c.j) == nil { // whose pictures are kept for its cast
 		checked = c.memory.SayUnused(checked, c.question)
 	}
-	return c.advise(ctx, checked, drafted)
+	return core.CallPictures(c.advise(ctx, checked, drafted), calls)
 }
 
 // run is the reply with its plan bound to the materials it is about, or in its
 // place what keeps it from being a card. drafted: there was a plan to check.
 func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (checked string, drafted bool) {
 	memory, in := c.memory, c.j.Input
-	reply = core.MarkMaterials(reply, c.have)
+	reply = core.WithoutSounds(core.MarkMaterials(reply, c.have), in.Prompt, c.have)
 	in.Prompt = core.MaterialQuestion(in, c.files.names)
 	current := memory.TurnPicture(c.j.Input, c.files.names)
 	if current != "" && !core.AgentTextOnly(c.question) {
@@ -85,6 +94,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	if filmStep(c.j) != nil {
 		draft = memory.BindFilm(reply, c.j.Input, c.have)
 	} else {
+		reply = memory.CutShots(reply, c.j.Input.Prompt)
 		draft = memory.RestorePlan(memory.TakePhoto(reply, c.j.Input.Prompt), c.j.Input, c.question)
 	}
 	bound := func(question string) string {
@@ -94,6 +104,9 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	if reply = bound(c.question); !planBlock.MatchString(reply) {
 		return reply, true
 	}
+	reply = c.picturesRight(reply, said, func(fixed string) bool {
+		return memory.CheckPlanSources(fixed, in, c.have, current, c.files.pictureKeys...) == fixed
+	})
 	if issue := pictureMisuse(reply, said, c.seen); issue != "" {
 		return issue, true
 	}

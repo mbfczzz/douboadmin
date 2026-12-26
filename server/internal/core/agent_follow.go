@@ -26,7 +26,19 @@ func (m AgentMemory) follows(q string) bool {
 
 // ForTurn is the memory as a message finds it.
 func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
-	return m.turned(in, names).forTurn(in, names)
+	in.Prompt = AsGiven(in.Prompt)
+	sent := m.Sent.After(in, names)
+	in.Prompt = sent.Named(in.Prompt, names)
+	m = m.turned(in, names).forTurn(in, names)
+	m.Sent = sent
+	return m
+}
+
+// FirstMemory is that of a project with no message before this one. It may have
+// pictures all the same, so that the first one sent is not 图片1.
+func FirstMemory(in JobInput, names map[string]string) AgentMemory {
+	in.Prompt = AsGiven(in.Prompt)
+	return AgentMemory{Sent: SentPictures{}.After(in, names)}
 }
 
 func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {

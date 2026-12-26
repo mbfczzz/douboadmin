@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"doubo/server/internal/core"
+	"strings"
 )
 
 // AgentNote, set by the API at start, is what an Agent turn is told about the
@@ -36,4 +37,31 @@ func withNote(message any, note string) any {
 		out["content"] = parts
 	}
 	return out
+}
+
+// turnNotes is what the model reads beside a message: what the project
+// remembers of the work, the user's own lines, what they take out, and what
+// they call their pictures. Each is there only on a turn that needs it.
+func turnNotes(ctx context.Context, j core.Job, asked core.JobInput, memory core.AgentMemory, kept []core.Job, names map[string]string) string {
+	reel := reelOf(j).Note()
+	notes := []string{memory.Note(asked, kept), reel}
+	if filmStep(j) == nil && reel == "" {
+		notes = append(notes, memory.LinesNote(j.Input.Prompt, kept), memory.CutNote(asked.Prompt))
+	}
+	sounds := false
+	for _, name := range names {
+		sounds = sounds || strings.HasPrefix(name, materialWords["audio"])
+	}
+	notes = append(notes, memory.Sent.Note(names), core.SongNote(asked.Prompt, sounds))
+	if t := j.Input.AgentTurn; t != nil {
+		notes = append(notes, t.Made)
+	}
+	if AgentNote != nil {
+		notes = append(notes, AgentNote(ctx, j))
+	}
+	note := ""
+	for _, one := range notes {
+		note = strings.TrimSpace(note + "\n" + one)
+	}
+	return note
 }

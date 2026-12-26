@@ -123,3 +123,32 @@ func TestWishAfterMistypedQuote(t *testing.T) {
 		}
 	}
 }
+
+// Whom a quote tells of says nothing in the film: the quote stays one, and what
+// comes after it is no part of the line.
+func TestSomebodyQuotedWithinALine(t *testing.T) {
+	for _, line := range []string{"女主说：“我妈常说：早点回家”", "旁白：“广告说：买一送一。”", "台词：「老板喊：全场五折」", "她说：“我妈常说：早点回家”，男主说：“听你的”"} {
+		at := strings.IndexAny(line, "“「")
+		if got := besideWords(line, strings.ToUpper); got != line {
+			t.Errorf("%s: %q", line, got)
+		}
+		if got := wordsAt(line); got[0][0] != at || opensLine(line) {
+			t.Errorf("%s: words at %v", line, got)
+		}
+		if got := clauses(line + "，窗外下着雨"); got[len(got)-1] != "窗外下着雨" {
+			t.Errorf("%s: %q", line, got)
+		}
+		wants := line + "，[窗外下着雨]"
+		if got := eachClause(line+"，窗外下着雨", func(part, _ string) string {
+			if part == "窗外下着雨" {
+				return "[" + part + "]"
+			}
+			return part
+		}); got != wants {
+			t.Errorf("got %s, want %s", got, wants)
+		}
+	}
+	if line := "女主说：“好”，旁白：今天全场五折"; openWords(line) != strings.Index(line, "今天") {
+		t.Error("a line without quotes behind one with them")
+	}
+}

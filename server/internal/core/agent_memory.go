@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ type AgentMemory struct {
 	Rules, ConfirmedRules      []string
 	ConfirmedSubtitle          int
 	Settings                   MemorySpec
+	Timed                      bool              // the user named that length, see agent_length.go
 	Files                      map[string]string // project label -> stable file ID, never a signed URL
 	Looks                      map[string]string // project label -> what a person's photo was seen to show
 	Pictures, Videos, Sounds   []string          // those this message carries, in order
@@ -25,6 +27,9 @@ type AgentMemory struct {
 	Analysis, Direction, Brief string
 	Pending                    bool // a turn since the last draft gave none
 	Subtitle                   int
+	Given                      Given  // the user's own lines for its film, see given_keep.go
+	now                        *Given // those of this message
+	Sent                       SentPictures
 	MaterialUse
 	ConfirmedUse MaterialUse
 	FilmState
@@ -34,12 +39,13 @@ type MemoryWork struct {
 	JobID, Title, Kind, Prompt, Ratio, Resolution string
 	Duration                                      int
 	Edit                                          string
-	EditMode                                      bool   // draft offers native editing
-	Recast                                        string // …made for 复刻模式, this way of it (agent_recast.go)
-	SubmittedMode                                 string // only a generation job establishes the actual choice
-	Part                                          int    // of the project's long drama
-	Role                                          string // whom of its cast a picture draws
-	FilmStart                                            // what that part goes on from
+	EditMode                                      bool      // draft offers native editing
+	Recast                                        string    // …made for 复刻模式, this way of it (agent_recast.go)
+	SubmittedMode                                 string    // only a generation job establishes the actual choice
+	Part                                          int       // of the project's long drama
+	Role                                          string    // whom of its cast a picture draws
+	Rows                                          []PlanRow `json:",omitempty"` // as its card shows them
+	FilmStart                                               // what that part goes on from
 }
 
 func planWork(j Job) MemoryWork {
@@ -48,7 +54,7 @@ func planWork(j Job) MemoryWork {
 		var p struct {
 			Title, Kind, Prompt, Ratio, Resolution, EditVideo string
 			Recast                                            string
-			Duration, Part, From, FromAt, Role                json.RawMessage
+			Duration, Part, From, FromAt, Role, Shots         json.RawMessage
 			EditMode                                          bool
 		}
 		if json.Unmarshal([]byte(blocks[i][2]), &p) != nil || p.Prompt == "" {
@@ -70,7 +76,7 @@ func planWork(j Job) MemoryWork {
 			edit = vids[0]
 		}
 		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "", Recast: planRecast(p.Recast, p.EditMode && edit != ""),
-			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12)}
+			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12), Rows: planRows(p.Shots)}
 	}
 	return MemoryWork{}
 }
@@ -140,9 +146,20 @@ func (m AgentMemory) Active() MemoryWork {
 
 // Observe follows one job of the project, oldest first.
 func (m *AgentMemory) Observe(j Job, names map[string]string) {
+	message, sent := j.Input.Prompt, m.Sent
+	if j.Input.Kind == "chat" {
+		j.Input.Prompt = AsGiven(message)
+		sent = sent.After(j.Input, names)
+		j.Input.Prompt = sent.Named(j.Input.Prompt, names)
+	}
+	sent.Last = sent.Last && j.Input.Kind != "image"
 	*m = m.followed(j, names)
 	film, draft := m.FilmState, m.Draft
 	m.observe(j, names)
+	m.Sent = sent
+	if j.Input.Kind == "chat" && (j.Input.Purpose == "" || j.Input.Purpose == "agent") {
+		m.keepLines(message, planWork(j).Prompt)
+	}
 	m.observeFilm(film, draft, j)
 	m.fresh, m.back = false, false
 }
@@ -158,8 +175,13 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 			return
 		}
 		w.Title = m.Active().Title
+		if rows := m.Active().Rows; len(rows) > 0 && int(math.Ceil(rows[len(rows)-1].To)) == w.Duration {
+			w.Rows = rows
+		}
+		set := m.Draft.Duration > 0 && m.Draft.Duration != w.Duration // on its card
 		m.Draft, m.Confirmed, m.Files = MemoryWork{}, w, files
 		m.Direction, m.Pending = "", false
+		m.Timed = m.Timed || set
 		m.Settings = MemorySpec{w.Duration, w.Ratio, w.Resolution}
 		for label := range files {
 			m.allow(label)
@@ -244,12 +266,15 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 				}
 			}
 		}
+		if !m.Timed && plan.Kind == "video" {
+			m.Settings.Duration = plan.Duration
+		}
 		if m.Settings.fill(plan); plan.Part > 0 { // "做个3分钟的" is the whole drama's length
 			m.Settings = MemorySpec{plan.Duration, plan.Ratio, plan.Resolution}
 		}
 		m.Draft = plan
 		m.Direction = ""
-	} else if len(in.Assets) > 0 {
+	} else if len(in.Assets) > 0 && (analysisContext(q) || len([]rune(j.Result)) > 100) { // a question of ours tells nothing of them
 		m.Analysis = shortMemory(j.Result, 900)
 	} else if follows {
 		m.Direction = shortMemory(q, 320)

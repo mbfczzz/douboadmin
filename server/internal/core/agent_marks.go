@@ -17,8 +17,15 @@ var (
 	planFence = regexp.MustCompile("(?s)```(plan|json)?[ \t]*\n?(.*?)```")
 	// A Chinese numeral counts only before a word that ends the name
 	// (图片二的、图片三中), so 视频一定 or 图片一张 are not names; digits
-	// followed by a measure word (图片2张、视频3秒) are a count, not a name.
-	mention = regexp.MustCompile(`([@＠]+\s*)?(图片|视频|音频)\s*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
+	// followed by a measure word (图片2张、视频3秒) are a count, not a name, and
+	// so is what a film is to be like (视频 16:9、视频1080p、视频3-5秒).
+	mention = regexp.MustCompile(`(?:图片|视频|音频)\s*(?:` + pairOf + `|` + sizeOf + `)|` +
+		`([@＠]+\s*)?(图片|视频|音频)[\p{Zs}\t]*(?:([0-9０-９]+)(\s*[张个幅份条段秒组套]?)|([一二三四五六七八九十]+)([中的里、，。；：）)\s"”与和及]|$))`)
+)
+
+const (
+	pairOf = `(?:16\s*[:：比]\s*9|9\s*[:：比]\s*16|21\s*[:：比]\s*9|(?:1\s*[:：比]\s*1|3\s*[:：比]\s*4|4\s*[:：比]\s*3)(?:$|[^0-9０-９@＠图视音个张位名号件种分秒点.\-–—~～至到]))`
+	sizeOf = `[0-9]+(?:\.[0-9]+)?(?:\s*(?:[pPkKsS](?:$|[^a-zA-Z@＠图视音])|分钟|帧|倍|fps|FPS)|\s*[-–—~～至到]\s*[0-9]+(?:\.[0-9]+)?\s*(?:秒|s))`
 )
 
 func MarkMaterials(reply string, have map[string]bool) string {

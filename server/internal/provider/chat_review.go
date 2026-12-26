@@ -138,9 +138,6 @@ type reviewVideoLimit struct {
 // Excerpts were matched to this turn and the exact draft. Always compose
 // the question locally; the reviewer cannot supply a reply or action.
 func reviewQuestion(c *core.ReviewConflict, request string, seen map[string]pictureNote) string {
-	if c.Kind == "request" {
-		return "你要的是「" + c.Evidence + "」，这版却写了「" + c.Fragment + "」。按哪个来？"
-	}
 	n, ok := seen[c.Asset]
 	if !ok || n.Status != "done" || n.Note == "" || shows(n.Note, c.Use) {
 		return ""

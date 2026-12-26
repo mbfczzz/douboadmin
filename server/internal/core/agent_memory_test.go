@@ -113,3 +113,22 @@ func TestMemoryReplacementKeepsOriginalButNewBriefResets(t *testing.T) {
 		t.Fatal("stale project number was reused")
 	}
 }
+
+// What a turn tells of the materials is kept for the next ones. A short
+// question or refusal of ours tells nothing of them.
+func TestOnlyWhatIsToldOfTheMaterialsIsKept(t *testing.T) {
+	for _, tc := range []struct {
+		asked, answer string
+		kept          bool
+	}{
+		{"把女主换成图片2里的人", "没有看到图片2，请再发一次。", false},
+		{"这条视频帮我改得热闹一点", strings.Repeat("老板在案板前和面，店里的灯是暖黄色的。", 8), true},
+		{"分析一下这个视频", "老板在和面。", true},
+	} {
+		var m AgentMemory
+		m.Observe(Job{ID: "j", Status: "succeeded", Result: tc.answer, Input: JobInput{Kind: "chat", SessionID: "s", Prompt: tc.asked, Assets: []string{"v"}}}, map[string]string{"v": "视频1"})
+		if (m.Analysis != "") != tc.kept {
+			t.Errorf("%q: %q", tc.asked, m.Analysis)
+		}
+	}
+}

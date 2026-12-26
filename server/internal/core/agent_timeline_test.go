@@ -78,8 +78,13 @@ func TestAPlanKeepsTheLengthThatWasSet(t *testing.T) {
 	if shot := fields["shots"].([]any)[0].(map[string]any); shot["onCamera"] != true {
 		t.Fatal(shot)
 	}
-	// Nothing said of a length: it stays as it was.
-	if p, seconds, _ := planOf(t, revisedMemoryPlan(m, "台词改短一点", `{"kind":"video","duration":10,"prompt":"人物参考@图片12。配乐用@音频3。参考@视频2的运镜，推门。","shots":[{"time":"0-4秒"},{"time":"4-10秒"}]}`)); seconds != 15 || memoryTimeline(p) != 15 {
-		t.Fatal(p, seconds)
+	// Nothing more said of it: the length they named stays, one they never did
+	// does not.
+	const shorter = `{"kind":"video","duration":10,"prompt":"人物参考@图片12。配乐用@音频3。参考@视频2的运镜，推门。","shots":[{"time":"0-4秒"},{"time":"4-10秒"}]}`
+	for named, want := range map[bool]int{true: 15, false: 10} {
+		m.Timed = named
+		if p, seconds, _ := planOf(t, revisedMemoryPlan(m, "台词改短一点", shorter)); seconds != want || memoryTimeline(p) != want {
+			t.Fatal(named, p, seconds)
+		}
 	}
 }

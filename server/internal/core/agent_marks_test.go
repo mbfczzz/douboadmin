@@ -31,3 +31,23 @@ func TestPlanMentionsOfTheProjectsMaterialsGetTheirAt(t *testing.T) {
 		t.Fatal("changed what is not a plan")
 	}
 }
+
+// What a film is to be like is the name of no material, though one has that
+// number.
+func TestASizeOrALengthIsNoName(t *testing.T) {
+	have := map[string]bool{"图片1": true, "视频1": true, "视频3": true, "视频9": true, "视频16": true}
+	for in, want := range map[string]string{
+		"15秒视频 16:9横屏": "", "15秒视频\n16:9横屏": "", "竖屏视频9:16": "", "视频1:1，暖色": "", "视频3-5秒处切近景": "", "视频1.5倍速": "", "全片视频\n1. 老板开门": "",
+		"参考视频1的开场，视频16:9": "参考@视频1的开场，视频16:9", "图片1：1号位的老板": "@图片1：1号位的老板", "视频3：老板开门": "@视频3：老板开门",
+	} {
+		if want == "" {
+			want = in
+		}
+		plan := func(prompt string) string {
+			return "```plan\n" + string(Data(map[string]string{"prompt": prompt})) + "\n```"
+		}
+		if got := MarkMaterials(plan(in), have); got != plan(want) {
+			t.Errorf("%q: %s", in, got)
+		}
+	}
+}

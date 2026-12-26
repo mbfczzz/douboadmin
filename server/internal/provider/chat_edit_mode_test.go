@@ -61,6 +61,8 @@ func TestAnalyzeThenReplaceRecommendation(t *testing.T) {
 		{"先分析这段视频，然后把杯子换成@图片1的水壶", true, true},
 		{"只改背景，把背景换成@图片1里的海边", true, true},
 		{"分析一下这个视频，能不能把杯子换成@图片1？", true, false},
+		{"能不能把杯子换成@图片1的水壶？", true, true},
+		{"视频1里的杯子，可以换成@图片1的水壶吗？", true, true},
 		{"只分析这个视频，先别生成", false, false},
 		{"把杯子换成@图片1的水壶，不要推荐模型", false, true},
 	} {

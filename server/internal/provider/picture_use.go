@@ -5,9 +5,9 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 )
@@ -23,27 +23,37 @@ var (
 	mentionNumber = regexp.MustCompile(`@图片(\d+)`)
 	// A person, or what a person photo lends (looks, hair, clothes).
 	sceneWords  = []string{"背景", "环境", "场景", "光线", "风格", "布景"}
-	personWords = []string{"人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
+	heldWords   = []string{"手持", "拿着", "手里", "手中", "手拿", "捧", "产品", "商品", "包装", "瓶", "盒", "袋"}
+	personWords = []string{"长相", "容貌", "样貌", "神态", "人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
 )
 
-// Inspect only fields used by generation. A title, a spoken quote and
-// the thumbnail for a shot do not specify what the picture represents.
+// shownThere is a person in the note on a product's picture ("女子手持面霜").
+var shownThere = regexp.MustCompile(`[女男](?:子|生|性|人|孩|主|模)|模特|人物|真人|孩子|宝宝|人脸|面部`)
+
+// misuse is a picture that a plan has for what it does not show.
+type misuse struct{ name, kind, what string }
+
 func pictureMisuse(reply, question string, seen map[string]pictureNote) string {
-	if len(seen) == 0 {
+	all := misuses(reply, question, seen)
+	switch {
+	case len(all) == 0:
 		return ""
+	case all[0].kind == "人物照":
+		return "@" + all[0].name + " 是一张人物照片，方案却把它当成了" + all[0].what + "。请补充" + all[0].what + "的图片，或告诉我这张照片的用途，我再重新出方案。"
 	}
-	names := make([]string, 0, len(seen))
-	for name := range seen {
-		names = append(names, name)
-	}
-	sort.Strings(names)
+	return "@" + all[0].name + " 是一张商品图，方案却把它当成了人物。请补充人物照片，或告诉我这张图的用途，我再重新出方案。"
+}
+
+// misuses inspects only fields used by generation. A title, a spoken quote and
+// the thumbnail for a shot do not specify what the picture represents.
+func misuses(reply, question string, seen map[string]pictureNote) (all []misuse) {
 	for _, block := range planBlock.FindAllStringSubmatch(reply, -1) {
 		var card struct {
 			Prompt, EditPrompt string
 			Shots              []struct{ Scene string }
 			FaceReplacement    struct{ Faces []struct{ Image string } }
 		}
-		if json.Unmarshal([]byte(block[2]), &card) != nil || card.Prompt == "" {
+		if len(seen) == 0 || json.Unmarshal([]byte(block[2]), &card) != nil || card.Prompt == "" {
 			continue
 		}
 		visual := []string{card.Prompt}
@@ -58,25 +68,27 @@ func pictureMisuse(reply, question string, seen map[string]pictureNote) string {
 		for _, face := range card.FaceReplacement.Faces {
 			roles["人物"] = append(roles["人物"], strings.TrimPrefix(core.MaterialDirections(face.Image), "@"))
 		}
-		for _, name := range names {
-			n, number := seen[name], strings.TrimPrefix(name, "图片")
+		for _, name := range slices.Sorted(maps.Keys(seen)) {
+			n, what := seen[name], ""
 			switch n.Kind {
 			case "人物照":
-				what := productUse(plan, number)
-				if what == "" && slices.Contains(roles["商品"], name) {
+				if what = productUse(plan, strings.TrimPrefix(name, "图片")); what == "" && slices.Contains(roles["商品"], name) {
 					what = "商品"
 				}
-				if what != "" && !shows(n.Note, what) && !declaredPicture(question, name, what) {
-					return "@" + name + " 是一张人物照片，方案却把它当成了" + what + "。请补充" + what + "的图片，或告诉我这张照片的用途，我再重新出方案。"
+				if shows(n.Note, what) || what == "商品" && containsWord(n.Note, heldWords) {
+					continue
 				}
 			case "商品图":
-				if personUse(plan, name, roles) && !declaredPicture(question, name, "人物") {
-					return "@" + name + " 是一张商品图，方案却把它当成了人物。请补充人物照片，或告诉我这张图的用途，我再重新出方案。"
+				if personUse(plan, name, roles) && !shownThere.MatchString(n.Note) {
+					what = "人物"
 				}
+			}
+			if what != "" && !declaredPicture(question, name, what) {
+				all = append(all, misuse{name, n.Kind, what})
 			}
 		}
 	}
-	return ""
+	return all
 }
 
 // productUse is what the plan takes the picture's look for, when that is
@@ -161,7 +173,7 @@ func declaredPicture(question, name, what string) bool {
 			if strings.HasSuffix(before, "不用") || strings.HasSuffix(before, "不要用") || strings.HasSuffix(before, "不是") {
 				continue
 			}
-			if what != "人物" && declaredBefore(before, after, what) {
+			if what != "人物" && (declaredBefore(before, after, what) || strings.HasPrefix(strings.TrimLeft(after, "（(【《"), what)) { // "@图片10 凯拉"
 				return true
 			}
 			match := pictureDeclaration.FindStringSubmatch(after)

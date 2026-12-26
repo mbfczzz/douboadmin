@@ -44,6 +44,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	system, keep, film := assistantSystem, 2000, filmStep(j)
 	var session *sessionRow
 	var memory core.AgentMemory
+	asked := j.Input
 	names := map[string]string{} // material id -> 图片3 / 视频1
 	if j.Input.SessionID != "" {
 		if session, err = loadSession(ctx, s, j); err != nil {
@@ -55,7 +56,8 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 			return core.ErrNotFound
 		}
 		memory = projectMemory(ctx, s, j, names)
-		if memory.NewBrief(j.Input, names) {
+		asked = memory.Asked(j.Input, names)
+		if memory.NewBrief(asked, names) {
 			turns = nil
 			session.Summary = ""
 		} else if !memory.Since.IsZero() {
@@ -94,7 +96,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	if film != nil || reel != "" { // their rules and notes take room of the history: a turn holds no more
 		more := j.Input.TurnRules()
 		messages[0] = map[string]string{"role": "system", "content": system + more}
-		kept = trim(turns, keep, max(historyRunes-len([]rune(more+reel+memory.Note(j.Input, nil))), historyRunes/4))
+		kept = trim(turns, keep, max(historyRunes-len([]rune(more+reel+memory.Note(asked, nil))), historyRunes/4))
 	}
 	for _, old := range kept {
 		result := core.RepairSharedPicture(old.Result, core.SingleTurnPicture(old.Input, names), true)
@@ -105,15 +107,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	}
 	if current, ok := body["messages"].([]any); ok {
 		if n := len(current); n > 0 && session != nil && j.Input.Purpose == "agent" {
-			note := strings.TrimSpace(memory.Note(j.Input, kept) + "\n" + reel)
-			if t := j.Input.AgentTurn; t != nil && t.Made != "" {
-				note = strings.TrimSpace(note + "\n" + t.Made)
-			}
-			if AgentNote != nil {
-				if extra := AgentNote(ctx, j); extra != "" {
-					note = strings.TrimSpace(note + "\n" + extra)
-				}
-			}
+			note := turnNotes(ctx, j, asked, memory, kept, names)
 			if note != "" {
 				current = append(current[:n-1:n-1], withNote(current[n-1], note))
 			}
@@ -153,6 +147,9 @@ func attachedNote(j core.Job, names map[string]string) string {
 	if len(list) == 0 {
 		return ""
 	}
+	if told := (core.SentPictures{}).After(j.Input, names).Told(names); told != "" {
+		list[len(list)-1] += "；" + told
+	}
 	return "（附带：" + strings.Join(list, "、") + "）"
 }
 
@@ -163,6 +160,7 @@ func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.
 }
 
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
+	j.Input.Prompt = core.AsGiven(j.Input.Prompt) // the lines of a script are no wishes
 	session = session.ForTurn(j.Input)
 	counts, names := files.counts, files.names
 	skill, ok := core.AgentSkillByID(session.Skill)
@@ -246,7 +244,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		}
 	}
 	if filmStep(j) == nil && core.AgentFaceIntent(j.Input.Prompt, videos > 0) && (core.AgentEditing(question) || !recast) { // 复刻模式 that cannot be made yet says what is missing
-		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少明确的人脸参考或原片内容读不到且缺分镜时，只补问缺的信息。"
+		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少人脸参考时只补问这一项；原片读不到也照样出方案，按用户说的角色写，不编看不到的内容。"
 	}
 	return system
 }

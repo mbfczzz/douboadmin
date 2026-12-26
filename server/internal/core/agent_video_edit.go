@@ -21,7 +21,7 @@ var (
 // Commands inside a pasted draft are material to review, not a request
 // to generate. Only use the lead-in when deciding what to return.
 func requestLead(question string) string {
-	q := strings.TrimSpace(instructions(question))
+	q := strings.TrimSpace(instructions(AsGiven(question)))
 	if i := strings.IndexAny(q, "：\n"); i >= 0 {
 		q = q[:i]
 	}
@@ -40,7 +40,7 @@ func AgentTextOnly(question string) bool {
 	if nextAction.MatchString(lead) && wantsCard(lead) {
 		return false
 	}
-	if textRequest.MatchString(lead) || ((asksWords(lead) || promptObject.MatchString(lead)) && !wantsCard(lead)) {
+	if textRequest.MatchString(lead) || ((asksWords(lead) || asksPrompt(lead)) && !wantsCard(lead)) {
 		return true
 	}
 	// “生成一段视频提示词” asks for copy. “优化提示词，再出方案” also

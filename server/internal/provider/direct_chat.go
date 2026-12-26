@@ -242,7 +242,11 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 				if s := filmStep(j); s != nil && s.From == sent[i] && s.Watched != "" {
 					continue // seen whole for the part that goes on from it, and told there: not watched a second time
 				}
-				text += "\n\n" + p.videoNote(ctx, j, sent[i], r.URL)
+				note := p.videoNote(ctx, j, sent[i], r.URL)
+				if note == "" {
+					return nil, chatNotice("视频没能读取，请稍后再试，或换一个小一点的视频")
+				}
+				text += "\n\n" + note
 			case r.Type == "audio" && i < len(sent): // named only: the Agent does not hear it
 				sounds = append(sounds, materialLabel(ctx, p, j, sent[i]))
 			case r.Type != "image":

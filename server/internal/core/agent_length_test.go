@@ -1,0 +1,66 @@
+package core
+
+import (
+	"strings"
+	"testing"
+)
+
+// A length counts where it is one of the film: the last film was 20 seconds.
+func TestTheLengthAMessageAsksFor(t *testing.T) {
+	const same = 20
+	for _, tc := range []struct {
+		message string
+		want    int // 0 for left open
+	}{
+		{"能不能调成15秒左右的？", 15}, {"不是要做成30秒吗？你15秒够啊。", 30}, {"做个半分钟的", 30}, {"来个一分半的", 90}, {"生成45秒的视频，竖屏", 45},
+		{"这次要生成15秒视频\n16:9横版", 15}, {"做个面馆的片子\n【生成视频时长与画幅】30 秒，9:16", 30}, {"换个故事\n制作一条12秒、16:9写实电影感短片", 12},
+		{"出一个15到20秒之间的都可以", 0}, {"时长你定", 0}, {"短一点", 0}, {"21秒后面的都去掉", 0}, {"十秒够不够", 0},
+		{"怎么还是24秒？", same}, {"用吹风机吹个10秒左右", same}, {"停一秒再说", same}, {"开头短一点", same}, {"把0-4秒的口播改成：早上好", same}, {"女主说：“给我十秒钟”", same}, {"最后5秒加个特写", same}, {"换成夜景", same},
+	} {
+		m := AgentMemory{Settings: MemorySpec{Duration: same}}
+		m.updateRules(tc.message)
+		if m.Settings.Duration != tc.want {
+			t.Errorf("%q: %d seconds, want %d", tc.message, m.Settings.Duration, tc.want)
+		}
+	}
+}
+
+// The next plan keeps to a length that the user named, or while it tells the
+// same; else it is as long as its own story.
+func TestTheNextPlanIsAsLongAsItsStory(t *testing.T) {
+	card := func(seconds int, lines ...string) string {
+		prompt, shots := "同一间面馆。", []map[string]any{}
+		for i, line := range lines {
+			prompt += "\n镜头" + trimNumber(float64(i+1)) + "：她说：“" + line + "”"
+			shots = append(shots, map[string]any{"time": trimNumber(float64(i*5)) + "-" + trimNumber(float64(i*5+5)) + "秒", "scene": "面馆", "line": line})
+		}
+		return "好的。\n```plan\n" + string(Data(map[string]any{"kind": "video", "duration": seconds, "prompt": prompt, "shots": shots})) + "\n```"
+	}
+	three := []string{"这家店开了三十年。", "汤是凌晨四点熬的。", "趁热吃，小心烫。"}
+	for _, tc := range []struct {
+		first, then, reply string
+		want               int
+	}{
+		{"做个面馆的视频", "加一段客人道谢的", card(20, append(three, "明天还来。")...), 20},
+		{"做个面馆的视频", "把碗换成白色的", card(20, three...), 15},                      // it tells the same
+		{"做个15秒的面馆视频", "加一段客人道谢的", card(20, append(three, "明天还来。")...), 15}, // as they said
+		{"做个15秒的面馆视频", "加一段客人道谢的，时长你定", card(20, append(three, "明天还来。")...), 20},
+		{"做个面馆的视频", "语速太快了，慢一点", card(20, three...), 20},
+	} {
+		var m AgentMemory
+		m.Observe(Job{ID: "first", Input: JobInput{Kind: "chat", SessionID: "s", Prompt: tc.first}, Result: card(15, three...), Status: "succeeded"}, nil)
+		in := JobInput{Kind: "chat", SessionID: "s", Prompt: tc.then}
+		if got := planWork(Job{ID: "next", Result: m.ForTurn(in, nil).RestorePlan(tc.reply, in, tc.then)}); got.Duration != tc.want {
+			t.Errorf("%s, then %s: %d seconds, want %d", tc.first, tc.then, got.Duration, tc.want)
+		}
+	}
+	// One without a title or a length has those of the last.
+	var m AgentMemory
+	first := strings.Replace(card(15, three...), `"kind"`, `"title":"三十年的汤","kind"`, 1)
+	m.Observe(Job{ID: "first", Input: JobInput{Kind: "chat", SessionID: "s", Prompt: "做个面馆的视频"}, Result: first, Status: "succeeded"}, nil)
+	in := JobInput{Kind: "chat", SessionID: "s", Prompt: "把碗换成白色的"}
+	bare := strings.Replace(card(15, three...), `"duration":15,`, "", 1)
+	if got := planWork(Job{ID: "next", Result: m.ForTurn(in, nil).RestorePlan(bare, in, in.Prompt)}); got.Title != "三十年的汤" || got.Duration != 15 {
+		t.Errorf("%q, %d seconds", got.Title, got.Duration)
+	}
+}

@@ -24,6 +24,7 @@ func TestAWrongVideoNumber(t *testing.T) {
 		{AgentMemory{}, "替换视频2中的人物", nil, false, ""},                 // it is there
 		{AgentMemory{}, "做一条视频10秒的", nil, false, ""},                 // a length
 		{AgentMemory{}, "视频16:9就行", nil, false, ""},                  // a frame
+		{AgentMemory{}, "做个15秒的视频\n16:9横屏", nil, false, ""},          // a frame in the next row
 		{AgentMemory{}, "台词改成“视频17里见”", nil, false, ""},              // words said
 		{AgentMemory{}, "替换图片17中的人物", nil, false, ""},                // a picture
 		{AgentMemory{}, "替换视频0中的人物", nil, false, ""},                 // no number of ours

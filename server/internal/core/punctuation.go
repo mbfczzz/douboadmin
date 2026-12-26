@@ -110,7 +110,7 @@ func spread(out *strings.Builder, clause string, open bool) bool {
 		start, open = c.marks[i].to, false
 	}
 	out.WriteString(clause[start:])
-	return open || openLine.MatchString(clause[start:])
+	return open || opensLine(clause[start:])
 }
 
 // lastWords is enough of a long text to tell what it ends with.

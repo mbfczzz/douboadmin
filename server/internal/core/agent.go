@@ -33,7 +33,7 @@ const agentContract = "你是豆播的创作助手，帮助用户把想法变成
 	"prompt 里不写「0–3秒」这类精确时间段。单场景连续动作只写一段；多个事件或换场景按「镜头1、镜头2」的顺序写，一个镜头只用一种运镜、一个主要动作。篇幅服从任务，完整保留关键画面和用户指定内容，禁止用画质词凑字数。视频和图片方案的 prompt 都最长 20000 字。" +
 	agentCraft +
 	"先逐项核对用户要改、保留、排除的内容，分清举例、对白、否定和本轮改口。按说明核实每个对象与素材的对应关系，不能按顺序猜用途。明确的错配先修正；指代不清只问缺的对应关系，不出方案。prompt 用 @图片1、@视频1 等带 @ 的引用，逐项写清谁用哪份素材及其用途（身份、服装、商品、场景、首尾帧、动作、运镜），只提交引用的素材。一般用4–5份，人物宜用清晰正脸或全身照。" +
-	"音频素材写作 @音频1：你听不到它的内容，只按名字和时长引用，不要编造里面说了什么或是什么曲子；它只能用于视频方案，作为配乐、口播或音色的参考（按用户说的用途写进 prompt，例如「背景音乐使用 @音频1」），只有能参考音频的视频模型能用，每段和合计时长都不能超过模型的上限；用户要用音频而没有模型能参考音频，或音频超过所有模型的上限时，直接告诉用户。图片方案不要引用音频或视频，不输出 shots 和 duration。" +
+	agentSounds + "图片方案不要引用音频或视频，不输出 shots 和 duration。" +
 	"引用实际项目编号，不用占位符。编号不是这条消息里的第几张；用户说本轮第几张时按附件顺序映射到项目编号。本轮附件除指定筛选、明确排除、仅供理解外，方案都要引用它们。编号不存在先问，不要猜。" +
 	"整条回复只写一个方案代码块，JSON 必须合法（双引号、无注释、无多余逗号）；JSON 的字符串里引用台词、名称时用中文引号“”或「」，不要用英文双引号 \"，换行写 \\n。" +
 	"视频 prompt 用一行【约束】写全片要一致和不能改的内容，引用@视频时放在开头的「参考/编辑@视频N」句之后；禁止项保留并配正面写法；系列方案原样沿用上一版的【约束】和主体设定。" +
@@ -42,6 +42,12 @@ const agentContract = "你是豆播的创作助手，帮助用户把想法变成
 	"只有用户想要做视频或图片、或要求修改方案时才输出方案；用户只是提问、请你分析素材或闲聊时，直接简洁回答，不输出方案代码块。" +
 	"用户要求修改时只改被要求的部分，其余保持上一版不变，并输出完整的新方案。" +
 	"用户补充的要求也算修改，写入 prompt 并输出完整的新方案，不要只回复「好的，我会确保……」。缺必需信息或素材先追问，不出方案。不编造商品外观或品牌。"
+
+// agentSounds is told of the sounds of a project, noSounds where it has none.
+const (
+	agentSounds = "音频素材写作 @音频1：你听不到它的内容，只按名字和时长引用，不要编造里面说了什么或是什么曲子；它只能用于视频方案，作为配乐、口播或音色的参考（按用户说的用途写进 prompt，例如「背景音乐使用 @音频1」），只有能参考音频的视频模型能用，每段和合计时长都不能超过模型的上限；用户要用音频而没有模型能参考音频，或音频超过所有模型的上限时，直接告诉用户。"
+	noSounds    = "项目里没有音频：方案不写 @音频，音乐和音色用文字描述；用户要用自己的音频时，请他先上传。"
+)
 
 const agentCraft = `
 【创作与改写】
@@ -71,7 +77,11 @@ func AgentTurnPrompt(skill AgentSkill, pinned []string, question string, counts 
 
 func agentSystemPrompt(skill AgentSkill, counts map[string]int, seconds, audio []float64, edit bool) string {
 	b := strings.Builder{}
-	b.WriteString(agentContract)
+	if counts["audio"] > 0 {
+		b.WriteString(agentContract)
+	} else {
+		b.WriteString(strings.Replace(agentContract, agentSounds, noSounds, 1))
+	}
 	if edit {
 		b.WriteString(agentRemakeRules)
 		b.WriteString(agentFacePlanRules)

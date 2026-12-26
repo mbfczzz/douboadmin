@@ -12,7 +12,7 @@ import (
 // and the reply says so, instead of asking for what can be told.
 
 var (
-	videoNumber = regexp.MustCompile(`视频\s*([0-9０-９]{1,2})`)
+	videoNumber = regexp.MustCompile(`视频[\p{Zs}\t]*([0-9０-９]{1,2})`)
 	// numberEnds may follow a name, unlike 视频10秒 and 视频16:9.
 	numberEnds = regexp.MustCompile(`^(?:$|[@＠，,。；;、！!？?“”"'()（）「」\s]|[中的里上内和与及跟或是作为用换改剪编替删去加参考复做生这那把将就也都接拼连合并变给有没看说配])`)
 )

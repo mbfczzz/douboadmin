@@ -27,13 +27,15 @@ type facePlan struct {
 	several         bool            // pictures in the message
 	retold          bool            // see earlier_wishes.go
 	alias           castAlias
-	Shots           []struct {
-		Time     string          `json:"time"`
-		Scene    string          `json:"scene"`
-		Asset    string          `json:"asset"`
-		Line     string          `json:"line"`
-		OnCamera json.RawMessage `json:"onCamera"`
-	} `json:"shots"`
+	Shots           []planShot `json:"shots"`
+}
+
+type planShot struct {
+	Time     string          `json:"time"`
+	Scene    string          `json:"scene"`
+	Asset    string          `json:"asset"`
+	Line     string          `json:"line"`
+	OnCamera json.RawMessage `json:"onCamera"`
 }
 
 // PrepareAgentVideoPlan binds a remake to its source and validates face
@@ -43,7 +45,10 @@ func PrepareAgentVideoPlan(reply, question string, have map[string]bool, attache
 }
 
 func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bool, attached ...string) (prepared string) {
-	question = bothToo(wellQuoted(question))
+	if m.now == nil {
+		m = m.Hearing(unmarked(question))
+	}
+	question = bothToo(wellQuoted(AsGiven(question)))
 	var alias castAlias
 	defer func() { prepared = alias.shown(prepared) }()
 	if AgentTextOnly(question) {
@@ -116,8 +121,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var cardNote string
 		var corrected map[int]string
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
-			visual = completeNumberedScenes(plan)
-			visual, cardNote, corrected = bindSceneDialogue(plan, visual, unmarked(question))
+			visual, cardNote, corrected = m.spoken(plan, question)
 		}
 		if vids := videoMentions(visual); len(vids) == 1 { // clients switch 参考/编辑 at the start
 			visual = sourceFirst(visual, vids[0])

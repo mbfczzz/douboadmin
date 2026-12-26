@@ -18,7 +18,6 @@ var waysOn = []struct {
 	reason *regexp.Regexp
 	next   string
 }{
-	{regexp.MustCompile(`^你要的是「.+」，这版却写了「`), "按我要求的来，重新出方案｜这样写也行，重新出方案"},
 	{regexp.MustCompile(`接着拍`), "接着拍"},
 	{regexp.MustCompile(`复刻模式`), "用普通编辑模式做"},
 	{regexp.MustCompile(`哪一段视频|还没有原视频`), "就用@视频"},

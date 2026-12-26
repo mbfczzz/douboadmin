@@ -96,6 +96,9 @@ func (m AgentMemory) RestorePlan(reply string, in JobInput, question string) str
 	if p.Prompt != "" {
 		set("prompt", p.Prompt)
 	}
+	if len(fields["title"]) == 0 && w.Title != "" {
+		set("title", w.Title)
+	}
 	spec := m.Settings
 	if spec.Ratio != "" && ParameterValuesAllowed(kind, "", spec.Ratio, "", 1) {
 		set("ratio", spec.Ratio)
@@ -103,7 +106,7 @@ func (m AgentMemory) RestorePlan(reply string, in JobInput, question string) str
 	if spec.Resolution != "" && ParameterValuesAllowed(kind, spec.Resolution, "", "", 1) {
 		set("resolution", spec.Resolution)
 	}
-	if kind == "video" && spec.Duration > 0 && spec.Duration <= MaxVideoSeconds {
+	if kind == "video" && spec.Duration > 0 && spec.Duration <= MaxVideoSeconds && (len(p.Duration) == 0 || m.keepsLength(p, in.Prompt)) {
 		if t := timelineOf(p); t.end() != spec.Duration && t.fit(spec.Duration) {
 			set("prompt", t.within(p.Prompt))
 			if len(p.Shots) > 0 {

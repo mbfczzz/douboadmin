@@ -4,6 +4,8 @@ import (
 	"context"
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
+	"log/slog"
+	"runtime/debug"
 	"strings"
 )
 
@@ -12,17 +14,30 @@ func markedPlan(ctx context.Context, s store.Store, j core.Job, reply string) st
 	return finishAgentPlan(ctx, s, j, reply, nil)
 }
 
-func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
-	_, card := turnShows(j)
-	reply = core.HonestNext(core.OnePlan(core.RepairPlan(reply)), card) // a plan the model broke (straight quotes …) still makes a card
+func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) (answer string) {
+	defer func() { // a fault in what follows costs nobody the answer
+		if e := recover(); e != nil {
+			slog.Error("reply check panic", "task", j.ID, "error", e, "stack", string(debug.Stack()))
+			answer = reply
+		}
+	}()
+	plain, card := turnShows(j)
+	reply = core.OnePlan(core.RepairPlan(reply)) // a plan the model broke (straight quotes …) still makes a card
+	if j.Input.SessionID != "" && filmStep(j) == nil && !postOnly(j) {
+		reply = core.PlanCard(reply, j.Input.Prompt) // …and so does one it only wrote out
+	}
+	if !plain && filmStep(j) == nil {
+		reply = core.FirstClip(reply)
+	}
+	reply = core.HonestNext(reply, card)
 	if j.Input.SessionID == "" {
-		return reply
+		return core.Written(j.Input, reply)
 	}
 	j = knownVideo(ctx, s, j)
 	if core.HasPostPlan(reply) {
 		return postAnswer(ctx, s, j, reply)
 	}
-	return saidInstead(j, reelOf(j).Say(checkedPlan(ctx, s, j, reply, ask)))
+	return saidInstead(j, reelOf(j).Say(core.FoldShots(checkedPlan(ctx, s, j, reply, ask))))
 }
 
 // nameAttachments tells a relay chat model the project names of what this

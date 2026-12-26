@@ -32,15 +32,16 @@ type videoNote struct {
 	At        time.Time     `json:"at"`
 }
 
-// videoNote is what the chat model is told about one video.
+// videoNote is what the chat model is told about one video, "" when all that is
+// asked for is the words of one that cannot be read.
 func (p *DirectChat) videoNote(ctx context.Context, j core.Job, assetID, url string) string {
 	label := materialLabel(ctx, p, j, assetID)
 	if !p.Vision.Ready() {
-		return "【" + label + "】暂时看不到这个视频的画面；请告诉用户暂时无法查看视频，并请用户描述视频内容，不要提及任何配置或服务原因。"
+		return unseen(j, label, "暂时看不到这个视频的画面，不要提及任何配置或服务原因。"+notNeeded+"告诉用户暂时无法查看视频，请用户描述视频内容。")
 	}
 	size, seconds := assetSize(ctx, p, assetID)
 	if size > videoMaxBytes {
-		return "【" + label + "】视频超过 512MB，无法观看；请告诉用户剪短或压缩后重新上传。"
+		return unseen(j, label, "视频超过 512MB，无法观看；请告诉用户剪短或压缩后重新上传。")
 	}
 	watched := false
 	n, err := videoWatcher{Vision: p.Vision, Store: p.Store}.watch(ctx, j.UserID, assetID, url, size, seconds, func() {
@@ -48,7 +49,7 @@ func (p *DirectChat) videoNote(ctx context.Context, j core.Job, assetID, url str
 		_ = p.Store.Progress(ctx, j, 5, "正在观看"+label+"…")
 	})
 	if err != nil {
-		return videoNoteFailure(label)
+		return unseen(j, label, "这次暂时没能读取视频画面，不要提及内部原因。"+notNeeded+"如实告诉用户稍后再试。")
 	}
 	if watched {
 		_ = p.Store.Progress(ctx, j, 10, "")
@@ -82,8 +83,20 @@ func videoNoteText(label, note string) string {
 	return "【" + label + " 的内容（由视频理解模型观看后整理）】\n" + note
 }
 
-func videoNoteFailure(label string) string {
-	return "【" + label + "】这次暂时没能读取视频画面；请如实告诉用户稍后再试，不要提及内部原因。"
+// notNeeded: most of what is asked of a video can be done without seeing it.
+const notNeeded = "换人、换场景、去字幕等在原片上改的要求不用看画面：照常按用户说的出方案，不编看不到的细节。要照它的内容写分镜、台词或做分析时，才"
+
+// unseen is what the model is told of a video it knows nothing of. The answer
+// of an editor goes into its prompt: words on what could not be read have been
+// made a film of.
+func unseen(j core.Job, label, chat string) string {
+	switch j.Input.Purpose {
+	case "", "agent":
+		return "【" + label + "】" + chat
+	case "extract-video":
+		return ""
+	}
+	return "【" + label + "】这次没有画面可看，照样写完：原文写到的内容、引用和要求全部保留，看不到的细节不编。只写成品正文，不提看不到或读不到，不写说明、道歉和请求，也不注明未完成。"
 }
 
 // materialLabel is the name the user sees: 视频2 is the project's second

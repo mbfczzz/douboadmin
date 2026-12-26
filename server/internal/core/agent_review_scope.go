@@ -46,6 +46,7 @@ func unspoken(text string) string {
 }
 
 func scopeDirections(text string) string {
+	text = AsGiven(text)
 	return spokenInstruction.ReplaceAllString(dialogueQuote.ReplaceAllString(unspoken(text), "…"), "…")
 }
 

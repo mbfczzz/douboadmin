@@ -182,6 +182,32 @@ func TestFailedVideoNoteHasCooldown(t *testing.T) {
 	}
 }
 
+// A video that cannot be read keeps nobody from having it edited. An editor's
+// answer is a prompt, and says nothing of it; there are no words to extract.
+func TestAVideoThatCannotBeReadIsStillEdited(t *testing.T) {
+	_, p, j, bodies := directFixture(t, `{"choices":[{"message":{"content":"这次暂时没能读取@视频1的画面，请稍后再试。\n\n以下待视频可读取后再补入：\n\n【主体】将@视频1中的店员主体替换为@图片1中的人物。\n【声音】店员说：“请稍后再试。”\n\n本段为未完成稿，不能据此直接生成。"}}]}`, 200)
+	p.Assets = func(context.Context, core.Job) ([]core.Reference, error) {
+		return []core.Reference{{URL: "https://x/v.mp4", Type: "video"}}, nil
+	}
+	j.Input.Assets = []string{"v1"}
+	if note := p.videoNote(t.Context(), j, "v1", "https://x/v.mp4"); !strings.Contains(note, "照常按用户说的出方案") || !strings.Contains(note, "告诉用户暂时无法查看视频") {
+		t.Error(note)
+	}
+	j.Input.Purpose, j.Input.Prompt = "prompt-optimize", "改写\n类型：视频，时长 15 秒。\n原提示词：\n将@视频1中的店员主体替换为@图片1中的人物。"
+	got, err := p.Generate(t.Context(), j)
+	if err != nil || got != "【主体】将@视频1中的店员主体替换为@图片1中的人物。\n【声音】店员说：“请稍后再试。”" {
+		t.Error(got, err)
+	}
+	raw, _ := json.Marshal((*bodies)[0]["messages"])
+	if !strings.Contains(string(raw), "照样写完") || strings.Contains(string(raw), "告诉用户") {
+		t.Error(string(raw))
+	}
+	j.ID, j.Input.Purpose = "words", "extract-video"
+	if got, err := p.Generate(t.Context(), j); err == nil || !strings.Contains(err.Error(), "视频没能读取") || len(*bodies) != 1 {
+		t.Error(got, err, len(*bodies))
+	}
+}
+
 // A note written before notes had a status is reused, not watched again.
 func TestLegacyVideoNoteIsReused(t *testing.T) {
 	s, p, j, _ := directFixture(t, `{}`, 200)

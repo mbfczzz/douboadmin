@@ -18,7 +18,7 @@ const memoryTable = "agent_memories"
 // Rebuild from original jobs to recover short reference labels and
 // analysis-only exclusions, and long dramas with the works made between their
 // parts. Never downgrade a newer cache.
-const memorySchema = 6
+const memorySchema = 7
 
 type projectCheckpoint struct {
 	State struct {
@@ -64,8 +64,10 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 		q.Size = 12
 	}
 	page, err := s.JobPage(ctx, q)
-	if err != nil || len(page.Items) == 0 {
+	if err != nil {
 		return core.AgentMemory{}
+	} else if len(page.Items) == 0 {
+		return core.FirstMemory(in, names)
 	}
 	head := page.Items[0]
 	if head.UserID != current.UserID || head.Input.SessionID != in.SessionID {

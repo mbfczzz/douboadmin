@@ -37,7 +37,7 @@ func topical(text string) string {
 			}
 		}
 		it := named(onTopic, bare)
-		if it == nil || openLine.MatchString(bare) || wool.MatchString(it["rest"]) || it["thing"] != "" && (sortOf(it["thing"]) == "" || unsure.MatchString(it["thing"])) {
+		if it == nil || opensLine(bare) || wool.MatchString(it["rest"]) || it["thing"] != "" && (sortOf(it["thing"]) == "" || unsure.MatchString(it["thing"])) {
 			return part // "外套呢绒材质", "不行的话"
 		}
 		it["of"] += it["who"] + it["thing"]

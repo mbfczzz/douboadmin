@@ -68,7 +68,7 @@ func clauses(text string) (parts []string) {
 				parts[len(parts)-1] += "，" + part
 				continue
 			}
-			open = openLine.MatchString(part)
+			open = opensLine(part)
 			parts = append(parts, part)
 		}
 	}
