@@ -28,6 +28,11 @@ func TestTheReleasedMiniProgramHasAMadeVideoLookedAt(t *testing.T) {
 			t.Errorf("「%s」: %v %v", q, u.watched, u.whole)
 		}
 	}
+	// What is wrong with it is put right in the next version: the plan it was
+	// made from is told with what was seen, however long ago it was written.
+	u.later("p", 12)
+	u.say("p", "视频里的人不像我")
+	u.knows("不像我", "整条看过的"+made, "原提示词：编辑@视频1，主体替换")
 	for _, q := range []string{"视频为什么生成失败", "视频为什么这么贵", "视频怎么下载", "视频要15秒", "给视频加字幕", "直播怎么做"} {
 		u.say("p", q)
 		u.knows(q, "!整条看过的")

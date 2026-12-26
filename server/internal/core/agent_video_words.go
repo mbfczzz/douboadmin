@@ -19,10 +19,13 @@ const (
 
 var (
 	theVideo = regexp.MustCompile(videoThing)
-	// Before or after 视频, where no video of the project is meant: 做视频,
-	// 15秒的视频, 你生成的视频, 另一个视频, 视频号.
-	aKindBefore = regexp.MustCompile(`(?:新|[做拍剪]|制作|生成|创作|音)$|(?:[0-9]+|[一二两三四五六七八九十]+)\s*(?:秒|分钟?|s)的?$|(?:^|[^我])(?:[做拍剪]|制作|生成|创作)(?:好|出来|完)?的$|(?:另外?一?|别的?|其他|其它)` + videoUnit + `?的?$`)
-	aKindAfter  = regexp.MustCompile(`^(?:号|通话|会员|模型|平台|网站|软件|创作|生成|制作|剪辑|后期|教程|课|[\p{Zs}]*[0-9０-９])`)
+	// Before or after 视频, where it is no video that is there: 做视频, 15秒的
+	// 视频, 同行的视频, 视频号, 短视频行业…
+	topicBefore = regexp.MustCompile(`(?:新|[做拍剪]|制作|生成|创作|音)$|(?:[0-9]+|[一二两三四五六七八九十]+)\s*(?:秒|分钟?|s)的?$|(?:爆款|热门|同行|别人|别家|人家|网上|平台上|市面上|抖音上?|快手上?|小红书上?|同类|竞品|对手)的?$`)
+	topicAfter  = regexp.MustCompile(`^(?:号|通话|会员|模型|平台|网站|软件|创作|生成|制作|剪辑|后期|教程|课|行业|运营|带货|赛道|流量|账号|趋势|市场|领域|拍摄|技巧|方向|类型|创业|变现|算法|规则|机制|直播|电商|营销|推广|赚钱|博主|达人|创作者)`)
+	// …and where it is one told another way: made here, another one, by its number.
+	aKindBefore = regexp.MustCompile(`(?:^|[^我])(?:[做拍剪]|制作|生成|创作)(?:好|出来|完)?的$|(?:另外?一?|别的?|其他|其它)` + videoUnit + `?的?$`)
+	aKindAfter  = regexp.MustCompile(`^[\p{Zs}]*[0-9０-９]`)
 	// bySender: the video is the user's own, not one made here.
 	bySender = regexp.MustCompile(`(?:(?:我|之前|以前|前面|一开始|最开始|早先|刚才|刚刚)(?:给你|之前|以前|前面|一开始|最开始|刚才|刚刚|自己)?` + videoSent + `|(?:上传|发来|发过来|传过来|传上来)的)` + videoThat + `(?:第[0-9一二三四五六七八九十]+` + videoUnit + `)?` + videoThing + `|原视频|原片`)
 	madeHere = regexp.MustCompile(`生成(?:出来|好|完)?的|成片|做(?:好|出来|完)的|新视频`)
@@ -86,7 +89,7 @@ func (v saidVideos) call(q string) (out string, called []string, unclear, beyond
 					}
 				}
 				before := text[:at[0]]
-				if makesMany.MatchString(before) || aKindAfter.MatchString(text[at[1]:]) {
+				if makesMany.MatchString(before) || topicAfter.MatchString(text[at[1]:]) || aKindAfter.MatchString(text[at[1]:]) {
 					continue // 做两个视频, 第一个视频号
 				}
 				names := which(before, g)
@@ -187,16 +190,27 @@ func outsideQuotes(q string, change func(string) string) string {
 }
 
 // videoWord is where the message speaks of the video, outside of what is said
-// in it.
+// in it: one of the project's that it does not tell apart itself.
 func videoWord(q string) []int {
-	quotes := dialogueQuote.FindAllStringIndex(q, -1)
-	for _, at := range theVideo.FindAllStringIndex(q, -1) {
-		if !aKindBefore.MatchString(q[:at[0]]) && !aKindAfter.MatchString(q[at[1]:]) &&
-			!slices.ContainsFunc(quotes, func(w []int) bool { return w[0] < at[0] && at[0] < w[1] }) {
+	for _, at := range videoWords(q) {
+		if !aKindBefore.MatchString(q[:at[0]]) && !aKindAfter.MatchString(q[at[1]:]) {
 			return at
 		}
 	}
 	return nil
+}
+
+// videoWords are the places where a message speaks of a video that is there,
+// not of videos in general or of one to be made.
+func videoWords(q string) (there [][]int) {
+	quotes := dialogueQuote.FindAllStringIndex(q, -1)
+	for _, at := range theVideo.FindAllStringIndex(q, -1) {
+		if !topicBefore.MatchString(q[:at[0]]) && !topicAfter.MatchString(q[at[1]:]) &&
+			!slices.ContainsFunc(quotes, func(w []int) bool { return w[0] < at[0] && at[0] < w[1] }) {
+			there = append(there, at)
+		}
+	}
+	return there
 }
 
 // NameVideo is the message with that video's number.

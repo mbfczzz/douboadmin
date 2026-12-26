@@ -57,7 +57,8 @@ func TestALaterMessageKnowsTheVideo(t *testing.T) {
 		t.Fatal(got)
 	}
 	s.save(first, "好的")
-	for q, knows := range map[string]bool{"台词呢？": true, "视频2里说了什么": true, "背景换成海边": false, "口播多一点": false, "不要字幕": false} {
+	for q, knows := range map[string]bool{"台词呢？": true, "视频2里说了什么": true, "视频2里的人穿什么衣服": true, "提取视频2的文案": true, "背景换成海边": false, "口播多一点": false, "不要字幕": false,
+		"分析一下短视频行业": false, "帮我分析一下同行的视频": false} {
 		if got := told(t, p, s.asked(q)); strings.Contains(got, "招牌面来啦") != knows {
 			t.Errorf("%s: %s", q, got)
 		}

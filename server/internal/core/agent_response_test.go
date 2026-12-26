@@ -34,6 +34,17 @@ func TestAdaptiveDelivery(t *testing.T) {
 		{"general", "台词是“你先等一下”，做一条视频", false},
 		{"general", "按台词做一条视频。\n老板：锅里的汤刚刚好。\n客人：不着急，你慢慢弄", false}, // a line to be said
 		{"general", "做一条咖啡店的视频\n老板说：等我忙完这阵再说", false},
+		// said of the film, not to the Agent
+		{"general", "做一条视频，节奏不急不慢，画面温馨", false},
+		{"general", "做一条视频，男主说完再说下一句台词", false},
+		{"general", "做一条视频，女主别急着走，回头看一眼", false},
+		{"general", "做一条视频，女主说等我想想再回答你", false},
+		{"general", "做一条视频，老板让客人先等一下", false},
+		{"general", "做一条口播，告诉大家别着急下单", false},
+		{"general", "把女主换成@图片1，她不急不躁地走进店里", false},
+		{"general", "先等一下，我还没说完", true},
+		{"general", "你先别急，等我把图片发完", true},
+		{"general", "先别急着出方案，我再想想", true},
 		{"talk", "做一条视频，台词是「你觉得哪个好？」", false},
 		{"knowledge", "做一条科普视频，讲讲为什么天空是蓝色的", false},
 		{"adfilm", "给我做一条咖啡广告，不要生成字幕", false},

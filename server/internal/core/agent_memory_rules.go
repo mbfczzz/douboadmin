@@ -77,7 +77,9 @@ func (m AgentMemory) Note(in JobInput, history []Job) string {
 }
 
 func (m AgentMemory) workNote(in JobInput, history []Job) string {
-	beside := in.AgentTurn != nil && in.AgentTurn.Reel != nil // on videos already made: no draft goes on
+	// On videos already made no draft goes on; where they can only be looked at
+	// (no 后期), what is wrong with one is put right in the next version of it.
+	beside := in.AgentTurn != nil && in.AgentTurn.Reel != nil && in.AgentTurn.Post != nil
 	if m.empty() || !m.revises(in.Prompt) || beside && !m.follows(in.Prompt) {
 		return ""
 	}

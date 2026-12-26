@@ -23,7 +23,7 @@ var (
 	// itsText: the words of it are to be written out: 提取视频文案, 视频里的字幕发我.
 	itsText = regexp.MustCompile(`(?:提取|扒|整理|转写|识别|听写|抄|输出|写出|列出|理出|总结)` + itsRest + `{0,8}` + videoThing + `|` +
 		videoThing + `(?:里面?|中|上|内)?的` + itsRest + `{0,4}(?:文案|字幕|旁白|解说|话术|文字|脚本|分镜)|` +
-		videoThing + `(?:里面?|中|上|内)?的?(?:话|文案|字幕|旁白|解说|话术|文字|脚本|分镜)` + itsRest + `{0,6}(?:提取|扒|整理|理出|发|给我|写出|写下|列出|输出|转成|是什么|是啥|有哪些|呢)`)
+		videoThing + `(?:里面?|中|上|内)?的?(?:话|文案|字幕|旁白|解说|话术|文字|脚本|分镜)` + itsRest + `{0,6}(?:提取|扒|整理|理出|发我|发给我|发一下|发过来|给我(?:$|[，,。！!？?\s吧呗看])|写出|写下|列出|输出|转成|是什么|是啥|有哪些|呢)`)
 	// takesWords needs no word of a video: 提取文案.
 	takesWords = regexp.MustCompile(`(?:提取|扒)` + itsRest + `{0,4}(?:文案|台词|口播|字幕|歌词)`)
 	// itsInside: what is in it is asked: 视频里的人穿什么衣服, 视频用的什么音乐.
@@ -45,9 +45,9 @@ func AsksAgain(q string) bool { return seenAgain.MatchString(unspoken(q)) }
 // asked. A long message brings a script of its own.
 func AsksContent(q string) bool {
 	q = unspoken(q)
-	of := videoWord(q) != nil
-	if lettersIn(q) > 100 || !of && strings.Count(strings.TrimSpace(q), "\n") > 1 {
-		return false // rows of lines without a word of a video are a script too
+	of := len(videoWords(q)) > 0
+	if lettersIn(q) > 100 || !of && (strings.Count(strings.TrimSpace(q), "\n") > 1 || theVideo.MatchString(q)) {
+		return false // rows of lines without a word of a video are a script too; 短视频行业, 同行的视频 are none that is there
 	}
 	if seenAgain.MatchString(q) || itsWords.MatchString(q) || itsWhole.MatchString(q) || takesWords.MatchString(q) {
 		return true

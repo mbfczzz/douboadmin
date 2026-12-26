@@ -45,6 +45,7 @@ func TestAComplaintTakesSeeingTheVideo(t *testing.T) {
 		"视频为什么生成失败": false, "视频为什么这么贵": false, "视频怎么还没好": false, "视频怎么下载": false, "视频要15秒": false, "视频报错了": false,
 		"上边生成视频，不要字幕，只要口播不读错字，不穿帮": false, "生成视频后不带水杯，口播不读错字": false, "这个图片没换过来": false, "台词为啥改了": false,
 		"全部一样再生成一遍视频，只把那句改成我为什么没去呢": false, "看看视频提示词有没有问题": false, "再做一条视频，看看效果": false,
+		"分析一下短视频行业": false, "看看这个视频号怎么样": false, "帮我分析一下同行的视频": false, "视频拍摄技巧分析一下": false,
 	} {
 		if got := AsksToLook(q); got != see {
 			t.Errorf("%s: %v", q, got)

@@ -114,8 +114,8 @@ func AsksToSee(q string) bool {
 // this alone: what it shows, how it came out, what went wrong in it.
 func AsksToLook(q string) bool {
 	text := filmText(q)
-	if AsksOfService(q) || MakesNew(q) || postTexts.MatchString(text) && !itsText.MatchString(text) || !theVideo.MatchString(text) && !strings.Contains(text, "成片") {
-		return false // the app, another video, a prompt, or no video at all
+	if AsksOfService(q) || MakesNew(q) || postTexts.MatchString(text) && !itsText.MatchString(text) || len(videoWords(text)) == 0 && !strings.Contains(text, "成片") {
+		return false // the app, another video, a prompt, or no video of the project at all
 	}
 	return AsksContent(q) || postWrong.MatchString(text) || postJudge.MatchString(text)
 }

@@ -20,7 +20,9 @@ const (
 // inHer is who a photo shows, as people call them ("图片1里的小姐姐").
 const inHer = castActor + `|美女|帅哥|姑娘|小姐姐|小哥哥?`
 
-const whichFilm = `之前的?|以前的?|刚才的?|刚刚的?|上[面边一]的?|前面的?|最(?:开始|早|后|新)的?|第[0-9一二三四五六七八九十]+|[我你]?(?:之前|刚才|刚刚|最开始|刚|又)?(?:发|传|上传|生成|做|拍)(?:给你|过来|出来|好)?的`
+// whichFilm tells one video of the project from another, before its name
+// (之前那个视频, 第一个视频, 我发的视频, 刚生成的视频).
+const whichFilm = `之前的?|以前的?|刚才的?|刚刚的?|上[面边一]的?|前面的?|最(?:开始|早|后|新)的?|第[0-9一二三四五六七八九十]+[个条段部支]?的?|[我你]?(?:之前|刚才|刚刚|最开始|刚|又)?(?:发|传|上传|生成|做|拍)(?:给你|过来|出来|好)?的`
 
 var (
 	placeOf = regexp.MustCompile(itsPlace)
@@ -32,9 +34,9 @@ var (
 	inPhoto = regexp.MustCompile(`§(?:的|的?` + itsOwner + `(?:身[上后旁]|手[里上中]|头上|脖子上|脚上|旁边|后面|桌上)面?(?:[戴穿拿背抱拎]着?)?的?)(?P<a>[\p{Han}A-Za-z]+)`)
 	likeIn  = regexp.MustCompile(opening + `(?P<a>[\p{Han}A-Za-z]{1,8}?)` + likePhoto + `的?(?:来|就?[行好]|[戴穿])?$`)
 	// inFilm and itsOwn are where a thing is and whose, before its name ("视频
-	// 里的", "女主手里的"); whichFilm tells the video apart, and is none of the
-	// name either ("之前那个视频里的人", "刚生成的视频里的女生").
-	inFilm = regexp.MustCompile(`^(?:(?:[@＠原短整个这那条段]|` + whichFilm + `)*(?:视频|原片|影片|片子|画面|镜头)[0-9]*(?:[里中上内]面?)?的?|[里中]面?的)`)
+	// 里的", "女主手里的"). Which video it is, is none of the name either ("之前
+	// 那个视频里的人"); which shot of it may be ("第二个镜头里的女生").
+	inFilm = regexp.MustCompile(`^(?:[@＠原短整个这那]*(?:视频|原片|影片|片子|画面|镜头)[0-9]*(?:[里中上内]面?)?的?|(?:[@＠原短整个这那条段]|` + whichFilm + `)+(?:视频|原片|影片|片子)[0-9]*(?:[里中上内]面?)?的?|[里中]面?的)`)
 	itsOwn = regexp.MustCompile(`^(?:[这那]?[个位]?(?:人物?|主体|[她他我]|` + inHer + `)的?)?(?:(?:身[上后旁]|手[里上中]|头上|脖子上|脚上|桌上)面?(?:[戴穿拿背抱拎放]着?)?)?的`)
 	// ownPart is the person, whom the template takes as a whole, or no thing.
 	ownPart = regexp.MustCompile(`^[一几两]?[个位]?(?:(?:说话|讲话|出镜|露脸|主要)的?)?(?:` + inHer + `|人|[她他我]|主体|模特|角色|博主|达人|` + faceWord + `|面|眉|眼睛|鼻|嘴|唇|样|形象|外[貌观形表]|造型|容貌|神韵|气质|肤|皮肤|身|体型|` + lookClothes + `|` + lookHair + `|` + lookBuild + `|发色|装扮|打扮|` +
