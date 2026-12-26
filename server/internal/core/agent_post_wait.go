@@ -96,8 +96,28 @@ func asksWork(q string) bool {
 
 // named are the videos a text calls by name, as it does: 视频1, 第2段.
 func (r *Reel) named(text string) []string {
-	names := appendMaterialNames(filmNamed.FindAllString(text, -1), text, false)
+	names := append(appendMaterialNames(filmNamed.FindAllString(text, -1), text, false), r.placed(text)...)
 	return slices.DeleteFunc(names, func(name string) bool { return r.find(name) == nil })
+}
+
+// placed are the videos a text calls by their place in the list (第二个视频):
+// the user's own, then those made here. A drama's parts are not counted so.
+func (r *Reel) placed(text string) (names []string) {
+	var listed []string
+	for _, v := range r.Videos {
+		if v.Part > 0 {
+			return nil
+		}
+		if v.Name != ReelTapped {
+			listed = append(listed, v.Name)
+		}
+	}
+	for _, g := range saidNth.FindAllStringSubmatch(text, -1) {
+		if n := placeSaid(g); n >= 1 && n <= len(listed) {
+			names = append(names, listed[n-1])
+		}
+	}
+	return names
 }
 
 // speaksOf: a finished video is named, tapped or sent, and it is not what the

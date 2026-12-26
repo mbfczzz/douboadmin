@@ -13,6 +13,8 @@ var (
 	wholeFromPicture = regexp.MustCompile(`(?:整个人(?:物)?|整个角色|全身)(?:都|全部|完全|必须)*(?:按|按照|根据|跟随|参考|以|换成|替换为|替换成)(?:我上传的|上传的|这张|对应的|参考)*[@＠]?(?:图片|图像|照片|图[0-9一二三])`)
 	personAsObject   = regexp.MustCompile(`(?:更换|替换|换)掉?(?:一个|一位|两个|两位)?(?:原视频|[@＠]?视频[0-9０-９]*|原片)?(?:里|中|里面|中的|里的)?(?:的)?(?:原来|原本|原)?(?:的)?(?:` + videoPerson + `|个人)`)
 	personAsSubject  = regexp.MustCompile(videoPerson + `(?:主体)?(?:全都|全部|都|也|直接)?(?:替换成|替换为|换成|换为|改成|换掉|替换一下)`)
+	// faceInVideo is the face alone, in either order: 换视频中的脸, 视频里的人脸换一下.
+	faceInVideo = regexp.MustCompile(`(?:更换|替换|换)(?:掉|一下|下)?(?:[^，。；]{0,8}(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?的?)(?:人脸|脸部?|面部)(?:$|[^色型上蛋])|(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?的?(?:人脸|脸部?|面部)(?:全都|全部|都|也|给我|给)?(?:替换|更换|换)(?:$|[^不得没])|(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?(?:也|都)?换(?:一?[个张]|一下|下|掉)?脸(?:$|[^的模视])`)
 )
 
 // AgentFaceIntent recognizes clear first requests for a new person. It also
@@ -37,7 +39,7 @@ func AgentFaceIntent(question string, hasVideo bool) bool {
 		if !video {
 			continue
 		}
-		if containsAny(clause, "换脸换装", "换脸换衣", "换脸并换装", "换装换脸") || personAsSubject.MatchString(clause) || wholeFromPicture.MatchString(clause) && !containsAny(clause, "不要", "不用", "别", "不需要", "无需", "不让") {
+		if containsAny(clause, "换脸换装", "换脸换衣", "换脸并换装", "换装换脸") || personAsSubject.MatchString(clause) || (faceInVideo.MatchString(clause) || wholeFromPicture.MatchString(clause)) && !containsAny(clause, "不要", "不用", "别", "不需要", "无需", "不让") {
 			return true
 		}
 		for _, hit := range personAsObject.FindAllStringIndex(clause, -1) {

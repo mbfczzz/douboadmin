@@ -13,8 +13,8 @@ import (
 // are cut by their own turns.
 func stillTurn(ctx context.Context, s store.Store, j core.Job) core.Job {
 	r, q := reelOf(j), j.Input.Prompt
-	if r == nil || r.Still != nil || !core.AsksStill(q) || wantsCover(j) || filmStep(j) != nil {
-		return j
+	if r == nil || r.Still != nil || !core.AsksStill(q) || wantsCover(j) || filmStep(j) != nil || j.Input.AgentTurn.Post == nil {
+		return j // a mini-program without 后期 does not see what joins its materials
 	}
 	v := r.StillOf(q)
 	if v == nil || v.Asset == "" {

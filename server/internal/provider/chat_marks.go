@@ -34,6 +34,9 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		return core.Written(j.Input, reply)
 	}
 	j = knownVideo(ctx, s, j)
+	if t := j.Input.AgentTurn; t != nil {
+		reply = core.PutVideoRight(reply, t.Meant) // the model took another video than the one meant
+	}
 	if core.HasPostPlan(reply) {
 		return postAnswer(ctx, s, j, reply)
 	}

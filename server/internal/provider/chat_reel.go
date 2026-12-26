@@ -34,8 +34,11 @@ func projectTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core
 // reelTurn adds the project's videos to a turn of a client that takes 后期.
 func reelTurn(ctx context.Context, s store.Store, j core.Job) core.Job {
 	t, cover := j.Input.AgentTurn, wantsCover(j)
-	if t == nil || t.Post == nil && !(cover && t.Film) || t.Reel != nil || j.Input.SessionID == "" || j.Input.Purpose != "" && j.Input.Purpose != "agent" {
+	if t == nil || t.Reel != nil || j.Input.SessionID == "" || j.Input.Purpose != "" && j.Input.Purpose != "agent" {
 		return j
+	}
+	if t.Post == nil && !(cover && t.Film) {
+		return lookTurn(ctx, s, j)
 	}
 	r := openReel(ctx, s, j)
 	if r == nil || len(r.Videos) == 0 {
@@ -55,12 +58,39 @@ func reelTurn(ctx context.Context, s store.Store, j core.Job) core.Job {
 		return j
 	}
 	// Watched whole for work on it, or a question about what it shows; not for one about the app (视频如何下载).
-	if core.AsksToSee(q) && (asked || of && (r.About != "" || !core.AsksOfService(q))) && !cover && (r.About != "" || !core.MakesNew(q)) {
-		seeReel(ctx, s, j, r)
+	if core.AsksToSee(q) && (asked || of && (r.About != "" || !core.AsksOfService(q))) && !cover && (r.About != "" || !core.MakesNew(q)) && !t.Meant.Unknown() {
+		seeReel(ctx, s, j, r, !asked) // not another one for a video that is not there
 	}
 	turn := *t
 	turn.Reel = r
 	j.Input.AgentTurn = &turn
+	return j
+}
+
+// lookTurn is for a mini-program that takes no 后期, as most of those in use:
+// no videos are listed for it and nothing is planned on them. The last video
+// made here is still watched, once, when the user asks what is in it or what
+// went wrong in it, so that the Agent need not say it cannot see what it made.
+func lookTurn(ctx context.Context, s store.Store, j core.Job) core.Job {
+	t, q := j.Input.AgentTurn, j.Input.Prompt
+	if t.Meant.Open() || !core.AsksToLook(q) && !(core.AsksToJudge(q) && afterVideo(ctx, s, j)) {
+		return j // of a video the user sent (earlier_video.go), or of none
+	}
+	r := openReel(ctx, s, j)
+	if r == nil {
+		return j
+	}
+	for i := len(r.Videos) - 1; i >= 0; i-- {
+		if v := &r.Videos[i]; strings.HasPrefix(v.Name, reelMade) && v.Asset != "" {
+			if seeReel(ctx, s, j, r, false, v.Name); v.Seen == "" {
+				return j
+			}
+			turn := *t
+			turn.Reel = r
+			j.Input.AgentTurn = &turn
+			return j
+		}
+	}
 	return j
 }
 
@@ -199,20 +229,30 @@ func videoSeconds(ctx context.Context, s store.Store, id string) float64 {
 	return a.Duration
 }
 
-// seeReel has the videos a message is about seen whole. One sent with this
-// message is watched with it, and the part a drama goes on from was already.
-func seeReel(ctx context.Context, s store.Store, j core.Job, r *core.Reel) {
+// seeReel has the videos a message is about (or names) seen whole. One sent
+// with this message is watched with it, and the part a drama goes on from was
+// already.
+func seeReel(ctx context.Context, s store.Store, j core.Job, r *core.Reel, kept bool, names ...string) {
 	if ReadVideo == nil {
 		return
+	}
+	if len(names) == 0 {
+		names = r.Watched(j.Input.Prompt, reelWatched)
 	}
 	skip := slices.Clone(j.Input.Assets)
 	if step := filmStep(j); step != nil && step.Watched != "" {
 		skip = append(skip, step.From)
 	}
+	if t := j.Input.AgentTurn; kept && t.Meant != nil && t.Meant.Reads { // asked about, not worked on: told from the note kept of it (earlier_video.go)
+		for _, v := range r.Videos {
+			if slices.Contains(t.Meant.Names, v.Name) {
+				skip = append(skip, v.Asset)
+			}
+		}
+	}
 	wait, cancel := context.WithTimeout(ctx, readWait)
 	defer cancel()
 	var all sync.WaitGroup
-	names := r.Watched(j.Input.Prompt, reelWatched)
 	share := reelSeen / max(len(names), 2)
 	if filmStep(j) != nil { // told of the part before as well
 		share = share * 2 / 3

@@ -42,10 +42,14 @@ var (
 	postSee = regexp.MustCompile(`看看|看一?下|看完|你看|怎么样|如何|好不好|哪里|哪儿|哪一?[段条秒]|有没有|是不是|问题|毛病|瑕疵|穿帮|变形|崩|闪|糊|模糊|卡顿|重复|多余|废话|说错|口误|出错|不对|停顿|空白|` +
 		`精彩|精华|高潮|亮点|高光|节奏|拖沓|啰嗦|分析|检查|评价|点评|诊断|优化|内容|讲了|说了|演了|台词|对白|说到|出现|` +
 		`(?:剪|裁|截|缩|压)` + postRest + `{0,4}(?:到|成|短)|只(?:留|要|保留)|去掉` + postRest + `{0,8}(?:部分|片段|画面|镜头|地方|的那)|最(?:好|佳|适合)|自然|合适|卡点|对上|时间点`)
+	// postWrong: what came out is not as asked, which is seen in the video: 为什么
+	// 多了一个人, 人物不像, 字幕是乱码. 不读错字 asks for none of it.
+	postWrong = regexp.MustCompile(`[多少]了一?[个位只条根张]|(?:人物?|脸|长相|形象|样子)` + postRest + `{0,6}(?:不像|不一样|变了|走样)|不像(?:我|本人|参考图|照片|图片)|没换(?:过来|成功|掉)?|没有(?:声音|字幕|口播|台词)|` +
+		`(?:是|有|出现|全是|都是)(?:乱码|错别?字)|穿模|为什么` + postRest + `{0,8}(?:多了|少了|没有|不像|不一样|变成|成了)`)
 	// The app, the account or the wait is asked about, not what a video shows
 	// (积分扣得不对, 视频如何下载), unless it is to be looked at all the same.
 	postService = regexp.MustCompile(`积分|扣[费了得]|充值|余额|退款|退回|收费|价格|多少钱|会员|下载|保存|导出|转发|分享|发(?:到|布|抖音|朋友圈|小红书|视频号|快手|出去)|排队|多久|进度|模型|功能|怎么用|(?:如何|怎么)使用|使用方法|教程|客服|账号|登录|` +
-		`删除|删掉|过期|失效|版权|水印|在哪|哪里(?:看|找|去了)|去哪了|找不到|不见了|卡住|卡了|还没(?:好|出来|生成)|没反应`)
+		`删除|删掉|过期|失效|版权|水印|在哪|哪里(?:看|找|去了)|去哪了|找不到|不见了|卡住|卡了|还没(?:好|出来|生成)|没反应|失败|报错|没生成|生成不了|[太好这那]么?贵|便宜`)
 	// What is wrong in the picture is seen in it, whatever else the words name (视频里模型的手有没有变形).
 	postFlaw = regexp.MustCompile(`变形|穿帮|崩|闪烁|糊|模糊|卡顿|口型|对不上|不自然|说错|口误`)
 	// 这个内容不错, 视频没问题: said of it, asking nothing.
@@ -103,7 +107,17 @@ func AsksToSee(q string) bool {
 	if postPraise.MatchString(text) && !filmAsking.MatchString(text) && !asksPost(text) {
 		return false
 	}
-	return postSee.MatchString(text) || postTells.MatchString(text) && !postGiven.MatchString(q)
+	return postSee.MatchString(text) || postWrong.MatchString(text) || postTells.MatchString(text) && !postGiven.MatchString(q) || AsksContent(q) // 视频讲的啥, 视频里的人穿什么衣服
+}
+
+// AsksToLook: on a mini-program without 后期 a video made here is watched for
+// this alone: what it shows, how it came out, what went wrong in it.
+func AsksToLook(q string) bool {
+	text := filmText(q)
+	if AsksOfService(q) || MakesNew(q) || postTexts.MatchString(text) && !itsText.MatchString(text) || !theVideo.MatchString(text) && !strings.Contains(text, "成片") {
+		return false // the app, another video, a prompt, or no video at all
+	}
+	return AsksContent(q) || postWrong.MatchString(text) || postJudge.MatchString(text)
 }
 
 // AsksOfService: a question about the app or the account, which no video
@@ -128,7 +142,7 @@ func MakesNew(q string) bool {
 // AsksOfVideo: a video already there is spoken of, not a prompt or a script.
 func AsksOfVideo(q string) bool {
 	q = filmText(q)
-	return postWhich.MatchString(q) && !postTexts.MatchString(q)
+	return postWhich.MatchString(q) && (!postTexts.MatchString(q) || itsText.MatchString(q)) // 提取视频文案: its own words
 }
 
 // PostOnly: all of it can be done without generating anything again.

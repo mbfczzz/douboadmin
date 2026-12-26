@@ -19,6 +19,12 @@ var (
 	// givenPrompt is one that the user has given, to go by.
 	givenPrompt = regexp.MustCompile(`(?:按|照着?|根据|依照?|参[照考]|就?用|还是)[^，。；,]{0,8}(?:给|发|写)[^，。；,]{0,4}的(?:那[个段条份])?提示词`)
 	noCard      = regexp.MustCompile(`(?:先不|暂不|先别|别|不要|不用|无需|只讨论)[再直接帮我]*(?:生成|制作|做|出)(?:图片|视频|图|片|成片|方案|作品|创作方案)?(?:[，,。！!？?\s]|$)`)
+	// waitsWord: the user will say when to make it: 我说生成你再生成, 等我把大纲
+	// 发完, 不着急出方案.
+	waitsWord = regexp.MustCompile(`我说(?:生成|开始|可以|好|行|做|出)(?:了|的时候)?[，,\s]*你?(?:再|才|在)(?:生成|开始|做|出|动)|` + // 在: as 再 is often typed
+		`等我(?:说|讲|发|写|传|把|想|确认|通知|叫|让)[^，。；！？\n]{0,14}(?:再|才|在|之后|以后|完)|` +
+		`(?:发|说|讲|写|传)完(?:了|之后|以后)?[，,\s]*我?(?:再|会)?(?:说|告诉你|叫你|让你|通知你)(?:生成|开始|做)?|` +
+		`(?:不着急|不急着?|别急着?|先别急|先不急|别着急|先等(?:一下|等|会)|你先等)[^，。；！？\n]{0,6}`)
 	// partOfFilm before that is what not to make ("字幕不要做").
 	partOfFilm = regexp.MustCompile(`(?:字幕|水印|文字|音乐|配音|音效|旁白|动作|表情|特效|转场|片[头尾])[都也就]?$`)
 
@@ -53,11 +59,24 @@ func asksWords(lead string) bool {
 // "不要生成视频，改做一张海报" cancels only the first medium.
 func stopsCreation(lead string) bool {
 	matches := slices.DeleteFunc(noCard.FindAllStringIndex(lead, -1), func(at []int) bool { return partOfFilm.MatchString(lead[:at[0]]) })
+	matches = append(matches, waitsWord.FindAllStringIndex(unquoted(lead), -1)...)
 	if len(matches) == 0 {
 		return false
 	}
-	tail := strings.TrimSpace(lead[matches[len(matches)-1][1]:])
+	end := 0
+	for _, at := range matches {
+		end = max(end, at[1])
+	}
+	tail := strings.TrimSpace(lead[min(end, len(lead)):])
 	return !createMedia.MatchString(tail) && outputFormat(tail) == ""
+}
+
+// waitsToMake: a message ends by telling the Agent to wait for the word, under
+// an outline it gives first.
+func waitsToMake(q string) bool {
+	rows := strings.Split(strings.TrimSpace(AsGiven(q)), "\n")
+	last := rows[len(rows)-1]
+	return len(rows) > 1 && lettersIn(last) <= 40 && stopsCreation(last)
 }
 
 func asksPrompt(lead string) bool {

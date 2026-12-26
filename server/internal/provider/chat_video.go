@@ -44,7 +44,7 @@ func (p *DirectChat) videoNote(ctx context.Context, j core.Job, assetID, url str
 		return unseen(j, label, "视频超过 512MB，无法观看；请告诉用户剪短或压缩后重新上传。")
 	}
 	watched := false
-	n, err := videoWatcher{Vision: p.Vision, Store: p.Store}.watch(ctx, j.UserID, assetID, url, size, seconds, func() {
+	n, err := videoWatcher{p.Vision, p.Store, core.AsksAgain(j.Input.Prompt)}.watch(ctx, j.UserID, assetID, url, size, seconds, func() {
 		watched = true
 		_ = p.Store.Progress(ctx, j, 5, "正在观看"+label+"…")
 	})

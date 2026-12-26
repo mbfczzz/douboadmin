@@ -57,3 +57,42 @@ func TestNoQuestionAboutPicturesUsedRight(t *testing.T) {
 		}
 	}
 }
+
+// A swap bound to a product's picture goes to the one photo of a person there
+// is, the bound face with it: the user said whom to put in, not which file.
+func TestASwapBoundToAProductGoesToThePersonsPhoto(t *testing.T) {
+	seen := seenAs("商品图：一盒橙色魔芋条", "场景图：海边木栈道", "人物照：年轻女性，黑长直发")
+	got := rightPictures(swapOn("视频1", "图片1"), "换视频中的脸", seen, nil)
+	if pictureMisuse(got, "换视频中的脸", seen) != "" || !strings.Contains(got, `"image":"@图片3"`) || !strings.Contains(got, "换成@图片3中的人物") || strings.Contains(got, "图片1") {
+		t.Error(got)
+	}
+	// Two people to choose from: it is asked, as before.
+	two := seenAs("商品图：一盒橙色魔芋条", "人物照：年轻女性", "人物照：中年男士")
+	if got := rightPictures(swapOn("视频1", "图片1"), "换视频中的脸", two, nil); got != swapOn("视频1", "图片1") || pictureMisuse(got, "换视频中的脸", two) == "" {
+		t.Error(got)
+	}
+}
+
+// What a picture was used for in the plan the user was last shown is no news
+// in the next version of it: only a use that is new is asked about.
+func TestAPictureUseAlreadyShownIsNotAskedAboutAgain(t *testing.T) {
+	seen := seenAs("商品图：一盒橙色魔芋条", "人物照：年轻女性")
+	shown := "上一版。\n" + memoryPlan("@图片1中的女生拿起魔芋条，对着镜头介绍。")
+	again := "台词改好了。\n" + memoryPlan("@图片1中的女生拿起魔芋条，笑着说：“一口就停不下来。”")
+	if pictureMisuse(again, "口播不行没有钩子", seen) == "" {
+		t.Fatal("it is one to ask about, seen for the first time")
+	}
+	if issue := pictureMisuse(again, "口播不行没有钩子", seen, shown); issue != "" {
+		t.Error(issue)
+	}
+	if got := rightPictures(again, "口播不行没有钩子", seen, nil, shown); got != again {
+		t.Error("left as the user had it:", got)
+	}
+	other := "换了个开头。\n" + memoryPlan("@图片1中的女生拿起魔芋条，商品外观以@图片2为准。")
+	if issue := pictureMisuse(other, "口播不行没有钩子", seen, shown); !strings.Contains(issue, "@图片2 是一张人物照片") {
+		t.Error("a new one is asked about:", issue)
+	}
+	if issue := pictureMisuse(again, "口播不行没有钩子", seen, "", "上一版没有方案。"); issue == "" {
+		t.Error("nothing was shown before")
+	}
+}

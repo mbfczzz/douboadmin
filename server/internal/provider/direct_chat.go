@@ -272,6 +272,9 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 			content = append([]any{map[string]string{"type": "text", "text": text}}, pictures...)
 		}
 	}
+	if words, ok := content.(string); ok {
+		content = words + p.earlierVideo(ctx, j)
+	}
 	body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": content}}}
 	if err := chatHistory(ctx, p.Store, j, body, summarize); err != nil {
 		return nil, chatNotice("对话暂时中断，请重新发送") // shown to the user as the turn's failure

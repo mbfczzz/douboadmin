@@ -72,6 +72,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		}
 		if j.Input.Kind == "chat" {
 			nameAttachments(ctx, p.Store, shown, body)
+			keptNotes(ctx, p.Store, shown, body)
 			if err = p.chatHistory(ctx, j, body); err != nil {
 				return "", ErrPending
 			}

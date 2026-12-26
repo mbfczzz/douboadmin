@@ -34,7 +34,7 @@ func requestLead(question string) string {
 
 func AgentTextOnly(question string) bool {
 	lead := requestLead(question)
-	if stopsCreation(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") {
+	if stopsCreation(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") || waitsToMake(question) {
 		return true
 	}
 	if nextAction.MatchString(lead) && wantsCard(lead) {

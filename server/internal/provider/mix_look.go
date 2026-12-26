@@ -111,6 +111,9 @@ func (p *Mix) describe(ctx context.Context, j core.Job) map[int][]mixplanShot {
 					scene: scene, facts: facts, speech: speech, camera: s.Camera,
 				})
 			}
+			if len(found) == 0 {
+				return
+			}
 			if len(found) > lookShots {
 				found = found[:lookShots]
 			}

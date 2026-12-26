@@ -16,27 +16,37 @@ import (
 // the one the user means.
 func knownVideo(ctx context.Context, s store.Store, j core.Job) core.Job {
 	t := j.Input.AgentTurn
-	if t == nil || t.Instead != "" || j.Input.SessionID == "" || !strings.Contains(j.Input.Prompt, materialWords["video"]) || core.AsksPost(j.Input.Prompt) {
+	if t == nil || t.Instead != "" || t.Meant != nil || j.Input.SessionID == "" || j.Input.Purpose != "" && j.Input.Purpose != "agent" {
 		return j
 	}
-	names := agentNames(ctx, s, j)
-	if len(names) == 0 {
+	turn, slip := *t, strings.Contains(j.Input.Prompt, materialWords["video"]) && !core.AsksPost(j.Input.Prompt)
+	turn.Meant = &core.VideoTurn{} // worked out once for a turn, whatever comes of it
+	j.Input.AgentTurn = &turn
+	session, err := loadSession(ctx, s, j)
+	if err != nil || !slip && !core.MayMeanVideo(j.Input) {
 		return j
 	}
-	made, err := s.JobPage(ctx, core.JobQuery{User: j.UserID, Session: j.Input.SessionID, Kind: "video", CreatedBefore: j.CreatedAt, Page: 1, Size: 1})
-	prompt, note := projectMemory(ctx, s, j, names).KnownVideo(j.Input, names, err != nil || made.Total > 0)
-	if note == "" {
-		return j
+	names := projectMaterials(ctx, s, j, session.AgentSession).names
+	if slip && len(names) > 0 {
+		made, err := s.JobPage(ctx, core.JobQuery{User: j.UserID, Session: j.Input.SessionID, Kind: "video", CreatedBefore: j.CreatedAt, Page: 1, Size: 1})
+		if prompt, note := projectMemory(ctx, s, j, names).KnownVideo(j.Input, names, err != nil || made.Total > 0); note != "" {
+			j.Input.Prompt, turn.Instead = prompt, note
+			return j
+		}
 	}
-	turn := *t
-	turn.Instead = note
-	j.Input.Prompt, j.Input.AgentTurn = prompt, &turn
+	// A video the message is of, though it names none (earlier_video.go).
+	if core.MayMeanVideo(j.Input) {
+		*turn.Meant = core.VideosMeant(j.Input, names, latestJobs(ctx, s, j, 100))
+	}
+	if turn.Instead = turn.Meant.Told(names); len(turn.Meant.Names) > 0 {
+		j.Input.Prompt = turn.Meant.Prompt
+	}
 	return j
 }
 
 // saidInstead tells the user of it.
 func saidInstead(j core.Job, reply string) string {
-	if t := j.Input.AgentTurn; t != nil && t.Instead != "" && strings.TrimSpace(reply) != "" {
+	if t := j.Input.AgentTurn; t != nil && t.Instead != "" && strings.TrimSpace(reply) != "" && !strings.HasPrefix(strings.TrimSpace(reply), t.Instead) { // not twice, where a model says it after an earlier reply
 		return t.Instead + "\n\n" + reply
 	}
 	return reply

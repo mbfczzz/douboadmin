@@ -20,7 +20,11 @@ func TestWordsToTakeAwayStayAsWritten(t *testing.T) {
 	for name, project := range map[string]func(*testing.T) *drama{"new": filmProjectOf, "ad": teaPlanned, "swap": swapPlanned} {
 		for _, q := range []string{"分析一下图片，根据图片内容做个口播文案", "写 3 个标题", "反推这条视频的提示词", "再来一版", "标题再口语一点"} {
 			for _, reply := range []string{titles, prompt} {
-				if got := project(t).replied(q, reply); got != reply {
+				want := reply
+				if name == "new" && strings.Contains(q, "这条视频") { // which of its two videos was taken is said before it
+					want = takenTwo + "\n\n" + reply
+				}
+				if got := project(t).replied(q, reply); got != want {
 					t.Errorf("%s, %s: %s", name, q, got)
 				}
 			}

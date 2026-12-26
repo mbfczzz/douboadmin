@@ -12,8 +12,8 @@ import (
 
 // rightPictures is a reply with such pictures where they belong, itself where
 // that is not certain. sent are those of this message.
-func rightPictures(reply, question string, seen map[string]pictureNote, sent []string) string {
-	all := misuses(reply, question, seen)
+func rightPictures(reply, question string, seen map[string]pictureNote, sent []string, shown ...string) string {
+	all := newMisuses(reply, question, seen, shown...)
 	fixed := reply
 	switch {
 	case len(all) == 2 && all[0].kind != all[1].kind:
@@ -60,12 +60,20 @@ func unusedPhoto(reply string, seen map[string]pictureNote, sent []string) strin
 }
 
 var (
+	// faceBound is the picture a plan binds a face to.
+	faceBound   = regexp.MustCompile(`("image"\s*:\s*"[@＠]?)(图片[0-9]+)(")`)
 	personThere = regexp.MustCompile(`@(图片[0-9]+)(\s*(?:中的|里的|的)?\s*(?:人物|[男女](?:主角?|生|孩|子|人|士)|模特|主角|演员|长相|五官|脸|发型))`)
 	personHere  = regexp.MustCompile(`((?:人物|[男女](?:主角?|生|孩|子|人|士)|模特|主角|演员|长相|五官|脸型|发型)[^，。；;、\n@]{0,10}?(?:以|用|参考|按照?|来自|沿用|为|是|[:：])\s*)@(图片[0-9]+)`)
 )
 
 // personFrom draws the people whom a reply takes from one picture from another.
 func personFrom(reply, from, photo string) string {
+	reply = faceBound.ReplaceAllStringFunc(reply, func(s string) string {
+		if m := faceBound.FindStringSubmatch(s); m[2] == from {
+			return m[1] + photo + m[3]
+		}
+		return s
+	})
 	reply = personThere.ReplaceAllStringFunc(reply, func(s string) string {
 		if m := personThere.FindStringSubmatch(s); m[1] == from {
 			return "@" + photo + m[2]
@@ -83,8 +91,29 @@ func personFrom(reply, from, photo string) string {
 // picturesRight is that for a plan which still keeps to what the user said of
 // each picture.
 func (c *planCheck) picturesRight(reply, said string, holds func(string) bool) string {
-	if fixed := rightPictures(reply, said, c.seen, c.memory.Pictures); fixed != reply && holds(fixed) {
+	if len(misuses(reply, said, c.seen)) == 0 {
+		return reply
+	}
+	if fixed := rightPictures(reply, said, c.seen, c.memory.Pictures, c.lastShown()); fixed != reply && holds(fixed) {
 		return fixed
 	}
 	return reply
+}
+
+// lastShown is the plan the user was last shown, or had made, of this work,
+// read once: what a picture was used for there is not asked about again.
+func (c *planCheck) lastShown() string {
+	if w := c.memory.Active(); c.shown == nil && w.JobID != "" {
+		shown := ""
+		if old, err := c.store.Job(c.ctx, w.JobID); err == nil && old.UserID == c.j.UserID && old.Input.Kind == "chat" {
+			shown = old.Result
+		} else if err == nil && old.UserID == c.j.UserID {
+			shown = "```plan\n" + string(core.Data(map[string]string{"prompt": old.Input.Prompt})) + "\n```"
+		}
+		c.shown = &shown
+	}
+	if c.shown == nil {
+		return ""
+	}
+	return *c.shown
 }

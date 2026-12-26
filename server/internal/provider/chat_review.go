@@ -27,7 +27,7 @@ func reviewAllowed(ctx context.Context, s store.Store, id string) bool {
 // Keep a margin for the successful reply's checkpoint and settlement.
 // Review is best-effort, once, without streaming the critic's answer.
 func reviewAgentPlan(ctx context.Context, s store.Store, j core.Job, memory core.AgentMemory, reply string,
-	files projectFiles, seen map[string]pictureNote, ask reviewCall) (string, string, string) {
+	files projectFiles, seen map[string]pictureNote, ask reviewCall, shown func() string) (string, string, string) {
 	r := memory.PlanReviewFor(j.Input, reply)
 	if r == nil || ctx.Err() != nil {
 		return "", "", ""
@@ -55,6 +55,9 @@ func reviewAgentPlan(ctx context.Context, s store.Store, j core.Job, memory core
 	}
 	patch, hint, conflict := r.Assess(answer)
 	if conflict != nil {
+		if shown != nil && conflict.Fragment != "" && strings.Contains(shown(), conflict.Fragment) {
+			return "", "", "" // the plan shown before had the picture so: no news to ask about
+		}
 		return "", "", reviewQuestion(conflict, core.MaterialQuestion(j.Input, files.names)+"\n"+memory.Heard(), seen)
 	}
 	return patch, hint, ""

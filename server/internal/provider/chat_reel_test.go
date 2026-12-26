@@ -144,3 +144,42 @@ func TestAReelIsOnlyForWhomItHelps(t *testing.T) {
 		t.Errorf("%+v", kept)
 	}
 }
+
+// A mini-program that takes no 后期 (most of those in use) still has a video
+// made here watched when the user asks what is in it or what went wrong:
+// nothing is planned on it, cut from it or added to the project.
+func TestAVideoMadeHereIsLookedAtForAnyMiniProgram(t *testing.T) {
+	released := func(d *drama, q string) core.Job {
+		j := d.turn(q)
+		j.Input.AgentTurn = &core.AgentTurn{Skills: []string{}, Editors: []string{"Seedance 编辑"}, EditVideos: []string{"视频1", "视频2"}}
+		return projectTurn(t.Context(), d, j, true)
+	}
+	for q, looks := range map[string]bool{
+		"这个视频怎么样": true, "分析一下视频": true, "视频后半段为什么多了一个女性": true, "视频里的人不像我": true, "视频里的字幕怎么是乱码": true,
+		"视频为什么生成失败": false, "视频为什么这么贵": false, "视频怎么下载": false, "视频要15秒": false, "直播怎么做": false, "给视频加字幕": false,
+		"看看视频，把最后一帧截出来": true,
+	} {
+		d := filmProjectOf(t)
+		made := d.make(0, "一只猫在窗台上看雨。")
+		d.reads[made] = reading("")
+		j := released(d, q)
+		system, note := d.told(j)
+		if r := reelOf(j); (r != nil) != looks || looks != slices.Contains(d.seen, made) || looks != strings.Contains(note, "林晚跑到桥下") {
+			t.Errorf("%s: %v %s", q, d.seen, note)
+		} else if r != nil && (r.Told || r.Still != nil || len(d.cut) > 0) || strings.Contains(system, "【后期】") {
+			t.Errorf("%s: more than a look: %+v %v", q, r, d.cut)
+		}
+	}
+	// Of the user's own video it is told from the note kept, and no made one is read for it.
+	d := filmProjectOf(t)
+	d.save(d.turn("分析这个视频", "source"), "店里在卖面。")
+	made := d.make(0, "一只猫在窗台上看雨。")
+	d.reads[made] = reading("")
+	if j := released(d, "分析我上传的视频"); reelOf(j) != nil || len(d.seen) > 0 || !j.Input.AgentTurn.Meant.Open() {
+		t.Error(d.seen, j.Input.Prompt)
+	}
+	// Without a video made here there is nothing to look at.
+	if j := released(filmProjectOf(t), "这个视频怎么样"); reelOf(j) != nil {
+		t.Error("no video was made")
+	}
+}

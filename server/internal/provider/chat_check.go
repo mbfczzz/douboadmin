@@ -19,6 +19,8 @@ type planCheck struct {
 	question string
 	seen     map[string]pictureNote // what the pictures were seen to be
 	narrowed bool                   // the review found less than the whole person to be replaced
+	ctx      context.Context
+	shown    *string // the plan last shown (lastShown)
 }
 
 func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
@@ -34,7 +36,7 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		}
 		return reply
 	}
-	c := &planCheck{store: s, j: j, files: projectMaterials(ctx, s, j, session.AgentSession), have: map[string]bool{}}
+	c := &planCheck{store: s, j: j, files: projectMaterials(ctx, s, j, session.AgentSession), have: map[string]bool{}, ctx: ctx}
 	if !c.files.complete(session.AgentSession, j.Input) && planned {
 		return unavailable
 	}
@@ -74,6 +76,11 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 // place what keeps it from being a card. drafted: there was a plan to check.
 func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (checked string, drafted bool) {
 	memory, in := c.memory, c.j.Input
+	if t := in.AgentTurn; t != nil {
+		if issue := t.Meant.Absent(reply); issue != "" && !core.AgentTextOnly(c.question) {
+			return issue, false // the user told of a video that is not there
+		}
+	}
 	reply = core.WithoutSounds(core.MarkMaterials(reply, c.have), in.Prompt, c.have)
 	in.Prompt = core.MaterialQuestion(in, c.files.names)
 	current := memory.TurnPicture(c.j.Input, c.files.names)
@@ -107,13 +114,15 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	reply = c.picturesRight(reply, said, func(fixed string) bool {
 		return memory.CheckPlanSources(fixed, in, c.have, current, c.files.pictureKeys...) == fixed
 	})
-	if issue := pictureMisuse(reply, said, c.seen); issue != "" {
-		return issue, true
+	if pictureMisuse(reply, said, c.seen) != "" {
+		if issue := pictureMisuse(reply, said, c.seen, c.lastShown()); issue != "" {
+			return issue, true
+		}
 	}
 	if ask == nil || draft == "" {
 		return reply, draft != ""
 	}
-	change, scope, issue := reviewAgentPlan(ctx, c.store, c.j, memory, reply, c.files, c.seen, ask)
+	change, scope, issue := reviewAgentPlan(ctx, c.store, c.j, memory, reply, c.files, c.seen, ask, c.lastShown)
 	if issue != "" {
 		return issue, true
 	}
@@ -121,7 +130,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 		change = bound(c.question + "，" + scope)
 	}
 	if planBlock.MatchString(change) && memory.CheckPlanSources(change, in, c.have, current, c.files.pictureKeys...) == change &&
-		pictureMisuse(change, said, c.seen) == "" {
+		pictureMisuse(change, said, c.seen, c.lastShown()) == "" {
 		c.narrowed = scope != ""
 		return change, true
 	}

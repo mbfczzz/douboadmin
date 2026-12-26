@@ -54,7 +54,7 @@ func turnNotes(ctx context.Context, j core.Job, asked core.JobInput, memory core
 	}
 	notes = append(notes, memory.Sent.Note(names), core.SongNote(asked.Prompt, sounds))
 	if t := j.Input.AgentTurn; t != nil {
-		notes = append(notes, t.Made)
+		notes = append(notes, t.Made, t.Meant.Note())
 	}
 	if AgentNote != nil {
 		notes = append(notes, AgentNote(ctx, j))

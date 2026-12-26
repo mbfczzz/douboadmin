@@ -33,8 +33,10 @@ var shownThere = regexp.MustCompile(`[女男](?:子|生|性|人|孩|主|模)|模
 // misuse is a picture that a plan has for what it does not show.
 type misuse struct{ name, kind, what string }
 
-func pictureMisuse(reply, question string, seen map[string]pictureNote) string {
-	all := misuses(reply, question, seen)
+// pictureMisuse asks about the first of them. shown: the plan the user saw
+// before; a use it had already is no news, and is left as it is.
+func pictureMisuse(reply, question string, seen map[string]pictureNote, shown ...string) string {
+	all := newMisuses(reply, question, seen, shown...)
 	switch {
 	case len(all) == 0:
 		return ""
@@ -42,6 +44,15 @@ func pictureMisuse(reply, question string, seen map[string]pictureNote) string {
 		return "@" + all[0].name + " 是一张人物照片，方案却把它当成了" + all[0].what + "。请补充" + all[0].what + "的图片，或告诉我这张照片的用途，我再重新出方案。"
 	}
 	return "@" + all[0].name + " 是一张商品图，方案却把它当成了人物。请补充人物照片，或告诉我这张图的用途，我再重新出方案。"
+}
+
+func newMisuses(reply, question string, seen map[string]pictureNote, shown ...string) []misuse {
+	all := misuses(reply, question, seen)
+	for _, before := range shown {
+		was := misuses(before, question, seen)
+		all = slices.DeleteFunc(all, func(m misuse) bool { return slices.Contains(was, m) })
+	}
+	return all
 }
 
 // misuses inspects only fields used by generation. A title, a spoken quote and

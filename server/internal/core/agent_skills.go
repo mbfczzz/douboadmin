@@ -68,6 +68,9 @@ type AgentTurn struct {
 	// Instead: what the user is told of the video taken for one that is not
 	// there (agent_known_video.go).
 	Instead string `json:"-"`
+	// Meant: the videos sent long before that a message is of, without their
+	// numbers (agent_meant_video.go).
+	Meant *VideoTurn `json:"-"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {

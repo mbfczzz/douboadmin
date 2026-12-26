@@ -107,6 +107,9 @@ func TestSourceFirstEdges(t *testing.T) {
 	if got := referenceClause("【约束】保持@视频1的节奏。参考@视频1复刻动作", "视频1"); got != "参考@视频1复刻动作。" {
 		t.Fatal("a restored line is never a 【…】 line", got)
 	}
+	if got := referenceClause("【约束】崔作非的长相按@图片1；猫脸老太太按@图片2。", "图片1"); got != "崔作非的长相按@图片1。" {
+		t.Fatal("what a picture is for is put back without the row it stood in", got)
+	}
 }
 
 // A 【约束】 line the model wrote above a person swap: only its other

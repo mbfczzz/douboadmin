@@ -20,6 +20,7 @@ import (
 type videoWatcher struct {
 	Vision *vision.Client
 	Store  store.Store
+	Again  bool // one that failed is asked for again: it does not wait
 }
 
 var errVideoUnwatched = errors.New("视频暂时没能读取")
@@ -32,9 +33,20 @@ func (w videoWatcher) watch(ctx context.Context, owner, assetID, url string, siz
 		if err == nil {
 			n.Note, n.Shots = noteOf(b), b.Shots
 		}
+		var words *vision.Unreadable
+		if errors.As(err, &words) && len([]rune(words.Answer)) >= wordsEnough { // no list of shots, but it tells of the video
+			n.Note = boundedNote(strings.Split(unlisted.Replace(words.Answer), "\n"), videoNoteRunes)
+			return nil
+		}
 		return err
 	})
 }
+
+// wordsEnough tells an answer on a video from a refusal; unlisted is without
+// the marks of the list it should have been.
+const wordsEnough = 200
+
+var unlisted = strings.NewReplacer("```json", "", "```", "", "{", "", "}", "", "[", "", "]", "", `"`, "")
 
 func linked(url string, size int64, seconds float64) vision.Video {
 	video := vision.Link(url, size)
@@ -55,7 +67,7 @@ func (w videoWatcher) once(ctx context.Context, owner, id string, onWatch func()
 			if n.Model == modelID && (n.Status == "done" || n.Status == "") && n.Note != "" {
 				return n, nil
 			}
-			if n.Model == modelID && n.Status == "failed" && time.Since(n.At) < videoNoteRetry {
+			if n.Model == modelID && n.Status == "failed" && !w.Again && time.Since(n.At) < videoNoteRetry {
 				return n, errVideoUnwatched
 			}
 			if n.Model == modelID && n.Status == "running" && time.Since(n.StartedAt) < videoNoteStale {
