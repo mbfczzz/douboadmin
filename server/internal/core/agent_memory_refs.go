@@ -18,7 +18,9 @@ var (
 	// notPictured is what a picture has no part in.
 	notPictured = regexp.MustCompile(`字幕|水印|音|声|旁白|口播|台词|对白|文案|标题|[只仅][^` + clauseEnd + `]*图`)
 	// onPictures speaks of the pictures a plan has, or of what one shows.
-	onSounds   = regexp.MustCompile(`音|乐|声|歌|曲|(?i:bgm)`)
+	onSounds = regexp.MustCompile(`音|乐|声|歌|曲|(?i:bgm)`)
+	// picksOther is another picture for the one there was ("用上一张", "换成第一张图").
+	picksOther = regexp.MustCompile(`^(?:算了|还是|就|那|改|换|用|成|回|为|要|我|想)*(?:上一?|前一?|之前的?那?|刚才的?那?|原来的?那?|第\s*[0-9一二三四五六七八九十]+|另外?一)张(?:参考)?(?:图片?|照片)?(?:吧|了|呢|来)*$`)
 	onPictures = regexp.MustCompile(`图|照片|相片|素材|(?i:logo)|标志|商标|二维码|产品|商品|包装|门店|换|加[上入个一]|放|用`)
 )
 
@@ -29,6 +31,7 @@ func (m AgentMemory) keepPictures(p *facePlan, q string, asks bool) string {
 	used, last := pictureRefs(p.Prompt), m.Active().Prompt
 	lost := slices.DeleteFunc(m.ofKind("图片"), func(name string) bool { return slices.Contains(used, name) })
 	if len(lost) == 0 || len(p.FaceReplacement) > 0 || m.WithoutImage || len(pictureRefs(q)) > 0 ||
+		len(lost) == 1 && len(used) > 0 && slices.ContainsFunc(clauses(q), func(line string) bool { return picksOther.MatchString(Compact(line)) }) ||
 		slices.ContainsFunc(clauses(q), func(line string) bool {
 			return drops.MatchString(line) && !notPictured.MatchString(line) && !setsOnly(line)
 		}) {

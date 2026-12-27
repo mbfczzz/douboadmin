@@ -61,7 +61,7 @@ func (m AgentMemory) turned(in JobInput, names map[string]string) AgentMemory {
 		if m.returns(in, names) {
 			return m.Resumed()
 		}
-	case filmBeside.MatchString(q) || m.leaves(in, names):
+	case filmBeside.MatchString(q) || m.OwnWork(in, names) || m.leaves(in, names):
 		m = m.hold()
 		m.fresh = !saidBefore.MatchString(q)
 	case fresh: // 换个主题

@@ -47,15 +47,29 @@ func filmTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core.Jo
 
 // filmAnswer is the turn as its written reply has it: with the step its plan
 // is for (another part than was asked for, or the turn is picked up after a
-// restart), and without one when the plan is of something else.
-func filmAnswer(ctx context.Context, s store.Store, j core.Job, reply string) core.Job {
+// restart), and without one when the plan is of something else, which then
+// reads as no part of the drama.
+func filmAnswer(ctx context.Context, s store.Store, j core.Job, reply string) (core.Job, string) {
 	if t := j.Input.AgentTurn; t == nil || !t.Film || !strings.Contains(reply, "```") {
-		return j
+		return j, reply
 	}
 	f := openFilm(ctx, s, j, core.PlansPart(reply))
 	if f == nil {
-		return (&filmProject{job: j}).turn(nil, false)
+		return (&filmProject{job: j}).turn(nil, false), core.OffDrama(reply, j.Input.Prompt, false)
 	}
+	if f.memory.OwnWork(j.Input, f.files.names) { // a video of this picture, though it was planned as the next part
+		return f.turn(nil, false), core.OffDrama(reply, j.Input.Prompt, true)
+	}
+	j = f.answered(ctx, reply)
+	if filmStep(j) == nil {
+		reply = core.OffDrama(reply, j.Input.Prompt, false)
+	}
+	return j, reply
+}
+
+// answered is the turn with the step that the plan of its reply is for.
+func (f *filmProject) answered(ctx context.Context, reply string) core.Job {
+	j := f.job
 	f.quiet = true
 	step := filmStep(j)
 	if step == nil {

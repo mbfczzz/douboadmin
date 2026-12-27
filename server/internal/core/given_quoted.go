@@ -27,7 +27,7 @@ func AsGiven(message string) string {
 	if rest, marked := strings.CutSuffix(message, editMark); marked {
 		return AsGiven(rest) + editMark
 	}
-	return apiece(asWish(linesQuoted(underHeads(message))))
+	return apiece(asWish(noPart(linesQuoted(underHeads(message)))))
 }
 
 func linesQuoted(message string) string {

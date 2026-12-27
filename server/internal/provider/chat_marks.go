@@ -41,7 +41,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		return postAnswer(ctx, s, j, reply)
 	}
 	// What the user reads beside it is added last: when each shot runs, and
-	// the rows for its light, colours, camera work and joins (core.WithTimes).
+	// the rows for its light, colours and camera work (core.WithTimes).
 	told := core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
 		return promptRoom(planModels(ctx, s, "video"), "video", size)
 	})

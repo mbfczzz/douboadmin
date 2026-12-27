@@ -128,6 +128,9 @@ func (f *filmProject) before(ctx context.Context, s *core.FilmStep, video string
 		f.voice(ctx, s)
 		s.Frame = f.files.names[s.Picture]
 	}
+	if sent == "" && s.Frame != "" && f.memory.RefusesPicture(f.job.Input.Prompt, s.Frame) { // "不要图18" of the very picture it would start from
+		s.Picture, s.Frame, s.Apart = "", "", true
+	}
 	if s.Last.Ratio == "" && s.Picture != "" { // the user's own video: the next one has its shape
 		s.Last.Ratio = f.shape(ctx, s.Picture)
 	}

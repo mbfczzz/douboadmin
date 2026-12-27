@@ -25,7 +25,7 @@ func (m AgentMemory) PlannedPart(reply string, in JobInput) int {
 		return 0
 	}
 	part, film, q := readPart(said.Part), readFilm(said.Film), in.Prompt
-	asked := GoesOn(q, true) || filmNamed.MatchString(filmText(q))
+	asked := GoesOn(q, true) || filmNamed.MatchString(filmText(q)) || m.asksOfCast(q)
 	joins := s.Frame == "" || slices.Contains(pictureRefs(p.Prompt), s.Frame) || strings.Contains(p.Prompt, "【衔接】")
 	switch {
 	case film != nil && film.another(m.Film) && !(part != 1 && s.Part > 1 && GoesOn(q, true) && film.sharesCast(m.Film)):
@@ -115,6 +115,11 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 	}
 	film := m.outlineFor(told, s, plan, in.Prompt)
 	film.castWith(s, have, told != nil, last)
+	for i, r := range film.Cast {
+		if m.RefusesPicture(in.Prompt, r.Image) {
+			film.Cast[i].Image = ""
+		}
+	}
 	own := &film.Parts[s.Part-1]
 
 	prompt, shots := m.sameRows(p.Prompt, s, film, in.Prompt), string(fields["shots"])

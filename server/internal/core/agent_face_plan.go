@@ -77,6 +77,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 	if film, part, _ := planFilm(reply); film != nil && part > 0 { // a part of a long drama is a new video: no original is changed
 		hasVideo, retry, needsBinding, remake, selected = false, false, false, false, nil
 	}
+	reply = withoutHollowCast(reply, needsBinding)
 	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
 	for i := len(blocks) - 1; i >= 0; i-- {
 		b := blocks[i]

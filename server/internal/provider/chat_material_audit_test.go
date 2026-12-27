@@ -20,7 +20,7 @@ func TestMaterialAuditCatchesReversedAndMissingRoles(t *testing.T) {
 		{"男主用@图片1，女主用@图片2", "男主使用@图片1。女主用@图片2。男主参考@图片2。", false},
 		{"模特用@图片1，服装用@图片2", "模特用@图片2，服装用@图片1。", false},
 		{"女主用@图片1，配乐用@音频1", "女主用@图片1，音色用@音频1，背景音乐用@图片1。", false},
-		{"图片1用作商品，图片2不用", "商品用@图片1，背景用@图片2。", false},
+		{"图片1用作商品，图片2不用", "商品用@图片1，背景用@图片2。", true}, // without the one refused
 		{"把两张照片做成海报", "人物剪影置于@图片0前。", false},
 		{"做视频", "主角用@图片67。", false},
 		{"图1是女主，图2是产品", "女主用@图片1，产品用@图片2。", true},
@@ -104,7 +104,7 @@ func TestMaterialAuditRespectsAttachmentOrderAndCounts(t *testing.T) {
 		{"拍广告", "配乐使用@图片1。", false},
 		{"拍广告", "女主使用@图片2中的衣服。", true},
 		{"用@图片2中的女生拍广告，不用@图片1", "女主使用@图片2。", true},
-		{"用@图片2中的女生拍广告，不用@图片1", "女主使用@图片2。桌上放着@图片1。", false},
+		{"用@图片2中的女生拍广告，不用@图片1", "女主使用@图片2。桌上放着@图片1。", true}, // without the one refused
 	} {
 		s := story(t)
 		got := markedPlan(t.Context(), s, s.turn(tc.q, "actor", "oldpic"), memoryPlan(tc.p))

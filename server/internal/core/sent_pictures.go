@@ -105,7 +105,11 @@ func (s SentPictures) counting(message string, sent []string, names map[string]s
 	written, plain := 0, false
 	for _, c := range calls {
 		plain = plain || c.plain
-		if slices.ContainsFunc(sent, func(id string) bool { return names[id] == c.label() }) {
+		known := sent
+		if more == nil && len(sent) == 1 { // one that came alone is "这张": a number is that of any in the project
+			known = slices.Collect(maps.Keys(names))
+		}
+		if slices.ContainsFunc(known, func(id string) bool { return names[id] == c.label() }) {
 			written++
 		}
 	}
@@ -164,7 +168,7 @@ func (s SentPictures) Named(message string, names map[string]string) string {
 	if len(s.Called) > 0 {
 		text = eachCall(text, func(c pictureCall) string { return is(c.n, s.file(c)) })
 	}
-	if s.Last && !s.now {
+	if s.Last && !s.now && len(s.Files) > 1 { // beside one alone, "第一张" is the first of the project
 		text = eachClause(text, func(part, _ string) string {
 			return besideWords(part, func(t string) string {
 				return rename(byPlace, t, func(found []string, _, after string) string {

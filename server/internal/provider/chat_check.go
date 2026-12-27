@@ -24,7 +24,7 @@ type planCheck struct {
 }
 
 func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
-	j = filmAnswer(ctx, s, j, reply)
+	j, reply = filmAnswer(ctx, s, j, reply)
 	message := j.Input.Prompt
 	j.Input.Prompt = core.AsGiven(message) // the lines of a script are no wishes
 	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
@@ -102,6 +102,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(c.question) {
 		return memory.PrepareVideoPlan(reply, c.question, c.have, c.attached...), false
 	}
+	reply = memory.WithoutRefused(reply, c.j.Input.Prompt)
 	draft := ""
 	if filmStep(c.j) != nil {
 		draft = memory.BindFilm(reply, c.j.Input, c.have)
