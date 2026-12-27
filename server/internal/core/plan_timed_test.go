@@ -175,8 +175,6 @@ func TestShotsOfAPromptThatNumbersNone(t *testing.T) {
 		"a single take":              {"kind": "video", "prompt": "一镜到底：" + walk, "shots": shotsAt("0-3秒", "3-8秒")},
 		"one shot":                   {"kind": "video", "prompt": walk, "shots": shotsAt("0-8秒")},
 		"seconds of its own":         {"kind": "video", "prompt": "0-3秒：走近。\n3-8秒：回头笑。", "shots": shotsAt("0-3秒", "3-8秒")},
-		"fewer shots than the card":  {"kind": "video", "prompt": "镜头1：走近。\n镜头2：回头笑。", "shots": shotsAt("0-3秒", "3-5秒", "5-8秒")},
-		"more shots than the card":   {"kind": "video", "prompt": "镜头1：走近。\n镜头2：停下。\n镜头3：回头笑。", "shots": shotsAt("0-3秒", "3-8秒")},
 		"a shot is skipped":          {"kind": "video", "prompt": "镜头1：走近。\n镜头3：回头笑。", "shots": shotsAt("0-3秒", "3-8秒")},
 		"shots told in its own way":  {"kind": "video", "prompt": "先是镜头1走近，随后镜头2回头笑。", "shots": shotsAt("0-3秒", "3-8秒")},
 		"a card without seconds":     {"kind": "video", "prompt": "镜头1：走近。\n镜头2：回头笑。", "shots": shotsAt("开场", "结尾")},

@@ -1,8 +1,6 @@
 package core
 
 import (
-	"slices"
-	"strings"
 	"testing"
 )
 
@@ -50,87 +48,72 @@ func TestThePromptsOwnSecondsStay(t *testing.T) {
 	}
 }
 
-// A film is told seconds only where they hold: made as long as they say, by
-// a model that goes by them. Else they come out, and no shot with them.
-func TestAFilmIsToldTheSecondsThatHold(t *testing.T) {
-	const two = "海边。\n镜头1：她从远处走近，裙摆被风带起。\n镜头2：她停在栏杆边，回头笑。"
+// A film is told the seconds of its shots whatever model makes it, ending
+// where it does: made at another length, each shot has its share of that.
+func TestAFilmIsToldTheSecondsItHas(t *testing.T) {
 	const rows = "\n【光线】逆光。\n【运镜】镜头1跟拍，镜头2固定。"
-	told := strings.NewReplacer("镜头1：", "镜头1（00—04秒）：", "镜头2：", "镜头2（04—10秒）：").Replace(two) + rows
-	listed, numbered := walk+"\n【时间轴】\n00—04秒｜她走近\n04—10秒｜她回头笑\n【光线】逆光。", walk+"\n【分镜】\n镜头1：她走近\n镜头2：她回头笑\n【光线】逆光。"
-	reads := []Model{{Name: "HappyWan 特价1", Key: "happywan"}, {Name: "Sd 2.5 特价1", Key: "relay-a"}, {Name: "Sd 2.5 flash 特价1", Key: "seedance-2.5-flash"},
-		{Name: "视频模型", Key: "arkvideo:doubao-seedance-2-5-260628"}, {Name: "Seedance 2.5 官方", Key: "seedance-2.0-S10"}, {Name: "可灵 2.0", Key: "kling-2.0"}, {}}
-	not := []Model{{Name: "Sd 2.0 fast 特价2", Key: "relay-b"}, {Name: "特价视频", Key: "seedance-2.0-S10"}, {Name: "SD 2.0 mini", Key: "x"},
-		{Name: "视频模型", Key: "arkvideo:doubao-seedance-2-0-260128"}, {Name: "视频模型", Key: "arkvideo:doubao-seedance-2-0-fast-260128"}, {Name: "视频模型", Key: "arkvideo:doubao-seedance-2-0-mini-260615"}}
-	made := func(m Model, prompt string, seconds int) string {
+	at := func(a, b, c string) string {
+		return "海边。\n镜头1（" + a + "—" + b + "秒）：她走近，牌上写着“09—10秒”。\n镜头2（" + b + "—" + c + "秒）：她回头笑。" + rows
+	}
+	list := func(a, b, c string) string {
+		return walk + "\n【时间轴】\n" + a + "—" + b + "秒｜走近\n" + b + "—" + c + "秒｜回头" + rows
+	}
+	made := func(prompt string, seconds int) string {
 		in := JobInput{Kind: "video", SessionID: "s", Prompt: prompt, Duration: seconds}
-		FitTimes(&in, m)
+		FitTimes(&in)
 		again := in
-		if FitTimes(&again, m); again.Prompt != in.Prompt {
-			t.Errorf("%s, fitted twice:\n%s", m.Name, again.Prompt)
+		if FitTimes(&again); again.Prompt != in.Prompt {
+			t.Errorf("fitted twice:\n%s", again.Prompt)
 		}
 		return in.Prompt
 	}
-	for _, m := range append(slices.Clone(reads), not...) {
-		reader := slices.IndexFunc(reads, func(r Model) bool { return r.Name == m.Name && r.Key == m.Key }) >= 0
-		for _, c := range []struct{ told, bare string }{{told, two + rows}, {listed, numbered}} {
-			for seconds, whole := range map[int]bool{10: true, 0: true, 5: false, 15: false} {
-				want := c.bare
-				if reader && whole {
-					want = c.told
-				}
-				if got := made(m, c.told, seconds); got != want {
-					t.Errorf("%s %s, %d seconds:\n%s", m.Name, m.Key, seconds, got)
-				}
-			}
-			if got := made(m, c.bare, 10); got != c.bare {
-				t.Errorf("%s, no seconds told:\n%s", m.Name, got)
-			}
-		}
-		// Seconds in a form of the user's own are the user's, with any model;
-		// so is everything that no plan of the Agent's was made into.
-		for _, own := range []string{
-			"旅行短片。\n00—05秒｜全局01:30—01:35｜仰拍雕塑\n仰拍石雕，缓慢摇镜。\n\n05—10秒｜全局01:35—01:40｜她仰望\n她抬头仰望。",
-			"旅行短片。\n【时间轴】\n00—05秒｜仰拍雕塑\n仰拍石雕，缓慢摇镜。\n05—10秒｜她仰望\n她抬头仰望。",
-			"镜头1（0-5秒）：石雕。\n镜头2（5-10秒）：她抬头。", "0-5秒：石雕。5-10秒：她抬头。", "[0-5秒] 石雕\n[5-10秒] 她抬头",
-		} {
-			for _, seconds := range []int{10, 5} {
-				if got := made(m, own, seconds); got != own {
-					t.Errorf("%s, the user's own:\n%s", m.Name, got)
-				}
-			}
-		}
-		for name, in := range map[string]JobInput{"no project": {Kind: "video", Prompt: told, Duration: 5}, "a picture": {Kind: "image", SessionID: "s", Prompt: told}} {
-			if FitTimes(&in, m); in.Prompt != told {
-				t.Errorf("%s, %s:\n%s", m.Name, name, in.Prompt)
+	for _, form := range []func(a, b, c string) string{at, list} {
+		for seconds, want := range map[int]string{10: form("00", "04", "10"), 0: form("00", "04", "10"), 5: form("00", "02", "05"), 15: form("00", "06", "15"), 2: form("00", "01", "02"), 1: form("00", "00.5", "01")} {
+			if got := made(form("00", "04", "10"), seconds); got != want {
+				t.Errorf("%d seconds:\n%s", seconds, got)
 			}
 		}
 	}
-	// A list that somebody wrote in the same form loses its seconds alone.
-	const own = walk + "\n【时间轴】\n00—05秒｜全局01:30—01:35｜仰拍石雕\n05—10秒｜全局01:35—01:40｜她仰望"
-	if got := made(not[0], own, 10); got != walk+"\n【分镜】\n镜头1：全局01:30—01:35｜仰拍石雕\n镜头2：全局01:35—01:40｜她仰望" {
-		t.Errorf("a list of the user's:\n%s", got)
+	const half = "镜头1（00—02.5秒）：走近。\n镜头2（02.5—03秒）：停下。\n镜头3（03—09.5秒）：回头。"
+	if got := made(half, 10); got != half {
+		t.Errorf("half a second:\n%s", got)
+	}
+	if got := made(half, 5); got != "镜头1（00—01秒）：走近。\n镜头2（01—02秒）：停下。\n镜头3（02—05秒）：回头。" {
+		t.Errorf("a short shot is still one:\n%s", got)
+	}
+	// Seconds in a form of the user's own are the user's; so is everything
+	// that no plan of the Agent's was made into.
+	for _, own := range []string{
+		"旅行短片。\n00—05秒｜全局01:30—01:35｜仰拍雕塑\n仰拍石雕，缓慢摇镜。\n\n05—10秒｜全局01:35—01:40｜她仰望\n她抬头仰望。",
+		"镜头1（0-5秒）：石雕。\n镜头2（5-10秒）：她抬头。", "0-5秒：石雕。5-10秒：她抬头。", "[0-5秒] 石雕\n[5-10秒] 她抬头", walk, "",
+	} {
+		if got := made(own, 5); got != own {
+			t.Errorf("the user's own:\n%s", got)
+		}
+	}
+	told := at("00", "04", "10")
+	for name, in := range map[string]JobInput{"no project": {Kind: "video", Prompt: told, Duration: 5}, "a picture": {Kind: "image", SessionID: "s", Prompt: told, Duration: 5}} {
+		if FitTimes(&in); in.Prompt != told {
+			t.Errorf("%s:\n%s", name, in.Prompt)
+		}
 	}
 }
 
-// Made with the seconds or without them, the project remembers the work by
-// the prompt as the model wrote it, and goes on from that.
-func TestAFilmMadeWithoutSecondsIsRememberedTheSame(t *testing.T) {
-	for name, prompt := range map[string]string{"numbers": catFilm, "a list": walk, "seconds of its own": walk + "\n【时间轴】\n00—02秒｜远处的人影\n02—05秒｜裙摆被风吹起\n05—15秒｜她扶着栏杆回头"} {
-		plan := map[string]any{"kind": "video", "title": "短片", "duration": 15, "prompt": prompt, "shots": shotsAt("0-2秒", "2-5秒", "5-15秒"), "light": "窗光", "join": "停在碗上"}
+// Made at the length planned or at another, the project remembers the work
+// by the prompt as the model wrote it, and goes on from that.
+func TestAFilmOfAnotherLengthIsRememberedTheSame(t *testing.T) {
+	for name, prompt := range map[string]string{"numbers": catFilm, "a list": walk} {
+		plan := map[string]any{"kind": "video", "title": "短片", "duration": 15, "prompt": prompt, "shots": shotsAt("0-2秒", "2-5秒", "5-15秒"), "light": "窗光"}
 		chat := Job{ID: "chat", Status: "succeeded", Input: JobInput{Kind: "chat", Purpose: "agent", SessionID: "s", Prompt: "用图片1拍一条短片"}, Result: timedOf(timedReply(plan))}
 		told, _ := promptOf(t, chat.Result)
-		for _, m := range []Model{{Name: "HappyWan"}, {Name: "Sd 2.0 fast"}} {
-			in := JobInput{Kind: "video", SessionID: "s", Prompt: told, Duration: 15, Assets: []string{"cat"}}
-			FitTimes(&in, m)
+		for _, seconds := range []int{15, 10, 30} {
+			in := JobInput{Kind: "video", SessionID: "s", Prompt: told, Duration: seconds, Assets: []string{"cat"}}
+			FitTimes(&in)
 			var memory AgentMemory
 			memory.Observe(chat, map[string]string{"cat": "图片1"})
 			memory.Observe(Job{ID: "made", Status: "succeeded", Input: in}, map[string]string{"cat": "图片1"})
-			want := prompt
-			if name == "seconds of its own" && m.Name != "HappyWan" {
-				want = walk + "\n【分镜】\n镜头1：远处的人影\n镜头2：裙摆被风吹起\n镜头3：她扶着栏杆回头" // as it was made
-			}
-			if memory.Confirmed.Prompt != want {
-				t.Errorf("%s, made by %s, is remembered as\n%s", name, m.Name, memory.Confirmed.Prompt)
+			if memory.Confirmed.Prompt != prompt {
+				t.Errorf("%s, %d seconds, is remembered as\n%s", name, seconds, memory.Confirmed.Prompt)
 			}
 		}
 	}

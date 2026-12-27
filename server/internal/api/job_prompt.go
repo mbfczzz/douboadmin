@@ -11,7 +11,7 @@ import (
 // submit must validate the same final text seen by both video providers.
 // Never truncate the description or its references.
 func finalPrompt(in *core.JobInput, m core.Model) error {
-	core.FitTimes(in, m)
+	core.FitTimes(in)
 	original := in.Prompt
 	core.PrepareVideoPrompt(in)
 	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {

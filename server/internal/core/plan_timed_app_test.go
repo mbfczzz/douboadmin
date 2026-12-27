@@ -49,9 +49,7 @@ func TestTheAppReadsAToldPlanAsItDid(t *testing.T) {
 		"one shot":                  {"prompt": "镜头1：她从远处走近，停在栏杆边回头笑。", "shots": shots("走近", "0-8秒")},
 		"more shots than it takes":  {"prompt": strings.TrimSpace(many), "shots": shots("走", times...)},
 		"a shot that tells nothing": {"prompt": two, "shots": []map[string]string{{"time": "0-4秒", "scene": "走近"}, {"time": "4-10秒", "scene": " "}}},
-		"a shot of no time":         {"prompt": two, "shots": shots("走近", "0-10秒", "10-10秒")},
 		"the length of a video":     {"prompt": strings.Replace(two, "她停", "广告牌下她停", 1), "shots": shots("走近", "0-4秒", "4-9.5秒")}, // the create page reads "5秒）：广告"
-		"a time it reads in part":   {"prompt": two, "shots": []map[string]string{{"time": "0-4秒", "scene": "走近"}, {"time": "开场画面结束之后的第4-10秒", "scene": "回头"}}},
 	} {
 		got, _ := promptOf(t, timedOf(timedReply(rows(plan))))
 		if want, _ := plan["prompt"].(string); got != want+"\n【光线】逆光。\n【运镜】镜头1固定，镜头2推近。" {
@@ -71,9 +69,9 @@ func TestTheAppReadsAToldPlanAsItDid(t *testing.T) {
 		if got, _ := promptOf(t, timedOf(timedReply(plan))); got != want {
 			t.Errorf("a row that tells %s:\n%s", camera, got)
 		}
-		// The shots' seconds are not in the prompt (it numbers three): no row tells any.
-		plan["prompt"] = two + "\n镜头3：海面。"
-		if got, _ := promptOf(t, timedOf(timedReply(plan))); got != two+"\n镜头3：海面。\n【光线】逆光。" {
+		// The shots' seconds are not in the prompt (the card has no times): no row tells any.
+		plan["shots"] = shots("走近", "开头", "结尾")
+		if got, _ := promptOf(t, timedOf(timedReply(plan))); got != two+"\n【光线】逆光。" {
 			t.Errorf("a row that tells %s beside no seconds:\n%s", camera, got)
 		}
 	}
@@ -93,8 +91,8 @@ func TestTheAppReadsAToldPlanAsItDid(t *testing.T) {
 	}
 }
 
-// What the app sends along with a prompt (the material or the line of a shot
-// that it leaves out) depends on whether the prompt tells seconds: such a
+// What the app sends along with a prompt (the material of a shot that it
+// leaves out) depends on whether the prompt tells seconds: such a
 // plan goes out as it always did. Shots are listed only in words that can
 // stand in a prompt, and under none that it numbers in a way of its own.
 func TestWhatTheAppSendsAlongStaysAsItWas(t *testing.T) {
@@ -105,7 +103,6 @@ func TestWhatTheAppSendsAlongStaysAsItWas(t *testing.T) {
 	}
 	for name, shots := range map[string][]map[string]string{
 		"a material left out": {{"time": "0-4秒", "scene": "走近"}, {"time": "4-10秒", "scene": "回头", "asset": "图片2"}},
-		"a line left out":     {{"time": "0-4秒", "scene": "走近", "line": "你来了"}, {"time": "4-10秒", "scene": "回头"}},
 	} {
 		if reply := fields(map[string]any{"prompt": two, "shots": shots}); timedOf(reply) != reply {
 			t.Errorf("%s:\n%s", name, timedOf(reply))

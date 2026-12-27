@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/json"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,8 +77,8 @@ func plainOf(body, prompt string) (plain string, told []string) {
 }
 
 // withoutTold is the prompt of a work without what its plan was told beside
-// the model's words: the seconds of its shots (it may have been made without
-// them, FitTimes; not those that the plan's own prompt has), and the lines
+// the model's words: the seconds of its shots (it may have been made with
+// others, FitTimes; not those that the plan's own prompt has), and the lines
 // that were added, wherever the app left them (it may send shots along
 // behind them).
 func withoutTold(prompt string, plan MemoryWork) string {
@@ -96,29 +95,13 @@ func withoutTold(prompt string, plan MemoryWork) string {
 }
 
 // FitTimes has the prompt of a video that an Agent's plan is made into tell
-// the seconds of its shots only where they hold. The app makes a plan at the
-// nearest length that the chosen model has: the seconds that the plan was
-// told beside its shots may then end elsewhere than the film. And a model may
-// not read them at all (readsSeconds). They come out again there; the shots
-// stay, in their order.
-func FitTimes(in *JobInput, m Model) {
-	if in.Kind == "video" && in.SessionID != "" && !(readsSeconds(m) && timesEnd(in.Prompt, in.Duration)) {
-		in.Prompt = WithoutShotTimes(in.Prompt)
+// the seconds of its shots as the film has them. The app makes a plan at the
+// nearest length that the chosen model has: the seconds are stretched to it.
+// Every model is told them: users want to read them wherever a prompt is.
+func FitTimes(in *JobInput) {
+	if in.Kind == "video" && in.SessionID != "" {
+		in.Prompt = stretched(in.Prompt, in.Duration)
 	}
-}
-
-// timesEnd: the seconds that a prompt's shots were told with end where a
-// film of so many does, or there are none.
-func timesEnd(prompt string, seconds int) bool {
-	end, lines := 0.0, strings.Split(prompt, "\n")
-	from, to := shotList(lines)
-	for _, told := range append(shotMarked.FindAllString(prompt, -1), lines[from:to]...) {
-		if at := memoryRange.FindStringSubmatchIndex(told); at != nil {
-			_, until := rangeAt(told, at)
-			end = max(end, until)
-		}
-	}
-	return end == 0 || seconds <= 0 || int(math.Ceil(end)) == seconds
 }
 
 // WithoutShotTimes is a prompt without the seconds that its shots were told

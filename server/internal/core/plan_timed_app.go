@@ -33,21 +33,29 @@ func (p timedPlan) summary(prompt string) bool {
 	return size < 0
 }
 
-// sentAlong: the mini-program sends something along with this prompt: the
-// material or the line of a shot that it leaves out. What that is, and how
-// it is labelled, depends on whether the prompt tells seconds, and takes room
-// of its own: such a plan goes out as it always did.
+// sentAlong: the mini-program sends a material along with this prompt that
+// it leaves out. What goes with it depends on whether the prompt tells
+// seconds: such a plan goes out as it always did. A line that is left out is
+// sent the same either way, called by its seconds or by its number
+// (linesAlong; stretched has those seconds fit too).
 func (p timedPlan) sentAlong(prompt string) bool {
 	named := appendMaterialNames(nil, canonicalFiles(prompt), false)
 	for _, shot := range p.Shots {
 		if m := rowFile.FindStringSubmatch(canonicalFiles(shot.Asset)); m != nil && !slices.Contains(named, namedFile(m)) {
 			return true
 		}
-		if line := readText(shot.Line, 300); line != "" && !strings.Contains(prompt, line) {
-			return true
-		}
 	}
 	return false
+}
+
+// linesAlong is the room that such lines may take behind the prompt.
+func (p timedPlan) linesAlong(prompt string) (runes int) {
+	for _, shot := range p.Shots {
+		if line := readText(shot.Line, 300); line != "" && !strings.Contains(prompt, line) {
+			runes += utf8.RuneCountInString(line) + shotTimeRunes + 8
+		}
+	}
+	return runes
 }
 
 // namedFile is the material that a match of rowFile names.

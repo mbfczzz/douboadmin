@@ -101,10 +101,16 @@ func eachTimedPlan(reply string, room func(size int) int) string {
 			continue
 		}
 		prompt := untimedPrompt(plan, fields)
+		same := true // the card is as it was
+		if card, other := plan.aligned(prompt); room != nil && other {
+			if told, _ := card.withSeconds(prompt); told != prompt {
+				plan, fields["shots"], same = card, Data(card.rows()), false
+			}
+		}
 		if room != nil {
 			prompt = timedPrompt(prompt, plan, fields, min(MaxPlanPromptChars, room(utf8.RuneCountInString(prompt))))
 		}
-		if prompt == plan.Prompt {
+		if prompt == plan.Prompt && same {
 			continue
 		}
 		fields["prompt"] = Data(prompt)
@@ -170,6 +176,7 @@ func timedPrompt(given string, plan timedPlan, fields map[string]json.RawMessage
 		return given
 	}
 	told, spans := plan.withSeconds(prompt)
+	limit -= plan.linesAlong(prompt)
 	if utf8.RuneCountInString(told) > limit {
 		told, spans = prompt, nil // the seconds of the shots do not stand in it
 	}
