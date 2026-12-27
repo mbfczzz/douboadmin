@@ -42,7 +42,7 @@ func marked(prompt string) string {
 const catFilm = "竖屏自然实拍，@图片1 仅用于锁定同一只猫。\n【约束】不出现包装、字幕和水印。\n镜头1，贴着碗沿的极近特写。一粒干粮敲在陶壁上。\n\n镜头2：切到侧面近景，猫耳转向声源，承接镜头1的声音。\n镜头3，沿桌面侧移，猫咬起一颗。"
 
 // A video plan tells in its prompt when each shot runs, behind its 镜头N and
-// as the card has it, and its light, colours, camera work and joins in rows
+// as the card has it, and its light, colours, camera work in rows
 // at the end. Not a word of what the model wrote is changed, telling it twice
 // adds nothing twice, and it comes off again whole.
 func TestAPlanTellsWhenEachShotRuns(t *testing.T) {
@@ -50,7 +50,7 @@ func TestAPlanTellsWhenEachShotRuns(t *testing.T) {
 		"light": "右后方窗光掠过颗粒表面，上午的柔光", "color": "色彩：暖棕与浅灰为主，橘白是唯一的亮色。", "camera": "镜头1固定极近特写；镜头2静止；\n镜头3沿桌面短距离侧移", "join": "【衔接】落碗声带到镜头2，结尾停在碗和颗粒上"}
 	got, fields := promptOf(t, timedOf(timedReply(plan)))
 	want := strings.NewReplacer("镜头1，", "镜头1（00—02秒），", "镜头2：", "镜头2（02—05秒）：", "镜头3，", "镜头3（05—15秒），").Replace(catFilm) +
-		"\n【光线】右后方窗光掠过颗粒表面，上午的柔光。\n【色彩】暖棕与浅灰为主，橘白是唯一的亮色。\n【运镜】镜头1固定极近特写；镜头2静止； 镜头3沿桌面短距离侧移。\n【衔接】落碗声带到镜头2，结尾停在碗和颗粒上。"
+		"\n【光线】右后方窗光掠过颗粒表面，上午的柔光。\n【色彩】暖棕与浅灰为主，橘白是唯一的亮色。\n【运镜】镜头1固定极近特写；镜头2静止； 镜头3沿桌面短距离侧移。"
 	if got != want || fields["light"] != plan["light"] || fields["title"] != "猫粮" {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
@@ -58,6 +58,15 @@ func TestAPlanTellsWhenEachShotRuns(t *testing.T) {
 	if again := timedOf(once); again != once {
 		t.Errorf("told twice:\n%s", again)
 	}
+	// One told before still has how its shots join: that comes off as well,
+	// and is not told again.
+	plan["prompt"] = want + "\n【衔接】落碗声带到镜头2，结尾停在碗和颗粒上。"
+	if again, _ := promptOf(t, timedOf(timedReply(plan))); again != want {
+		t.Errorf("told before with its join:\n%s", again)
+	} else if back, _ := promptOf(t, WithoutTimes(timedReply(plan))); back != catFilm {
+		t.Errorf("told before with its join, taken off:\n%s", back)
+	}
+	plan["prompt"] = catFilm
 	if back, fields := promptOf(t, WithoutTimes(once)); back != catFilm || fields["camera"] != plan["camera"] {
 		t.Errorf("taken off again:\n%s", back)
 	}
@@ -128,8 +137,8 @@ func TestAPlanTellsWhenEachShotRuns(t *testing.T) {
 	plan = map[string]any{"kind": "video", "prompt": catFilm, "shots": shotsAt("0-2秒", "2-5秒", "5-15秒"), "light": "窗光", "color": strings.Repeat("暖棕", 30), "join": "停在碗上"}
 	size := len([]rune(catFilm))
 	lit := marked(catFilm) + "\n【光线】窗光。"
-	for room, want := range map[int]string{size: catFilm, size + 7: catFilm, size + 8: catFilm + "\n【光线】窗光。", size + 23: catFilm + "\n【光线】窗光。\n【衔接】停在碗上。",
-		size + 24: marked(catFilm), size + 31: marked(catFilm), size + 32: lit, size + 41: lit, size + 42: lit + "\n【衔接】停在碗上。"} {
+	for room, want := range map[int]string{size: catFilm, size + 7: catFilm, size + 8: catFilm + "\n【光线】窗光。", size + 23: catFilm + "\n【光线】窗光。",
+		size + 24: marked(catFilm), size + 31: marked(catFilm), size + 32: lit, size + 42: lit} {
 		got, _ := promptOf(t, WithTimes(timedReply(plan), func(n int) int {
 			if n != size {
 				t.Errorf("asked for the room of %d characters, the prompt has %d", n, size)
@@ -215,7 +224,7 @@ func TestOnlyANewVideoIsToldSo(t *testing.T) {
 	}
 	// A prompt that has such rows in its own words ("光线：…") gets none twice.
 	pasted := extra(map[string]any{"kind": "video", "prompt": "海边。\n光线：上午的明亮日光。\n色彩: 麦金与晴空蓝。\n镜头1：桌面。\n镜头2：特写。"})
-	if got, _ := promptOf(t, timedOf(timedReply(pasted))); strings.Contains(got, "【光线】") || strings.Contains(got, "【色彩】") || !strings.HasSuffix(got, "\n【运镜】推近。\n【衔接】停在笑脸。") {
+	if got, _ := promptOf(t, timedOf(timedReply(pasted))); strings.Contains(got, "【光线】") || strings.Contains(got, "【色彩】") || !strings.HasSuffix(got, "\n【运镜】推近。") {
 		t.Errorf("rows in its own words:\n%s", got)
 	}
 	// A row at the end that the model wrote in words of its own is the

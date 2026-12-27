@@ -14,7 +14,7 @@ func TestThePlanIsRememberedAsItWasWritten(t *testing.T) {
 	plan := map[string]any{"kind": "video", "title": "猫粮", "duration": 15, "prompt": catFilm, "shots": shotsAt("0-2秒", "2-5秒", "5-15秒"), "light": "窗光", "join": "停在碗上"}
 	told := timedOf(timedReply(plan))
 	prompt, _ := promptOf(t, told)
-	if w := planWork(Job{ID: "chat", Result: told}); w.Prompt != catFilm || w.Duration != 15 || strings.Join(w.Told, "|") != "【光线】窗光。|【衔接】停在碗上。" || prompt == catFilm {
+	if w := planWork(Job{ID: "chat", Result: told}); w.Prompt != catFilm || w.Duration != 15 || strings.Join(w.Told, "|") != "【光线】窗光。" || prompt == catFilm {
 		t.Fatalf("the plan:\n%s\n%v", w.Prompt, w.Told)
 	}
 	chat := Job{ID: "chat", Status: "succeeded", Input: JobInput{Kind: "chat", Purpose: "agent", SessionID: "s", Prompt: "用图片1的猫拍一条猫粮广告"}, Result: told}

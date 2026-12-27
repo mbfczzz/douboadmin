@@ -100,10 +100,6 @@ var (
 	ownShots = regexp.MustCompile(`(?i)第[一二三四五六七八九十0-9]+[镜幕]|分镜\s*[0-9一二三四五六七八九十]|shot\s*[0-9]|(?m:^\s*[0-9]+\s*[.．、)）])`)
 )
 
-// joinsParts: a 【衔接】 as the one that ties a part of a drama to the part
-// before: it names a first frame or a material. No row added here does.
-func joinsParts(row string) bool { return strings.Contains(row, "首帧") || rowFile.MatchString(row) }
-
 // plainRow: the row tells in words alone. What the mini-program reads out of
 // a prompt for more than words is in it only where the prompt (told, with
 // the shots' seconds if they stand in it) had the same before: seconds
@@ -111,8 +107,8 @@ func joinsParts(row string) bool { return strings.Contains(row, "首帧") || row
 // seconds, a material (only what a prompt names is sent with it), a single
 // take, an original to edit, a line or the time of one of the card's shots,
 // the length of a video (lengthsSaid).
-func (p timedPlan) plainRow(field, row, told string, spans [][2]float64) bool {
-	if !besideShots(row, spans) || len(lengthsSaid(row)) > 0 || rowEdits.MatchString(row) || field == "join" && joinsParts(row) ||
+func (p timedPlan) plainRow(row, told string, spans [][2]float64) bool {
+	if !besideShots(row, spans) || len(lengthsSaid(row)) > 0 || rowEdits.MatchString(row) ||
 		shotName.MatchString(row) && !shotName.MatchString(told) && !memoryRange.MatchString(told) ||
 		containsAny(row, singleTakes...) && !containsAny(told, singleTakes...) {
 		return false

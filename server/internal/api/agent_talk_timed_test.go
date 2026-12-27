@@ -8,7 +8,7 @@ import (
 )
 
 // A user asks for a video and reads its plan: the prompt tells when each shot
-// runs and, in rows of their own, its light, colours, camera work and joins;
+// runs and, in rows of their own, its light, colours, camera work;
 // the card's shots are the same seconds. Asked to change it, the next plan
 // tells its own. On the newest mini-program and on the one most users have.
 func TestTheUserReadsSecondsAndRowsInThePlan(t *testing.T) {
@@ -45,10 +45,10 @@ func TestTheUserReadsSecondsAndRowsInThePlan(t *testing.T) {
 		}
 		u.put("models", "film", core.Model{ID: "film", Key: "film", Name: "视频", Kind: "video", Published: true, Available: true, ReferenceTypes: []string{"image"}})
 		reply := u.say("p", "再出一版")
-		u.knows("a new video", "【时间与四行】")
+		u.knows("a new video", "【时间与三行】")
 		prompt, shots := read(u, reply)
 		want := strings.NewReplacer("镜头1：", "镜头1（00—06秒）：", "镜头2：", "镜头2（06—10秒）：").Replace(film) +
-			"\n【光线】逆光，落日在她身后。\n【色彩】橙金与海蓝。\n【运镜】镜头1远景跟拍；镜头2中近景固定。\n【衔接】风声贯穿两镜，结尾停在笑脸上。"
+			"\n【光线】逆光，落日在她身后。\n【色彩】橙金与海蓝。\n【运镜】镜头1远景跟拍；镜头2中近景固定。"
 		if prompt != want || len(shots) != 2 || shots[0].Time != "0-6秒" || shots[1].Time != "6-10秒" {
 			t.Fatalf("%s:\n%s", app, prompt)
 		}
@@ -57,7 +57,7 @@ func TestTheUserReadsSecondsAndRowsInThePlan(t *testing.T) {
 		u.answer = plan(film, "0-4秒", "4-10秒")
 		prompt, _ = read(u, u.say("p", "第一个镜头短一点"))
 		u.knows("第一个镜头短一点", "!（00—06秒）", "!【光线】逆光")
-		if !strings.Contains(prompt, "镜头1（00—04秒）：") || !strings.Contains(prompt, "镜头2（04—10秒）：") || strings.Count(prompt, "秒）") != 2 || strings.Count(prompt, "【衔接】") != 1 {
+		if !strings.Contains(prompt, "镜头1（00—04秒）：") || !strings.Contains(prompt, "镜头2（04—10秒）：") || strings.Count(prompt, "秒）") != 2 || strings.Contains(prompt, "【衔接】") {
 			t.Errorf("%s, changed:\n%s", app, prompt)
 		}
 		// The plan is made as the user read it: what the project remembers of
@@ -71,7 +71,7 @@ func TestTheUserReadsSecondsAndRowsInThePlan(t *testing.T) {
 			t.Errorf("%s, after it was made:\n%s", app, prompt)
 		}
 		u.answer = plan(prompt, "0-3秒", "3-10秒") // the model copies what was pasted
-		if pasted, _ := read(u, u.say("p", "把这段提示词的第一个镜头再缩短：\n"+prompt)); !strings.Contains(pasted, "镜头1（00—03秒）：") || strings.Count(pasted, "秒）") != 2 || strings.Count(pasted, "【光线】") != 1 || strings.Count(pasted, "【衔接】") != 1 {
+		if pasted, _ := read(u, u.say("p", "把这段提示词的第一个镜头再缩短：\n"+prompt)); !strings.Contains(pasted, "镜头1（00—03秒）：") || strings.Count(pasted, "秒）") != 2 || strings.Count(pasted, "【光线】") != 1 || strings.Contains(pasted, "【衔接】") {
 			t.Errorf("%s, pasted back:\n%s", app, pasted)
 		}
 		// Half a second is told as the card has it, and pasted back it is no

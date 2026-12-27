@@ -22,7 +22,7 @@ func untimedPrompt(plan timedPlan, fields map[string]json.RawMessage) string {
 	end := len(lines) // where the rows begin
 	for i := end - 1; i > 0; i-- {
 		text, row := strings.TrimSpace(lines[i]), false
-		for _, r := range timedRows {
+		for _, r := range everRows {
 			rest, ok := strings.CutPrefix(text, r.tag)
 			row = row || ok && rest == rowOf(fields[r.field])
 		}

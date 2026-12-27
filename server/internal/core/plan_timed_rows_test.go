@@ -36,25 +36,22 @@ func TestTheRowsOfAPlan(t *testing.T) {
 		{"color", "色调跟@图片1一致", "\n【色彩】色调跟@图片1一致。"},
 		{"camera", []string{"镜头1：低机位跟拍；", "镜头2：固定近景"}, "\n【运镜】镜头1：低机位跟拍；镜头2：固定近景。"},
 		{"camera", "0-4秒远景跟拍；4-10秒固定", "\n【运镜】0-4秒远景跟拍；4-10秒固定。"},
-		{"join", "风声贯穿两镜，\n结尾停在笑脸上", "\n【衔接】风声贯穿两镜， 结尾停在笑脸上。"},
 		// As the prompt skills have them told: a light by its source and shadow,
-		// colours by what they lie on, each shot's move to where it stops, what
-		// carries a cut over.
+		// colours by what they lie on, each shot's move to where it stops.
 		{"light", "主光是左后方的落日，暖色硬光，明暗反差大，影子朝镜头拉长", "\n【光线】主光是左后方的落日，暖色硬光，明暗反差大，影子朝镜头拉长。"},
 		{"color", "海面的灰蓝为主，木栈道的浅棕为辅，红裙是唯一的亮色，肤色自然", "\n【色彩】海面的灰蓝为主，木栈道的浅棕为辅，红裙是唯一的亮色，肤色自然。"},
 		{"camera", "镜头1全景起，慢速跟拍，停在中景；镜头2近景固定", "\n【运镜】镜头1全景起，慢速跟拍，停在中景；镜头2近景固定。"},
-		{"join", "镜头1迈步的动作切到镜头2停步，人物始终在画面左侧、面朝右，结尾停在笑脸上", "\n【衔接】镜头1迈步的动作切到镜头2停步，人物始终在画面左侧、面朝右，结尾停在笑脸上。"},
 		// Longer than a row may be: cut where a phrase ends.
 		{"camera", strings.Repeat("镜头慢慢推近，", 100), "\n【运镜】" + strings.Repeat("镜头慢慢推近，", 84) + "镜头慢慢推近。"},
 		{"camera", strings.Repeat("镜头慢慢推近", 101), ""},
 		// Seconds that are no length of a video to the create page, and some
 		// that are: it would ask whether to make one so long.
 		{"camera", "推到近景停1秒", "\n【运镜】推到近景停1秒。"}, {"light", "第3秒广告牌亮起", "\n【光线】第3秒广告牌亮起。"}, {"light", "0-4秒广告牌未亮", "\n【光线】0-4秒广告牌未亮。"},
-		{"camera", "停2秒后切到广告牌", ""}, {"join", "最后做 3 秒定格", ""}, {"light", "全片时长约8秒，光线不变", ""},
+		{"camera", "停2秒后切到广告牌", ""}, {"camera", "最后做 3 秒定格", ""}, {"join", "风声贯穿两镜", ""}, {"light", "全片时长约8秒，光线不变", ""},
 		// More than words: a material that the prompt does not name, seconds
-		// beyond the film, an original to edit, a first frame, a number.
+		// beyond the film, an original to edit, a number.
 		{"color", "色调跟@图片2一致", ""}, {"color", "编辑@图片1的色调，整体压暗", ""}, {"camera", "0-12秒一直手持", ""}, {"camera", "一镜到底手持跟拍", ""},
-		{"join", "以@图片1为首帧接着演", ""}, {"join", "结尾定格在@图片1上", ""}, {"light", 3, ""}, {"light", map[string]string{"a": "逆光"}, ""}, {"light", "  ", ""},
+		{"light", 3, ""}, {"light", map[string]string{"a": "逆光"}, ""}, {"light", "  ", ""},
 	} {
 		if got := row(c.field, c.value); got != c.want {
 			t.Errorf("%s %v: %q", c.field, c.value, got)

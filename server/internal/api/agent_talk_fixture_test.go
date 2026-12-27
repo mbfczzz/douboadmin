@@ -35,6 +35,7 @@ type agentTalk struct {
 	system  string                // what the chat model got for the last message:
 	told    string                // …its last message, notes and all,
 	watched []string              // …the videos watched for it by 视频理解,
+	before  string                // the earlier turns it was sent with the last message
 	whole   []string              // …and those read whole (made here, or worked on)
 	sent    int
 }
@@ -69,6 +70,10 @@ func newTalk(t *testing.T) *agentTalk {
 		reply := `{}` // to the calls beside the reply: the summary of a long talk, the plan's review
 		if system := text(body.Messages[0].Content); strings.HasPrefix(system, "你是豆播的创作助手") {
 			u.system, u.told, reply = system, text(body.Messages[len(body.Messages)-1].Content), "好的。"
+			u.before = ""
+			for _, turn := range body.Messages[1 : len(body.Messages)-1] {
+				u.before += text(turn.Content) + "\n"
+			}
 			if u.answer != nil {
 				reply = u.answer(u.told)
 			}

@@ -46,7 +46,7 @@ func savedPrompt(t *testing.T, reply string) string {
 }
 
 // The plan that a user reads tells in its prompt when each shot runs, as the
-// card does, and its light, colours, camera work and joins in rows at the
+// card does, and its light, colours, camera work in rows at the
 // end; what the model wrote is all there, word for word. The model is told
 // to give them apart, is shown its own plans as it wrote them, and the
 // project remembers them so: the next version is told once again, by its
@@ -64,7 +64,7 @@ func TestAPlanIsSavedWithItsSecondsAndRows(t *testing.T) {
 	// is lost already and holds nothing back.
 	answer, size := catPlan(catAd, "0-2秒", "2-5秒", "5-15秒"), len([]rune(catAd))
 	timed := strings.NewReplacer("镜头1，", "镜头1（00—02秒），", "镜头2，", "镜头2（02—05秒），", "镜头3，", "镜头3（05—15秒），").Replace(catAd)
-	want := timed + "\n【光线】右后方窗光掠过颗粒表面。\n【色彩】暖棕与浅灰为主，橘白是唯一的亮色。\n【运镜】镜头1固定；镜头2静止；镜头3沿桌面侧移。\n【衔接】落碗声带到镜头2，结尾停在碗上。"
+	want := timed + "\n【光线】右后方窗光掠过颗粒表面。\n【色彩】暖棕与浅灰为主，橘白是唯一的亮色。\n【运镜】镜头1固定；镜头2静止；镜头3沿桌面侧移。"
 	if got := savedPrompt(t, markedPlan(t.Context(), s, turn, answer)); got != catAd {
 		t.Fatalf("with no model to take it, saved as\n%s", got)
 	}
@@ -96,7 +96,7 @@ func TestAPlanIsSavedWithItsSecondsAndRows(t *testing.T) {
 	// told once, by the shots of this version.
 	for _, prompt := range []string{catAd, want} {
 		again := savedPrompt(t, markedPlan(t.Context(), s, next, catPlan(prompt, "0-3秒", "3-9秒", "9-15秒")))
-		if !strings.Contains(again, "镜头1（00—03秒），") || !strings.Contains(again, "镜头3（09—15秒），") || strings.Count(again, "秒）") != 3 || strings.Count(again, "【光线】") != 1 || strings.Count(again, "【衔接】") != 1 {
+		if !strings.Contains(again, "镜头1（00—03秒），") || !strings.Contains(again, "镜头3（09—15秒），") || strings.Count(again, "秒）") != 3 || strings.Count(again, "【光线】") != 1 || strings.Contains(again, "【衔接】") {
 			t.Errorf("the next version:\n%s", again)
 		}
 	}

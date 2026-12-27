@@ -10,12 +10,11 @@ import (
 // A video plan's prompt, as the model writes it, tells its shots in order
 // (镜头1、镜头2 …) without the seconds, which only the card has (agentContract,
 // after the Seedance prompt guide). Users are used to reading "几秒到几秒" with
-// what happens then, and the light, the colours, the camera work and how the
-// shots join each in a row of its own. So the reply that is saved has these
-// added to what the model wrote, and nothing of that is changed: each 镜头N
+// what happens then, and the light, the colours and the camera work each in
+// a row of its own. So the reply that is saved has these added to what the model wrote, and nothing of that is changed: each 镜头N
 // is followed by when it runs, taken from the card's shots (the two always
-// agree, and an older mini-program adds no shot a second time), and the four
-// rows stand at the end, from the plan's light, color, camera and join. A
+// agree, and an older mini-program adds no shot a second time), and the three
+// rows stand at the end, from the plan's light, color and camera. A
 // plan that edits an original or replaces somebody in it is written by other
 // rules and stays as it is, and so does one made after a video. What is
 // added is taken off again wherever a prompt is read, and the seconds where a
@@ -27,18 +26,20 @@ import (
 // nor 一键复刻, whose plans are made after a video). What each is to say
 // follows the prompt skills it is taken from (docs/agent-prompt-methods.md):
 // a light by its source, side, warmth and shadow, colours by what they lie
-// on, a camera move from its first framing to where it stops, a cut by what
-// carries it over. It is short: what a turn is held for leaves little room
-// (billing.ChatSystemChars).
-const TimedGuide = "\n【时间与四行】视频方案的 JSON 另加四个字段，各一两句，写看得见的东西，与 prompt 一致、不添新内容，不写秒数和素材编号：" +
+// on, a camera move from its first framing to where it stops. It is
+// short: what a turn is held for leaves little room (billing.ChatSystemChars).
+const TimedGuide = "\n【时间与三行】视频方案的 JSON 另加三个字段，各一两句，写看得见的东西，与 prompt 一致、不添新内容，不写秒数和素材编号：" +
 	"light（光线：主光从哪来、什么光、冷暖和明暗对比、影子落在哪，同一场景不变）、" +
 	"color（色彩：主色、辅色、点缀色各在什么东西上，肤色和商品颜色不偏）、" +
-	"camera（运镜：每镜的起始景别，怎么动、快慢、停在哪，不动就写固定，一镜一种）、" +
-	"join（衔接：靠哪个动作、视线、物件或声音切到下一镜，位置和朝向接得上，结尾停在什么画面）。" +
+	"camera（运镜：每镜的起始景别，怎么动、快慢、停在哪，不动就写固定，一镜一种）。" +
 	"系统会把它们和各镜头的起止秒数加进 prompt，prompt 里照旧不写。换人、编辑原片和图片方案不填。"
 
 // timedRows are the rows added, and the plan's field each comes from.
-var timedRows = []struct{ tag, field string }{{"【光线】", "light"}, {"【色彩】", "color"}, {"【运镜】", "camera"}, {"【衔接】", "join"}}
+var timedRows = []struct{ tag, field string }{{"【光线】", "light"}, {"【色彩】", "color"}, {"【运镜】", "camera"}}
+
+// everRows are those that plans were ever told with: one made before still
+// has its 【衔接】, which comes off with the others and is not added again.
+var everRows = append(timedRows[:len(timedRows):len(timedRows)], struct{ tag, field string }{"【衔接】", "join"})
 
 const (
 	shotsRow  = "【时间轴】" // heads the shots of a prompt that numbers none
@@ -76,7 +77,7 @@ func (p timedPlan) plain() bool {
 }
 
 // WithTimes is a reply whose video plan tells in its prompt when each shot
-// runs, and its light, colours, camera work and joins in rows of their own.
+// runs, and its light, colours and camera work in rows of their own.
 // room is how long a prompt of so many characters may become without a
 // model that takes it now refusing it (nil: as long as any plan may be).
 func WithTimes(reply string, room func(size int) int) string {
@@ -175,7 +176,7 @@ func timedPrompt(given string, plan timedPlan, fields map[string]json.RawMessage
 	out := told
 	for _, row := range timedRows {
 		text, name := rowOf(fields[row.field]), strings.Trim(row.tag, "【】")
-		if text == "" || containsAny("\n"+prompt, "\n"+row.tag, "\n"+name+"：", "\n"+name+":") || !plan.plainRow(row.field, text, told, spans) {
+		if text == "" || containsAny("\n"+prompt, "\n"+row.tag, "\n"+name+"：", "\n"+name+":") || !plan.plainRow(text, told, spans) {
 			continue // nothing to tell, or the prompt has such a row of its own ("光线：…")
 		}
 		if more := out + "\n" + row.tag + text; utf8.RuneCountInString(more) <= limit {
