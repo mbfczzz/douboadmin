@@ -5,6 +5,7 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/store"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -107,10 +108,11 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	}
 	if current, ok := body["messages"].([]any); ok {
 		if n := len(current); n > 0 && session != nil && j.Input.Purpose == "agent" {
-			note := turnNotes(ctx, j, asked, memory, kept, names)
-			if note != "" {
-				current = append(current[:n-1:n-1], withNote(current[n-1], note))
+			last := withMore(current[n-1], heardLines(ctx, s, j, memory, names, current[n-1])) // the lines for another voice
+			if note := turnNotes(ctx, j, asked, memory, kept, names); note != "" {
+				last = withNote(last, note)
 			}
+			current = append(current[:n-1:n-1], last)
 		}
 		messages = append(messages, current...)
 	}
@@ -156,7 +158,7 @@ func attachedNote(j core.Job, names map[string]string) string {
 // sessionSystem is the project's system prompt, and its materials' names.
 func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
 	files := projectMaterials(ctx, s, j, session)
-	return projectInstructions(j, session, files, core.AgentMemory{}.OnRecasts(turnRecasts(j)), history, videoModels(ctx, s)), files.names
+	return projectInstructions(j, session, files, core.AgentMemory{}.OnRecasts(turnRecasts(j)).OnServer(keepsSound(j)), history, videoModels(ctx, s)), files.names
 }
 
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
@@ -177,6 +179,9 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		}
 	}
 	system := core.AgentTurnPrompt(skill, pinned, j.Input.Prompt, counts, files.seconds, files.audio)
+	if filmStep(j) == nil && !slices.Contains(pinned, "remake") { // 一键复刻 plans after a video: nothing is added to those
+		system += core.TimedGuide
+	}
 	plain, card := turnShows(j)
 	if adapt != "" {
 		system += adapt
@@ -242,6 +247,14 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		} else {
 			system += "\n【本轮原片编辑】请以编辑原片为主写方案，把确定的原视频绑定到 editVideo，优先写清保留部分和明确指定的修改。若同时换人脸，使用 motion 并绑定目标人脸图。"
 		}
+	}
+	// Another voice for someone replaced in a video: the lines are all there
+	// is to hear, so the model writes them out (also once they were asked for,
+	// when the wish follows the plan, and when it came before the photo).
+	swaps := core.AgentEditing(question) || core.AgentFaceIntent(j.Input.Prompt, videos > 0) || memory.SwapAtHand() || memory.AwaitsLines(j.Input.Prompt) ||
+		core.AgentFaceIntent(memory.Standing(j.Input.Prompt), videos > 0) || core.SwapsInWords(j.Input.Prompt) // asked before the photo came, or in words of its own
+	if videos > 0 && filmStep(j) == nil && swaps && memory.WantsVoice(j.Input.Prompt) {
+		system += core.RevoiceGuide
 	}
 	if filmStep(j) == nil && core.AgentFaceIntent(j.Input.Prompt, videos > 0) && (core.AgentEditing(question) || !recast) { // 复刻模式 that cannot be made yet says what is missing
 		system += "\n【本轮人物替换】用户提出了替换人物的要求。如果本轮要生成或修改视频，立即按换脸方案的素材校验执行。已能从请求和素材确定角色与图片的对应时，直接按实际编号出方案。缺少人脸参考时只补问这一项；原片读不到也照样出方案，按用户说的角色写，不编看不到的内容。"

@@ -48,6 +48,7 @@ func draftKeeps(draft string) (kept []string) {
 // settles.
 func (m AgentMemory) turn(plan *facePlan, faces []faceReference, question string) string {
 	t := turnReading{left: map[string]string{}}
+	t.sound = plan.sound
 	plan.several = len(m.Pictures) > 1
 	t.several = plan.several
 	for _, p := range faces {

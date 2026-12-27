@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 )
 
@@ -25,6 +26,7 @@ type facePlan struct {
 	heard, recalled string          // see last_draft.go
 	lines, asks     []string        // to be said, see plan_lines.go
 	several         bool            // pictures in the message
+	sound           soundPlan       // how it has the original's sound (source_sound.go)
 	retold          bool            // see earlier_wishes.go
 	alias           castAlias
 	Shots           []planShot `json:"shots"`
@@ -89,7 +91,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			return reply
 		}
-		plan.EditNotes = bothToo(wellQuoted(plan.EditNotes))
+		plan.EditNotes = apiece(bothToo(wellQuoted(underHeads(plan.EditNotes))))
 		if plan.Kind == "image" || plan.Kind == "图片" {
 			if len(selected) > 0 {
 				return "这版出成了图片，没有改你选的视频，需要重新出一版。"
@@ -120,13 +122,14 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		visual := plan.Prompt
 		var cardNote string
 		var corrected map[int]string
+		aside := "" // of the original's sound, beside the plan (sound_row.go)
 		if !face && !remake && plan.EditVideo == "" && len(selected) == 0 {
 			visual, cardNote, corrected = m.spoken(plan, question)
 		}
 		if vids := videoMentions(visual); len(vids) == 1 { // clients switch 参考/编辑 at the start
 			visual = sourceFirst(visual, vids[0])
 		}
-		full := agentSubtitleText(visual, unmarked(question))
+		full := agentSubtitleText(visual, m.withCaptions(unmarked(question)))
 		if !face && !remake && plan.EditVideo == "" && full == plan.Prompt && cardNote == "" && len(corrected) == 0 {
 			return reply
 		}
@@ -185,8 +188,13 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			}
 			plan.EditVideo = "@" + source
 			if binding != "" {
+				m.noSounds = soundless(maps.Keys(have))
+				plan.sound = m.soundPlan(&told, &plan)
 				asked := m.turn(&plan, ref.Faces, told)
 				instructions = agentIdentityInstructions(plan, ref, asked, noSubtitles, m.Active().Prompt)
+				if aside = instructions.aside(); asksLines(aside) {
+					return aside
+				}
 				for _, face := range ref.Faces {
 					instructions.SetLook(face.Image, m.Looks[strings.TrimPrefix(strings.TrimSpace(face.Image), "@")])
 				}
@@ -236,7 +244,9 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 				return "有图片或音频没说清用在哪里。告诉我各自的用途，我再出一版。"
 			}
 			fields["editPrompt"] = Data(compact)
-			cardNote = m.unused(compact, unmarked(question))
+			if cardNote = m.unused(compact, unmarked(question)); aside != "" {
+				cardNote = strings.TrimSpace(cardNote + "\n\n" + aside)
+			}
 			fields["faceReplacement"] = Data(ref)
 			// Older clients append shots to short prompts. Keep the timing in duration.
 			if seconds := memoryTimeline(plan); seconds > 0 {

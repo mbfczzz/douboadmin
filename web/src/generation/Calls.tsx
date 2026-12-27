@@ -2,7 +2,7 @@ import { useState } from "react";
 import { date } from "../api";
 import Badge from "../components/Badge";
 import Tag from "../components/Tag";
-import { failed, pretty, visibleError, type LogEntry } from "../logs/types";
+import { failed, pretty, type LogEntry } from "../logs/types";
 
 function Body({ title, text }: { title: string; text?: string }) {
   return (
@@ -13,8 +13,10 @@ function Body({ title, text }: { title: string; text?: string }) {
   );
 }
 
-// Raw upstream calls: submissions, failures and the latest call (usually the
-// final answer) open by default.
+// What was sent upstream and how each call ended. What the relay answered (its
+// errors name the platform's own balance and prices) is not shown here: the
+// whole record stays in 日志管理 → 模型调用. Submissions, failures and the latest
+// call open by default.
 export default function Calls({
   calls,
   polls,
@@ -44,7 +46,7 @@ export default function Calls({
       {polls > 1 && (
         <p className="quiet">
           共查询生成结果 {more ? "100 次以上" : polls + " 次"}
-          ；这里保留首次提交、失败的查询和最近一次查询的完整报文。
+          ；这里只列出首次提交、失败的查询和最近一次查询。
         </p>
       )}
     </div>
@@ -79,10 +81,8 @@ function Call({ c, initiallyOpen }: { c: LogEntry; initiallyOpen: boolean }) {
           <p className="mono gen-endpoint">
             {c.method} {c.path}
           </p>
-          {c.error && <p className="error">{visibleError(c)}</p>}
           {/* Status queries carry no body; the URL above is the request. */}
           {c.request && <Body title="请求参数" text={c.request} />}
-          <Body title="返回结果" text={c.response} />
         </div>
       )}
     </div>

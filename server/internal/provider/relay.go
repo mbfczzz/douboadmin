@@ -20,6 +20,16 @@ func (p *Relay) checkpoint(ctx context.Context, row *core.Record, e Execution) e
 	return err
 }
 
+// refsError is why a job's references could not be had. Where a video is
+// copied without its sound, a round that ended meanwhile tries again: the
+// copy may outlast one.
+func refsError(ctx context.Context, j core.Job, err error) error {
+	if core.DropsSourceSound(j.Input) && ctx.Err() != nil {
+		return ErrPending
+	}
+	return err
+}
+
 // relayChatLimit: how long a reply may stay pending at the relay.
 const relayChatLimit = 20 * time.Minute
 
@@ -64,7 +74,7 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 		shown := filmShown(j)
 		assets, err := p.Assets(ctx, shown)
 		if err != nil {
-			return "", err
+			return "", refsError(ctx, shown, err)
 		}
 		path, body, err := Request(j.Input, m.Key, assets)
 		if err != nil {

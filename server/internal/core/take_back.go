@@ -184,14 +184,20 @@ func (t *turnReading) takeBack(line string) (done bool) {
 	// A look not to have may be the photo's too ("不要戴墨镜").
 	done = (!keptLine(line) || asItWas.MatchString(line) && ofLook(line, styleWords)) && (strings.HasSuffix(line, "了") || !ofLook(line, styleWords) || !containsAny(line, "不", "别"))
 	photos, _, _ := t.photoIn(line)
-	quotes := dialogueQuote.FindAllString(line, -1)
+	quotes, off := dialogueQuote.FindAllString(line, -1), len(offThings(putOff, line)) > 0
 	theOne := oldBetter.MatchString(line) && len(slices.DeleteFunc(slices.Clone(t.old), keptLine)) == 1
 	for _, note := range t.old {
+		if note == noSource && !t.sound.keeps && !t.sound.idle {
+			continue // whether that goes is settled already (soundPlan)
+		} else if t.sound.keeps && theirFile.MatchString(wishAlone(note)) { // "声音换成@音频1", then "还是用原声"
+			t.left[note], found = "", true
+			continue
+		}
 		own := oneWord.Replace(subjectOf(t.unnamed(besidePlaces(besideNames(note, line), line))))
 		said := strings.Contains(own, rest) || strings.Contains(broad.ReplaceAllString(own, ""), rest) || alike(garments, own, what)
 		said = said || slices.ContainsFunc(quotes, func(words string) bool { return strings.Contains(note, words) }) // "招牌不要“欢迎”"
-		if p, _, _ := t.photoIn(note); t.twoPeople(note, line) || photos.Role != "" && p != photos {
-			continue // "不要图片1的背景" is not on "背景换成海边"
+		if p, _, _ := t.photoIn(note); t.twoPeople(note, line) || photos.Role != "" && p != photos || off && len(offThings(putOff, note)) > 0 {
+			continue // "不要图片1的背景" is not on "背景换成海边", and "水印去掉" after "去掉水印" is that once more
 		}
 		if !t.sameTopic(note, line) { // no part of the picture is named
 			said = rest != "" && rest == what && (strings.HasSuffix(own, rest) || strings.HasPrefix(own, rest) || said && len([]rune(rest)) > 1 || lessOne(note, "", rest) != note) || stops(bare, note) ||

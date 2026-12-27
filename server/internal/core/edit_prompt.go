@@ -31,7 +31,9 @@ type EditInstructions struct {
 	speakers                       []string          // names no list has, see speakers.go
 	several                        bool              // pictures in the message: "照片里的包" may be in any
 	alias                          castAlias
-	alone                          bool // nobody else is in the breakdown
+	alone                          bool      // nobody else is in the breakdown
+	anew                           bool      // a plan of the Agent's (source_sound.go)…
+	sound                          soundPlan // …and how it has the original's sound
 }
 
 // extra is the further directions in the compact forms.

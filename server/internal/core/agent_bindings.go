@@ -67,7 +67,7 @@ func sourceRequests(q string) []sourceRequest {
 			last = ix[1]
 			replaced := startsWithAny(after, "换成@", "换为@", "改成@", "替换为@", "替换成@")
 			analysis := analysisOnly(after)
-			inside := startsWithAny(after, "中", "的", "里", "上", "内", "字幕", "水印", "声音", "原声", "背景")
+			inside := startsWithAny(after, "上", "内") || ofPart(after)
 			post := afterExclusion.MatchString(after)
 			if post || analysis {
 				for k := group; k < len(refs); k++ {

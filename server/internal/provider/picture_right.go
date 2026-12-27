@@ -110,6 +110,7 @@ func (c *planCheck) lastShown() string {
 		} else if err == nil && old.UserID == c.j.UserID {
 			shown = "```plan\n" + string(core.Data(map[string]string{"prompt": old.Input.Prompt})) + "\n```"
 		}
+		shown = core.WithoutTimes(shown) // as the model wrote it, which is what a fragment of it is matched to
 		c.shown = &shown
 	}
 	if c.shown == nil {

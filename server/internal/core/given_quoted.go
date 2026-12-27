@@ -19,14 +19,15 @@ var (
 )
 
 // AsGiven is a message as its user meant it: the lines that it gives for the film
-// in quotes, by who says them, and what it asks for as a question told as a wish.
+// in quotes, by who says them, what it asks for as a question told as a wish, and
+// what is to come off a video in a clause for each thing.
 // What reads it after takes words that stand in no quotes for a wish of the
 // user's ("以上是图一的台词").
 func AsGiven(message string) string {
 	if rest, marked := strings.CutSuffix(message, editMark); marked {
 		return AsGiven(rest) + editMark
 	}
-	return asWish(linesQuoted(message))
+	return apiece(asWish(linesQuoted(underHeads(message))))
 }
 
 func linesQuoted(message string) string {

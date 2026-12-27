@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -27,8 +28,14 @@ type AgentMemory struct {
 	Analysis, Direction, Brief string
 	Pending                    bool // a turn since the last draft gave none
 	Subtitle                   int
-	Given                      Given  // the user's own lines for its film, see given_keep.go
-	now                        *Given // those of this message
+	Given                      Given                   // the user's own lines for its film, see given_keep.go
+	Sound                      string                  `json:",omitempty"` // the voice asked for, while the user is asked for its lines (sound_wish.go)
+	AskedSound                 bool                    `json:",omitempty"` // the last reply asked whether the original's sound stays
+	SwapBefore                 string                  `json:",omitempty"` // a swap that has no plan yet: its words (swap_waits.go)
+	keepsSound                 bool                    // this server cannot send a video without its sound: see OnServer
+	byReference                func(video string) bool // which videos a model takes by reference: see OnReference
+	noSounds                   bool                    // none of the project's files is a sound: see inSound
+	now                        *Given                  // those of this message
 	Sent                       SentPictures
 	MaterialUse
 	ConfirmedUse MaterialUse
@@ -45,6 +52,7 @@ type MemoryWork struct {
 	Part                                          int       // of the project's long drama
 	Role                                          string    // whom of its cast a picture draws
 	Rows                                          []PlanRow `json:",omitempty"` // as its card shows them
+	Told                                          []string  `json:",omitempty"` // the lines that its plan was told beside the model's words (plan_timed.go)
 	FilmStart                                               // what that part goes on from
 }
 
@@ -69,14 +77,15 @@ func planWork(j Job) MemoryWork {
 		if p.Kind != "video" && p.Kind != "image" {
 			continue
 		}
-		p.Prompt = canonicalFiles(p.Prompt)
+		plain, told := plainOf(blocks[i][2], p.Prompt) // as the model wrote it
+		p.Prompt = canonicalFiles(plain)
 		seconds, _ := strconv.Atoi(strings.Trim(string(p.Duration), "\"秒 s"))
 		edit := strings.TrimPrefix(p.EditVideo, "@")
 		if vids := videoMentions(p.Prompt); edit == "" && len(vids) == 1 && containsAny(p.Prompt, "编辑@视频", "编辑 @视频") {
 			edit = vids[0]
 		}
 		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "", Recast: planRecast(p.Recast, p.EditMode && edit != ""),
-			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12), Rows: planRows(p.Shots)}
+			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12), Rows: planRows(p.Shots), Told: told}
 	}
 	return MemoryWork{}
 }
@@ -174,12 +183,13 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 			*m = AgentMemory{}
 			return
 		}
-		w.Title = m.Active().Title
+		w.Title, w.Prompt = m.Active().Title, withoutTold(w.Prompt, m.Active()) // made from the plan at hand: as the model wrote that
 		if rows := m.Active().Rows; len(rows) > 0 && int(math.Ceil(rows[len(rows)-1].To)) == w.Duration {
 			w.Rows = rows
 		}
 		set := m.Draft.Duration > 0 && m.Draft.Duration != w.Duration // on its card
 		m.Draft, m.Confirmed, m.Files = MemoryWork{}, w, files
+		m.Sound, m.AskedSound, m.SwapBefore = "", false, "" // nothing waits once a work is made
 		m.Direction, m.Pending = "", false
 		m.Timed = m.Timed || set
 		m.Settings = MemorySpec{w.Duration, w.Ratio, w.Resolution}
@@ -200,7 +210,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 	}
 	q := strings.TrimSpace(in.Prompt)
 	if len(in.Assets) == 0 && sideRequest(q) || HasPostPlan(j.Result) { // 后期 changes no draft, and no rule for the next one
-		m.Pending = true
+		m.Pending, m.AskedSound = true, false // what was asked before it is answered by the next message only
 		return
 	}
 	since, last := j.CreatedAt, m.Active()
@@ -228,6 +238,8 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		}
 		*m = AgentMemory{Since: since}
 	}
+	m.noSounds = soundless(maps.Values(names))
+	m.awaitSound(q, j.Result, plan.JobID != "")
 	if m.Pending = plan.JobID == ""; m.Files == nil {
 		m.Files = map[string]string{}
 	}

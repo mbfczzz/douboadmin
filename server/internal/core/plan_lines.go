@@ -83,10 +83,13 @@ func (e EditInstructions) linesOf(plan facePlan) (lines []string) {
 // from, as the request and the plan's new ones change them. It returns the
 // request without what it says of them, and the plan's notes are left without.
 func (e EditInstructions) say(plan *facePlan, draft, question string) string {
-	s := script{EditInstructions: e}
+	s := script{EditInstructions: e, voiced: plan.sound.gone || !plan.sound.keeps && slices.Contains(rowNotes(draft), noSource)}
+	if s.voiced {
+		s.listed = slices.DeleteFunc(e.linesOf(*plan), e.pointsAtOriginal)
+	}
 	if featuresLine.MatchString(draft) || strings.Contains(draft, "【重申】") { // one of ours
 		s.lines, s.asks = linesIn(draft)
-		s.again = true
+		s.again, s.pace = true, s.onlyPace(draft)
 	}
 	if plan.retold && len(s.lines) > 0 {
 		plan.EditNotes = withoutEarlierLines(plan.EditNotes, question)

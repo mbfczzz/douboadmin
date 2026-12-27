@@ -112,7 +112,7 @@ test("generation detail shows prompt, materials, parameters, error and model cal
   await expect(d.getByRole("region", { name: "失败原因" })).toContainText(
     "内容审核未通过",
   );
-  // Only the reason: the upstream reply stays under 模型调用.
+  // Only the reason: the upstream reply stays in 日志管理.
   await expect(d.getByRole("region", { name: "失败原因" })).not.toContainText(
     "content_policy_violation",
   );
@@ -132,9 +132,12 @@ test("generation detail shows prompt, materials, parameters, error and model cal
   const calls = d.getByRole("region", { name: "模型调用" });
   await expect(calls.locator('[aria-expanded="true"]')).toHaveCount(2);
   await expect(calls).toContainText('"duration": 30');
-  await expect(calls).toContainText("封装层 API Key 无效或已停用");
-  await expect(calls).not.toContainText("invalid_api_key");
+  await expect(calls).toContainText("401");
   await expect(calls).toContainText("共查询生成结果 42 次");
+  // What was sent and how each call ended, not what the relay answered.
+  await expect(calls).not.toContainText("封装层 API Key 无效或已停用");
+  await expect(calls).not.toContainText("返回结果");
+  await expect(calls).not.toContainText("content_policy_violation");
   expect(
     await d.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
   ).toBeTruthy();

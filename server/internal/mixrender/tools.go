@@ -164,6 +164,21 @@ func (t Tools) SoundClip(ctx context.Context, video, out string, from, seconds f
 	return t.run(ctx, "-ss", num(from), "-t", num(seconds), "-i", video, "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "44100", "-c:a", "pcm_s16le", out)
 }
 
+// Silent copies a video without its sound track, the picture as it is. A
+// file with no picture, or one that an MP4 cannot hold, is the user's to
+// change: trying again later would not help.
+func (t Tools) Silent(ctx context.Context, video, out string) error {
+	err := t.run(ctx, "-i", video, "-map", "0:v:0", "-c", "copy", "-an", "-movflags", "+faststart", "-f", "mp4", out)
+	if err != nil && ctx.Err() == nil {
+		for _, cannot := range []string{"matches no streams", "not currently supported in container", "could not find tag for codec"} {
+			if strings.Contains(strings.ToLower(err.Error()), cannot) {
+				return &InputError{Cause: err.Error()}
+			}
+		}
+	}
+	return err
+}
+
 // ExtractAudio writes a video's sound as small mono AAC (16 kHz) for
 // 语音识别, which takes audio only.
 func (t Tools) ExtractAudio(ctx context.Context, video, out string) error {

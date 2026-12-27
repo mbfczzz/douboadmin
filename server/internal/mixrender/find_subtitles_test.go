@@ -18,7 +18,7 @@ func TestSubtitlesAreBoxedWhereAndWhenTheyShow(t *testing.T) {
 	}
 	dir := t.TempDir()
 	src, words, out := filepath.Join(dir, "src.mp4"), filepath.Join(dir, "words.mp4"), filepath.Join(dir, "out.mp4")
-	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=size=360x640:rate=24:d=6:speed=0.05", "-vf", "noise=alls=12:allf=t", "-c:v", "libx264", "-pix_fmt", "yuv420p", src); err != nil {
+	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=size=360x640:rate=24:d=6:speed=0.05:seed=7", "-vf", "noise=alls=12:allf=t", "-c:v", "libx264", "-pix_fmt", "yuv420p", src); err != nil {
 		t.Fatal(err)
 	}
 	lines := []mixplan.Caption{{Text: "你怎么现在才回来", In: 1, Out: 2.5}, {Text: "雨太大了路上堵车", In: 4, Out: 5}}

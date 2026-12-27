@@ -107,12 +107,15 @@ func (e EditInstructions) replaces(line, note string) bool {
 // a note without its garment, nor another wish of theirs, of now or earlier.
 func (e EditInstructions) forgot(notes, earlier, asked []string, i int) bool {
 	line := asked[i]
+	if things := offThings(putOff, line); len(things) > 1 && !offAll(notes, things, false) {
+		notes = nil // "去掉水印和logo" is not told by "去掉水印"
+	}
 	return !slices.ContainsFunc(asked[i+1:], func(later string) bool {
 		again := restyles(line) && lookNote(later) && !keptLine(later) && !ofPhoto.MatchString(later) && len(pictureRefs(later)) == 0 // "衣服也换"
 		return e.replaces(later, line) && !again && !complains(later) && (onlyColour.MatchString(line) || !onlyColour.MatchString(later))
 	}) && !slices.ContainsFunc(notes, func(note string) bool {
 		own := nameless(line)
-		if keptLine(note) || slices.Contains(asked[:i], note) {
+		if keptLine(note) || slices.Contains(asked[:i], note) || line == mute && note != mute { // silence is told by no other sound
 			return false
 		}
 		told := isAsked(asked[i:i+1], note) || bothThere(note, line) || e.sameWish(note, line) && (!garments.MatchString(own) || alike(garments, note, own))

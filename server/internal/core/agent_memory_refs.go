@@ -100,6 +100,8 @@ func (m AgentMemory) keepSounds(p *facePlan, q string) string {
 			line := referenceClause(m.Active().Prompt, name)
 			if line == "" {
 				return "上一版的" + name + "还没说清用途：是配乐、口播，还是声音参考？"
+			} else if theirFile.MatchString(wishAlone(strings.TrimSuffix(line, "。"))) && containsAny(q, "原声", "原音") {
+				continue // "声音换成@音频1", then "还是用原声"
 			}
 			p.Prompt += "\n" + line
 		}

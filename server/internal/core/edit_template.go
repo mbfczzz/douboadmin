@@ -75,7 +75,7 @@ func (e EditInstructions) sectioned(reference bool, source, priority, rule, audi
 		}
 	}
 	if len(sound) > 0 || e.Dialogue != "" {
-		rows = append(rows, "【声音】"+e.voice(sound, ""))
+		rows = append(rows, "【声音】"+e.soundRow(sound))
 	}
 	rows = append(rows, "【重申】"+timeline)
 	if e.NoCaptions {
@@ -208,7 +208,7 @@ func (e EditInstructions) SoundKept() string {
 		return !slices.ContainsFunc(sound, func(n string) bool { return !kind.MatchString(n) || but.MatchString(n) })
 	}
 	switch {
-	case e.Dialogue != "":
+	case e.Dialogue != "", e.revoiced(sound):
 		return ""
 	case len(sound) == 0:
 		return RemakeOriginalAudio
@@ -221,13 +221,14 @@ func (e EditInstructions) SoundKept() string {
 }
 
 func soundNote(s string) bool {
-	return containsAny(s, "原声", "静音", "声音", "音频", "音乐", "配乐", "音效", "背景音", "杂音", "配音", "旁白", "人声", "台词", "对白", "口播", "首歌", "换歌", "歌曲")
+	return containsAny(s, "原声", "静音", "声音", "音频", "音乐", "配乐", "音效", "背景音", "杂音", "配音", "旁白", "人声", "台词", "对白", "口播", "首歌", "换歌", "歌曲", "bgm", "BGM", "说话声", "讲话声")
 }
 
 // voice is the 【声音】 row: the sound asked for, then the lines; the
 // default only when neither is given.
 func (e EditInstructions) voice(sound []string, fallback string) string {
-	voice := strings.Join(sound, "；")
+	voice := soundHead.ReplaceAllString(strings.Join(sound, "；"), "")
+	voice = strings.ReplaceAll(voice, "；【声音】", "；")
 	if voice == "" && e.Dialogue == "" {
 		voice = fallback
 	}

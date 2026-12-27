@@ -8,7 +8,7 @@ import (
 
 // Construct both drafts from the same verified assignments and explicit changes.
 func agentIdentityInstructions(plan facePlan, ref faceReplacement, question string, noSubs bool, prior ...string) EditInstructions {
-	e := EditInstructions{Source: plan.EditVideo, several: plan.several, alias: plan.alias}
+	e := EditInstructions{Source: plan.EditVideo, several: plan.several, alias: plan.alias, anew: true}
 	images := []string{}
 	for _, face := range ref.Faces {
 		name := strings.TrimPrefix(strings.TrimSpace(face.Image), "@")
@@ -18,6 +18,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	for _, draft := range append(slices.Clone(prior), plan.Prompt) {
 		e.others = append(e.others, strangers(draft, e.people)...)
 	}
+	question = e.saidOfVideo(question)
 	quoting := map[string]string{} // each clause with the words it quotes
 	for _, line := range clauses(e.inRoles(question)) {
 		quoting[unspoken(line)], quoting[unquoted(line)] = line, line
@@ -53,7 +54,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	var extras []string
 	add := func(line string) {
 		line = e.currentKeepNote(strings.TrimSpace(line), assignments)
-		if line != "" && !slices.Contains(extras, line) {
+		if line != "" && !slices.Contains(extras, line) && !(noSubs && withCaptions(line)) { // "字幕留着", and they go now
 			extras = append(extras, line)
 		}
 	}
@@ -88,7 +89,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 	}
 	for _, line := range asked { // what stays, in the user's own words
-		if (keptLine(line) || restNote(line)) && !lookNote(line) && !complains(line) && !staysWhole(line) {
+		if (keptLine(line) || restNote(line) || plan.sound.gone && keepsOne.MatchString(wishAlone(line))) && !lookNote(line) && !complains(line) && !staysWhole(line) {
 			add(line)
 		}
 	}
@@ -109,6 +110,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 	}
 	for _, line := range append(drafted, notes...) { // in the order they were asked
+		line = e.saidOfVideo(line)
 		wish := e.photoWish(line)
 		if line = e.numbered(line); !wish && (strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0) || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
 			continue
@@ -126,13 +128,14 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 		full := cmp.Or(quoting[line], line)
 		// A look told before the photos may only say who is meant.
-		wish := (plainChange(full) || moreWish(full)) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
+		wish := (plainChange(full) || moreWish(full) || voiceWanted.MatchString(wishAlone(full)) && !strings.Contains(full, "图")) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
 		if (wish || e.photoWish(line)) && e.forgot(noted, earlier, asked, i) {
 			add(e.numbered(full))
 		}
 	}
 	e.Notes = extras
 	e.speak(plan)
+	e.revoice(plan)
 	e.NoCaptions = noSubs
 	return e
 }

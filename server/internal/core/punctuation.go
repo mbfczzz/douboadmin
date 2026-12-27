@@ -71,7 +71,7 @@ func Compact(text string) string {
 func punctuated(text string) string {
 	text = sayAgain.ReplaceAllString(text, "改成$1")
 	if strings.Contains(text, "图") {
-		text = runOn.ReplaceAllString(asFor.ReplaceAllString(text, "${who}${by}"), "${one}，${two}")
+		text = outsideQuotes(runOn.ReplaceAllString(asFor.ReplaceAllString(text, "${who}${by}"), "${one}，${two}"), afterPhoto)
 	}
 	var out strings.Builder
 	at, open, lead := 0, false, false

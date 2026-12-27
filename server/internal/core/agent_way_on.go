@@ -44,6 +44,7 @@ var waysOn = []struct {
 	{regexp.MustCompile(`上一版`), "沿用上一版的素材重新出方案"},
 	{regexp.MustCompile(`正脸|人物图|替换的?[角人对]|哪个角色|人物替换|只改脸`), "§换成@图片"},
 	{regexp.MustCompile(`^项目里没有`), "用现有的素材重新出方案"},
+	{regexp.MustCompile(`照着台词重新配音，所以需要台词|^换声音还差台词`), "声音还是用原片的"},
 }
 
 const (

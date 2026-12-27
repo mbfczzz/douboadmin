@@ -25,14 +25,14 @@ func (u *MaterialUse) allow(label string) {
 
 // A preference about a reference is distinct from editing content inside
 // it. E.g. removing subtitles in the original must not discard that clip.
-const materialObject = `(?:参考素材|参考文件|素材|原视频|参考视频|视频素材|原片|视频|原图|参考图片|参考图|图片素材|图片|照片|音频素材|参考音频|音频|背景音乐|配乐|音乐|BGM|文字分镜|文字|分镜)`
+const materialObject = `(?:参考素材|参考文件|素材|原视频|参考视频|视频素材|原片|视频|原图|参考图片|参考图|图片素材|图片|照片|音频素材|参考音频|音频|背景音乐|配乐|音乐|(?i:BGM)|文字分镜|文字|分镜)`
 const materialItem = `(?:[@＠]\s*)?` + materialObject + `(?:\s*[0-9]+)?`
 
 var (
 	materialCommand = regexp.MustCompile(`(只用|只使用|仅用|仅使用|只参考|仅参考|只保留|不带|不引用|不再使用|不再引用|不再用|不要|不用|无需|不使用|去掉|移除|删除|取消|恢复|重新使用|继续使用|保留|引用|参考|用|使用|编辑|别用|不加)(?:再|任何|全部|所有|引用|使用|之前的|原来的|上传的|添加|带上|的|\s)*(` + materialItem + `(?:\s*(?:和|与|、|及|以及|加|配|\+)\s*` + materialItem + `)*)`)
 	materialNames   = regexp.MustCompile(materialObject)
 	onePicture      = regexp.MustCompile(`(?:图|图片|照片)\s*[0-9]+$`)
-	itsMusic        = regexp.MustCompile(`^(?:(?:背景)?音乐|配乐|BGM)$`)
+	itsMusic        = regexp.MustCompile(`^(?:(?:背景)?音乐|配乐|(?i:BGM))$`)
 )
 
 func (m *MaterialUse) materialRules(q string) {
@@ -63,7 +63,7 @@ func (m *MaterialUse) materialRules(q string) {
 		for _, ix := range materialCommand.FindAllStringSubmatchIndex(part, -1) {
 			verb, object := part[ix[2]:ix[3]], part[ix[4]:ix[5]]
 			tail := strings.TrimSpace(part[ix[1]:])
-			if analysisOnly(tail) || startsWithAny(tail, "中", "里", "的", "字幕", "文字", "水印", "背景", "颜色", "动作", "场景", "人物", "节奏", "原声", "音轨", "声音", "编号", "时长", "封面", "比例", "分辨率", "风格", "提示词", "画面", "分镜", "播放", "素材库", "参考图") {
+			if analysisOnly(tail) || ofPart(tail) && !(soundLast.MatchString(object) && soundNext.MatchString(tail)) {
 				continue
 			}
 			if endsWithAny(part[:ix[0]], "不要", "不用", "别", "不", "无需", "不能", "请勿") {

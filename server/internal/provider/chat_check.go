@@ -62,6 +62,11 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		c.memory.Sounds = core.TurnFiles(j.Input, names, materialWords["audio"])
 	}
 	calls := c.memory.Sent.Calls(names) // as the user does
+	// The original's sound can go only from a video that a model takes by
+	// reference: else it stays, and the plan says why (core/source_sound.go).
+	c.memory = c.memory.OnReference(func(video string) bool {
+		return canReferencePerson(videoModels(ctx, s), c.files.seconds, video)
+	})
 	checked, drafted := c.run(ctx, reply, ask)
 	if planned && !planBlock.MatchString(checked) && !core.AgentTextOnly(c.question) {
 		return core.CallPictures(c.wayOn(ctx, reply, checked), calls)

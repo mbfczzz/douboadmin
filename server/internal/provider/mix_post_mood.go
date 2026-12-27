@@ -31,7 +31,7 @@ func (p *Mix) moodOf(ctx context.Context, j core.Job) string {
 			continue
 		}
 		if !made.Input.Reworked() {
-			return moodWords(made.Input.Prompt)
+			return moodWords(core.WithoutShotTimes(made.Input.Prompt))
 		}
 		if video, _ = made.Input.PostOf(); video == "" {
 			return ""

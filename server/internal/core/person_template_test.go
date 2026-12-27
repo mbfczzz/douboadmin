@@ -74,7 +74,7 @@ func TestPersonTemplateCaptionsAndLimits(t *testing.T) {
 // further directions come back from their rows, nothing accumulates.
 func TestPersonTemplateReadsItsOwnRows(t *testing.T) {
 	have := map[string]bool{"视频1": true, "图片1": true, "音频1": true}
-	q := "把@视频1的女主换成@图片1，男顾客保持原样" + editMark
+	q := "把@视频1的女主换成@图片1，男顾客保持原样，静音" + editMark // silence is the user's to ask for: the model's note alone decides nothing, and with their own music only the original's sound goes
 	body := `{"kind":"video","editVideo":"@视频1","editNotes":"背景改为海边，静音","prompt":"编辑@视频1。女主换成@图片1。配乐选用@音频1。","faceReplacement":{"videoMode":"motion","faces":[{"role":"女主","image":"@图片1"}]}}`
 	got := PrepareAgentVideoPlan("```plan\n"+body+"\n```", q, have)
 	for i := 0; i < 2; i++ {
@@ -84,7 +84,7 @@ func TestPersonTemplateReadsItsOwnRows(t *testing.T) {
 			t.Fatal(got)
 		}
 		for _, s := range []string{plan.Prompt, plan.EditPrompt} {
-			for _, want := range []string{"男顾客保持原样", "背景改为海边", "静音", "配乐选用@音频1", "【约束】", "【声音】", PersonTimeline} {
+			for _, want := range []string{"男顾客保持原样", "背景改为海边", "去掉原声；配乐选用@音频1", "【约束】", "【声音】", PersonTimeline} {
 				if strings.Count(s, want) != 1 {
 					t.Fatalf("round %d: %s: %s", i, want, s)
 				}

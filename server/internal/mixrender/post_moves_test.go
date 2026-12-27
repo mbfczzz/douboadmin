@@ -206,7 +206,7 @@ func TestPostCleansItsOwnSound(t *testing.T) {
 		t.Skip("FFmpeg afftdn required")
 	}
 	noisy, out := filepath.Join(dir, "noisy.mp4"), filepath.Join(dir, "out.mp4")
-	if err := tools.run(t.Context(), "-i", filepath.Join(dir, "red.mp4"), "-f", "lavfi", "-i", "anoisesrc=color=white:duration=3:amplitude=0.03", "-filter_complex", "[0:a][1:a]amix=inputs=2:normalize=0[a]",
+	if err := tools.run(t.Context(), "-i", filepath.Join(dir, "red.mp4"), "-f", "lavfi", "-i", "anoisesrc=color=white:duration=3:amplitude=0.03:seed=7", "-filter_complex", "[0:a][1:a]amix=inputs=2:normalize=0[a]",
 		"-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", noisy); err != nil {
 		t.Fatal(err)
 	}

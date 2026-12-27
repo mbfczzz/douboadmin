@@ -39,7 +39,7 @@ func recentTurns(ctx context.Context, s store.Store, j core.Job) ([]core.Job, er
 			continue
 		}
 		if old.Input.SessionID == j.Input.SessionID && old.ID != j.ID && old.CreatedAt.Before(j.CreatedAt) {
-			old.Result = core.WithoutPostInput(old.Result)
+			old.Result = core.WithoutFold(core.WithoutTimes(core.WithoutPostInput(old.Result))) // a plan as the model wrote it
 			out = append(out, old)
 		}
 	}

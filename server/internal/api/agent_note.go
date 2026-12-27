@@ -128,7 +128,7 @@ func (a *Server) generationLines(ctx context.Context, owner, title string, jobs 
 		if g.Input.Uploaded() {
 			g.ModelName = "用户上传"
 		}
-		what := "提示词「" + excerpt(g.Input.Prompt) + "」"
+		what := "提示词「" + excerpt(core.WithoutShotTimes(g.Input.Prompt)) + "」"
 		if g.Input.Reworked() {
 			what = excerpt(strings.Join(g.Input.PostSteps(), "，"))
 		}

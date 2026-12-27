@@ -33,7 +33,7 @@ type projectCheckpoint struct {
 // projectMemory is what the project remembers, as this turn finds it: with
 // 原片复刻 models able to edit its videos, or none (core/agent_recast.go).
 func projectMemory(ctx context.Context, s store.Store, current core.Job, names map[string]string) core.AgentMemory {
-	return savedMemory(ctx, s, current, names).OnRecasts(turnRecasts(current))
+	return savedMemory(ctx, s, current, names).OnRecasts(turnRecasts(current)).OnServer(keepsSound(current))
 }
 
 func savedMemory(ctx context.Context, s store.Store, current core.Job, names map[string]string) core.AgentMemory {

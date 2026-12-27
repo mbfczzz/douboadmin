@@ -22,7 +22,7 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		}
 	}()
 	plain, card := turnShows(j)
-	reply = core.OnePlan(core.RepairPlan(reply)) // a plan the model broke (straight quotes …) still makes a card
+	reply = core.WithoutTimes(core.OnePlan(core.RepairPlan(reply))) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID != "" && filmStep(j) == nil && !postOnly(j) {
 		reply = core.PlanCard(reply, j.Input.Prompt) // …and so does one it only wrote out
 	}
@@ -40,7 +40,12 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	if core.HasPostPlan(reply) {
 		return postAnswer(ctx, s, j, reply)
 	}
-	return saidInstead(j, reelOf(j).Say(core.FoldShots(checkedPlan(ctx, s, j, reply, ask))))
+	// What the user reads beside it is added last: when each shot runs, and
+	// the rows for its light, colours, camera work and joins (core.WithTimes).
+	told := core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
+		return promptRoom(planModels(ctx, s, "video"), "video", size)
+	})
+	return saidInstead(j, reelOf(j).Say(told))
 }
 
 // nameAttachments tells a relay chat model the project names of what this
@@ -114,6 +119,10 @@ func turnRecasts(j core.Job) []core.RecastModel {
 	}
 	return nil
 }
+
+// keepsSound: the server that took the turn cannot send a video without its
+// sound.
+func keepsSound(j core.Job) bool { return j.Input.AgentTurn != nil && j.Input.AgentTurn.KeepsSound }
 
 // turnQuestion is what a turn asks, marked when an original is to be edited,
 // and how many it may be about: a part of a long drama is a new video, a

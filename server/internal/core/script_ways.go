@@ -36,6 +36,7 @@ var (
 	takenOut  = regexp.MustCompile(`(?:不要|不用|不需要|去掉|去除|取消|删[掉除]?)了?(?:原|[吧啊]?$)`)
 	asBefore  = regexp.MustCompile(restKeep.String() + `|不变|不动|照旧|(?:不用?|不要|别)[改换动变]$|一样|上一?[版次]|刚才|之前`)
 	inside    = regexp.MustCompile(`[里中]面?[再也都要还]*[加补添]`)
+	inVideo   = regexp.MustCompile(`(?:视频|片子)里?(?:[里中面]|本来|自带|说)`) // "台词用视频里的"
 	counted   = regexp.MustCompile(`第(?:([一二三四五六七八九十])|([0-9]+))句|(最后|结尾|末尾)[那这的]*[一两]?句|开头[那这的]*[一两]?句|([那这])句`)
 	instead   = regexp.MustCompile(`[换改][成为]\s*[：:]?…+$`)
 	ofLines   = regexp.MustCompile(lineWords + `|` + oneLine + `|` + castActor + `|声音|[说讲念句段条的话]|所有|全部|直接`)
@@ -172,6 +173,25 @@ func (s *script) has(at []int, lines []string) bool {
 	return same
 }
 
+// theirs has the original's own lines said in the place of a last version's:
+// nothing is told of them then. Where its sound is not heard ("就用原来的台词"
+// after "改成男声") they are those that the plan lists, and how they are said
+// stays.
+func (s *script) theirs(mine []int, name string) bool {
+	if !s.voiced {
+		had := len(mine)+len(s.asks) > 0
+		s.leaveOut(mine, name)
+		return had
+	}
+	s.met, s.closed = true, true
+	lines := slices.DeleteFunc(slices.Clone(s.listed), func(line string) bool {
+		by := s.speaker(line)
+		return name != "" && by != "" && by != name || slices.ContainsFunc(s.of(everyone), func(i int) bool { return !slices.Contains(mine, i) && inLines(s.lines[i:i+1], line) })
+	})
+	s.replace(len(s.lines), mine, lines, name)
+	return true
+}
+
 // leaveOut has nothing said by someone that a last version adds.
 func (s *script) leaveOut(mine []int, name string) {
 	s.met, s.closed = true, true
@@ -249,7 +269,8 @@ func (s *script) onlyBy(name string) {
 // but no remark on the last result.
 func (s *script) ask(line string) bool {
 	if !onResult(line, "", s.again) && !vague.MatchString(line) {
-		s.met = true
+		s.outdates(line)
+		s.met, s.told = true, append(s.told, line)
 		s.asks = append(slices.DeleteFunc(s.asks, func(ask string) bool { return s.speaker(line) == s.speaker(ask) && s.replaces(line, ask) }), line)
 	}
 	return true

@@ -80,6 +80,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	if in.AgentTurn != nil {
 		in.AgentTurn.Film = clientCapability(r, capabilityAgentFilm)
 		in.AgentTurn.Card = clientCapability(r, capabilityAgentCard)
+		in.AgentTurn.KeepsSound = a.MixTools.FFmpeg == "" // no plan has the original sent without its sound then
 		if clientCapability(r, capabilityAgentPost) {
 			in.AgentTurn.Post = a.postTools(r.Context())
 		}

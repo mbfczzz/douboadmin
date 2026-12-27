@@ -44,6 +44,11 @@ export interface Generation {
   publicError?: { message: string; action?: string } | null;
 }
 
+// A waiting task's latest state without the relay's own words
+// ("查询上游任务失败：中转服务 HTTP 503（…）：…"): those stay in 日志管理.
+export const plainNote = (note = "") =>
+  note.replace(/：中转服务 HTTP[\s\S]*$/, "");
+
 // Generation parameters worth showing, in display order.
 export const paramLabels: [string, string][] = [
   ["mode", "生成模式"],

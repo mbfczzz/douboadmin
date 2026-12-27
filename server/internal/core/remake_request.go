@@ -16,7 +16,7 @@ func (e *EditInstructions) Request(text string) error {
 		return nil
 	}
 	e.alone = len(e.people) == 1 && len(e.Notes) == 0
-	text = e.toldLines(e.hideNames(punctuated(bothToo(wellQuoted(text)))))
+	text = e.saidOfVideo(e.toldLines(e.hideNames(punctuated(apiece(bothToo(wellQuoted(underHeads(text))))))))
 	q := e.wholly(unspoken(text))
 	var kept []string
 	if e.HasPeople() {

@@ -25,7 +25,7 @@ var (
 
 	// sourceSound is the original's again, usualPace its speed.
 	sourceSound = regexp.MustCompile(`^(?:声音)?(?:还是|就|都|全部)*(?:用回?|恢复|[换改]回)(?:视频|原片)?的?原声[吧了]?$`)
-	usualPace   = regexp.MustCompile(`^(?:动作|走路|节奏|速度|语速|视频|画面|全程|整体|还是|就|恢复[到成为]?|[改换变]回|[用按成的])*(?:正常|原(?:来|片|本)?)的?(?:速度?|节奏)?(?:就[行好]|就可以|一点|[吧了])*$`)
+	usualPace   = regexp.MustCompile(`^(?:动作|走路|节奏|速度|语速|视频|画面|全程|整体|还是|就|恢复[到成为]?|[改换变]回|[用按成的])*(?:正常|原(?:来|片|本)?)的?(?:语?速度?|节奏)?(?:就[行好]|就可以|一点|[吧了])*$`)
 	paced       = regexp.MustCompile(`[快慢](?:一?[点些]|动作|[速放进])|[放减变][慢速]|[加变提][快速]|倍速`)
 	// stands is a still camera, moves is one that is not.
 	stands = regexp.MustCompile(`(?:镜头|机位|画面)[^` + clauseEnd + `]{0,4}(?:固定|静止|定住)|固定[的住]?(?:镜头|机位|画面)`)
@@ -56,6 +56,8 @@ func (t *turnReading) read(line, raw string) {
 	}
 	way := wishOf(line)
 	switch {
+	case t.leftOn(line):
+		t.settled = append(t.settled, raw)
 	case slices.Contains(t.old, line), subtitlePreference(line) != 0:
 	case clears.MatchString(line):
 		for _, note := range t.old {

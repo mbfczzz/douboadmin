@@ -15,7 +15,7 @@ var (
 )
 
 var (
-	howItIs = `(?:大声|小声|轻声|干净|清[晰楚]|自然|柔和|温馨|浪漫|梦幻|高级|好看|漂亮|可爱|精致|热闹|年轻|成熟|温柔|真实|逼真|鲜艳|明亮|清新|精神|平滑|流畅|稳定|整齐|丰富|简单|简洁|活泼|开心|口语化|有力|激动|[` + strings.Join(scales, "") + `矮响稳甜素])`
+	howItIs = `(?:大声|小声|轻声|干净|清[晰楚]|自然|柔和|温馨|浪漫|梦幻|高级|好[看听]|漂亮|可爱|精致|热闹|年轻|成熟|温柔|真实|逼真|鲜艳|明亮|清新|精神|平滑|流畅|稳定|整齐|丰富|简单|简洁|活泼|开心|口语化|有力|激动|[` + strings.Join(scales, "") + `矮响稳甜素])`
 	tooSo   = `(?:太|有点儿?|过于|不够)(?:` + howItIs + `|[糊乱脏假僵艳吵])`
 	// remark is one on the result or on the original.
 	remark = regexp.MustCompile(`^(?:但是?|可是|不过|就是|只是|我?总?(?:[觉感]得|感觉)|(?:现在|目前|上次|刚才|这次|结果)的?|(?:原视频|原片|视频|画面)[里中]的?)*(?P<of>[^` + clauseEnd + `]*?)(?P<still>还是?|依然|仍然?)?(?:都|也|是|真的|确实|实在|看起来|看上去|看着|显得|好像|似乎|可能|明显|稍微?|略微?|有点儿?|有些)*` +
@@ -29,12 +29,12 @@ var (
 	// anything after 不够, but for a few that tell no more.
 	enough   = regexp.MustCompile(`^` + howItIs + `$`)
 	plainly  = regexp.MustCompile(`^(?:干净|清[晰楚]|自然|柔和|真实|逼真|平滑|流畅|稳定|整齐|精致|协调)$`)
-	noMatter = regexp.MustCompile(`^(?:[好像用格钱]|好看|漂亮|可爱|相似|一样|意思)`)
+	noMatter = regexp.MustCompile(`^(?:[好像用格钱]|好[看听]|漂亮|可爱|相似|一样|意思)`)
 	notSo    = regexp.MustCompile(`^(?:[红橙黄绿青蓝紫粉金银棕灰白]|严肃|正式|花哨|暴露|性感|可爱)$`)
 	poorly   = regexp.MustCompile(`^(?:[丑土怪俗差破旧]|难看|奇怪|诡异|别扭|突兀|普通|一般|老气|违和|出戏)$`)
 	// bareWish does not tell what it is on.
 	bareWish = regexp.MustCompile(`^(?:再|更|稍微?|要|[调弄搞改变放做剪说])*得?(?:` + howItIs + `|虚化|模糊)(?:一?[点些]儿?)(?:就?[行好]|就可以|了)*$|` + swapsIt.String())
-	swapsIt  = regexp.MustCompile(`^(?:就|直接|还是)*(?:[换改变调染][成为]|[换去删拿关剪脱摘]掉|不[要用]了?$|别[戴穿]|换(?:一?[个件条套双种首副顶身款张支把辆只]|别的|其他|[^` + clauseEnd + `]{1,4}一?[点些]的)|要[^` + clauseEnd + `]{1,6}的$)`)
+	swapsIt  = regexp.MustCompile(`^(?:就|直接|还是)*(?:[换改变调染][成为]|[换去删拿关剪脱摘]掉|不[要用]了?$|别[戴穿]|换(?:一?[个件条套双种首副顶身款张支把辆只]|别的|其他|[^` + clauseEnd + `]{1,4}一?[点些]的)|要[^` + clauseEnd + `]{1,6}的$|(?:用|要)回?(?:原来|原片|原视频|之前)里?的吧?$)`)
 	anyWish  = regexp.MustCompile(`^(?:再|更|稍微?|要|偏)*[^` + clauseEnd + `]{1,4}一?[点些]儿?(?:就?[行好]|就可以|了)*$`)
 	politely = regexp.MustCompile(`^(?:请|麻烦|帮我|给我|可以|能不能|能|那|把它|把)+|[吗嘛呢啊呀吧]+$`)
 	// remarkOn is what the result may have too much of, unlike its price or its

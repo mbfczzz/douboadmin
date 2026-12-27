@@ -32,17 +32,17 @@ func TestSoundOfTheVideo(t *testing.T) {
 女主1|戴墨镜|去掉视频1的声音，配轻快的音乐|戴墨镜，去掉原声，配轻快的音乐`)
 }
 
-// Asking for a sound ends the silence of the last version, unless that had
-// others beside it.
+// Asking for a sound ends the silence of the last version: another one of its
+// own (music, a line) is heard without the original's, as in one breath.
 func TestSoundAgain(t *testing.T) {
 	wishTurns(t, `
-女主1|静音|音乐换成轻快的|音乐换成轻快的
+女主1|静音|音乐换成轻快的|去掉原声，音乐换成轻快的
 女主1|不要声音|声音要大一点|声音要大一点
 女主1|静音|声音大一点|声音大一点
-女主1|静音|加一句旁白“欢迎光临”|加一句旁白“欢迎光临”
+女主1|静音|加一句旁白“欢迎光临”|加一句旁白“欢迎光临”，去掉原声
 女主1|静音|声音不变|静音
 女主1|静音|背景换成海边|静音，背景换成海边
-女主1|静音，加一句旁白“欢迎光临”|背景换成海边|静音，加一句旁白“欢迎光临”，背景换成海边`)
+女主1|静音，加一句旁白“欢迎光临”|背景换成海边|加一句旁白“欢迎光临”，去掉原声，背景换成海边`)
 	if ref, _ := twoTurns(t, []string{"女主1", "静音", "恢复原声"}, "恢复原声"); !strings.Contains(ref, RemakeOriginalAudio) || strings.Contains(ref, mute) {
 		t.Error(ref)
 	}

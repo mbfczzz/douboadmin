@@ -10,9 +10,18 @@ import (
 
 // Which way of generating a plan is recommended, said beside its card.
 
-// advise adds that to a checked reply. drafted: it came with a plan.
+// advise adds that to a checked reply. drafted: it came with a plan. One
+// whose original goes without its sound says first which way does that
+// (only 参考模式), in place of the plan's own note of it.
 func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) string {
 	prompt, files := c.j.Input.Prompt, len(c.files.seconds)
+	if drafted && core.PlanRevoices(reply) && strings.Contains(reply, `"editMode":true`) && !core.SkipModeAdvice(prompt) && !strings.Contains(reply, core.RevoiceTip) && !strings.Contains(reply, core.RevoiceAgain) {
+		tip := core.RevoiceAgain // told in full on the turn that asked for it
+		if strings.Contains(reply, core.RevoiceNote) {
+			tip = core.RevoiceTip
+		}
+		reply = tip + "\n\n" + cleanModeIntro(strings.Replace(reply, core.RevoiceNote+"\n\n", "", 1)) // not what the model says of the mode
+	}
 	editors, editable := turnEdit(c.j)
 	retry := c.memory.FaceRetryTip(prompt, editors, editable, videosIn(c.have))
 	advice := c.memory.EditAdvice(prompt, editors, editable, videosIn(c.have))
@@ -32,7 +41,7 @@ func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) stri
 	if source == "" || !slices.Contains(editable, source) {
 		return reply
 	}
-	prefer := c.memory.PreferReference(prompt) && !c.narrowed
+	prefer := c.memory.PreferReferenceFor(prompt, reply) && !c.narrowed
 	if retry == core.RetryReference || retry == "" && prefer {
 		if !canReferencePerson(videoModels(ctx, c.store), c.files.seconds, source) {
 			if retry != "" {
@@ -57,7 +66,7 @@ func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) stri
 // which it is need not be said, only why it is another one this time.
 func (c *planCheck) preselect(ctx context.Context, reply, retry string) string {
 	way, said := "edit", "编辑模式"
-	whole := retry == core.RetryReference || retry == "" && c.memory.PreferReference(c.j.Input.Prompt) && !c.narrowed
+	whole := retry == core.RetryReference || retry == "" && c.memory.PreferReferenceFor(c.j.Input.Prompt, reply) && !c.narrowed
 	if whole && canReferencePerson(videoModels(ctx, c.store), c.files.seconds, c.memory.AdviceOriginal("", reply, 0)) {
 		way, said = "ref", "参考模式"
 	}

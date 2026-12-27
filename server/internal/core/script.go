@@ -19,11 +19,18 @@ type script struct {
 	met    bool           // the request is on them, and they or the asks tell it
 	closed bool           // it wants none that only the plan lists
 	again  bool           // there is a draft, and so may be a result
+	voiced bool           // the original's sound is not heard: what it says has to be told
+	listed []string       // the plan's lines then, new or not
+	pace   bool           // only the lines of the draft have a pace asked of them (script_how.go)
+	told   []string       // the asks of this turn
 }
 
 // read is one clause of a request. It reports whether that is on the lines:
 // they and the asks have it then, and it is no direction of its own.
 func (s *script) read(line string) bool {
+	if line = s.saidNow(line); s.ends(line) {
+		return true
+	}
 	bare, name, traded := unquoted(line), s.speaker(line), exchanged.MatchString(line)
 	if name == "" && givesWords(line) && !turned.MatchString(bare) && !onLines(lead(line)) { // "女主骂男主：“…”"
 		name = s.doer(lead(line))
@@ -61,9 +68,7 @@ func (s *script) read(line string) bool {
 	case alone.MatchString(bare): // all the lines are for them
 		return s.hand(line, bare)
 	case theirLines.MatchString(bare):
-		had := len(mine)+len(s.asks) > 0
-		s.leaveOut(mine, name)
-		return had
+		return s.theirs(mine, name)
 	case eachOthers.MatchString(bare) && s.crossed():
 		return true
 	case traded && at < 0 && (nothingElse || onLines(line)) && s.reword(s.of(everyone), strings.Trim(quotes[0], quoteMarks), strings.Trim(quotes[len(quotes)-1], quoteMarks)):
@@ -81,7 +86,7 @@ func (s *script) read(line string) bool {
 	if at >= 0 && counted.MatchString(bare) && !strings.Contains(bare, "只") {
 		mine = []int{at}
 	}
-	source := (strings.Contains(bare, "原") || asWas.MatchString(bare)) && quotes == nil
+	source := (strings.Contains(bare, "原") || asWas.MatchString(bare) || s.voiced && inVideo.MatchString(bare)) && quotes == nil
 	switch {
 	case exact:
 	case source && takenOut.MatchString(bare): // the last version's own stay
@@ -92,9 +97,7 @@ func (s *script) read(line string) bool {
 	case at >= 0 && gone:
 		return s.put(at, part, "")
 	case !counted.MatchString(bare) && source:
-		had := len(mine)+len(s.asks) > 0
-		s.leaveOut(mine, name)
-		return had
+		return s.theirs(mine, name)
 	case !counted.MatchString(bare) && gone:
 		s.leaveOut(mine, name)
 		return s.ask(line)

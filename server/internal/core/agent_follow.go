@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,7 +31,7 @@ func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
 	sent := m.Sent.After(in, names)
 	in.Prompt = sent.Named(in.Prompt, names)
 	m = m.turned(in, names).forTurn(in, names)
-	m.Sent = sent
+	m.Sent, m.noSounds = sent, soundless(maps.Values(names))
 	return m
 }
 
@@ -38,7 +39,7 @@ func (m AgentMemory) ForTurn(in JobInput, names map[string]string) AgentMemory {
 // pictures all the same, so that the first one sent is not 图片1.
 func FirstMemory(in JobInput, names map[string]string) AgentMemory {
 	in.Prompt = AsGiven(in.Prompt)
-	return AgentMemory{Sent: SentPictures{}.After(in, names)}
+	return AgentMemory{Sent: SentPictures{}.After(in, names), noSounds: soundless(maps.Values(names))}
 }
 
 func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {

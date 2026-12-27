@@ -108,16 +108,9 @@ func reviewInput(ctx context.Context, s store.Store, j core.Job, r *core.PlanRev
 	if !r.ScopeOnly && !r.AuditOnly {
 		// No model has been selected on the card yet. Do not make a
 		// previously eligible model ineligible by lengthening the prompt.
-		size := utf8.RuneCountInString(r.Prompt)
-		r.PromptLimit = core.MaxPlanPromptChars
 		models := planModels(ctx, s, r.Kind)
-		if len(models) == 0 {
-			r.PromptLimit = size
-		}
+		r.PromptLimit = promptRoom(models, r.Kind, utf8.RuneCountInString(r.Prompt))
 		for _, m := range models {
-			if limit := m.Settings.PromptLimit(r.Kind); limit >= size {
-				r.PromptLimit = min(r.PromptLimit, limit)
-			}
 			if r.Kind == "video" && len(input.Limits) < 10 {
 				v := reviewVideoLimit{lengthRuns(m.Durations), m.Resolutions, references(m)}
 				input.Limits = append(input.Limits, v)

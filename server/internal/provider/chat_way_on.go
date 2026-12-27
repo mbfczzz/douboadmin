@@ -59,7 +59,7 @@ func (c *planCheck) wayOn(ctx context.Context, reply, reason string) string {
 	in, last := c.j.Input, c.memory.Draft.JobID
 	if last != "" && !c.memory.Pending && len(in.Assets) == 0 && filmStep(c.j) == nil && core.OnlySets(in.Prompt) {
 		if old, err := c.store.Job(ctx, last); err == nil && old.UserID == c.j.UserID {
-			if again, _ := c.run(ctx, core.WithPlan(reply, old.Result), nil); planBlock.MatchString(again) {
+			if again, _ := c.run(ctx, core.WithPlan(reply, core.WithoutTimes(old.Result)), nil); planBlock.MatchString(again) { // the last plan as the model wrote it
 				return c.advise(ctx, again, true)
 			}
 		}

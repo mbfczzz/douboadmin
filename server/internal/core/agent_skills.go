@@ -56,6 +56,9 @@ type AgentTurn struct {
 	// Post: what 后期 could do when the turn was sent, for a mini-program that
 	// takes such a plan (agent-post-v1); nil: none is offered.
 	Post *PostTools `json:"post,omitempty"`
+	// KeepsSound: this server cannot copy a video without its sound (no
+	// FFmpeg), so no plan has the original sent without it (source_sound.go).
+	KeepsSound bool `json:"keepsSound,omitempty"`
 	// Made: which materials of the turn are works of this project, attached for
 	// the user (agent_made.go), as the Agent is told.
 	Made string `json:"made,omitempty"`

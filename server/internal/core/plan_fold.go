@@ -33,11 +33,19 @@ func FoldShots(reply string) string {
 			rows[at] = inOneShot(rows[at], rows[at+1], plan.Prompt)
 			rows = append(rows[:at+1], rows[at+2:]...)
 		}
-		fields["shots"] = Data(rows)
+		fields["shots"], fields["folded"] = Data(rows), Data(true) // foldedMark
 		reply = reply[:b[4]] + string(Data(fields)) + reply[b[5]:]
 	}
 	return reply
 }
+
+// foldedMark tells that the rows of a plan are no longer the shots that its
+// prompt numbers (plan_timed_shots.go).
+const foldedMark = `"folded":true,`
+
+// WithoutFold is a reply without it, as a model is shown its earlier plan: it
+// would copy the mark into the next, whose shots are its prompt's.
+func WithoutFold(reply string) string { return strings.Replace(reply, foldedMark, "", 1) }
 
 func rowText(row map[string]any, key string) string {
 	text, _ := row[key].(string)

@@ -63,7 +63,15 @@ func RefVideoSeconds(m Model) int {
 }
 
 // seedance25: a Seedance 2.5 model, by its name or key (方舟 ids: …-2-5-…).
-func seedance25(m Model) bool {
+func seedance25(m Model) bool { return seedance(m, "2.5") }
+
+func seedance(m Model, version string) bool {
 	name := strings.ToLower(m.Name + " " + m.Key)
-	return (strings.Contains(name, "2.5") || strings.Contains(name, "2-5")) && (strings.Contains(name, "seedance") || strings.Contains(name, "sd"))
+	return (strings.Contains(name, version) || strings.Contains(name, strings.ReplaceAll(version, ".", "-"))) && (strings.Contains(name, "seedance") || strings.Contains(name, "sd"))
 }
+
+// readsSeconds: the model follows the seconds that a prompt gives its shots.
+// Seedance 2.0 does not: it goes by their numbers (镜头1、镜头2), and its
+// maker finds a film told by exact seconds unstable. 2.5 and 万相 do
+// (docs/agent-prompt-methods.md).
+func readsSeconds(m Model) bool { return seedance25(m) || !seedance(m, "2.0") }

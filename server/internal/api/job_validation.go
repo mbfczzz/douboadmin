@@ -71,8 +71,6 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if !core.ParameterValuesAllowed(in.Kind, in.Resolution, in.Ratio, in.Quality, in.Duration) {
 		return fmt.Errorf("请选择已开放的参数")
 	}
-	// Quote and submit must validate the same final text seen by both
-	// video providers. Never truncate the description or its references.
 	mode := core.NormalizeGenerationMode(in.Mode)
 	edit := mode == core.VideoEdit
 	if in.Feature == core.VideoEdit && !edit {
@@ -92,12 +90,8 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		}
 	}
 	original := in.Prompt
-	core.PrepareVideoPrompt(in)
-	if limit := m.Settings.PromptLimit(m.Kind); len([]rune(in.Prompt)) > limit {
-		if in.Prompt != original && strings.HasPrefix(in.Prompt, "【画面文字限制】") {
-			return fmt.Errorf("添加无字幕约束后超过此模型的 %d 字上限，请精简提示词", limit)
-		}
-		return fmt.Errorf("此模型的提示词最多 %d 字", limit)
+	if err = finalPrompt(in, m); err != nil {
+		return err
 	}
 	if in.Kind != "chat" {
 		if (len(m.Resolutions) > 0 && !slices.Contains(m.Resolutions, in.Resolution)) || (!edit && len(m.Ratios) > 0 && !slices.Contains(m.Ratios, in.Ratio)) {

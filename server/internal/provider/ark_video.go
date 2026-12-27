@@ -149,7 +149,7 @@ func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	}
 	refs, err := p.Assets(ctx, j)
 	if err != nil {
-		return "", err
+		return "", refsError(ctx, j, err)
 	}
 	body, err := arkvideo.Body(modelID, j.Input, refs)
 	if err != nil {

@@ -13,7 +13,7 @@ func subtitled(t *testing.T, tools Tools, seconds string, lines []mixplan.Captio
 	t.Helper()
 	dir := t.TempDir()
 	src, words := filepath.Join(dir, "src.mp4"), filepath.Join(dir, "words.mp4")
-	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=size=360x640:rate=24:d="+seconds+":speed=0.05", "-vf", "noise=alls=12:allf=t", "-c:v", "libx264", "-pix_fmt", "yuv420p", src); err != nil {
+	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=size=360x640:rate=24:d="+seconds+":speed=0.05:seed=7", "-vf", "noise=alls=12:allf=t", "-c:v", "libx264", "-pix_fmt", "yuv420p", src); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tools.Post(t.Context(), Post{Dir: dir, Clips: []PostClip{{Path: src}}, Captions: lines, Track: &core.SubtitleTrack{}, Logo: mark}, words); err != nil {

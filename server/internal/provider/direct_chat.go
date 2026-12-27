@@ -272,8 +272,15 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 			content = append([]any{map[string]string{"type": "text", "text": text}}, pictures...)
 		}
 	}
-	if words, ok := content.(string); ok {
-		content = words + p.earlierVideo(ctx, j)
+	// What was seen of a video sent before. Beside pictures sent now, only
+	// where its lines are needed: "把视频里的女主换成这张照片，改成男声".
+	switch c := content.(type) {
+	case string:
+		content = c + p.earlierVideo(ctx, j)
+	case []any:
+		if text, ok := c[0].(map[string]string); ok && core.VoiceWish(j.Input.Prompt) != "" {
+			text["text"] += p.earlierVideo(ctx, j)
+		}
 	}
 	body := map[string]any{"messages": []any{map[string]any{"role": "user", "content": content}}}
 	if err := chatHistory(ctx, p.Store, j, body, summarize); err != nil {

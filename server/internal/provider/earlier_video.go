@@ -86,3 +86,65 @@ func keptNotes(ctx context.Context, s store.Store, j core.Job, body map[string]a
 		}
 	}
 }
+
+// heardLines is what was heard of the video whose lines another voice is to
+// say, on a turn that is told nothing of it: the wish came before the photo
+// did, or follows a talk of other things. It is the note kept of the video;
+// nobody watches it again for this. said is the message as it stands.
+func heardLines(ctx context.Context, s store.Store, j core.Job, memory core.AgentMemory, names map[string]string, said any) string {
+	videos, wanted := memory.VoiceVideos(j.Input.Prompt)
+	if t := j.Input.AgentTurn; !wanted || filmStep(j) != nil || postOnly(j) || t != nil && t.Meant != nil && t.Meant.Reads {
+		return ""
+	}
+	if len(videos) == 0 { // the only video there is
+		for _, name := range names {
+			if strings.HasPrefix(name, materialWords["video"]) {
+				videos = append(videos, name)
+			}
+		}
+		if len(videos) != 1 {
+			return ""
+		}
+	}
+	notes, told := "", string(core.Data(said))
+	for id, name := range names {
+		var n videoNote
+		if !slices.Contains(videos, name) || slices.Contains(j.Input.Assets, id) || strings.Contains(told, "【"+name+" 的内容") {
+			continue // told with the message itself
+		}
+		if row, err := s.Get(ctx, "video_notes", id); err == nil && json.Unmarshal(row.Data, &n) == nil && n.Status != "failed" && n.Status != "running" && n.Note != "" {
+			notes += "\n\n" + videoNoteText(name, boundedNote(strings.Split(n.Note, "\n"), 2*videoNoteRunes/max(len(videos), 2)))
+		}
+	}
+	return notes
+}
+
+// withMore is a message with more behind its words.
+func withMore(message any, more string) any {
+	m, ok := message.(map[string]any)
+	if !ok || more == "" {
+		return message
+	}
+	out := map[string]any{}
+	for k, v := range m {
+		out[k] = v
+	}
+	switch c := m["content"].(type) {
+	case string:
+		out["content"] = c + more
+	case []any:
+		parts := append([]any{}, c...)
+		for i, part := range parts {
+			if text, ok := part.(map[string]string); ok && text["type"] == "text" {
+				parts[i] = map[string]string{"type": "text", "text": text["text"] + more}
+				break
+			} else if text, ok := part.(map[string]any); ok && text["type"] == "text" {
+				words, _ := text["text"].(string)
+				parts[i] = map[string]any{"type": "text", "text": words + more}
+				break
+			}
+		}
+		out["content"] = parts
+	}
+	return out
+}

@@ -206,7 +206,7 @@ func partName(drama core.FilmState, job core.Job, part int) string {
 
 func whatItIs(job core.Job, told map[string]string) string {
 	if !job.Input.Reworked() {
-		words := []rune(strings.Join(strings.Fields(job.Input.Prompt), " "))
+		words := []rune(strings.Join(strings.Fields(core.WithoutShotTimes(job.Input.Prompt)), " "))
 		if len(words) > 24 {
 			words = append(words[:24:24], '…')
 		}

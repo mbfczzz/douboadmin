@@ -35,6 +35,22 @@ func planModels(ctx context.Context, s store.Store, kind string) []core.Model {
 	return out
 }
 
+// promptRoom is how long a plan's prompt of size characters may become: no
+// model that takes it now is lost to what is added to it, and nothing is
+// added where there is none to take it.
+func promptRoom(models []core.Model, kind string, size int) int {
+	if len(models) == 0 {
+		return size
+	}
+	room := core.MaxPlanPromptChars
+	for _, m := range models {
+		if limit := m.Settings.PromptLimit(kind); limit >= size {
+			room = min(room, limit)
+		}
+	}
+	return room
+}
+
 // videoLengths tells the Agent the lengths the video models make, so a plan
 // asks for one that exists: a length no model has is generated at the
 // nearest one instead.

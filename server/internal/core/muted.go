@@ -18,7 +18,9 @@ var (
 		`(?:任何|所有|全部)?的?声音(?:都|也|全部?|直接|给我)*(?:不要|去掉|去除|删掉|删除|关掉|关闭|取消|消掉)|无声(?:视频|版本?)?|消音)(?:了|吧|就?行|就?好|就?可以|即可|[啊呀哦])*$`)
 	// wantsSound has it back, whatever it is to be like.
 	wantsSound = regexp.MustCompile(`声音[^` + clauseEnd + `不别]*(?:要|留|回|加上|打开)|(?:要|留|加|想|打开)[^` + clauseEnd + `不别]*声音`)
-	onlyMute   = regexp.MustCompile(`(?m)^【声音】` + mute + `。?(?:\n|$)`)
+	// thisVoice is the one a result has: without it another may be wanted.
+	thisVoice = regexp.MustCompile(`(?:这|那|现在)个?的?(?:声音|配音)`)
+	onlyMute  = regexp.MustCompile(`(?m)^【声音】` + mute + `。?(?:\n|$)`)
 )
 
 // muted is a request in those words. Beside a wish for one sound the others
@@ -37,6 +39,7 @@ func asMute(text string, all bool) string {
 	return eachClause(text, func(part, _ string) string {
 		it := named(noSound, strings.TrimSpace(part))
 		switch {
+		case !silent(part):
 		case it["source"]+it["its"] != "":
 			return noSource
 		case it != nil && all:
@@ -46,14 +49,16 @@ func asMute(text string, all bool) string {
 	})
 }
 
-func silent(line string) bool { return noSound.MatchString(strings.TrimSpace(line)) }
+func silent(line string) bool {
+	return noSound.MatchString(strings.TrimSpace(line)) && !thisVoice.MatchString(line)
+}
 
 // hears: a request over a silent version asks for some sound again. Restoring
 // that of the original is read like any other step back.
 func hears(request string) bool {
 	return slices.ContainsFunc(clauses(request), func(line string) bool {
 		sound := soundNote(line) || saidLine.MatchString(line)
-		return sound && !silent(line) && !containsAny(line, mute, "没", "恢复", "还原") && !refuses(line) && !removes.MatchString(line) && (!keptLine(line) || wantsSound.MatchString(line))
+		return sound && !silent(line) && !unmet.MatchString(line) && !containsAny(line, mute, "恢复", "还原") && !refuses(line) && !removes.MatchString(line) && (!keptLine(line) || wantsSound.MatchString(line))
 	})
 }
 

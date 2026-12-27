@@ -19,6 +19,7 @@ import {
   modeNames,
   paramLabels,
   phaseNames,
+  plainNote,
   pointsLabel,
   type Generation,
 } from "./types";
@@ -26,8 +27,8 @@ import "../logs/logs.css";
 import "./generation.css";
 
 // Everything about one generation: what the user sent (prompt, images,
-// reference video and audio, parameters), what came back, any error, and the
-// raw upstream request/response. Works for image, video, audio and text.
+// reference video and audio, parameters), the result, why it failed, and the
+// calls made upstream for it. Works for image, video, audio and text.
 export default function GenerationDetail({
   path,
   onClose,
@@ -74,8 +75,9 @@ export default function GenerationDetail({
       ]
     : [];
   const cause = g?.execution?.errorCause,
+    note = plainNote(g?.execution?.note),
     // A pending task whose last step failed (saving the result, polling).
-    retrying = !done && !!g?.execution?.note?.includes("失败");
+    retrying = !done && note.includes("失败");
   useEffect(() => {
     if (done) setLive(false);
   }, [done]);
@@ -102,7 +104,7 @@ export default function GenerationDetail({
             {retrying && !j.error && (
               <section className="gen-warn" aria-label="正在重试">
                 <h4>仍在自动重试</h4>
-                <p>{g.execution?.note}</p>
+                <p>{note}</p>
                 <p className="quiet">
                   约每分钟重试一次；从开始执行算起超过一小时仍未成功，任务会标记为失败并自动退回积分。
                 </p>
@@ -111,8 +113,8 @@ export default function GenerationDetail({
             {(j.error || cause) && (
               <section className="gen-error" aria-label="失败原因">
                 <h4>失败原因</h4>
-                {/* Only the reason; the upstream reply is under 模型调用. */}
-                <p>{j.error || cause}</p>
+                {/* Only the reason; the upstream reply stays in 日志管理. */}
+                <p>{j.error || note || cause}</p>
                 <UserFailure
                   publicError={g.publicError}
                   cause={cause}
@@ -150,7 +152,7 @@ export default function GenerationDetail({
               <MixBill bill={g.mixBill} settled={!!g.mixSettled} />
             )}
             <section aria-label="模型调用">
-              <h4>模型调用（请求与响应）</h4>
+              <h4>模型调用</h4>
               <Calls calls={g.calls} polls={g.polls} more={g.morePolls} />
             </section>
             <DetailCard title="技术信息">
@@ -169,10 +171,10 @@ export default function GenerationDetail({
                   {phaseNames[g.execution.phase] || g.execution.phase}
                 </Field>
               )}
-              {g.execution?.note && (
+              {note && (
                 <Field label="最近状态">
                   <span className={retrying ? "danger-text" : undefined}>
-                    {g.execution.note}
+                    {note}
                   </span>
                 </Field>
               )}

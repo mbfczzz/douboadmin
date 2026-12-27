@@ -57,6 +57,8 @@ type Service struct {
 	ModelIcons *BuiltinIcons
 	BrandIcons *BuiltinIcons
 	UIArt      *BuiltinIcons
+	// Mute copies a video without its sound track (FFmpeg); nil without it.
+	Mute func(ctx context.Context, video, out string) error
 }
 
 func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
@@ -82,7 +84,7 @@ func (s *Service) ChatInputs(ctx context.Context, j core.Job) ([]core.Reference,
 }
 
 func (s *Service) inputs(ctx context.Context, j core.Job, chat, relay bool) ([]core.Reference, error) {
-	out := []core.Reference{}
+	out, silent := []core.Reference{}, !chat && core.DropsSourceSound(j.Input)
 	for _, id := range j.Input.Assets {
 		r, err := s.Store.Get(ctx, "assets", id)
 		if err != nil || r.Owner != j.UserID {
@@ -94,6 +96,9 @@ func (s *Service) inputs(ctx context.Context, j core.Job, chat, relay bool) ([]c
 		}
 		kind := strings.Split(a.Type, "/")[0]
 		u, err := s.InputURL(ctx, a.Key)
+		if err == nil && kind == "video" && silent {
+			u, err = s.silentURL(ctx, id, a)
+		}
 		if err != nil {
 			return nil, err
 		}
