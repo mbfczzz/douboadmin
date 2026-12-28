@@ -76,8 +76,11 @@ func (a *Server) estimateJob(w http.ResponseWriter, r *http.Request) {
 		if q.Get("board") == "1" {
 			in.Mix.Board = &mixplan.Board{}
 		}
+		if q.Get("pool") == "1" {
+			in.Mix.Pool = &mixplan.Pool{}
+		}
 		if n, _ := strconv.Atoi(q.Get("preview")); n > 0 {
-			units, err = a.askHold(r.Context(), 2*min(n, core.MixMaxVariants)) // a version may take a second call
+			units, err = a.askHold(r.Context(), 2*min(n, core.MixMaxPlans)) // a version may take a second call
 		} else {
 			units, voiceUnits, err = a.mixHold(r.Context(), in)
 			if err == nil {

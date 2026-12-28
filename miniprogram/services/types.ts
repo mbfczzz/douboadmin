@@ -1,3 +1,5 @@
+import type { MixBoard, MixPool } from "./mix-board";
+export type { MixBoard, MixScene } from "./mix-board";
 export interface NativeFailure {
   errCode?: number | string;
   errMsg?: string;
@@ -124,21 +126,6 @@ export interface PostEdit {
   clean?: boolean; // the hiss down
   look?: string[]; // bright, vivid, warm… (server core/post_layers.go)
 }
-export interface MixScene {
-  role?: number;
-  asset: number;
-  start: number;
-  seconds: number;
-  text: string;
-  score?: number;
-  locked?: boolean;
-}
-export interface MixBoard {
-  scenes: MixScene[];
-  mood?: string;
-  logo?: string;
-  look?: string; // 混剪风格: its transitions and colour
-}
 export interface Input {
   sessionId?: string; // Agent 创作项目
   revises?: string; // a chat turn this one edits and asks again
@@ -164,6 +151,9 @@ export interface Input {
     arrange?: boolean; // 按文案配画面: each sentence over the shot that fits it
     trim?: boolean; // 去掉停顿和口癖 (with transcribe): the talk only
     captionStyle?: string; // classic | box | bold
+    captionPlace?: string; // bottom | middle | top
+    vary?: { piece?: number; order?: boolean; transitions?: boolean; filter?: boolean; zoom?: boolean; flip?: boolean }; // 手动混剪: left to chance
+    pool?: MixPool; // a mix of a 素材库
     subtitles?: { position: string; size: string; times?: [number, number][] };
     removeSubtitles?: { trackOnly: true } | { x: number; y: number; width: number; height: number; start: number; end: number; trackOnly?: false };
     sound?: { action: string; voices?: string[]; language?: string; start?: number; stem?: string; full?: boolean };

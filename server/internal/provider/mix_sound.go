@@ -124,15 +124,12 @@ func (p *Mix) soundVideo(ctx context.Context, j core.Job, row *core.Record, e Ex
 	if err != nil {
 		return "", err
 	}
-	if p.Slots != nil {
-		select {
-		case p.Slots <- struct{}{}:
-			defer func() { <-p.Slots }()
-		default:
-			p.note(ctx, row, e, "等待声音合成")
-			return "", ErrPending
-		}
+	leave := p.place(j)
+	if leave == nil {
+		p.note(ctx, row, e, "等待声音合成")
+		return "", ErrPending
 	}
+	defer leave()
 	dir, err := os.MkdirTemp("", "sound-")
 	if err != nil {
 		return "", ErrRetryLater

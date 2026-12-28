@@ -1,0 +1,22 @@
+@import "../../styles/business.wxss";
+@import "./form.wxss";
+@import "./library-parts.wxss";
+.lib-new {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lib-new .biz-input {
+  flex: 1;
+  min-width: 0;
+}
+.lib-new button.biz-action {
+  flex: none;
+  width: 84px;
+  margin: 0;
+}
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

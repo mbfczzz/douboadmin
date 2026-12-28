@@ -35,7 +35,7 @@
       <view class="mix-counts">
         <text>出几个方案</text>
         <view class="biz-tabs">
-          <view wx:for="{{counts}}" wx:key="*this" wx:if="{{item===1||config.distinctBatch&&item<=config.maxVariants}}" class="{{planCount===item?'selected':''}}" data-field="planCount" data-value="{{item}}" bindtap="option">{{item}} 个</view>
+          <view wx:for="{{counts}}" wx:key="*this" wx:if="{{item===1||config.distinctBatch&&item<=(config.maxPlans||config.maxVariants)&&item<=5}}" class="{{planCount===item?'selected':''}}" data-field="planCount" data-value="{{item}}" bindtap="option">{{item}} 个</view>
         </view>
       </view>
       <text class="biz-note">点素材下面的标签，可以指定放在开场还是收尾。</text>

@@ -15,7 +15,7 @@ import (
 // the music's beats and never mid-word.
 func (p *Mix) plan(ctx context.Context, j core.Job, job *mixrender.Job, clips []mixplan.Clip, picks []mixplan.Pick, words bool, read []mixplan.Word) []mixplan.Piece {
 	mix, target := j.Input.Mix, float64(j.Input.Duration)
-	style, seed := mixplan.Styles[mix.Style], mixSeed(j.ID)
+	style, seed := mix.CutStyle(), mixSeed(j.ID)
 	if mix.Batch != "" { // 批量多版本: each version from its own part of every video
 		style.Lane = mix.Variant + 1
 	}
@@ -27,11 +27,19 @@ func (p *Mix) plan(ctx context.Context, j core.Job, job *mixrender.Job, clips []
 		pieces, length = mixplan.Trim(clips, target, style, seed)
 		pieces, arranged = mixplan.KeepWords(pieces), true // (Trim's own edges are in silence)
 	}
+	if mix.Pool != nil { // 素材库: slices of it, a batch's versions one after another
+		draw := seed
+		if mix.Batch != "" {
+			draw = mixSeed(mix.Batch)
+		}
+		pieces, arranged = mixplan.PoolCut(clips, *mix.Pool, target, style.Fade, draw, mix.Variant), true
+	}
 	if !arranged {
 		if n := mix.Variant % len(clips); n > 0 { // 批量多版本: each version starts from another material
 			clips = append(clips[n:], clips[:n]...)
 		}
 		pieces, length = mixplan.Cut(clips, target, style, seed)
+		pieces = mix.Vary.Ordered(pieces, seed)
 		if job.Music != "" { // 卡点: the cuts onto the music's beats
 			pieces = mixplan.Snap(pieces, p.beats(ctx, job.Music, length), style.Fade)
 		}
@@ -46,7 +54,11 @@ func (p *Mix) plan(ctx context.Context, j core.Job, job *mixrender.Job, clips []
 	if mix.Captions && len(job.Captions) == 0 {
 		job.Captions = p.lines(ctx, j, job.Narration, read, length, false)
 	}
-	return pieces
+	if style.Exact { // however many there are
+		pieces = mixplan.Laid(pieces, style.Fade)
+	}
+	job.Tint = mix.Vary.Tint(seed)
+	return mix.Vary.Dressed(pieces, style.Fade, seed)
 }
 
 // lines are the script's sentences and when they show: while the 配音

@@ -1,0 +1,21 @@
+<nav-bar title="素材库" back /><view class="page lib-page">
+  <view class="biz-card">
+    <text class="mix-label">新建素材库</text>
+    <view class="lib-new">
+      <input class="biz-input" value="{{title}}" maxlength="20" placeholder="名字，比如店名或商品名" placeholder-class="mix-hint" bindinput="input" bindconfirm="make" confirm-type="done" />
+      <button class="biz-action" loading="{{making}}" disabled="{{making}}" bindtap="make">新建</button>
+    </view>
+  </view>
+  <page-loading wx:if="{{loading}}" show mode="inline" text="正在读取素材库…" />
+  <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
+  <view wx:elif="{{!rows.length}}" class="biz-empty"><text>还没有素材库</text></view>
+  <view wx:for="{{rows}}" wx:key="id" class="biz-card lib-row" data-id="{{item.id}}" bindtap="open" aria-role="button" aria-label="{{item.title+'，'+item.note}}">
+    <view class="lib-cover">
+      <image wx:if="{{item.cover}}" src="{{item.cover}}" mode="aspectFill" lazy-load />
+      <image wx:else class="gl gl-24" src="/assets/glyphs/video-muted-lg.png" />
+    </view>
+    <view class="lib-name"><text>{{item.title}}</text><text class="lib-sub">{{item.note}}</text></view>
+    <text class="biz-link">打开 ›</text>
+  </view>
+</view>
+<ui-dialog id="ui-dialog" />

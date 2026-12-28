@@ -79,3 +79,13 @@ func TestUserLinksComeFromTheCDNOthersStayOnOSS(t *testing.T) {
 		t.Fatal("without a CDN links are OSS-signed", u)
 	}
 }
+
+func TestASmallFrameIsTheSameMomentOnlySmaller(t *testing.T) {
+	s := New("cn-shanghai", "fixture-bucket", "fixture-key", "fixture-secret").WithCDN("cdn.test", "secretKey123")
+	for want, make := range map[string]func(context.Context, string, int) (string, error){"w_640": s.ThumbnailAt, "w_240": s.SmallFrameAt} {
+		link, err := make(t.Context(), "u/v.mp4", 4500)
+		if u, _ := url.Parse(link); err != nil || u.Query().Get("x-oss-process") != "video/snapshot,t_4500,f_jpg,"+want+",h_0" {
+			t.Error(link, err)
+		}
+	}
+}

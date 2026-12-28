@@ -1,5 +1,5 @@
 <view class="biz-card">
-  <view wx:if="{{config.autoFilm}}" class="biz-row" data-field="auto" data-value="{{true}}" bindtap="option" aria-role="button">
+  <view wx:if="{{config.autoFilm&&!pool}}" class="biz-row" data-field="auto" data-value="{{true}}" bindtap="option" aria-role="button">
     <text>手动混剪</text><text class="biz-link">交给 AI 混剪 ›</text>
   </view>
   <text class="mix-label">剪辑风格</text>

@@ -27,15 +27,16 @@
   </block>
   <block wx:else>
     <include src="./parts/settings.wxml" />
+    <include src="./parts/vary.wxml" />
     <include src="./parts/narration.wxml" />
     <view class="biz-card"><include src="./parts/sound.wxml" /></view>
-    <button wx:if="{{config.storyboard&&script}}" class="biz-action biz-secondary" bindtap="useScript">让 AI 按这段文案出方案</button>
+    <button wx:if="{{config.storyboard&&script&&!pool}}" class="biz-action biz-secondary" bindtap="useScript">让 AI 按这段文案出方案</button>
   </block>
   <view class="mix-submit">
     <view class="mix-summary">
       <text wx:if="{{auto&&choosing&&config.storyboard}}" class="mix-price">{{m.preview(previewUnit)}}</text>
       <text wx:elif="{{m.price(unit,auto?1:count,voiceUnit)}}" class="mix-price">{{m.price(unit,auto?1:count,voiceUnit)}}</text>
-      <text>{{assets.length?assets.length+' 个素材 · '+(auto?'最长 ':'')+duration+' 秒':'先添加素材'}}</text>
+      <text>{{pool?poolNote+' · '+duration+' 秒':assets.length?assets.length+' 个素材 · '+(auto?'最长 ':'')+duration+' 秒':'先添加素材'}}</text>
     </view>
     <button wx:if="{{auto&&choosing&&config.storyboard}}" class="biz-action" loading="{{planning}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="previewPlans">{{planning?'正在出方案':'看混剪方案'}}</button>
     <button wx:else class="biz-action" loading="{{busy}}" disabled="{{planning||busy||uploading||restoring||rewriting}}" bindtap="generate">{{auto?'开始AI混剪':'开始混剪'}}</button>

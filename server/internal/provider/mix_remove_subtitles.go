@@ -18,15 +18,12 @@ func (p *Mix) removeSubtitles(ctx context.Context, j core.Job, row *core.Record,
 	if !ok || len(j.Input.Assets) != 1 {
 		return "", p.fail(ctx, row, e, 0, "视频去字幕暂不可用", "")
 	}
-	if p.Slots != nil {
-		select {
-		case p.Slots <- struct{}{}:
-			defer func() { <-p.Slots }()
-		default:
-			p.note(ctx, row, e, "等待处理字幕")
-			return "", ErrPending
-		}
+	leave := p.place(j)
+	if leave == nil {
+		p.note(ctx, row, e, "等待处理字幕")
+		return "", ErrPending
 	}
+	defer leave()
 	run, cancel := context.WithTimeout(ctx, renderLimit)
 	defer cancel()
 	asset, err := p.Media.MixAsset(run, j.UserID, j.Input.Assets[0], "video")

@@ -1,0 +1,11 @@
+<view wx:if="{{pieces.length}}" class="biz-card">
+  <text wx:if="{{!pool}}" class="mix-label">单段时长</text>
+  <view wx:if="{{!pool}}" class="mix-seg">
+    <view wx:for="{{pieces}}" wx:key="value" class="{{piece===item.value?'on':''}}" data-field="piece" data-value="{{item.value}}" bindtap="option" aria-role="button" aria-label="{{item.label+(piece===item.value?'，已选中':'')}}">{{item.label}}</view>
+  </view>
+  <view class="row mix-label"><text>画面变化</text><text>可多选</text></view>
+  <view class="mix-chips">
+    <view wx:for="{{varyKinds}}" wx:key="field" wx:if="{{!pool||item.field!=='order'}}" class="mix-chip {{varied[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="vary" aria-role="switch" aria-label="{{item.label+(varied[item.field]?'，已开启':'')}}">{{item.label}}</view>
+  </view>
+  <text wx:if="{{varied.flip}}" class="biz-note">画面里有文字时，翻转后字会反过来。</text>
+</view>

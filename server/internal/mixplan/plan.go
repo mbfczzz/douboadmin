@@ -26,11 +26,14 @@ type Clip struct {
 // Style is how a cut is made (cut.go): a picture's time on screen, the
 // length of a video's pieces (0: one piece per video), and the cross-fade
 // between pieces (it overlaps them, so the cut is that much shorter).
-// Lane (批量多版本, 1–5: the version's place + 1; 0 alone) keeps the
+// Lane (批量多版本, 1–10: the version's place + 1; 0 alone) keeps the
 // versions of a batch to different parts of each slot (lanes.go).
 type Style struct {
 	Image, Piece, Fade float64
 	Lane               int
+	// Exact: the pieces' length was asked for (vary.go), so none is much
+	// longer, and the cut makes up for all of its fades.
+	Exact bool
 }
 
 // Styles: 自然剪辑, 快节奏, 电影色调.
@@ -54,6 +57,12 @@ type Piece struct {
 	Punch bool
 	// Frames is how many its segment has, the tail included (0: by length).
 	Frames int
+	// Mirror and Closer (vary.go): left and right the other way round, and
+	// how much closer in (1.1; 0: as it is).
+	Mirror bool
+	Closer float64
+	// Rest is how much of the tail is still its own picture, moving on.
+	Rest float64
 }
 
 func (p Piece) Seconds() float64 { return p.Out - p.In }

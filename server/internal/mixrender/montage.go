@@ -72,6 +72,15 @@ func lengthsOf(seams []Seam) []float64 {
 	return out
 }
 
+// overlap is how much each segment lies over the next: nothing once they are
+// one picture (parts).
+func (j Job) overlap() float64 {
+	if j.picture != "" {
+		return 0
+	}
+	return mixplan.Styles[j.Style].Fade
+}
+
 // plainColour gives every clip the same colour marks: read as one file, a
 // change of them midway would restart the filters.
 const plainColour = "format=yuv420p,setparams=range=limited:color_primaries=unknown:color_trc=unknown:colorspace=unknown"
@@ -131,6 +140,9 @@ func (j Job) musicLed() bool {
 
 // spare is how much of a piece's tail its own shot still has.
 func spare(p mixplan.Piece) float64 {
+	if p.Rest > 0 {
+		return math.Min(p.Tail, p.Rest)
+	}
 	if len(p.Clip.Shots) != 1 {
 		return 0
 	}

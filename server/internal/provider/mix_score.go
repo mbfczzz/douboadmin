@@ -90,7 +90,7 @@ func (p *Mix) layCutSound(ctx context.Context, j core.Job, pieces []mixplan.Piec
 	if mix.CutSound == "" {
 		return nil
 	}
-	job.CutAt = mixrender.CutTimes(pieces, mixplan.Styles[mix.Style].Fade)
+	job.CutAt = mixrender.CutTimes(pieces, mixplan.Overlap(mix.Style, pieces))
 	if mix.CutSounds = len(job.CutAt) > 0; mix.CutSounds {
 		job.CutSound, err = p.fetch(ctx, j, mix.CutSound, job.Dir, "audio")
 	}

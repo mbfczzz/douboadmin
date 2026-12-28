@@ -104,7 +104,16 @@ func (o *OSS) Thumbnail(ctx context.Context, key, kind string) (string, error) {
 func (o *OSS) ThumbnailAt(ctx context.Context, key string, ms int) (string, error) {
 	// The exact frame (not m_fast, which takes the keyframe before it: often
 	// the first frame of a cut with cross-fades).
-	process := fmt.Sprintf("video/snapshot,t_%d,f_jpg,w_640,h_0", max(ms, 0))
+	return o.snapshot(ctx, key, ms, 640)
+}
+
+// SmallFrameAt is the same, small: one of the hundreds a 素材库 shows.
+func (o *OSS) SmallFrameAt(ctx context.Context, key string, ms int) (string, error) {
+	return o.snapshot(ctx, key, ms, 240)
+}
+
+func (o *OSS) snapshot(ctx context.Context, key string, ms, width int) (string, error) {
+	process := fmt.Sprintf("video/snapshot,t_%d,f_jpg,w_%d,h_0", max(ms, 0), width)
 	if o.cdn != nil {
 		return o.cdn.sign(key, process), nil
 	}

@@ -9,12 +9,13 @@ import (
 // room the piece can move in): the first version the middle, then the
 // start, the end, a quarter and three quarters in, as far apart as can be.
 // With enough material the versions show different parts; with little,
-// they overlap as little as it allows.
-var lanes = [5]float64{0.5, 0, 1, 0.25, 0.75}
+// they overlap as little as it allows. From the sixth on they lie between
+// those.
+var lanes = [10]float64{0.5, 0, 1, 0.25, 0.75, 0.125, 0.875, 0.375, 0.625, 0.0625}
 
 // place is where in its slot a piece goes (0: at its start, 1: at its end).
 // Alone (lane 0): a single piece in the middle, several anywhere (seeded);
-// a batch's version (lane 1–5): its own place.
+// a batch's version (lane 1–10): its own place.
 func place(rng *rand.Rand, lane int, single bool) float64 {
 	switch {
 	case lane > 0:
@@ -36,7 +37,7 @@ func avoid(c Clip, at, room, d, placed float64, lane int) float64 {
 		return best
 	}
 	least := shownBefore(c, best, best+d)
-	for _, f := range lanes {
+	for _, f := range lanes[:5] {
 		if s := at + room*f; shownBefore(c, s, s+d) < least-1e-9 {
 			best, least = s, shownBefore(c, s, s+d)
 		}

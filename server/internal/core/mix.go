@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"doubo/server/internal/mixplan"
 	"strings"
 )
@@ -20,8 +21,24 @@ const (
 	// MixScriptLimit: the 旁白 / 字幕 text, in characters.
 	MixScriptLimit = 1000
 	// MixMaxVariants: at most this many versions per 批量多版本 submission.
-	MixMaxVariants = 5
+	MixMaxVariants = 10
+	// MixMaxPlans: at most this many 看方案 at a time (each is asked of a model).
+	MixMaxPlans = 5
+	// mixFirst: a batch's videos after this many are its later ones, which
+	// have LaterTimes as long to be done.
+	mixFirst   = 5
+	LaterTimes = 3
 )
+
+// Later reports one of the later videos of a batch: it lets everybody else's
+// be cut first (provider/mix_line.go).
+func (m *MixInput) Later() bool { return m != nil && m.Variant >= mixFirst }
+
+// LaterMinutes is how long such a video has, where any other has minutes
+// (0: the usual).
+func LaterMinutes(minutes int) int {
+	return min(LaterTimes*cmp.Or(minutes, DefaultVideoTimeoutMinutes), MaxVideoTimeoutMinutes)
+}
 
 // MixModel reports the fixed AI混剪 row.
 func MixModel(key string) bool { return key == MixKey }
@@ -46,6 +63,9 @@ type MixPlanRequest struct {
 
 // MixCaptionStyles: 白字黑边, 黑底白字, 黄色大字.
 var MixCaptionStyles = []string{"classic", "box", "bold"}
+
+// MixCaptionPlaces: 底部, 中间, 顶部.
+var MixCaptionPlaces = []string{"bottom", "middle", "top"}
 
 // SubtitleTrack overlays a single intact video. The actual text is in
 // JobInput.Prompt (one line per interval), covered by the usual text review.
@@ -129,8 +149,22 @@ type MixInput struct {
 	// Optional on new clients only. Old job JSON and request hashes stay unchanged.
 	Board  *mixplan.Board `json:"board,omitempty"`
 	Unique bool           `json:"unique,omitempty"`
+	// Vary (手动混剪) is what each video of a batch has left to chance.
+	Vary *mixplan.Vary `json:"vary,omitempty"`
+	// Pool (手动混剪 of a 素材库) is the slices the video is drawn from.
+	Pool *mixplan.Pool `json:"pool,omitempty"`
+	// CaptionPlace is where the subtitles are: "" (the bottom), middle or top.
+	CaptionPlace string `json:"captionPlace,omitempty"`
 	// Plans is set only on a 看方案 task, by its own endpoint.
 	Plans *MixPlanRequest `json:"plans,omitempty"`
+}
+
+// CutStyle is how a 手动混剪 is cut: its style, with the pieces as long as asked.
+func (m *MixInput) CutStyle() mixplan.Style {
+	if m.Pool != nil {
+		return mixplan.Styles[m.Style].Of(m.Pool.Piece)
+	}
+	return m.Vary.Styled(mixplan.Styles[m.Style])
 }
 
 // MusicAsset is the music file's asset id, "" for none.

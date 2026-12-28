@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"doubo/server/internal/core"
 	"doubo/server/internal/mixplan"
 )
 
@@ -31,6 +32,8 @@ type Job struct {
 	CutAt          []float64         // seconds
 	Captions       []mixplan.Caption // subtitle lines and their times
 	CaptionStyle   string            // classic (""), box or bold (subtitles.go)
+	CaptionPlace   string            // bottom (""), middle or top
+	Tint           string            // one colour over it all (mixplan.Filters)
 	Logo           string            // local image fetched from the owner's approved assets
 	Dir            string            // scratch files go here
 }
@@ -50,7 +53,7 @@ func (t Tools) Render(ctx context.Context, j Job, out string) (float64, error) {
 	if j.Style == "auto" && j.CutDuration == 0 { // as the worker does for a film
 		j.CutDuration = mixplan.Round(mixplan.Length(j.Pieces, 0))
 	}
-	if j.Look != "" && len(j.Seams) == 0 {
+	if (j.Look != "" || mixplan.OnFrames(j.Pieces)) && len(j.Seams) == 0 {
 		j.Seams = Seams(j.Pieces)
 	}
 	segs, lengths := make([]string, len(j.Pieces)), make([]float64, len(j.Pieces))
@@ -91,8 +94,7 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 			return 0, err
 		}
 	}
-	fade := mixplan.Styles[j.Style].Fade
-	total := 0.0
+	fade, total := j.overlap(), 0.0
 	for _, d := range lengths {
 		total += d
 	}
@@ -105,7 +107,7 @@ func (t Tools) Join(ctx context.Context, j Job, segs []string, lengths []float64
 	subs := ""
 	if len(j.Captions) > 0 {
 		subs = filepath.Join(j.Dir, "subtitles.ass")
-		if err := t.writeASS(subs, j.CaptionStyle, j.Director, j.Captions, j.Width, j.Height, nil); err != nil {
+		if err := t.writeASS(subs, j.CaptionStyle, j.Director, j.Captions, j.Width, j.Height, &core.SubtitleTrack{Position: j.CaptionPlace}); err != nil {
 			return 0, err
 		}
 	}
@@ -148,6 +150,7 @@ func segmentArgs(p mixplan.Piece, j Job, hasAudio bool, out string) []string {
 	if p.Punch {
 		extra += punchFilter(j)
 	}
+	extra = variedFilter(p, j) + extra
 	video := fmt.Sprintf("[0:v]scale=%d:%d:force_original_aspect_ratio=increase,%s,setsar=1,fps=%d%s,format=yuv420p[v]", j.Width, j.Height, cropFilter(p, j.Width, j.Height), fps, extra)
 	if p.Clip.Image && j.Director {
 		video = photoFilter(p, j)
@@ -185,7 +188,7 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 		}
 		args = append(args, "-i", s)
 	}
-	fade := mixplan.Styles[j.Style].Fade
+	fade := j.overlap()
 	switch {
 	case j.picture != "":
 		graph = append(append(graph, fmt.Sprintf("[0:v]setpts=N/(%d*TB),fps=%d[vc]", fps, fps)), seamSound(j.Seams, 1)...)
@@ -211,10 +214,7 @@ func finalArgs(j Job, segs []string, lengths []float64, total float64, subs, fon
 		}
 		graph = append(graph, fmt.Sprintf("%sconcat=n=%d:v=1:a=1[vc][ac]", inputs, n))
 	}
-	look := grade(j.Look)
-	if j.Style == "cinematic" { // 灰橙: a little more contrast, less colour, warm highlights and cool shadows
-		look = append(look, "eq=contrast=1.06:saturation=0.82:gamma=0.97", "colorbalance=rs=-0.03:bs=0.04:rh=0.05:bh=-0.05")
-	}
+	look := colours(j)
 	if j.Director && total >= 2 {
 		look = append(look, "fade=t=out:st="+num(total-0.16)+":d=0.16")
 	}

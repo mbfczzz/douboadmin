@@ -84,15 +84,12 @@ func (p *Mix) postVideo(ctx context.Context, j core.Job, row *core.Record, e Exe
 		p.note(ctx, row, e, "正在识别原声")
 		return "", ErrPending
 	}
-	if p.Slots != nil {
-		select {
-		case p.Slots <- struct{}{}:
-			defer func() { <-p.Slots }()
-		default:
-			p.note(ctx, row, e, "等待其他视频处理完成")
-			return "", ErrPending
-		}
+	leave := p.place(j)
+	if leave == nil {
+		p.note(ctx, row, e, "等待其他视频处理完成")
+		return "", ErrPending
 	}
+	defer leave()
 	dir, err := os.MkdirTemp("", "post-")
 	if err != nil {
 		return "", ErrRetryLater

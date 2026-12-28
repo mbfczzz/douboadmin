@@ -16,6 +16,7 @@ import (
 // (mix_usage, per user and video), so the next mix shows others.
 type mixUse struct {
 	Job   string       `json:"job"`
+	Batch string       `json:"batch,omitempty"`
 	At    time.Time    `json:"at"`
 	Spans [][2]float64 `json:"spans"`
 }
@@ -44,6 +45,9 @@ func (p *Mix) used(ctx context.Context, j core.Job, assetID string) [][2]float64
 		made = time.Now()
 	}
 	for _, u := range v.Uses {
+		if j.Input.Mix != nil && j.Input.Mix.Pool != nil && u.Batch != "" && u.Batch == j.Input.Mix.Batch {
+			continue // a batch of a 素材库 deals its slices out itself
+		}
 		if u.Job != j.ID && !u.At.After(made) && made.Sub(u.At) < usesFresh {
 			out = append(out, u.Spans...)
 		}
@@ -80,7 +84,7 @@ func (p *Mix) remember(ctx context.Context, j core.Job, assets []media.MixAsset,
 			if slices.ContainsFunc(v.Uses, func(u mixUse) bool { return u.Job == j.ID }) {
 				break // kept already (this mix saved before, then rendered again)
 			}
-			v.Uses = append(v.Uses, mixUse{Job: j.ID, At: time.Now().UTC(), Spans: spans})
+			v.Uses = append(v.Uses, mixUse{Job: j.ID, Batch: j.Input.Mix.Batch, At: time.Now().UTC(), Spans: spans})
 			if len(v.Uses) > usesKept {
 				v.Uses = v.Uses[len(v.Uses)-usesKept:]
 			}

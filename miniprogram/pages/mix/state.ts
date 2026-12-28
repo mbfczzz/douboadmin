@@ -2,6 +2,8 @@ import type { Row, Asset } from "../../services/types";
 import type { MixConfig } from "../../services/mix-config";
 import { boardState } from "./boards";
 import { allLooks, lookNames } from "./looks";
+import { varyState } from "./vary";
+import { poolState } from "./pool-state";
 export type { MixConfig } from "../../services/mix-config";
 // Choices shown as tiles; values are what a mix job would send.
 const choices = {
@@ -12,7 +14,7 @@ const choices = {
   ],
   allLooks, // 混剪风格 the server may offer (looks.ts)
   lookNames,
-  counts: [1, 3, 5], // 批量多版本: how many versions one submission makes
+  counts: [1, 3, 5, 10], // 批量多版本: how many versions one submission makes
   captionLooks: [
     { value: "classic", label: "白字黑边" },
     { value: "box", label: "黑底白字" },
@@ -34,6 +36,8 @@ const choices = {
 export const mixState = {
   ...choices,
   ...boardState,
+  ...varyState,
+  ...poolState,
   config: null as MixConfig | null,
   assets: [] as Array<Row<Asset> & { isImage: boolean }>,
   auto: false,

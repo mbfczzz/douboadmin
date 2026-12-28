@@ -35,7 +35,7 @@ const lookSystem = `你是短视频剪辑助手。下面是用户上传的素材
 // next round looks again (the videos watched so far are cached).
 func (p *Mix) look(ctx context.Context, j core.Job, row *core.Record, e *Execution) (map[int][]mixplan.Shot, []mixplan.Pick, bool) {
 	out, picks := map[int][]mixplan.Shot{}, []mixplan.Pick{}
-	if j.Input.Mix.Subtitles != nil || j.Input.Mix.Style == core.AutoFilm {
+	if j.Input.Mix.Subtitles != nil || j.Input.Mix.Style == core.AutoFilm || j.Input.Mix.Pool != nil { // a library's slices are the user's choice: nothing is watched or charged
 		return out, picks, true
 	}
 	if len(e.MixShots) > 0 {

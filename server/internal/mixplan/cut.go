@@ -32,6 +32,14 @@ func Cut(clips []Clip, target float64, style Style, seed uint64) ([]Piece, float
 		rng = rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))
 		pieces = plan(clips, goal, style, rng)
 	}
+	for tries := 0; style.Exact && style.Fade > 0 && tries < 4; tries++ { // more pieces, more fades
+		missing := target - Length(pieces, style.Fade)
+		if missing < 0.1 {
+			break
+		}
+		goal += missing + style.Fade
+		pieces = plan(clips, goal, style, rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15)))
+	}
 	for i := range pieces {
 		pieces[i].In, pieces[i].Out = Round(pieces[i].In), Round(pieces[i].Out)
 	}
@@ -74,7 +82,7 @@ func plan(clips []Clip, goal float64, style Style, rng *rand.Rand) []Piece {
 		case c.Image:
 			per[i] = []Piece{{Clip: c, Out: picture}}
 		case budget[i] > 0:
-			per[i] = split(c, budget[i], style.Piece, rng, style.Lane)
+			per[i] = split(c, budget[i], style, rng)
 		}
 	}
 	out := []Piece{}
@@ -129,7 +137,8 @@ func share(avail []float64, goal float64) []float64 {
 // piece is 0), each in its own slot of the usable part, in order: never
 // overlapping, spread over the whole video. A single piece sits in the
 // middle; seed moves the others within their slots.
-func split(c Clip, budget, piece float64, rng *rand.Rand, lane int) []Piece {
+func split(c Clip, budget float64, style Style, rng *rand.Rand) []Piece {
+	piece, lane := style.Piece, style.Lane
 	from, to := usable(c)
 	if c.Seconds <= 0 { // unknown length: once, from the start
 		return []Piece{{Clip: c, Out: math.Min(budget, unknownSeconds)}}
@@ -137,6 +146,9 @@ func split(c Clip, budget, piece float64, rng *rand.Rand, lane int) []Piece {
 	n := 1
 	if piece > 0 {
 		n = max(1, int(math.Round(budget/piece)))
+		if style.Exact {
+			n = max(1, int(math.Ceil(budget/piece-0.2)))
+		}
 	}
 	d, slot := budget/float64(n), (to-from)/float64(n)
 	if best, ok := inShots(c, from, to, n, d, rng, lane); ok { // the video's best shots first

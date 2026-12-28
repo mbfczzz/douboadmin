@@ -49,9 +49,12 @@ type boardRequest struct {
 }
 
 func (a *Server) validBoardRequest(w http.ResponseWriter, r *http.Request, v *boardRequest) bool {
-	in := &v.Input
+	in, most := &v.Input, core.MixMaxVariants
+	if in.Mix != nil && in.Mix.Style == core.AutoFilm {
+		most = core.MixMaxPlans
+	}
 	if a.Media == nil || in.Kind != "mix" || in.Mix == nil || in.Mix.Post != nil || in.Mix.Sound != nil || in.Mix.Subtitles != nil ||
-		in.Mix.RemoveSubtitles != nil || in.Mix.Batch != "" || in.Mix.Variant != 0 || v.Count < 1 || v.Count > core.MixMaxVariants {
+		in.Mix.RemoveSubtitles != nil || in.Mix.Batch != "" || in.Mix.Variant != 0 || v.Count < 1 || v.Count > most {
 		fail(w, 400, "请检查混剪参数和版本数量")
 		return false
 	}
@@ -187,8 +190,10 @@ func (a *Server) mixVariants(w http.ResponseWriter, r *http.Request) {
 			fail(w, 400, err.Error())
 			return
 		}
-		if !slices.ContainsFunc(clips, func(c mixplan.Clip) bool { return !c.Image && c.Seconds <= 0 }) {
-			lanes = mixplan.DistinctLanes(clips, float64(in.Duration), mixplan.Styles[in.Mix.Style], v.Count)
+		if in.Mix.Pool != nil {
+			lanes = mixplan.PoolVersions(clips, *in.Mix.Pool, float64(in.Duration), in.Mix.CutStyle().Fade, v.Count)
+		} else if !slices.ContainsFunc(clips, func(c mixplan.Clip) bool { return !c.Image && c.Seconds <= 0 }) {
+			lanes = mixplan.DistinctLanes(clips, float64(in.Duration), in.Mix.CutStyle(), v.Count)
 		}
 	}
 	if len(lanes) == 0 {

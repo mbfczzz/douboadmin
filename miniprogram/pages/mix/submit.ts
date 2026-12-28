@@ -3,6 +3,8 @@ import type { Input } from "../../services/types";
 import { submitMixVersions } from "./variants";
 import { boardInputs } from "./boards";
 import { madeSounds } from "./score";
+import { varyInput } from "./vary";
+import { poolInput } from "./pool-state";
 import type { mixState, MixConfig } from "./state";
 
 import type { MixEditor as Page } from "../../services/page-contracts";
@@ -33,6 +35,9 @@ export function mixInput(d: typeof mixState): Input {
       // field it does not know.
       ...(!d.auto && d.transcribe ? { transcribe: true, ...(d.trim ? { trim: true } : {}) } : {}),
       ...(!d.auto && d.captions && config.captionStyles ? { captionStyle: d.captionStyle } : {}),
+      ...(!d.auto && d.captions && config.captionPlaces && d.captionPlace !== "bottom" ? { captionPlace: d.captionPlace } : {}),
+      ...varyInput(d),
+      ...poolInput(d),
       ...(!d.auto && d.arrange ? { arrange: true } : {}),
       ...madeSounds(d),
       music: d.musicId,

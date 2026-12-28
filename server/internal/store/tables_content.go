@@ -58,6 +58,9 @@ func init() {
 		Table{Name: "mix_batch_cuts", Comment: "批量混剪计划去重，按用户、批次和实际画面取摘要", Owner: "用户", Cols: []Col{
 			c("jobId", Key),
 		}},
+		Table{Name: "mix_libraries", Comment: "AI混剪素材库：同一主题的素材、每段秒数和整理过的碎片；id = 素材库 id", Owner: "用户", Cols: []Col{
+			c("title", Short), c("piece", Float), c("files", JSON), c("slices", Int), c("deleted", Bool), c("activeAt", Time),
+		}},
 		Table{Name: "mix_usage", Comment: "AI混剪跨任务去重：用户的每个视频素材在以往混剪中用过的片段；id = 用户与素材的摘要", Owner: "用户", Cols: []Col{
 			c("uses", JSON),
 		}},

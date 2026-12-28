@@ -97,7 +97,7 @@ func localMix(ctx context.Context, app *api.Server, values settings.Values, rela
 	if err != nil || slots < 1 || slots > 8 {
 		slots = 1
 	}
-	mix := &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots),
+	mix := &provider.Mix{Renderer: app.MixTools, Store: app.Store, Media: app.Media, Narrate: relay.Generate, Slots: make(chan struct{}, slots), Line: &provider.MixLine{},
 		Voices: app.MixVoiceOptions, RiskyScript: app.RiskyMixScript, MusicDir: os.Getenv("MIX_MUSIC_DIR"),
 		Vision: app.Vision, Ask: chat.Ask, // the best shots of each video first
 		Speech: app.Speech} // 语音转文字

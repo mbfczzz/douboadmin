@@ -2,6 +2,7 @@ import { estimateCost } from "../../services/estimate";
 import { sessionToken } from "../../services/session";
 import type { MixEditor as Page } from "../../services/page-contracts";
 import { madeSounds } from "./score";
+import { poolInput } from "./pool-state";
 
 // The prices beside the buttons (GET /jobs/estimate, priced as the
 // confirmation prices it). AI混剪 is paid only by the models it calls: its
@@ -25,7 +26,7 @@ export function updatePrice(page: Page) {
   const base = { kind: "mix", model: model || "", resolution: d.resolution, ratio: d.ratio, quality: "", duration: d.duration };
   const made = madeSounds(d);
   const sounds = made.soundModel ? { sound: made.soundModel, ...(made.aiMusic ? { music: 1 } : {}), ...(made.cutSounds ? { cuts: 1 } : {}) } : {};
-  const mix = { ...base, ...sounds, tts: voiceModel(d), style: d.auto ? "auto" : d.style };
+  const mix = { ...base, ...sounds, tts: voiceModel(d), style: d.auto ? "auto" : d.style, ...(poolInput(d).pool ? { pool: 1 } : {}) };
   const ready = !!model && !!d.config?.enabled && !!owner;
   ask(page, "job", ready ? mix : null, owner, (p) => ({ unit: p.units, voiceUnit: p.voice, musicUnit: p.music }));
   const preview = ready && d.auto && d.config?.storyboard ? { ...base, preview: d.planCount || 1 } : null;

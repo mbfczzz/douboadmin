@@ -1,0 +1,85 @@
+@import "../../styles/business.wxss";
+@import "./form.wxss";
+@import "./library-parts.wxss";
+/* Room for the bar pinned to the bottom. */
+.lib-page.lib-open {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom));
+}
+.lib-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 52px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1px dashed var(--ui-border);
+  background: var(--ui-surface);
+  font-size: 15px;
+}
+.lib-agree {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0 4px;
+  font-size: 13px;
+  color: var(--ui-muted);
+}
+.lib-agree .on {
+  color: var(--ui-brand);
+}
+.lib-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.lib-head .biz-link {
+  flex: none;
+  padding: 12px 0 12px 12px;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+.lib-cell {
+  position: relative;
+  height: 84px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--ui-field);
+}
+.lib-cell image {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lib-cell.off image {
+  opacity: 0.22;
+}
+.lib-cell.open,
+.lib-cell.end {
+  box-shadow: 0 0 0 2px var(--ui-brand);
+}
+.lib-no,
+.lib-mark {
+  position: absolute;
+  left: 4px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 10px;
+  line-height: 16px;
+}
+.lib-no {
+  top: 4px;
+}
+.lib-mark {
+  bottom: 4px;
+}
+.lib-drop {
+  padding: 8px 0;
+  text-align: center;
+}

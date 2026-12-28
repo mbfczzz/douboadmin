@@ -8,7 +8,7 @@
   </view>
   <textarea class="biz-input textarea" always-embed disable-default-padding placeholder-class="mix-hint" value="{{script}}" maxlength="{{scriptLimit}}" placeholder="输入旁白或字幕文案…" bindinput="input" />
   <view class="mix-features">
-    <view wx:for="{{features}}" wx:key="field" class="mix-feature {{on[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="flip" aria-role="switch" aria-label="{{item.label}}">
+    <view wx:for="{{features}}" wx:key="field" wx:if="{{!pool||item.field==='narration'||item.field==='captions'}}" class="mix-feature {{on[item.field]?'on':''}}" data-field="{{item.field}}" bindtap="flip" aria-role="switch" aria-label="{{item.label}}">
       <image class="gl gl-22" src="/assets/glyphs/{{item.glyph}}{{on[item.field]?'':'-muted'}}.png" />
       <text>{{item.label}}</text>
       <t-icon wx:if="{{on[item.field]}}" class="mix-check" name="check-circle-filled" size="16" />
@@ -31,6 +31,15 @@
     <view class="biz-tabs">
       <view wx:for="{{captionLooks}}" wx:key="value" class="{{captionStyle===item.value?'selected':''}}" data-field="captionStyle" data-value="{{item.value}}" bindtap="option">{{item.label}}</view>
     </view>
+    <block wx:if="{{config.captionPlaces}}">
+      <text class="mix-label">字幕位置</text>
+      <view class="biz-tabs">
+        <view wx:for="{{captionPlaces}}" wx:key="value" class="{{captionPlace===item.value?'selected':''}}" data-field="captionPlace" data-value="{{item.value}}" bindtap="option">{{item.label}}</view>
+      </view>
+    </block>
   </block>
   <text wx:if="{{captions}}" class="biz-note">{{transcribe?'字幕为视频里说的话。':narration?'按文案分句生成字幕，跟着配音逐句出现。':'按文案分句生成字幕，按句子长短铺满整条视频。'}}</text>
+  <view wx:if="{{config.postCopy&&script}}" class="biz-row mix-switch-row" bindtap="postCopy" aria-role="button">
+    <text>标题、话题和团购文案</text><text class="biz-link">{{copying?'正在写…':'写一份 ›'}}</text>
+  </view>
 </view>

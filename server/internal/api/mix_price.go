@@ -16,11 +16,12 @@ import (
 
 // mixAsks is how many planning calls a mix job makes: an automatic film
 // drafts and checks itself (none on a chosen plan); a manual one scores its
-// shots when it can watch them. Subtitle, sound and erase jobs plan nothing.
+// shots when it can watch them. Subtitle, sound and erase jobs plan nothing,
+// nor does one of a 素材库 (its slices are the user's).
 func (a *Server) mixAsks(in core.JobInput) int {
 	mix := in.Mix
 	switch {
-	case mix == nil || mix.Subtitles != nil || mix.Sound != nil || mix.RemoveSubtitles != nil || mix.Post != nil:
+	case mix == nil || mix.Subtitles != nil || mix.Sound != nil || mix.RemoveSubtitles != nil || mix.Post != nil || mix.Pool != nil:
 		return 0
 	case mix.Style == core.AutoFilm && mix.Board != nil:
 		return 0

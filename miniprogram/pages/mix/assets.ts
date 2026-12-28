@@ -8,6 +8,7 @@ import {
 import type { Row, Asset } from "../../services/types";
 import { chooseSource, pickWorks } from "../../utils/work-picker";
 import { sourceFile } from "./source";
+import { poolState } from "./pool-state";
 
 import type { MixEditor as Editor } from "../../services/page-contracts";
 
@@ -56,6 +57,20 @@ async function addWorks(page: Editor) {
   const have = new Set(page.data.assets.map((a: Row<Asset>) => a.id));
   const added = rows.filter((r) => !have.has(r.id)).map((r) => ({ ...r, isImage: r.data.type.startsWith("image/") }));
   page.setData({ assets: [...page.data.assets, ...added].slice(0, 10) });
+}
+
+// A material sent here from another page, with the words it came with.
+export function takeAdded(page: Editor) {
+  const added = wx.getStorageSync("mix-add-asset") as Row<Asset>;
+  if (!added) return;
+  wx.removeStorageSync("mix-add-asset");
+  const d = page.data, assets = d.pool ? [] : d.assets; // a 素材库 is left for it
+  if (d.pool) page.setData({ ...poolState });
+  if (assets.length < 10 && !assets.some((a: Row<Asset>) => a.id === added.id))
+    page.setData({ assets: [...assets, { ...added, isImage: added.data.type.startsWith("image/") }] });
+  const text = wx.getStorageSync("mix-source-text");
+  wx.removeStorageSync("mix-source-text");
+  if (text && !d.script) page.setData({ script: text, auto: false });
 }
 
 export async function uploadMusic(page: Editor) {

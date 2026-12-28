@@ -92,3 +92,17 @@ func TestResizableWithinOSSLimits(t *testing.T) {
 		}
 	}
 }
+
+type smallStore struct{ coverStore }
+
+func (s *smallStore) SmallFrameAt(_ context.Context, _ string, ms int) (string, error) {
+	return "https://fixture.test/small", nil
+}
+
+func TestManyFramesAreSmallWhereTheStoreMakesThem(t *testing.T) {
+	for want, s := range map[string]*Service{"https://fixture.test/small": {Objects: &smallStore{}}, "https://fixture.test/at": {Objects: &coverStore{}}, "": {}} {
+		if got := s.SmallFrameAt(t.Context(), "k", 1.5); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

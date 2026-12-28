@@ -35,10 +35,33 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		in.VideoTimeoutMinutes = *m.Settings.VideoTimeoutMinutes
 	}
 	mix := in.Mix
+	if mix.Later() {
+		in.VideoTimeoutMinutes = core.LaterMinutes(in.VideoTimeoutMinutes)
+	}
 	if mix != nil && (mix.Post != nil || mix.Style == core.PostStyle) {
 		return a.validatePost(ctx, user, in)
 	}
-	auto := mix != nil && mix.Style == core.AutoFilm
+	auto, most := mix != nil && mix.Style == core.AutoFilm, core.MixMaxMaterials
+	if mix != nil && mix.Pool != nil {
+		if err := validPool(in); err != nil {
+			return err
+		}
+		most = core.MaxLibraryFiles
+	}
+	if mix != nil && mix.Vary != nil {
+		if auto || mix.Subtitles != nil || mix.RemoveSubtitles != nil || mix.Sound != nil {
+			return fmt.Errorf("画面变化仅适用于手动混剪")
+		}
+		if mix.Vary.Piece != 0 && !slices.Contains(mixplan.Pieces, mix.Vary.Piece) {
+			return fmt.Errorf("请重新选择单段时长")
+		}
+		if mix.Vary.Order && (mix.Transcribe || mix.Arrange) {
+			return fmt.Errorf("随机顺序不能与语音转文字、按文案配画面同时使用")
+		}
+	}
+	if mix != nil && mix.CaptionPlace != "" && !slices.Contains(core.MixCaptionPlaces, mix.CaptionPlace) {
+		return fmt.Errorf("请重新选择字幕位置")
+	}
 	if mix != nil && mix.Plans != nil {
 		return fmt.Errorf("请从 AI混剪 重新看方案")
 	}
@@ -83,8 +106,8 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 		return fmt.Errorf("请选择可用的分辨率和画面比例")
 	case len(in.Assets) == 0:
 		return fmt.Errorf("先添加图片或视频素材")
-	case len(in.Assets) > core.MixMaxMaterials:
-		return fmt.Errorf("最多添加 %d 个素材", core.MixMaxMaterials)
+	case len(in.Assets) > most:
+		return fmt.Errorf("最多添加 %d 个素材", most)
 	case utf8.RuneCountInString(in.Prompt) > core.MixScriptLimit:
 		return fmt.Errorf("文案最多 %d 字", core.MixScriptLimit)
 	case mix.Transcribe && (!a.Speech.Ready() || a.Objects == nil):
@@ -141,6 +164,9 @@ func (a *Server) validateMix(ctx context.Context, user string, in *core.JobInput
 	in.Mode, in.Quality, in.TemplateID, in.SessionID = "", "", "", ""
 	if mix.Board != nil {
 		return a.validateBoard(ctx, user, *in)
+	}
+	if mix.Pool != nil {
+		return a.poolHolds(ctx, user, *in)
 	}
 	return nil
 }
@@ -204,9 +230,14 @@ func (a *Server) mixConfig(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"enabled": ready, "message": "", "styles": core.MixStyles, "maxMaterials": core.MixMaxMaterials, "scriptLimit": core.MixScriptLimit, "voiceModels": []any{},
 		"transcribe":      a.Speech.Ready() && a.Objects != nil, // 语音转文字 offered
 		"rewrite":         a.rewriteReady(ctx),                  // AI 改写文案 offered (with AI混剪 open)
+		"postCopy":        a.rewriteReady(ctx),                  // 标题、话题和团购文案 (mix_copy.go)
 		"maxVariants":     core.MixMaxVariants,                  // 批量多版本: versions per submission
 		"arrange":         a.arrangeReady(),                     // 按文案配画面 offered
 		"captionStyles":   core.MixCaptionStyles,
+		"captionPlaces":   core.MixCaptionPlaces,
+		"pieces":          mixplan.Pieces, // 单段时长 and 画面变化 of 手动混剪 offered
+		"maxPlans":        core.MixMaxPlans,
+		"libraries":       a.libraryConfig(ctx),
 		"subtitles":       ready,
 		"removeSubtitles": ready && a.MixTools.CanErase,
 		"stills":          a.stillsReady(), // a picture out of any of the user's videos (video_frame.go)

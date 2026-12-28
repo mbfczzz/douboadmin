@@ -1,0 +1,53 @@
+<nav-bar title="素材库" back /><view class="page lib-page lib-open">
+  <page-loading wx:if="{{loading}}" show mode="inline" text="正在读取素材库…" />
+  <view wx:elif="{{loadError}}" class="biz-error" bindtap="load" aria-role="button">{{loadError}} · 重试</view>
+  <block wx:else>
+    <view class="biz-card">
+      <text class="mix-label">名字</text>
+      <input class="biz-input" value="{{title}}" maxlength="20" bindblur="rename" confirm-type="done" />
+      <text class="mix-label">每段时长</text>
+      <view class="mix-seg">
+        <view wx:for="{{pieces}}" wx:key="*this" class="{{piece===item?'on':''}}" data-value="{{item}}" bindtap="cut" aria-role="button" aria-label="{{item+' 秒'+(piece===item?'，已选中':'')}}">{{item}}秒</view>
+      </view>
+    </view>
+    <view wx:if="{{linking}}" class="biz-card">
+      <view class="row mix-label"><text>抖音链接</text><text wx:if="{{!adding}}" class="biz-link" bindtap="closeLinks">收起</text></view>
+      <textarea class="biz-input textarea" always-embed disable-default-padding placeholder-class="mix-hint" value="{{linkText}}" maxlength="6000" disabled="{{!!adding}}" placeholder="粘贴抖音分享链接，多条分行粘贴" bindinput="link" />
+      <view class="lib-agree" bindtap="agree" aria-role="checkbox" aria-checked="{{agreed}}">
+        <t-icon name="{{agreed?'check-circle-filled':'circle'}}" size="18" class="{{agreed?'on':''}}" />
+        <text>我已获得这些视频的使用授权</text>
+      </view>
+      <button class="biz-action" loading="{{!!adding}}" disabled="{{!!adding}}" bindtap="importLinks">{{adding||'添加到素材库'}}</button>
+    </view>
+    <view wx:else class="lib-add" bindtap="add" aria-role="button">
+      <t-icon name="add" size="18" /><text>{{adding||'添加素材'}}</text>
+    </view>
+    <view wx:if="{{rows.length}}" class="biz-card lib-tidy">
+      <text class="mix-label">点碎片，标为</text>
+      <view class="mix-seg">
+        <view wx:for="{{marks}}" wx:key="value" class="{{mark===item.value?'on':''}}" data-value="{{item.value}}" bindtap="choose" aria-role="button" aria-label="{{item.label+(mark===item.value?'，已选中':'')}}">{{item.label}}</view>
+      </view>
+      <text class="biz-note">再点一次取消。</text>
+    </view>
+    <view wx:for="{{rows}}" wx:key="id" wx:for-item="row" wx:for-index="i" class="biz-card">
+      <view class="lib-head">
+        <view class="lib-name" data-i="{{i}}" bindtap="play" aria-role="button"><text>{{i+1}}. {{row.name}}</text><text class="lib-sub">{{row.cells.length}} 段 · 点这里看原素材</text></view>
+        <text class="biz-link" data-id="{{row.id}}" bindtap="remove" aria-role="button">移出</text>
+      </view>
+      <view class="lib-grid">
+        <view wx:for="{{row.cells}}" wx:key="index" wx:for-item="cell" wx:for-index="k" class="lib-cell {{cell.mark}}" data-i="{{i}}" data-k="{{k}}" bindtap="tap" aria-role="button" aria-label="{{'第 '+(k+1)+' 段'+(cell.mark==='off'?'，不要':cell.mark==='open'?'，放开头':cell.mark==='end'?'，放结尾':'')}}">
+          <image wx:if="{{cell.src}}" src="{{cell.src}}" mode="aspectFill" lazy-load binderror="lost" />
+          <text class="lib-no">{{k+1}}</text>
+          <text wx:if="{{cell.mark}}" class="lib-mark">{{cell.mark==='off'?'不要':cell.mark==='open'?'开头':'结尾'}}</text>
+        </view>
+      </view>
+    </view>
+    <view class="lib-drop"><text class="biz-link" bindtap="drop" aria-role="button">删除素材库</text></view>
+    <view class="mix-submit">
+      <view class="mix-summary"><text class="mix-price">{{usable}} 段可用</text><text>{{rows.length}}/{{limits.files}} 个素材 · {{total}}/{{limits.slices}} 段</text></view>
+      <button class="biz-action" disabled="{{!!adding||!usable}}" bindtap="compose">去合成</button>
+    </view>
+  </block>
+</view>
+<ui-dialog id="ui-dialog" />
+<choice-sheet id="choice-sheet" />

@@ -21,6 +21,11 @@ export interface MixConfig {
   soundLanguages?: string[];
   maxDialogueLines?: number;
   rewrite?: boolean; // AI 改写文案 offered (a chat model set up)
+  pieces?: number[]; // 单段时长 and 画面变化 of 手动混剪 offered
+  libraries?: { pieces: number[]; files: number; slices: number; links: boolean }; // 素材库 offered: 每段时长, what one holds, whether by 抖音 link
+  captionPlaces?: string[]; // 字幕位置 offered
+  postCopy?: boolean; // 标题、话题和团购文案 (POST /mix/copy)
+  maxPlans?: number; // 看方案: versions at a time, at most
   maxVariants?: number; // 批量多版本: versions per submission, at most
   arrange?: boolean; // 按文案配画面 offered (视频理解 and a chat model set up)
   captionStyles?: string[]; // 字幕样式 offered

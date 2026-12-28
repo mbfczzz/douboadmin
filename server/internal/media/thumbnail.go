@@ -64,3 +64,17 @@ func (s *Service) FrameAt(ctx context.Context, key string, at float64) string {
 	}
 	return url
 }
+
+// SmallFrameAt is FrameAt for a grid of many: a small picture where the store
+// makes them.
+func (s *Service) SmallFrameAt(ctx context.Context, key string, at float64) string {
+	if small, ok := s.Objects.(interface {
+		SmallFrameAt(context.Context, string, int) (string, error)
+	}); ok && key != "" {
+		if url, err := small.SmallFrameAt(ctx, key, int(at*1000)); err == nil {
+			return url
+		}
+		return ""
+	}
+	return s.FrameAt(ctx, key, at)
+}

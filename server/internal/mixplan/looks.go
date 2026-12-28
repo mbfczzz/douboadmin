@@ -53,14 +53,19 @@ func Dress(name string, pieces []Piece) []Piece {
 		}
 		b.Punch = look.Punch && k%2 == 1
 	}
+	framed(out)
+	return out
+}
+
+// framed gives each piece the exact frames that its transitions are laid by.
+func framed(pieces []Piece) {
 	var lengths []float64
-	for _, p := range out {
+	for _, p := range pieces {
 		lengths = append(lengths, p.Seconds())
 	}
-	for i, at := range Grid(lengths)[:len(out)] {
-		out[i].Frames = Grid(lengths)[i+1] - at + Frames(out[i].Tail)
+	for i, at := range Grid(lengths)[:len(pieces)] {
+		pieces[i].Frames = Grid(lengths)[i+1] - at + Frames(pieces[i].Tail)
 	}
-	return out
 }
 
 // Frames is a time at the 30 frames a second every cut is made at.

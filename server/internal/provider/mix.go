@@ -58,6 +58,7 @@ type Mix struct {
 	Media    MixMedia
 	Narrate  func(context.Context, core.Job) (string, error)
 	Slots    chan struct{} // nil: no bound
+	Line     *MixLine      // who goes first for one (mix_line.go); nil: whoever asks
 	// Vision watches the videos and Ask scores their shots (mix_look.go):
 	// a video's best shots are cut first. Either missing: cut by length.
 	Vision *vision.Client
@@ -172,15 +173,12 @@ func (p Mix) Generate(ctx context.Context, j core.Job) (string, error) {
 		p.note(ctx, &row, e, map[bool]string{true: "正在识别原声", false: "正在对齐字幕"}[j.Input.Mix.Transcribe])
 		return "", ErrPending
 	}
-	if p.Slots != nil {
-		select {
-		case p.Slots <- struct{}{}:
-			defer func() { <-p.Slots }()
-		default:
-			p.note(ctx, &row, e, "等待其他混剪完成")
-			return "", ErrPending
-		}
+	leave := p.place(j)
+	if leave == nil {
+		p.note(ctx, &row, e, "等待其他混剪完成")
+		return "", ErrPending
 	}
+	defer leave()
 	if j.Input.Mix.Subtitles != nil {
 		return p.subtitleVideo(ctx, j, &row, e)
 	}
@@ -200,7 +198,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 		return "", ErrRetryLater
 	}
 	defer os.RemoveAll(dir)
-	job := mixrender.Job{Director: mix.Style == core.AutoFilm && mix.Board == nil, Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, Dir: dir}
+	job := mixrender.Job{Director: mix.Style == core.AutoFilm && mix.Board == nil, Style: mix.Style, KeepOriginal: mix.KeepOriginalAudio, MusicVolume: mix.MusicVolume, CaptionStyle: mix.CaptionStyle, CaptionPlace: mix.CaptionPlace, Dir: dir}
 	job.Width, job.Height = core.MixSize(j.Input.Resolution, j.Input.Ratio)
 	// Keep original indexes even when the director skips an upload. A retry
 	// only depends on the files that appear in its saved timeline.
@@ -246,7 +244,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	} else {
 		pieces = p.plan(ctx, j, &job, clips, picks, len(words) > 0, read)
 	}
-	if mixplan.Length(pieces, mixplan.Styles[mix.Style].Fade) < 1 {
+	if mixplan.Length(pieces, mixplan.Overlap(mix.Style, pieces)) < 1 {
 		return "", p.fail(ctx, row, e, 5003, "素材太短，无法剪成视频，请添加更多素材", "")
 	}
 	if err := p.layCutSound(ctx, j, pieces, &job); err != nil {
@@ -273,7 +271,7 @@ func (p *Mix) render(ctx context.Context, j core.Job, row *core.Record, e Execut
 	case err != nil:
 		return "", p.fail(ctx, row, e, 0, "剪辑失败，请稍后重试", err.Error())
 	}
-	cover := max(0, min(mixplan.CoverAt(pieces, mixplan.Styles[mix.Style].Fade), seconds-0.5))
+	cover := max(0, min(mixplan.CoverAt(pieces, mixplan.Overlap(mix.Style, pieces)), seconds-0.5))
 	return p.saveRendered(ctx, j, row, e, out, seconds, cover, assets, pieces)
 }
 

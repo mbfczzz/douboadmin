@@ -12,6 +12,7 @@ func (a *Server) routes() {
 	a.paymentRoutes()
 	a.contentRoutes()
 	a.hotRoutes()
+	a.libraryRoutes()
 	a.auditRoutes()
 	m := a.Mux
 	m.HandleFunc("GET /health/live", func(w http.ResponseWriter, r *http.Request) { reply(w, 200, map[string]bool{"ok": true}) })
@@ -33,6 +34,7 @@ func (a *Server) routes() {
 	m.HandleFunc("GET /api/config", a.config)
 	m.HandleFunc("GET /api/mix/config", a.mixConfig)
 	m.HandleFunc("POST /api/mix/rewrite", a.auth("user", a.rewriteMix))
+	m.HandleFunc("POST /api/mix/copy", a.auth("user", a.mixCopy))
 	m.HandleFunc("POST /api/mix/boards", a.auth("user", a.mixBoards))
 	m.HandleFunc("POST /api/mix/plans", a.auth("user", a.queuePlans))
 	m.HandleFunc("GET /api/mix/plans/{id}", a.auth("user", a.mixPlans))

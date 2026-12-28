@@ -10,16 +10,21 @@ import {
 import { mixState } from "./state";
 import { lookChoices, lookPhotos, lookView } from "./looks";
 import { cancelPrice, updatePrice } from "./price";
-import { addAssets, uploadMusic, restoreMusic } from "./assets";
+import { addAssets, takeAdded, uploadMusic, restoreMusic } from "./assets";
 import { startMix, mixInput } from "./submit";
 import { boardHandlers, fileNames, makeBoards, planShots, resumeBoard } from "./boards";
 import { openPlans, planSettings } from "./plan-open";
 import { savedSounds, scoreHandlers } from "./score";
 import { rewriteScript, undoRewrite } from "./rewrite";
+import { pieceChoices, savedVary, varyHandlers } from "./vary";
+import { poolHandlers, takeLibrary } from "./pooled";
+import { poolState, savedPool } from "./pool-state";
 
 Page({
   ...boardHandlers,
   ...scoreHandlers,
+  ...varyHandlers,
+  ...poolHandlers,
   data: mixState,
   assetRevision: 0,
   restoreIds: [] as string[],
@@ -44,23 +49,8 @@ Page({
     });
     enterPage(this);
     void this.load();
-    const added = wx.getStorageSync("mix-add-asset") as Row<Asset>;
-    if (added) {
-      wx.removeStorageSync("mix-add-asset");
-      if (
-        this.data.assets.length < 10 &&
-        !this.data.assets.some((a: Row<Asset>) => a.id === added.id)
-      )
-        this.setData({
-          assets: [
-            ...this.data.assets,
-            { ...added, isImage: added.data.type.startsWith("image/") },
-          ],
-        });
-      const text = wx.getStorageSync("mix-source-text");
-      wx.removeStorageSync("mix-source-text");
-      if (text && !this.data.script) this.setData({ script: text, auto: false });
-    }
+    takeAdded(this);
+    void takeLibrary(this);
     // 再编辑 / 修改后再试 from 任务详情: the job's own choices.
     const draft = wx.getStorageSync("mix-draft") as Input;
     if (draft) {
@@ -92,6 +82,8 @@ Page({
         captionStyle: mix?.captionStyle || "classic",
         musicId: mix?.music || "",
         ...savedSounds(mix),
+        ...savedVary(mix),
+        ...savedPool(mix),
         musicIssue: mix?.music ? "正在核对配乐" : "",
         musicLabel: mixState.musicLabel,
         // A job without music kept 0: its volume starts at the default again.
@@ -143,12 +135,14 @@ Page({
         lookInView: d.look && config.looks?.includes(d.look) ? "look-" + d.look : "",
         durations,
         duration,
+        pieces: pieceChoices(config.pieces),
+        piece: config.pieces?.includes(d.piece) ? d.piece : 0,
         durationIndex: durations.indexOf(duration),
         scriptLimit: config.scriptLimit || 1000,
         features: mixState.features.filter((f) => (f.field !== "transcribe" || config.transcribe) && (f.field !== "arrange" || config.arrange)),
         transcribe, arrange, trim: d.trim && transcribe,
         count: Math.max(1, ...mixState.counts.filter((n) => n <= d.count && n <= (config.maxVariants || 1))),
-        planCount: config.distinctBatch && d.planCount <= (config.maxVariants || 1) ? d.planCount : 1,
+        planCount: config.distinctBatch && d.planCount <= (config.maxPlans || config.maxVariants || 1) ? d.planCount : 1,
         on: { ...d.on, transcribe, arrange },
         modelNames: voiceModels.map((m) => m.name),
         planVoices: voiceModels[0]?.voices || [],
@@ -178,6 +172,7 @@ Page({
   },
   clearAssets() {
     clearEditorAssets(this);
+    this.setData({ ...poolState });
   },
   input(e: WechatMiniprogram.Input) {
     this.setData(this.data.auto ? { brief: e.detail.value } : { script: e.detail.value, scriptBefore: "" });

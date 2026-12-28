@@ -1,3 +1,9 @@
+<view wx:if="{{pool}}" class="mix-pool">
+  <view class="mix-pool-name"><text class="mix-title">{{poolTitle}}</text><text class="mix-sub">{{poolNote}}</text></view>
+  <text class="biz-link" bindtap="libraries" aria-role="button">换一个</text>
+  <text class="biz-link" bindtap="leaveLibrary" aria-role="button">不用素材库</text>
+</view>
+<block wx:else>
 <view class="mix-mat-head">
   <text class="mix-title">素材</text><text class="mix-count">{{assets.length}} / 10</text>
 </view>
@@ -23,6 +29,10 @@
     <view class="mix-pic mix-plus"><t-icon name="add" size="22" /><text wx:if="{{uploading}}">上传中</text></view>
   </view>
 </scroll-view>
+<view wx:if="{{config.libraries&&!planning}}" class="biz-row mix-pool-entry" bindtap="libraries" aria-role="button">
+  <text>从素材库合成</text><text class="biz-link">素材库 ›</text>
+</view>
+</block>
 <view wx:if="{{restoreError}}" class="biz-error mix-restore"
   ><text>{{restoreError}}</text
   ><view class="row"

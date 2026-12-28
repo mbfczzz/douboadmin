@@ -110,7 +110,7 @@ func expectOf(job mixrender.Job, pieces []mixplan.Piece) mixrender.Expect {
 	if job.Director { // cut holds a film to exactly this length (CutDuration)
 		x.Seconds = mixplan.Round(mixplan.Length(pieces, 0))
 	}
-	fade, at := mixplan.Styles[job.Style].Fade, 0.0
+	fade, at := mixplan.Overlap(job.Style, pieces), 0.0
 	for i, piece := range pieces {
 		if i > 0 {
 			at -= fade

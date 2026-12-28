@@ -165,7 +165,7 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 		return context.WithDeadline(ctx, started.Add(renderLimit+focus.spent))
 	}
 	pullBack := make([]bool, len(pieces))
-	if job.Director || job.Look != "" {
+	if job.Director || job.Look != "" || mixplan.OnFrames(pieces) {
 		job.CutDuration = mixplan.Round(mixplan.Length(pieces, 0))
 		reverse := false
 		for k, piece := range pieces {
@@ -221,10 +221,10 @@ func (p *Mix) cut(ctx context.Context, j core.Job, job mixrender.Job, assets []m
 	for _, d := range lengths {
 		made += d
 	}
-	if job.Look != "" { // joined on the planned frames, whatever each file came to
+	if job.Look != "" || mixplan.OnFrames(pieces) { // joined on the planned frames, whatever each file came to
 		job.Seams, made = mixrender.Seams(pieces), job.CutDuration
 	}
-	made -= mixplan.Styles[job.Style].Fade * float64(max(0, len(lengths)-1))
+	made -= mixplan.Overlap(job.Style, pieces) * float64(max(0, len(lengths)-1))
 	if job.CutDuration > 0 {
 		made = min(made, job.CutDuration)
 	}
