@@ -1,11 +1,26 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"doubo/server/internal/core"
 )
+
+// nameFiles puts back what the prompt says of a video or a photo that the user
+// took out in 创作 and added again: its name went with it.
+func (a *Server) nameFiles(ctx context.Context, user string, in *core.JobInput) {
+	if in.Kind != "video" || core.NameFiles(in.Prompt, 1, 1) == in.Prompt {
+		return // nothing in it lacks a name
+	}
+	count := map[string]int{}
+	for _, id := range in.Assets {
+		kind, _ := a.fileKind(ctx, user, id)
+		count[kind]++
+	}
+	in.Prompt = core.NameFiles(in.Prompt, count["video"], count["image"])
+}
 
 // finalPrompt makes a job's prompt the text that its model gets. Quote and
 // submit must validate the same final text seen by both video providers.

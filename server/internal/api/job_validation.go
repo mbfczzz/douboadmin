@@ -83,6 +83,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 		m.Settings.RemakeReference != nil && !*m.Settings.RemakeReference {
 		return fmt.Errorf("该模型未开放参考复刻，请重新选择模型")
 	}
+	a.nameFiles(ctx, user, in)
 	if edit && in.Kind == "video" {
 		in.Prompt, err = core.RemakeEditReferences(in.Prompt, len(in.Assets)-1)
 		if err != nil {

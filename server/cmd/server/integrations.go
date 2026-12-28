@@ -71,6 +71,9 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	app.AskModel = chat.AskModel
 	ai.Review = chat.Ask // Agent 方案复核（仅文字）
 	mix := localMix(ctx, app, values, ai, chat)
+	if app.MixTools.FFmpeg != "" && app.MixTools.FFprobe != "" {
+		ai.Ready = provider.NewSourceVideos(values["SWAP_FACE_COVER"], app.MixTools, app.Media, app.Vision).Ready
+	}
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
 	seedream := &provider.ArkImage{ArkVideo: seedance} // the same key, records and saving
 	return provider.Router{AI: ai, Import: hotvideo.Importer{Service: app.Hot, Media: app.Media, Vision: app.Vision}, Chat: chat, ArkVideo: seedance, ArkImage: seedream, Mix: mix}, nil

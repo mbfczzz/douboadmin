@@ -17,7 +17,7 @@ func burned(t *testing.T, tools Tools, size, seconds string, lines []mixplan.Cap
 	dir := t.TempDir()
 	clean, words = filepath.Join(dir, "clean.mp4"), filepath.Join(dir, "words.mp4")
 	plate := "noise=alls=5:allf=t,drawbox=x=iw*4/100:y=ih*70/100:w=iw*30/100:h=ih*22/100:color=white:t=fill"
-	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=size="+size+":rate=24:d="+seconds+":speed=0.03:seed=7", "-vf", plate, "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", clean); err != nil {
+	if err := tools.run(t.Context(), "-f", "lavfi", "-i", "gradients=c0=0x2e6f9e:c1=0xc47a3a:size="+size+":rate=24:d="+seconds+":speed=0.03:seed=7", "-vf", plate, "-c:v", "libx264", "-crf", "14", "-pix_fmt", "yuv420p", clean); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tools.Post(t.Context(), Post{Dir: dir, Clips: []PostClip{{Path: clean}}, Captions: lines, Track: &core.SubtitleTrack{}}, words); err != nil {

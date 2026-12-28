@@ -27,10 +27,14 @@ type AssetResolver func(context.Context, core.Job) ([]core.Reference, error)
 type ResultSaver func(context.Context, core.Job, string) (string, error)
 
 type Relay struct {
-	Review     reviewCall // optional platform chat model, never resubmit to the relay
-	Client     *relay.Client
-	Store      store.Store
-	Assets     AssetResolver
+	Review reviewCall // optional platform chat model, never resubmit to the relay
+	Client *relay.Client
+	Store  store.Store
+	Assets AssetResolver
+	// Ready is what of a video job its model gets: the source video may be made
+	// ready for it first (source_video.go), which may take a turn (ErrPending).
+	// nil: all as it is.
+	Ready      func(context.Context, core.Job, core.Model, []core.Reference) (prompt string, refs []core.Reference, err error)
 	SaveResult ResultSaver
 }
 

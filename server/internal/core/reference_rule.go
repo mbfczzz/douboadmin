@@ -50,7 +50,7 @@ func RefVideoSeconds(m Model) int {
 	if n := m.Settings.RefLimits["omniRef.videoSeconds"]; n > 0 {
 		return int(n)
 	}
-	if m.Key == "happywan-edit" || m.Key == "happywan-prime-edit" {
+	if happyWanEdit(m) {
 		return 45
 	}
 	if len(m.RecastModes()) > 0 && len(m.Durations) > 0 {
@@ -61,6 +61,13 @@ func RefVideoSeconds(m Model) int {
 	}
 	return 15
 }
+
+func happyWanEdit(m Model) bool { return m.Key == "happywan-edit" || m.Key == "happywan-prime-edit" }
+
+// EvenRateOnly: the model takes only videos of a whole number of pictures a
+// second. HappyWan's edits failed every one of 23.98 or 23.9995 ("Reference
+// video frame rate does not meet model requirements") and none of 23, 24, 25 or 30.
+func EvenRateOnly(m Model) bool { return happyWanEdit(m) }
 
 // seedance25: a Seedance 2.5 model, by its name or key (方舟 ids: …-2-5-…).
 func seedance25(m Model) bool { return seedance(m, "2.5") }

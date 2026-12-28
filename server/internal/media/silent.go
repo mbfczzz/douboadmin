@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -32,34 +30,7 @@ func (s *Service) silentURL(ctx context.Context, id string, a Asset) (string, er
 		slog.Warn("ffmpeg is not installed; the reference video goes with its sound", "asset", id)
 		return s.InputURL(ctx, a.Key)
 	}
-	key := "silent/" + id + ".mp4"
-	if sizer, ok := s.Objects.(interface {
-		ObjectSize(context.Context, string) (int64, error)
-	}); ok {
-		if size, err := sizer.ObjectSize(ctx, key); err == nil && size > 0 {
-			return s.InputURL(ctx, key)
-		}
-	}
-	dir, err := os.MkdirTemp("", "silent-")
-	if err != nil {
-		return "", ErrSilent
-	}
-	defer os.RemoveAll(dir)
-	src, _, err := s.MixFetch(ctx, MixAsset{ID: id, Key: a.Key}, dir)
-	out := filepath.Join(dir, "silent.mp4")
-	if err == nil {
-		err = s.Mute(ctx, src, out)
-	}
-	var f *os.File
-	if err == nil {
-		f, err = os.Open(out)
-	}
-	if err == nil {
-		defer f.Close()
-		if err = s.Objects.Put(ctx, key, f, "video/mp4"); err != nil && strings.Contains(err.Error(), "FileAlreadyExists") {
-			err = nil // another round made it meanwhile
-		}
-	}
+	url, err := s.copied(ctx, id, a.Key, "silent/"+id+".mp4", s.Mute)
 	if err != nil {
 		if ctx.Err() != nil {
 			return "", ctx.Err() // the round ended: the next one tries again
@@ -70,5 +41,5 @@ func (s *Service) silentURL(ctx context.Context, id string, a Asset) (string, er
 		}
 		return "", ErrSilent
 	}
-	return s.InputURL(ctx, key)
+	return url, nil
 }
