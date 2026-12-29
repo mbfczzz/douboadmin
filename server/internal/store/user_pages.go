@@ -11,7 +11,7 @@ import (
 
 // The admin user list pages and filters in the database. Access follows
 // partners.Access as the list labels it: direct platform access comes first,
-// then a bound provider owner
+// then a bound provider owner, unless they ran it before and no more
 // (review while pending, owner while its provider chain is active), then
 // the membership (review while pending, member while active under an active
 // chain), else none. partners' tests hold both drivers to partners.Access.
@@ -44,7 +44,7 @@ func (m *MySQL) UserPage(ctx context.Context, q core.UserQuery) (out core.Record
 	if err != nil || !q.Valid() {
 		return out, fmt.Errorf("invalid user page")
 	}
-	from := ` FROM users u LEFT JOIN visitor_identities v ON v.id=u.id LEFT JOIN direct_access d ON d.id=u.id LEFT JOIN partner_owners o ON o.id=u.id AND o.partner_id<>'' LEFT JOIN memberships m ON m.id=u.id LEFT JOIN registrations r ON r.id=u.id WHERE 1=1`
+	from := ` FROM users u LEFT JOIN visitor_identities v ON v.id=u.id LEFT JOIN direct_access d ON d.id=u.id LEFT JOIN partner_owners o ON o.id=u.id AND o.partner_id<>'' AND COALESCE(o.status,'')<>'visitor' LEFT JOIN memberships m ON m.id=u.id LEFT JOIN registrations r ON r.id=u.id WHERE 1=1`
 	args := []any{}
 	if q.Search != "" {
 		from += ` AND LOCATE(?, CONCAT_WS(' ', u.id, u.nickname, u.name, u.phone))>0`
@@ -119,7 +119,7 @@ func (m *Memory) accessOf(user string) string {
 	if _, ok := m.records["direct_access:"+user]; ok {
 		return "direct"
 	}
-	if o := m.decode("partner_owners:" + user); o.PartnerID != "" {
+	if o := m.decode("partner_owners:" + user); (core.PartnerOwner{PartnerID: o.PartnerID, Status: o.Status}).Runs() {
 		if o.Status == "pending" {
 			return "review"
 		}

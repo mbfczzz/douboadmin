@@ -81,8 +81,14 @@ type PartnerShare struct {
 // PartnerOwner links a mini-program user to the provider they run.
 type PartnerOwner struct {
 	PartnerID string `json:"partnerId"`
-	Status    string `json:"status"` // pending or active
+	Status    string `json:"status"` // pending or active; visitor once it was taken from them
 }
+
+// Runs tells whoever runs a provider from who did before. The record of a former
+// one stays, for an administrator to give the provider back: until then they are
+// what else they are, a 合伙人 or a visitor.
+func (o PartnerOwner) Runs() bool { return o.PartnerID != "" && o.Status != RoleVisitor }
+
 type Membership struct {
 	PartnerID   string    `json:"partnerId"`
 	Status      string    `json:"status"`

@@ -128,14 +128,11 @@ func access(r Reader, user string) (core.Access, error) {
 // ownerAccess reports a user who runs a provider (by scan or bind code).
 func ownerAccess(r Reader, user string) (core.Access, bool, error) {
 	_, o, e := get[core.PartnerOwner](r, "partner_owners", user)
-	if errors.Is(e, core.ErrNotFound) || (e == nil && o.PartnerID == "") {
+	if errors.Is(e, core.ErrNotFound) || (e == nil && !o.Runs()) {
 		return core.Access{}, false, nil
 	}
 	if e != nil {
 		return core.Access{}, true, e
-	}
-	if o.Status == "visitor" {
-		return core.Access{}, false, nil
 	}
 	_, p, e := node(r, o.PartnerID)
 	if e != nil {
@@ -171,8 +168,8 @@ func (s *Service) Access(ctx context.Context, user string) (core.Access, error) 
 // OwnedPartner returns the provider a mini-program user runs, if any.
 func (s *Service) OwnedPartner(ctx context.Context, user string) (string, error) {
 	_, o, e := get[core.PartnerOwner](reader{ctx, s.Store}, "partner_owners", user)
-	if e == nil && o.PartnerID == "" {
-		e = core.ErrNotFound // unbound
+	if e == nil && !o.Runs() {
+		return "", core.ErrNotFound // unbound, or a former one
 	}
 	return o.PartnerID, e
 }

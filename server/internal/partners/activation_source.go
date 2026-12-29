@@ -57,7 +57,7 @@ func (s *Service) Source(ctx context.Context, user string) (ActivationSource, er
 			_, ref, _ := get[SourceUser](r, "users", referrer)
 			ref.ID, out.Referrer = referrer, &ref
 		}
-	} else if _, o, e := get[core.PartnerOwner](r, "partner_owners", user); e == nil && o.PartnerID != "" {
+	} else if _, o, e := get[core.PartnerOwner](r, "partner_owners", user); e == nil && o.Runs() {
 		out.Kind, out.OwnerOf, partner = "owner", o.PartnerID, o.PartnerID
 	} else if e != nil && !errors.Is(e, core.ErrNotFound) {
 		return out, e

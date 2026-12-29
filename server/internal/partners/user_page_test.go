@@ -49,7 +49,7 @@ func userPageScenario(t *testing.T, st store.Store) {
 	s1 := create(t, s, ctx, branch, "S1", core.RoleS1)
 	other := create(t, s, ctx, core.RootPartner, "停用分公司", core.RoleBranch)
 	otherS1 := create(t, s, ctx, other, "停用 S1", core.RoleS1)
-	users := []string{"none", "member", "member-review", "rejected", "owner", "owner-review", "chain-off"}
+	users := []string{"none", "member", "member-review", "rejected", "owner", "owner-review", "chain-off", "former-owner", "former-owner-visitor"}
 	addUsers(t, s, ctx, users...)
 	join(t, s, ctx, s1, "member")
 	join(t, s, ctx, otherS1, "chain-off")
@@ -66,6 +66,10 @@ func userPageScenario(t *testing.T, st store.Store) {
 		t.Fatal(e)
 	}
 	register(t, s, ctx, invite2.Code, "owner-review")
+	invite(t, s, ctx, branch, S1Code, "former-owner")
+	become(t, s, ctx, "former-owner", core.RoleMember, branch)
+	invite(t, s, ctx, branch, S1Code, "former-owner-visitor")
+	become(t, s, ctx, "former-owner-visitor", core.RoleVisitor, "")
 	row, p, e := node(reader{ctx, st}, other)
 	if e != nil {
 		t.Fatal(e)
@@ -89,6 +93,9 @@ func userPageScenario(t *testing.T, st store.Store) {
 			kind = "review"
 		}
 		want[kind] = append(want[kind], u)
+		if admits(t, s, u, "job-of-"+u) != a.Active {
+			t.Errorf("%s: active %v, but new tasks are not treated so", u, a.Active)
+		}
 	}
 	for _, kind := range []string{"member", "owner", "review", "none"} {
 		page, e := st.UserPage(ctx, core.UserQuery{Access: kind, Page: 1, Size: 100})
@@ -105,7 +112,7 @@ func userPageScenario(t *testing.T, st store.Store) {
 			t.Errorf("%s: got %v want %v", kind, got, want[kind])
 		}
 	}
-	if !slices.Contains(want["none"], "chain-off") || !slices.Contains(want["owner"], "owner") {
+	if !slices.Contains(want["none"], "chain-off") || !slices.Contains(want["owner"], "owner") || !slices.Contains(want["member"], "former-owner") || !slices.Contains(want["review"], "former-owner-visitor") {
 		t.Fatal("scenario lost a case", want)
 	}
 	page, e := st.UserPage(ctx, core.UserQuery{Search: "REVIEW", State: "active", Page: 2, Size: 1})

@@ -106,3 +106,16 @@ func partnerOf(t *testing.T, s *Service, ctx context.Context, id string) core.Pa
 	}
 	return p
 }
+
+// become has an administrator change who a user is.
+func become(t *testing.T, s *Service, ctx context.Context, user, kind, parent string) IdentityAssignment {
+	t.Helper()
+	now, e := s.IdentityAssignment(ctx, user)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if now, e = s.ChangeIdentity(ctx, user, kind, parent, "admin", now.Version); e != nil || now.Kind != kind {
+		t.Fatal(now, e)
+	}
+	return now
+}

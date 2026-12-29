@@ -116,15 +116,26 @@ func TestProviderCenterFollowsRole(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	// A former provider retains its owner record for restoration, not access.
-	before, err := a.Partners.IdentityAssignment(t.Context(), "lead")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = a.Partners.ChangeIdentity(t.Context(), "lead", core.RoleMember, branch, "admin", before.Version); err != nil {
-		t.Fatal(err)
-	}
-	if w := call(a, "GET", path, lead, "", nil); w.Code != 403 {
+	identityOf := "/api/admin/users/lead/business-identity"
+	var now struct{ Version int64 }
+	if w := call(a, "GET", identityOf, admin, "", nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &now) != nil {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := call(a, "PUT", identityOf, admin, "", map[string]any{"version": now.Version, "kind": "member", "parentId": branch}); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	for _, path := range []string{path, "/api/provider", "/api/provider/children?page=1"} {
+		if w := call(a, "GET", path, lead, "", nil); w.Code != 403 || strings.Contains(w.Body.String(), "ACTIVATION_REQUIRED") {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+	}
+	// As the 合伙人 they are now, they are open in every page and create on.
+	if w := call(a, "GET", "/api/access", lead, "", nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"active":true`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	in := core.JobInput{Kind: "image", Model: "demo-image", Prompt: "test", Resolution: "1K", Ratio: "1:1", Assets: []string{}}
+	if w := call(a, "POST", "/api/jobs", lead, "former-provider-job", in); w.Code != 202 {
+		t.Fatal("a former provider cannot create as a member", w.Code, w.Body.String())
 	}
 }
 

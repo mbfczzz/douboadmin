@@ -42,7 +42,7 @@ func requireActiveMember(tx Transaction, user string) error {
 	// A provider's own owner works under that provider once approved.
 	if row, err := tx.Get("partner_owners", user); err == nil {
 		var owner core.PartnerOwner
-		if json.Unmarshal(row.Data, &owner) == nil && owner.PartnerID != "" {
+		if json.Unmarshal(row.Data, &owner) == nil && owner.Runs() {
 			if owner.Status != "active" {
 				return core.ErrActivationRequired
 			}
