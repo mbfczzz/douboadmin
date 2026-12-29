@@ -9,27 +9,9 @@ import (
 )
 
 func deletionUsers(tx store.Transaction, selected []deletionRow, partners map[string]bool) ([]deletionRow, error) {
-	candidates := map[string]bool{}
-	add := func(value any) {
-		if id, ok := value.(string); ok && id != "" {
-			candidates[id] = true
-		}
-	}
-	for _, item := range selected {
-		switch item.ns {
-		case "memberships", "partner_owners":
-			add(item.row.ID)
-		case "registrations":
-			if item.data["status"] == "pending" {
-				add(item.row.ID)
-			}
-		case "partners":
-			add(item.data["ownerUser"])
-		case "admin_accounts":
-			if item.data["archived"] != true {
-				add(item.data["userId"])
-			}
-		}
+	candidates, e := standingUnder(tx, selected, partners)
+	if e != nil {
+		return nil, e
 	}
 	// Historical records must never cause deletion of a user now in another tree.
 	for _, ns := range []string{"partner_owners", "memberships", "admin_accounts"} {
@@ -87,6 +69,58 @@ func deletionUsers(tx store.Transaction, selected []deletionRow, partners map[st
 		out = append(out, deletionRow{"users", row, data})
 	}
 	return out, nil
+}
+
+// standingUnder are the users who belong to these providers now: who runs one,
+// is a member of one, or waits to be. Whoever only used to (a provider made a
+// member elsewhere, a member made a visitor), or merely signs in to a backend,
+// keeps their account and points.
+func standingUnder(tx store.Transaction, selected []deletionRow, partners map[string]bool) (map[string]bool, error) {
+	under, elsewhere, waiting := map[string]bool{}, map[string]bool{}, []string{}
+	for _, item := range selected {
+		if item.ns == "registrations" && item.data["status"] == "pending" {
+			waiting = append(waiting, item.row.ID)
+		}
+	}
+	for _, ns := range []string{"partner_owners", "memberships", "direct_access"} {
+		rows, e := tx.Records(ns)
+		if e != nil {
+			return nil, e
+		}
+		for _, row := range rows {
+			var link struct{ PartnerID, Status string }
+			if e = json.Unmarshal(row.Data, &link); e != nil {
+				return nil, e
+			}
+			switch live := link.Status == "active" || link.Status == "pending" || link.Status == "disabled"; {
+			case ns == "direct_access":
+				elsewhere[row.ID] = true
+			case live && partners[link.PartnerID]:
+				under[row.ID] = true
+			case live && link.PartnerID != "":
+				elsewhere[row.ID] = true
+			}
+		}
+	}
+	for _, id := range waiting {
+		if !elsewhere[id] {
+			under[id] = true
+		}
+	}
+	visitors, e := tx.Records("visitor_identities")
+	if e != nil {
+		return nil, e
+	}
+	for _, row := range visitors {
+		var state core.VisitorIdentity
+		if e = json.Unmarshal(row.Data, &state); e != nil {
+			return nil, e
+		}
+		if state.Enabled {
+			delete(under, row.ID)
+		}
+	}
+	return under, nil
 }
 
 func archiveDeletionUser(tx store.Transaction, item deletionRow, reason, actor string) error {

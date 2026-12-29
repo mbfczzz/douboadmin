@@ -4,7 +4,6 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/partners"
 	"doubo/server/internal/virtualpay"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -107,24 +106,16 @@ func (a *Server) createVirtualOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := identity(r).ID
-	row, e := a.Store.Get(r.Context(), "wechat_identities", user)
+	openID, appID, e := a.payer(r)
 	if e != nil {
-		fail(w, 401, "请重新微信登录后充值")
+		dbError(w, e)
 		return
 	}
-	var account struct {
-		OpenID string `json:"openid"`
-		AppID  string `json:"appid"`
-	}
-	parseErr := json.Unmarshal(row.Data, &account)
-	if session := identity(r); session.WeChatOpenID != "" {
-		account.OpenID, account.AppID = session.WeChatOpenID, session.WeChatAppID
-	}
-	if parseErr != nil || account.OpenID == "" || (account.AppID != "" && account.AppID != cfg.AppID) {
-		fail(w, 401, "请使用微信账号登录")
+	if openID == "" || appID != "" && appID != cfg.AppID {
+		fail(w, 401, "请重新登录后充值")
 		return
 	}
-	order, e := a.Billing.CreateVirtualOrder(r.Context(), user, key, fen, settings, cfg.AppID, cfg.OfferID, account.OpenID, v.PricingVersion, goods)
+	order, e := a.Billing.CreateVirtualOrder(r.Context(), user, key, fen, settings, cfg.AppID, cfg.OfferID, openID, v.PricingVersion, goods)
 	if e != nil {
 		dbError(w, e)
 		return

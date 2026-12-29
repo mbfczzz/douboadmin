@@ -104,31 +104,24 @@ func (a *Server) createOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user := identity(r).ID
-	profile, e := a.Store.Get(r.Context(), "wechat_identities", user)
+	openID, appID, e := a.payer(r)
 	if e != nil {
-		fail(w, 401, "请重新微信登录后充值")
+		dbError(w, e)
 		return
 	}
-	var account struct {
-		OpenID string `json:"openid"`
+	if openID == "" {
+		fail(w, 401, "请重新登录后充值")
+		return
 	}
-	_ = json.Unmarshal(profile.Data, &account)
-	if session := identity(r); session.WeChatOpenID != "" {
-		if session.WeChatAppID != a.Pay.Config.AppID {
-			fail(w, 401, "微信应用不一致，请重新登录")
-			return
-		}
-		account.OpenID = session.WeChatOpenID
-	}
-	if account.OpenID == "" {
-		fail(w, 401, "请使用微信账号登录后充值")
+	if appID != "" && appID != a.Pay.Config.AppID {
+		fail(w, 401, "微信应用不一致，请重新登录")
 		return
 	}
 	if v.AmountFen < settings.MinRechargeFen || v.AmountFen > settings.MaxRechargeFen {
 		fail(w, 400, "充值金额超出允许范围")
 		return
 	}
-	row, e := a.Billing.CreateOrder(r.Context(), user, key, v.AmountFen, settings, a.Pay.Config.AppID, a.Pay.Config.MerchantID, account.OpenID, v.PricingVersion)
+	row, e := a.Billing.CreateOrder(r.Context(), user, key, v.AmountFen, settings, a.Pay.Config.AppID, a.Pay.Config.MerchantID, openID, v.PricingVersion)
 	if e != nil {
 		dbError(w, e)
 		return
