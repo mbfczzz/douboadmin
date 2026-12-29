@@ -19,6 +19,7 @@ type sourceStudio struct {
 	source, made  mixrender.SourceVideo
 	found, hidden []faces.Track
 	silent        bool
+	fetched       bool
 	bytes         int
 	fails, breaks string
 	keys          []string         // of the copies that were made
@@ -61,6 +62,7 @@ func (s *sourceStudio) KeptCopy(_ context.Context, key string) (string, int64) {
 }
 
 func (s *sourceStudio) SourceCopy(ctx context.Context, owner, id, key string, write func(context.Context, string, string) error) (string, error) {
+	s.fetched = true
 	if err := s.step("fetch"); err != nil {
 		return "", err
 	}

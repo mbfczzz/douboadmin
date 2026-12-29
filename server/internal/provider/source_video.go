@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // SourceVideos makes the source video of a job ready before its model gets it.
@@ -70,28 +69,31 @@ var (
 // only error is ErrPending: another job's video is being worked on, or the
 // round ended, and this one asks again in a moment.
 func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs []core.Reference) (prompt string, out []core.Reference, err error) {
-	videos := []int{}
-	for i, r := range refs {
-		if r.Type == "video" && i < len(j.Input.Assets) {
-			videos = append(videos, i)
-		}
-	}
-	people, of := s.hidden(j.Input, m, len(videos))
-	var tries [][]string // whom to hide; nobody: only an even rate
-	if len(people) > 0 {
-		tries = append(tries, people)
-	}
-	if core.EvenRateOnly(m) && len(videos) > 0 { // an edit has but one video
-		tries, of = append(tries, nil), max(of, 1)
-	}
 	defer func() {
 		if e := recover(); e != nil {
 			slog.Error("source video", "job", j.ID, "panic", e)
 			prompt, out, err = j.Input.Prompt, refs, nil
 		}
 	}()
+	videos, photos := []int{}, 0
+	for i, r := range refs {
+		switch {
+		case r.Type == "video" && i < len(j.Input.Assets):
+			videos = append(videos, i)
+		case r.Type == "image":
+			photos++
+		}
+	}
+	var tries []swap // whom to hide; nobody: only an even rate
+	who := s.hidden(j.Input, m, len(videos), photos)
+	if len(who.people) > 0 {
+		tries = append(tries, who)
+	}
+	if core.EvenRateOnly(m) && len(videos) > 0 { // an edit has but one video
+		tries = append(tries, swap{video: max(who.video, 1)})
+	}
 	for _, hide := range tries {
-		at := videos[of-1]
+		at := videos[hide.video-1]
 		url, problem := s.copyOf(ctx, j, m, j.Input.Assets[at], hide)
 		switch {
 		case ctx.Err() != nil || errors.Is(problem, ErrPending):
@@ -99,12 +101,12 @@ func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs
 		case problem == nil:
 			prompt, out = j.Input.Prompt, slices.Clone(refs)
 			out[at].URL = url
-			if len(hide) > 0 {
-				prompt = strings.TrimRight(prompt, "\n ") + "\n" + core.CoveredFaces(of)
+			if len(hide.people) > 0 {
+				prompt = strings.TrimRight(prompt, "\n ") + "\n" + core.CoveredFaces(hide.video)
 			}
 			return prompt, out, nil
 		case !errors.Is(problem, asItIs):
-			slog.Warn("source video goes as it is", "job", j.ID, "asset", j.Input.Assets[at], "hiding", len(hide), "error", problem)
+			slog.Warn("source video goes as it is", "job", j.ID, "asset", j.Input.Assets[at], "hiding", len(hide.people), "error", problem)
 		}
 	}
 	return j.Input.Prompt, refs, nil
@@ -112,12 +114,12 @@ func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs
 
 // copyOf is the address of a copy of a job's video with these people hidden, or
 // only at an even rate: the one that was made before, or a new one.
-func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id string, people []string) (string, error) {
+func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id string, who swap) (string, error) {
 	silent, kind := core.DropsSourceSound(j.Input), "even"
-	if len(people) > 0 {
+	if len(who.people) > 0 {
 		kind = "covered"
 	}
-	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint("v2", silent, people))[:12])
+	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint("v2", silent, who.people))[:12])
 	limit := int64(core.ReferenceSizeLimitMB(m, core.NormalizeGenerationMode(j.Input.Mode), "video") * 1024 * 1024)
 	if url, size := s.Files.KeptCopy(ctx, key); size > limit {
 		return "", tooLarge
@@ -136,26 +138,12 @@ func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id 
 	ctx, cancel := context.WithTimeout(ctx, readyLimit)
 	defer cancel()
 	return s.Files.SourceCopy(ctx, j.UserID, id, key, func(ctx context.Context, src, out string) error {
-		return s.write(ctx, j, src, out, people, silent, limit)
+		return s.write(ctx, j, src, out, who, silent, limit)
 	})
 }
 
-// hidden is who is to be hidden in which of a job's videos (视频1), nobody
-// unless the job replaces people from photos in a mode this is on for.
-func (s *SourceVideos) hidden(in core.JobInput, m core.Model, videos int) ([]string, int) {
-	edit := core.NormalizeGenerationMode(in.Mode) == core.VideoEdit
-	if s.Cover != CoverAll && (s.Cover != CoverReference || edit) || in.RecastMode != "" { // 原片复刻 finds the people itself
-		return nil, 0
-	}
-	people, of := core.SwappedOut(in.Prompt)
-	if of < 1 || of > videos || utf8.RuneCountInString(in.Prompt)+utf8.RuneCountInString(core.CoveredFaces(of))+1 > m.Settings.PromptLimit("video") {
-		return nil, 0
-	}
-	return people, of
-}
-
 // write makes the copy: with these people hidden, or only at an even rate.
-func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, people []string, silent bool, limit int64) error {
+func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, who swap, silent bool, limit int64) error {
 	started := time.Now()
 	v, err := s.Tools.SourceVideo(ctx, src)
 	if err != nil {
@@ -163,12 +151,12 @@ func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, p
 	}
 	var hide []faces.Track
 	switch {
-	case len(people) > 0:
+	case len(who.people) > 0:
 		found, err := s.Tools.Faces(ctx, src, v)
 		if err != nil {
 			return err
 		}
-		if hide, err = s.whose(ctx, src, v, found, people); err != nil {
+		if hide, err = s.whose(ctx, src, v, found, who); err != nil {
 			return err
 		}
 		if len(hide) == 0 {

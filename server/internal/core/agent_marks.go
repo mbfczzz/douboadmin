@@ -37,14 +37,19 @@ func MarkMaterials(reply string, have map[string]bool) string {
 		if parts[1] != "plan" && !strings.Contains(parts[2], `"prompt"`) {
 			return block
 		}
-		return mention.ReplaceAllStringFunc(canonicalFiles(block), func(m string) string {
-			g := mention.FindStringSubmatch(m)
-			n := materialNumber(g[3], g[5])
-			if n == 0 || !have[g[2]+strconv.Itoa(n)] || g[1] == "" && strings.TrimSpace(g[4]) != "" {
-				return m
-			}
-			return "@" + g[2] + strconv.Itoa(n) + g[4] + g[6]
-		})
+		return markedFiles(block, func(name string) bool { return have[name] })
+	})
+}
+
+// markedFiles writes each file that a text names as @图片1, if there is one of that name.
+func markedFiles(text string, known func(name string) bool) string {
+	return mention.ReplaceAllStringFunc(canonicalFiles(text), func(m string) string {
+		g := mention.FindStringSubmatch(m)
+		n := materialNumber(g[3], g[5])
+		if n == 0 || !known(g[2]+strconv.Itoa(n)) || g[1] == "" && strings.TrimSpace(g[4]) != "" {
+			return m
+		}
+		return "@" + g[2] + strconv.Itoa(n) + g[4] + g[6]
 	})
 }
 
