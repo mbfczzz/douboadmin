@@ -5,12 +5,8 @@ import (
 	"doubo/server/internal/core"
 	"doubo/server/internal/faces"
 	"doubo/server/internal/mixrender"
-	"doubo/server/internal/vision"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,18 +89,6 @@ func swapJob(mode, prompt string) (core.Job, []core.Reference) {
 		[]core.Reference{{URL: "https://photo", Type: "image"}, {URL: "https://clip", Type: "video"}}
 }
 
-// eyes answers the question who is who with this list, and keeps what it saw.
-func eyes(t *testing.T, answer string) (*vision.Client, *string) {
-	asked := new(string)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, _ := io.ReadAll(r.Body)
-		*asked = string(data)
-		_, _ = fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, answer)
-	}))
-	t.Cleanup(srv.Close)
-	return &vision.Client{BaseURL: srv.URL, Key: "k", Model: "m"}, asked
-}
-
 var anyModel = core.Model{Key: "seedance-2.0", Kind: "video"}
 
 // readied is what the model gets of a job that need not ask again.
@@ -145,54 +129,6 @@ func TestTheReplacedFaceIsHiddenWhereItIsTurnedOn(t *testing.T) {
 	studio := newStudio(t, faceIn(0, 80))
 	if prompt, out := readied(t, NewSourceVideos(CoverAll, studio, studio, nil), recast, anyModel, []core.Reference{{URL: "https://clip", Type: "video"}, {URL: "https://photo", Type: "image"}}); prompt != swapPrompt || out[0].URL != "https://clip" {
 		t.Error("原片复刻 finds the people itself")
-	}
-}
-
-// Where several faces show, a model says whose are the ones to hide. What it
-// cannot tell stays: hiding somebody else would change who is to be kept.
-func TestSeveralFacesAreToldApart(t *testing.T) {
-	several := []faces.Track{faceIn(0, 80), faceIn(1, 80), faceIn(2, 9)}
-	for name, c := range map[string]struct {
-		answer string
-		want   []int // shots
-	}{
-		"two shots of one": {`{"faces":[1,1,0]}`, []int{0, 1}}, "in words": {"好的：```json\n{\"faces\":[\"0\",\"1\",\"0\"]}\n```", []int{1}},
-		"none": {`{"faces":[0,0,0]}`, nil}, "one too few": {`{"faces":[1,1]}`, nil}, "no list": {"看不出来", nil}, "nobody on the list": {`{"faces":[2,7,-1]}`, nil},
-	} {
-		studio := newStudio(t, several...)
-		client, asked := eyes(t, c.answer)
-		j, refs := swapJob("omni_ref", swapPrompt)
-		prompt, out := readied(t, NewSourceVideos(CoverReference, studio, studio, client), j, anyModel, refs)
-		got := []int{}
-		for _, track := range studio.hidden {
-			got = append(got, track.Shot)
-		}
-		if fmt.Sprint(got) != fmt.Sprint(append([]int{}, c.want...)) || (prompt != swapPrompt) != (len(c.want) > 0) || (out[1].URL != "https://clip") != (len(c.want) > 0) {
-			t.Errorf("%s: hidden in shots %v, %v", name, got, out[1])
-		}
-		if !strings.Contains(*asked, "1=黑衣女生") || !strings.Contains(*asked, "3 张截图") {
-			t.Error(name, "asked:", *asked)
-		}
-	}
-	// So it does for an only face that is small: somebody may be beside it who was not found.
-	small := faceIn(0, 80)
-	small.Faces[0].Size = 0.15
-	for _, found := range [][]faces.Track{several, {small}} {
-		j, refs := swapJob("omni_ref", swapPrompt)
-		studio := newStudio(t, found...)
-		if prompt, _ := readied(t, NewSourceVideos(CoverReference, studio, studio, nil), j, anyModel, refs); prompt != swapPrompt {
-			t.Error("with nobody to ask, nobody is hidden")
-		}
-		other, asked := eyes(t, `{"faces":`+strings.ReplaceAll(fmt.Sprint(make([]int, len(found))), " ", ",")+`}`)
-		if prompt, _ := readied(t, NewSourceVideos(CoverReference, studio, studio, other), j, anyModel, refs); prompt != swapPrompt || *asked == "" {
-			t.Error("somebody else was hidden, or nobody was asked:", *asked)
-		}
-	}
-	studio := newStudio(t, small)
-	client, _ := eyes(t, `{"faces":[1]}`)
-	j, refs := swapJob("omni_ref", swapPrompt)
-	if prompt, _ := readied(t, NewSourceVideos(CoverReference, studio, studio, client), j, anyModel, refs); prompt == swapPrompt || len(studio.hidden) != 1 {
-		t.Error("it is the one who is replaced:", len(studio.hidden))
 	}
 }
 

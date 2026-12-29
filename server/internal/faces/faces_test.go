@@ -107,6 +107,23 @@ func TestAFaceIsFollowedThroughItsShot(t *testing.T) {
 	}
 }
 
+// From the left among those that are there together, not all that come in the shot.
+func TestAFaceHasItsPlaceAmongTheOthers(t *testing.T) {
+	at := func(from, long int, x float64) Track {
+		track := Track{From: from, Faces: make([]Face, long)}
+		for i := range track.Faces {
+			track.Faces[i] = Face{X: x, Size: float64(from+i) / 100}
+		}
+		return track
+	}
+	tracks := []Track{at(0, 30, 0.8), at(10, 10, 0.5), at(15, 10, 0.2), at(60, 5, 0.9)}
+	for i, want := range [][3]int{{3, 3, 15}, {2, 3, 15}, {1, 3, 15}, {1, 1, 60}} {
+		if f, nth, of := Place(tracks, i); nth != want[0] || of != want[1] || f.X != tracks[i].Faces[0].X || int(100*f.Size+0.5) != want[2] {
+			t.Errorf("face %d: %d of %d, %+v", i, nth, of, f)
+		}
+	}
+}
+
 func TestOnlyWhatStaysIsTakenForAFace(t *testing.T) {
 	trailOf := func(size, score float64, looks int) *trail {
 		tr := &trail{}

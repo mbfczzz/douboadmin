@@ -41,6 +41,23 @@ func Shown(tracks []Track) []int {
 	return all
 }
 
+// Place is where one of these faces is while most others show with it, which its
+// cutting does not tell: the how-manieth from the left, and of how many.
+func Place(tracks []Track, which int) (at Face, nth, of int) {
+	for i, f := range tracks[which].Faces {
+		left, all := 1, 0
+		for _, g := range At(tracks, tracks[which].From+i) {
+			if all++; g.X < f.X {
+				left++
+			}
+		}
+		if all > of {
+			at, nth, of = f, left, all
+		}
+	}
+	return at, nth, of
+}
+
 // digits are drawn three points wide and five high, a row in three bits.
 var digits = [10]uint16{0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF}
 

@@ -6,12 +6,10 @@ import (
 	"doubo/server/internal/faces"
 	"doubo/server/internal/mixrender"
 	"doubo/server/internal/vision"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -33,7 +31,7 @@ type SourceVideos struct {
 	Cover  string // CoverReference, CoverAll; anything else: nobody is hidden
 	Tools  sourceTools
 	Files  sourceFiles
-	Vision *vision.Client // tells who is who where several people show
+	Vision *vision.Client // tells whose the faces are (source_whose.go)
 	turn   chan struct{}  // one video is worked on at a time
 }
 
@@ -119,7 +117,7 @@ func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id 
 	if len(people) > 0 {
 		kind = "covered"
 	}
-	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint("v1", silent, people))[:12])
+	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint("v2", silent, people))[:12])
 	limit := int64(core.ReferenceSizeLimitMB(m, core.NormalizeGenerationMode(j.Input.Mode), "video") * 1024 * 1024)
 	if url, size := s.Files.KeptCopy(ctx, key); size > limit {
 		return "", tooLarge
@@ -197,37 +195,4 @@ func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, p
 	}
 	slog.Info("source video made ready", "job", j.ID, "hidden", len(hide), "rate", v.Rate, "seconds", v.Seconds, "took", time.Since(started).Round(time.Second))
 	return nil
-}
-
-// whose are the faces of those people among all that show in a video. A single
-// large one is theirs; else, and where there are several shots, a model says so.
-func (s *SourceVideos) whose(ctx context.Context, src string, v mixrender.SourceVideo, found []faces.Track, people []string) ([]faces.Track, error) {
-	if len(found) == 0 || faces.OneFace(found, min(1, float64(v.Height)/float64(v.Width))) {
-		return found, nil
-	}
-	if !s.Vision.Ready() {
-		return nil, errors.New("no model to say whose faces these are")
-	}
-	shown := faces.Shown(found)
-	asked := make([]faces.Track, len(shown))
-	for i, k := range shown {
-		asked[i] = found[k]
-	}
-	sheet, err := s.Tools.FaceSheet(ctx, src, filepath.Join(filepath.Dir(src), "sheet.jpg"), v, asked)
-	if err != nil {
-		return nil, err
-	}
-	ask, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	who, err := s.Vision.WhoIs(ask, "data:image/jpeg;base64,"+base64.StdEncoding.EncodeToString(sheet), people, len(asked))
-	if err != nil {
-		return nil, err
-	}
-	var hide []faces.Track
-	for i, track := range asked {
-		if who[i] > 0 {
-			hide = append(hide, track)
-		}
-	}
-	return hide, nil
 }

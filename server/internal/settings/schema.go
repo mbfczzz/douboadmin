@@ -88,7 +88,7 @@ var definitions = []Group{
 		{Key: "VISION_BASE_URL", Label: "API 基础地址", Kind: "url", Default: "https://ark.cn-beijing.volces.com/api/v3"},
 		{Key: "VISION_API_KEY", Label: "API Key", Kind: "secret"},
 		{Key: "VISION_MODEL", Label: "模型 ID", Kind: "text", Default: "doubao-seed-2-1-lite-260915", Hint: "须填支持视频理解的豆包 Seed 模型或 ep- 接入点；不能填 Seedance / Seedream / multi- 生成接入点。未开通或无权限时自动改用「对话模型」里的豆包。"},
-		{Key: "SWAP_FACE_COVER", Label: "换人时遮住原片五官", Kind: "select", Default: "off", Options: []Option{{"off", "关闭"}, {"ref", "只用于参考模式"}, {"all", "参考模式和编辑模式"}}, Hint: "针对「衣服换了、脸没换」：提交前由本站服务器把原视频里要换掉的人的眉眼和鼻子打码、嘴巴轻遮，再发给模型，用户的原视频不变。片里有几个人、几个镜头或人脸较小时，先用视频理解看一张截图认人，费用由平台承担。找不到脸或处理失败时照原来的方式提交。不用于原片复刻和火山方舟官方模型。保存后重启服务生效。"},
+		{Key: "SWAP_FACE_COVER", Label: "换人时遮住原片五官", Kind: "select", Default: "off", Options: []Option{{"off", "关闭"}, {"ref", "只用于参考模式"}, {"all", "参考模式和编辑模式"}}, Hint: "针对「衣服换了、脸没换」：提交前由本站服务器把原视频里要换掉的人的眉眼和鼻子打码、嘴巴轻遮，再发给模型，用户的原视频不变。只遮要换的人，其他人不动：遮之前先用视频理解看一张截图认人，费用由平台承担。找不到脸、认不出人或处理失败时照原来的方式提交。不用于原片复刻和火山方舟官方模型。保存后重启服务生效。"},
 	}},
 	{ID: "chat", Name: "对话模型", Hint: "创作助手（Agent）和「AI写剧本」直接调用 DeepSeek、豆包（火山方舟）。填写的每个模型会出现在「模型管理」里，按输入、输出 token 计费，单价在模型的生成能力里设置。保存后重启服务生效。", Fields: []Field{
 		{Key: "CHAT_DEEPSEEK_BASE_URL", Label: "DeepSeek API 地址", Kind: "url", Default: "https://api.deepseek.com"},
