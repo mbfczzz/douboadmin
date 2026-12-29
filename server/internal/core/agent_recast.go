@@ -80,17 +80,17 @@ func (m AgentMemory) dropsRecast(text string) bool {
 }
 
 // Recast is the way of 原片复刻 the turn asks for: the one named now, else
-// that of the plan it goes on from. "" when it asks for none, turns it
-// down, or no model can make it.
+// that of the plan it goes on from, if that was asked for and not only
+// recommended. "" when it asks for none, turns it down, or no model can make it.
 func (m AgentMemory) Recast(text string) string {
 	text = instructions(unmarked(text))
-	if len(m.recasts) == 0 || leavesRecast(text) {
+	if len(m.recasts) == 0 || leavesRecast(text) || (m.Wish.Offered || m.Wish.opens) && m.leavesOffer(text) {
 		return ""
 	}
 	if way := recastWay(text); way != "" {
 		return way
 	}
-	if w := m.Active(); w.Recast != "" && w.Kind == "video" && m.revises(text) && !m.excludesVideoEdit(text) {
+	if w := m.Active(); w.Recast != "" && !m.Wish.Offered && w.Kind == "video" && m.revises(text) && !m.excludesVideoEdit(text) {
 		return w.Recast
 	}
 	return ""
@@ -119,9 +119,9 @@ func planRecast(way string, editMode bool) string {
 }
 
 // recastField is the plan's recast field for a turn of 编辑模式, or why the
-// plan cannot be made that way: no model takes it, the project's video is
-// not one such a model takes, or no picture goes with it.
-func (m AgentMemory) recastField(question string, prompts ...string) (way, issue string) {
+// plan cannot be made that way: no model takes it, its video is not one such a
+// model takes, or no picture goes with it.
+func (m AgentMemory) recastField(question, video string, prompts ...string) (way, issue string) {
 	if way = m.Recast(question); way == "" {
 		return "", ""
 	}
@@ -135,7 +135,7 @@ func (m AgentMemory) recastField(question string, prompts ...string) (way, issue
 		}
 		return "", "复刻模式的「" + recastWords[way] + "」暂时没有可用的模型，现在能用的是" + strings.Join(can, "、") + "。要换一种方式就告诉我，" + plain
 	}
-	if len(recastWith(m.recasts, way, true)) == 0 {
+	if !slices.ContainsFunc(m.recasts, func(r RecastModel) bool { return slices.Contains(r.Ways, way) && r.takes(video) }) {
 		from, to := 0, 0
 		for _, r := range m.recasts {
 			if slices.Contains(r.Ways, way) && r.To > 0 {

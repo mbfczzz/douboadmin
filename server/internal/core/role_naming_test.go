@@ -11,7 +11,7 @@ func TestAgentNamesPeopleByTheirLooks(t *testing.T) {
 		t.Error("the plan rules name nobody by their looks")
 	}
 	for _, ref := range []bool{true, false} {
-		if !strings.Contains(AgentEditGuide(ref), "看得见的特征称呼") {
+		if !strings.Contains(AgentEditGuide(ref, false), "看得见的特征称呼") {
 			t.Error("not said for this turn", ref)
 		}
 	}

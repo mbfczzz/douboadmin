@@ -41,10 +41,13 @@ func swapsWhom(line string) map[string]string {
 	return nil
 }
 
+// allThrough is when, and nobody ("从头到尾都换成@图片1的人"); "前面领舞" is one.
+var allThrough = regexp.MustCompile(`^(?:从(?:开?头|开始|第一[秒帧])(?:到(?:尾|底|结尾|结束|最后(?:一[秒帧])?))?|一直|始终|全[程片部]|[前后]+[面边]?|到(?:最后|结尾|底)|每一?[秒帧]钟?|整[个条段]|[都也的])+$`)
+
 // whoever is a name that tells nothing of being a person.
 func whoever(words string) string {
 	name := bareName(words)
-	if n := len([]rune(name)); n < 2 || n > 8 || strings.Contains(name, "的") || notWhom.MatchString(name) || whichOne.MatchString(name) || aThingToo.MatchString(name) || !tellsWhom(name) {
+	if n := len([]rune(name)); n < 2 || n > 8 || allThrough.MatchString(name) || strings.Contains(name, "的") || notWhom.MatchString(name) || whichOne.MatchString(name) || aThingToo.MatchString(name) || !tellsWhom(name) {
 		return ""
 	}
 	return name

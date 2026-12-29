@@ -7,8 +7,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A 原片复刻 card is one more model of 编辑模式: offered for the source it
@@ -124,9 +126,40 @@ func TestARecastCardEditsWithAPictureAndItsMode(t *testing.T) {
 	// An Agent project with that video: its turn knows which of its edit models are 原片复刻 (core.RecastNote).
 	names, videos, recasts := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"girl", "source"}})
 	if len(names) != 2 || len(videos) != 1 || videos[0] != "视频1" || len(recasts) != 1 || recasts[0].Name != "原片复刻" || len(recasts[0].Ways) != 2 || recasts[0].Ways[1] != core.RecastMotion ||
-		!recasts[0].Fits || recasts[0].From != 9 || recasts[0].To != 10 {
+		!recasts[0].Fits || recasts[0].From != 9 || recasts[0].To != 10 || !slices.Equal(recasts[0].Videos, []string{"视频1"}) {
 		t.Error(names, videos, recasts)
 	}
+	// Which of the project's videos it takes is told by their numbers there.
+	put("assets", "sound", media.Asset{Type: "audio/mpeg", Key: "sound.mp3", Duration: 10, Size: 2048})
+	put("assets", "second", media.Asset{Type: "video/mp4", Key: "second.mp4", Duration: 9.4, Width: 720, Height: 1280, Size: 2048})
+	put("assets", "late", media.Asset{Type: "video/mp4", Key: "late.mp4", Duration: 40, Width: 720, Height: 1280, Size: 2048})
+	if _, videos, recasts = a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"late", "girl", "source", "sound", "second"}}); len(recasts) != 1 || !slices.Equal(recasts[0].Videos, []string{"视频2", "视频3"}) {
+		t.Error(videos, recasts)
+	}
+	// Told apart as the relay's list was read last: one shorter than it takes, or a card that is off there, is none
+	// to be recommended, though it is offered as before.
+	put("assets", "brief", media.Asset{Type: "video/mp4", Key: "brief.mp4", Duration: 8.3, Width: 720, Height: 1280, Size: 2048})
+	taken := func() []core.RecastModel {
+		_, _, recasts := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"girl", "source", "brief"}})
+		return recasts
+	}
+	if got := taken(); len(got) != 1 || !got[0].Fits || !slices.Equal(got[0].Videos, []string{"视频1", "视频2"}) {
+		t.Error("by the list:", got)
+	}
+	live := a.editors.cards
+	a.editors.cards = nil // not read yet: by the lengths of its own settings
+	if got := taken(); !got[0].Fits || !slices.Equal(got[0].Videos, []string{"视频1"}) {
+		t.Error("before it was read:", got)
+	}
+	a.editors.cards = map[string]*relay.VideoEditor{"happywan-edit": live["happywan-edit"]}
+	if got := taken(); !got[0].Fits || len(got[0].Videos) != 0 {
+		t.Error("off at the relay:", got)
+	}
+	a.editors.until = time.Now().Add(-10 * time.Minute) // too long ago to tell
+	if got := taken(); !slices.Equal(got[0].Videos, []string{"视频1"}) {
+		t.Error("read long ago:", got)
+	}
+	a.editors.cards, a.editors.until = live, time.Now().Add(time.Minute)
 	// With no video for it (none in the project, or one too long), the turn still knows the model is there, to say how it is used.
 	put("assets", "long", media.Asset{Type: "video/mp4", Key: "long.mp4", Duration: 40, Width: 720, Height: 1280, Size: 2048})
 	for _, assets := range [][]string{{"girl"}, {"girl", "long"}} {
@@ -160,5 +193,36 @@ func TestARecastCardTakesItsLongOriginal(t *testing.T) {
 	}
 	if over := (editSource{id: "v", size: 4 << 20, length: 30.6, seconds: 31}); over.fits(card(`{"modes":["video_edit"],"recast_modes":["object_swap"]}`)) {
 		t.Error("longer than the card lists")
+	}
+}
+
+// While the relay cannot say what its cards take, a price is asked for again:
+// answered as a refusal, a card went on to the next model, which may be one that
+// makes something else.
+func TestAQuoteThatCannotBeCheckedIsNoRefusal(t *testing.T) {
+	a, user, _ := setup(t)
+	away := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(502) }))
+	defer away.Close()
+	a.Relay, a.Objects = relay.New(away.URL+"/managed", "key"), &linkedObjects{link: "https://cdn.test"}
+	a.Media = &media.Service{Store: a.Store, Objects: a.Objects}
+	on := true
+	for table, rows := range map[string]map[string]any{
+		"models": {"recast": core.Model{ID: "recast", Name: "原片复刻", Key: "video-recast", Kind: "video", Published: true, Available: true, ReferenceTypes: []string{"video", "image"}, Modes: []string{"video_edit"},
+			Durations: []int{10}, Resolutions: []string{"720p"}, ParamsSchema: json.RawMessage(`{"modes":["video_edit"],"recast_modes":["object_swap"]}`), Settings: core.ModelSettings{RemakeVideoEdit: &on}}},
+		"assets": {"clip": media.Asset{Type: "video/mp4", Key: "clip.mp4", Duration: 9.6, Width: 720, Height: 1280, Size: 2048}, "girl": media.Asset{Type: "image/jpeg", Key: "girl.jpg", Width: 720, Height: 720, Size: 1024}},
+	} {
+		for id, value := range rows {
+			if _, err := a.Store.Put(t.Context(), table, core.Record{ID: id, Owner: "user-a", Data: core.Data(value)}, 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	in := core.JobInput{Kind: "video", Feature: "video_edit", Mode: "video_edit", Model: "recast", Duration: 10, Resolution: "720p", Assets: []string{"clip", "girl"}, Prompt: "编辑@视频1，把女主换成@图片1", RecastMode: core.RecastSwap}
+	if got := call(a, "POST", "/api/jobs/quote", user, "", in); got.Code != 503 || !strings.Contains(got.Body.String(), "暂时无法核实") {
+		t.Error(got.Code, got.Body.String())
+	}
+	in.Prompt = ""
+	if got := call(a, "POST", "/api/jobs/quote", user, "", in); got.Code != 400 {
+		t.Error("a refusal is one still:", got.Code, got.Body.String())
 	}
 }

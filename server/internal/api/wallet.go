@@ -205,7 +205,10 @@ func (a *Server) quoteJob(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowReferenceReads(w, in.Assets)
-	if e := a.validateJob(r.Context(), identity(r).ID, &in); e != nil {
+	if e := a.validateJob(r.Context(), identity(r).ID, &in); errors.Is(e, errEditorsAway) {
+		fail(w, 503, e.Error())
+		return
+	} else if e != nil {
 		fail(w, 400, e.Error())
 		return
 	}

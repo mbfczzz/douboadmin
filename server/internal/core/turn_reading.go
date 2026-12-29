@@ -27,6 +27,11 @@ var (
 	sourceSound = regexp.MustCompile(`^(?:声音)?(?:还是|就|都|全部)*(?:用回?|恢复|[换改]回)(?:视频|原片)?的?原声[吧了]?$`)
 	usualPace   = regexp.MustCompile(`^(?:动作|走路|节奏|速度|语速|视频|画面|全程|整体|还是|就|恢复[到成为]?|[改换变]回|[用按成的])*(?:正常|原(?:来|片|本)?)的?(?:语?速度?|节奏)?(?:就[行好]|就可以|一点|[吧了])*$`)
 	paced       = regexp.MustCompile(`[快慢](?:一?[点些]|动作|[速放进])|[放减变][慢速]|[加变提][快速]|倍速`)
+	// numberedFilm is the original with the number that the server put behind it
+	// (NameVideo: "跟原片视频1一样"; "原片2个路人" is the user's own), asTheFilm a
+	// wish to be as it is and no more ("背景跟原片一样就行").
+	numberedFilm = regexp.MustCompile(`(原片|原视频)(?:视频)?([0-9]+)([的里中上` + clauseEnd + `]|一[样致]|那样|相同|保持|不[变动]|就[行好可]|即可|来|为准|$)`)
+	asTheFilm    = regexp.MustCompile(`^([^` + clauseEnd + `]*原(?:片|视频|来)[^` + clauseEnd + `]*)(?:就(?:[行好]|可以)[了吧]?|即可)$`)
 	// stands is a still camera, moves is one that is not.
 	stands = regexp.MustCompile(`(?:镜头|机位|画面)[^` + clauseEnd + `]{0,4}(?:固定|静止|定住)|固定[的住]?(?:镜头|机位|画面)`)
 	moves  = regexp.MustCompile(`[推拉摇移甩晃]|环绕|跟拍|跟随|旋转|升降`)
@@ -48,9 +53,22 @@ type turnReading struct {
 	wanted  []string            // wishes in our words
 }
 
+// unnumbered has the original without that number, if it is of the video that is
+// changed.
+func unnumbered(question, video string) string {
+	return numberedFilm.ReplaceAllStringFunc(question, func(name string) string {
+		m := numberedFilm.FindStringSubmatch(name)
+		if strings.TrimPrefix(video, "@") != "视频"+m[2] {
+			return name
+		}
+		return m[1] + m[3]
+	})
+}
+
 // read is one clause of the request, or of the model's new notes, in the
 // cast's names and as it was written.
 func (t *turnReading) read(line, raw string) {
+	line = asTheFilm.ReplaceAllString(line, "$1")
 	if sourceSound.MatchString(line) {
 		line = "声音恢复原来的"
 	}

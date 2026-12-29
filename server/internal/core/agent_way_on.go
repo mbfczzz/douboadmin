@@ -123,7 +123,8 @@ func WithPlan(reply, from string) string {
 }
 
 // WithPrefer says in a reply's plan which way of generating it is best: "edit"
-// for 编辑模式, "ref" for 参考模式.
+// for 编辑模式, "ref" for 参考模式, RecastWay for 复刻模式, whose card opens by the
+// plan's own recast field.
 func WithPrefer(reply, way string) string {
 	at := planFence.FindAllStringSubmatchIndex(reply, -1)
 	fields := map[string]json.RawMessage{}
@@ -134,6 +135,8 @@ func WithPrefer(reply, way string) string {
 	if json.Unmarshal([]byte(reply[b[4]:b[5]]), &fields) != nil {
 		return reply
 	}
-	fields["prefer"] = Data(way)
+	if fields["prefer"] = Data(way); way == RecastWay {
+		fields["recast"] = Data(RecastSwap)
+	}
 	return reply[:b[4]] + string(Data(fields)) + reply[b[5]:]
 }

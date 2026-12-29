@@ -41,6 +41,11 @@ func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) stri
 	if source == "" || !slices.Contains(editable, source) {
 		return reply
 	}
+	if recastOpen(c.j, c.memory, source) { // its card will open on 复刻模式
+		if retry = recastRetry(c.memory, c.files.original(source), retry); retry == "" && core.SwapsSomebody(prompt) {
+			return recommendRecast(reply)
+		}
+	}
 	prefer := c.memory.PreferReferenceFor(prompt, reply) && !c.narrowed
 	if retry == core.RetryReference || retry == "" && prefer {
 		if !canReferencePerson(videoModels(ctx, c.store), c.files.seconds, source) {
@@ -54,7 +59,7 @@ func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) stri
 		}
 	}
 	if plain, _ := turnShows(c.j); retry != "" && !plain && !planBlock.MatchString(reply) {
-		return core.WithNext(faceRetryTip(reply, retry), map[string]string{core.RetryEdit: "用编辑模式重试", core.RetryReference: "用参考模式重试"}[retry])
+		return core.WithNext(faceRetryTip(reply, retry), map[string]string{core.RetryEdit: "用编辑模式重试", core.RetryReference: "用参考模式重试", core.RetryRecast: "用复刻模式重试"}[retry])
 	}
 	if retry != "" {
 		return faceRetryTip(reply, retry)
@@ -63,29 +68,67 @@ func (c *planCheck) advise(ctx context.Context, reply string, drafted bool) stri
 }
 
 // preselect has the card open on the way that is best, for a client that does:
-// which it is need not be said, only why it is another one this time.
+// which it is need not be said, only why it is another one this time. Where the
+// plan only puts somebody else into the original that is 复刻模式, always.
 func (c *planCheck) preselect(ctx context.Context, reply, retry string) string {
-	way, said := "edit", "编辑模式"
+	way, said, source := "edit", "编辑模式", c.memory.AdviceOriginal("", reply, 0)
 	whole := retry == core.RetryReference || retry == "" && c.memory.PreferReferenceFor(c.j.Input.Prompt, reply) && !c.narrowed
-	if whole && canReferencePerson(videoModels(ctx, c.store), c.files.seconds, c.memory.AdviceOriginal("", reply, 0)) {
+	switch {
+	case recastTip(c.j, reply) != "": // asked for: the plan has it
+		return core.RecastWait + "\n\n" + core.WithPrefer(cleanModeIntro(reply), way)
+	case !(retry != "" && c.memory.RecastMissed()) && recastOpen(c.j, c.memory, source) && c.memory.RecastBest(c.j.Input.Prompt, reply, c.files.original(source)):
+		way, said = core.RecastWay, "复刻模式"
+	case whole && canReferencePerson(videoModels(ctx, c.store), c.files.seconds, source):
 		way, said = "ref", "参考模式"
 	}
-	reply = core.WithPrefer(cleanModeIntro(reply), way)
-	if recastTip(c.j, reply) != "" {
-		return core.RecastWait + "\n\n" + reply
-	}
+	reply = core.WithPrefer(onlyWay(cleanModeIntro(reply), said), way)
 	if retry != "" {
 		return "这次换成" + said + "再试一次，方案卡已经选好。\n\n" + reply
 	}
 	return reply
 }
 
+// opensRecast: the card of this client can open on 复刻模式, for some video of
+// the project.
+func opensRecast(j core.Job) bool {
+	t := j.Input.AgentTurn
+	return t != nil && t.Card && t.RecastOwn && slices.ContainsFunc(t.Recasts, func(r core.RecastModel) bool {
+		return slices.Contains(r.Ways, core.RecastSwap) && len(r.Videos) > 0
+	})
+}
+
+// recastOpen: so it does, as a model of it takes the original and the user has
+// named no other way.
+func recastOpen(j core.Job, m core.AgentMemory, source string) bool {
+	return opensRecast(j) && m.RecastTakes(j.Input.Prompt, source)
+}
+
+// recastRetry is the way to try next where recastOpen: 复刻模式, unless it is
+// what the user is not content with, or more than a person was changed.
+func recastRetry(m core.AgentMemory, of core.Original, retry string) string {
+	if retry != "" && !m.RecastMissed() && m.OnlySwapped(of) {
+		return core.RetryRecast
+	}
+	return retry
+}
+
+// wayToRetry is what the model is told that the system will recommend.
+func wayToRetry(j core.Job, m core.AgentMemory, of core.Original, retry string) string {
+	if recastOpen(j, m, of.Name) {
+		return recastRetry(m, of, retry)
+	}
+	return retry
+}
+
 func faceRetryTip(reply, tip string) string {
 	original := reply
 	reply = cleanModeIntro(reply)
 	mode := "编辑模式"
-	if tip == core.RetryReference {
+	switch tip {
+	case core.RetryReference:
 		mode = "参考模式"
+	case core.RetryRecast:
+		mode = "复刻模式"
 	}
 	if strings.TrimSpace(original) == "" {
 		return original
@@ -113,6 +156,15 @@ var modeIntro = regexp.MustCompile(`^\s*(?:这次|本次|本轮|这版|我)?(?:�
 
 func cleanModeIntro(reply string) string {
 	return strings.TrimSpace(modeIntro.ReplaceAllString(reply, ""))
+}
+
+// recommendRecast says so beside an answer to whether somebody can be replaced.
+func recommendRecast(reply string) string {
+	reply = cleanModeIntro(reply)
+	if reply == "" || strings.Contains(planBlock.ReplaceAllString(reply, ""), "复刻模式") {
+		return reply
+	}
+	return core.RecastAdvice + "\n\n" + reply
 }
 
 // The model may return a plan alone. Keep the recommendation outside its

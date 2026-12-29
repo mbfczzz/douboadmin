@@ -19,10 +19,20 @@ type projectFiles struct {
 	counts         map[string]int
 	names          map[string]string
 	seconds, audio []float64
+	shapes         []float64 // of each video: its width by its height, 0 where that was not read
 	pictureKeys    []string
 	frames         map[string]core.FilmStart // 图片N cut from a video -> that video, and the second of it
 	tails          []string                  // those the Agent cut for a next part to start from
 	voices         map[string]string         // 音频N the Agent cut from a video -> that video
+}
+
+// original is a video of the project as a plan changes it, by its name.
+func (f projectFiles) original(name string) core.Original {
+	n, _ := strconv.Atoi(strings.TrimPrefix(name, materialWords["video"]))
+	if n < 1 || n > len(f.seconds) {
+		return core.Original{}
+	}
+	return core.Original{Name: name, Seconds: f.seconds[n-1], Frame: f.shapes[n-1]}
 }
 
 func (f projectFiles) voiceNames() []string { return slices.Sorted(maps.Keys(f.voices)) }
@@ -62,6 +72,7 @@ func projectMaterials(ctx context.Context, s store.Store, j core.Job, session co
 				f.pictureKeys = append(f.pictureKeys, v.PictureKey(id))
 			case "video":
 				f.seconds = append(f.seconds, v.Duration)
+				f.shapes = append(f.shapes, float64(v.Width)/float64(max(v.Height, 1)))
 			case "audio":
 				f.audio = append(f.audio, v.Duration)
 			}

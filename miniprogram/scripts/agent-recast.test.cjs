@@ -59,6 +59,8 @@ test("the plan reads the way it was made for, only from a plan of 编辑模式",
   const reply = (more) => '好的。\n```plan\n{"kind":"video","title":"换人","prompt":"编辑@视频1，把女主换成@图片1","editVideo":"@视频1","shots":[]' + more + "}\n```";
   assert.equal(splitReply(reply(',"editMode":true,"recast":"motion_transfer"')).plan.recast, "motion_transfer");
   assert.equal(splitReply(reply(',"editMode":true,"recast":"motion_transfer","prefer":"edit"')).plan.prefer, "recast", "its card opens on it");
+  assert.equal(splitReply(reply(',"editMode":true,"recast":"object_swap","prefer":"recast"')).plan.prefer, "recast", "recommended by the server, not asked for");
+  assert.equal(splitReply(reply(',"editMode":true,"prefer":"recast"')).plan.prefer, undefined, "it takes the way too");
   assert.equal(splitReply(reply(',"editMode":true')).plan.recast, undefined);
   assert.equal(splitReply(reply(',"recast":"object_swap"')).plan.recast, undefined, "not a plan of 编辑模式");
   assert.equal(splitReply(reply(',"editMode":true,"recast":"<b>x</b>"')).plan.recast, undefined, "not a word of it");

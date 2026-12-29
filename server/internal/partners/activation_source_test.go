@@ -46,4 +46,9 @@ func TestActivationSourceShowsChainRegistrationAndReferrer(t *testing.T) {
 	if out.Registration.Role != core.RoleS2 || out.Registration.ParentID != s1 || out.Registration.CodeKind != S2Code {
 		t.Fatal("owner registration", out.Registration)
 	}
+	// Made a visitor, they run it no more, and are still shown where it stands.
+	become(t, s, ctx, "boss", core.RoleVisitor, "")
+	if out, e = s.Source(ctx, "boss"); e != nil || out.Kind != "none" || out.OwnerOf != "" || len(out.Chain) != 3 || out.Chain[2].ID != id {
+		t.Fatal("a former owner", out, e)
+	}
 }

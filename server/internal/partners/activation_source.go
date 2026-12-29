@@ -64,12 +64,15 @@ func (s *Service) Source(ctx context.Context, user string) (ActivationSource, er
 	} else {
 		_, m, e := get[core.Membership](r, "memberships", user)
 		if errors.Is(e, core.ErrNotFound) {
+			partner = o.PartnerID // a former provider who is a visitor now still belongs there
+		} else if e != nil {
+			return out, e
+		} else {
+			out.Kind, out.Membership, partner = "member", &m, m.PartnerID
+		}
+		if partner == "" {
 			return out, nil
 		}
-		if e != nil {
-			return out, e
-		}
-		out.Kind, out.Membership, partner = "member", &m, m.PartnerID
 		if m.Referrer != "" {
 			_, ref, _ := get[SourceUser](r, "users", m.Referrer)
 			ref.ID = m.Referrer

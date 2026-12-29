@@ -25,6 +25,10 @@ const (
 	allElse = `(?:其[他它余]|别的|剩下|余下)?的?(?:地方|部分|东西|一切)?(?:都|全部?|统统|通通|也|一律|请|要)*`
 	along   = `(?:就|都|也|先)*`
 	ofIt    = `((?:[里中上]面?)?(?:的?[这那][个件条顶副双身套位]?)?的?)\s*`
+
+	// aDeed is what somebody does, aChore one that is no part to play ("做主角").
+	aChore = `做(?:饭|菜|瑜伽|运动|操|手势|家务|作业|鬼脸|直播|蛋糕|咖啡|甜品|[早午晚]餐)`
+	aDeed  = `(?:[戴穿说讲喊问答唱走坐站跑跳笑哭转挥拿举抱看骑躺蹲趴喝弹]|吃[^` + clauseEnd + `]|开车|打(?:字|球|电话|拳|伞|招呼|鼓)|` + aChore + `)`
 )
 
 // thePhoto stands for the photo in a clause, with 的 for something of it.
@@ -54,8 +58,12 @@ var (
 	takenOff  = regexp.MustCompile(`[穿戴带掉摘]`)
 
 	itsPerson = regexp.MustCompile(opening + `§(?P<its>的?)[个位]?(?P<who>` + castActor + `|人物?)?(?P<rest>.*)$`)
-	acts      = regexp.MustCompile(`^(?:[也都要先再别]|不要?|最后)*(?:[戴穿说讲喊问答唱走坐站跑跳笑哭转挥拿举抱看]|[：:]\s*[“「『"])`)
-	altered   = regexp.MustCompile(`^(?:` + lookHair + `|` + lookClothes + `|` + lookGarment + `).*(?:[换改变染剪烫扎][成为]|[长短大小深浅]一?[点些])`)
+	// acts begins with a deed, or with where or how it is done ("在海边跳舞",
+	// "骑着车", "手里拿花"). letsThem is anything else that they are let do.
+	acts     = regexp.MustCompile(`^(?:[也都要先再别来]|不要?|最后|一直|始终)*(?:` + aDeed + `|[：:]\s*[“「『"]|[^` + clauseEnd + `]{1,2}着|手[里中上]|[在去到][^` + clauseEnd + `]{1,12}?` + aDeed + `)`)
+	letsThem = regexp.MustCompile(`^(?:[^上来出进去替]|去[^背水字底色掉除]).`)
+	chores   = regexp.MustCompile(aChore)
+	altered  = regexp.MustCompile(`^(?:` + lookHair + `|` + lookClothes + `|` + lookGarment + `).*(?:[换改变染剪烫扎][成为]|[长短大小深浅]一?[点些])`)
 	// lends uses the photo, or keeps to it: no wish for the person.
 	lends = regexp.MustCompile(`换到|替|放[进到]|作为|[做当演是]|视频|原片|主体|脸|保[持留]|不变|原样|一致|图片|[@＠§]`)
 )
@@ -152,9 +160,9 @@ func (e EditInstructions) fromPhoto(part, next string) string {
 		}
 		return m["lead"] + p.of(look) + no
 	}
-	if m := named(itsPerson, shape); m != nil && !lends.MatchString(directions(m["rest"])) {
+	if m := named(itsPerson, shape); m != nil && !lends.MatchString(directions(chores.ReplaceAllString(m["rest"], ""))) {
 		switch rest := m["rest"]; {
-		case m["who"] != "" || m["its"] == "" && acts.MatchString(rest):
+		case m["who"] != "" || m["its"] == "" && (acts.MatchString(rest) || strings.Contains(m["lead"], "让") && letsThem.MatchString(rest)):
 			return m["lead"] + p.Role + rest
 		case altered.MatchString(rest):
 			return m["lead"] + p.of(rest)

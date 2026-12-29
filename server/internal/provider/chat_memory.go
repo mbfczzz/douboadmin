@@ -16,9 +16,10 @@ import (
 const memoryTable = "agent_memories"
 
 // Rebuild from original jobs to recover short reference labels and
-// analysis-only exclusions, and long dramas with the works made between their
-// parts. Never downgrade a newer cache.
-const memorySchema = 7
+// analysis-only exclusions, long dramas with the works made between their
+// parts, and which way of generating the user named. Never downgrade a newer
+// cache.
+const memorySchema = 8
 
 type projectCheckpoint struct {
 	State struct {
@@ -33,7 +34,7 @@ type projectCheckpoint struct {
 // projectMemory is what the project remembers, as this turn finds it: with
 // 原片复刻 models able to edit its videos, or none (core/agent_recast.go).
 func projectMemory(ctx context.Context, s store.Store, current core.Job, names map[string]string) core.AgentMemory {
-	return savedMemory(ctx, s, current, names).OnRecasts(turnRecasts(current)).OnServer(keepsSound(current))
+	return savedMemory(ctx, s, current, names).OnRecasts(turnRecasts(current)).OnServer(keepsSound(current)).OnCard(opensRecast(current))
 }
 
 func savedMemory(ctx context.Context, s store.Store, current core.Job, names map[string]string) core.AgentMemory {
@@ -129,6 +130,7 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 			continue
 		}
 		if j.Status != "succeeded" && !((j.Input.Kind == "image" || j.Input.Kind == "video") && (j.Status == "queued" || j.Status == "running")) {
+			state.Memory.Failed(j)
 			continue
 		}
 		if j.Input.Kind == "chat" {

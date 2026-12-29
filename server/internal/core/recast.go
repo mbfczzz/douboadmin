@@ -91,14 +91,24 @@ func recastWay(q string) string {
 }
 
 // RecastModel is a 原片复刻 model of 编辑模式, as an Agent turn knows it: the
-// ways (recast_mode) it takes, how long an original it takes (seconds), and
-// whether a video of the project is one it can edit.
+// ways (recast_mode) it takes, how long an original it takes (seconds),
+// whether a video of the project is one it can edit, and which are (视频N).
 type RecastModel struct {
-	Name string   `json:"name"`
-	Ways []string `json:"ways"`
-	From int      `json:"from,omitempty"`
-	To   int      `json:"to,omitempty"`
-	Fits bool     `json:"fits,omitempty"`
+	Name   string   `json:"name"`
+	Ways   []string `json:"ways"`
+	From   int      `json:"from,omitempty"`
+	To     int      `json:"to,omitempty"`
+	Fits   bool     `json:"fits,omitempty"`
+	Videos []string `json:"videos,omitempty"`
+}
+
+// takes: it can edit this video of the project. A turn from before Videos tells
+// only whether there is one that it can.
+func (m RecastModel) takes(video string) bool {
+	if len(m.Videos) == 0 {
+		return m.Fits
+	}
+	return slices.Contains(m.Videos, strings.TrimPrefix(video, "@"))
 }
 
 // RecastModelOf is the model as such a one; false for any other model.

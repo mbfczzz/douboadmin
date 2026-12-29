@@ -264,7 +264,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			fields["editVideo"], _ = json.Marshal(plan.EditVideo)
 			if AgentEditing(question) { // 编辑模式: the client submits a native edit (pages/agent/edit-mode)
 				fields["editMode"] = json.RawMessage("true")
-				way, issue := m.recastField(question, prompt, string(fields["editPrompt"]))
+				way, issue := m.recastField(question, plan.EditVideo, prompt, string(fields["editPrompt"]))
 				if issue != "" {
 					return issue
 				}

@@ -125,6 +125,11 @@ func TestARecastPlanSaysItsWay(t *testing.T) {
 		!strings.Contains(out, "这段视频用不了复刻模式的「物体替换」：原片要 4–30 秒。可以先把它剪短") {
 		t.Fatal(out)
 	}
+	// …nor when another video of the project is one.
+	other := AgentMemory{}.OnRecasts([]RecastModel{{Name: "原片复刻", Ways: []string{RecastSwap}, From: 4, To: 30, Fits: true, Videos: []string{"视频2"}}})
+	if out := made(other, "用复刻模式把视频里的女主换成@图片1", plan("女主走进咖啡店", swap)); strings.Contains(out, "```plan") || !strings.Contains(out, "这段视频用不了复刻模式") {
+		t.Fatal(out)
+	}
 	// What follows the plan keeps its way; turned down or led elsewhere, it is dropped.
 	after := func(w MemoryWork) AgentMemory { return AgentMemory{Draft: w}.OnRecasts(recastCards) }
 	last := MemoryWork{JobID: "j1", Kind: "video", Edit: "视频1", EditMode: true, Recast: RecastMotion}

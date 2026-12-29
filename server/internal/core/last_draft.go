@@ -57,6 +57,7 @@ func (m AgentMemory) turn(plan *facePlan, faces []faceReference, question string
 	for _, p := range faces {
 		question, plan.EditNotes = m.beyondLast(question, faces, p), m.beyondLast(plan.EditNotes, faces, p)
 	}
+	question = unnumbered(question, plan.EditVideo)
 	question, plan.EditNotes = t.fromPhotos(m.wellPut(question)), t.fromPhotos(m.wellPut(plan.EditNotes))
 	if slices.Contains(clauses(question), mute) { // the notes list the older sounds too
 		plan.EditNotes = asMute(plan.EditNotes, true)

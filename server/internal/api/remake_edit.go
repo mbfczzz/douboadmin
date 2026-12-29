@@ -59,6 +59,21 @@ func (a *Server) editCatalog(ctx context.Context, fresh bool) map[string]*relay.
 	return cards
 }
 
+// lastEditors is that list if it was read in the last ten minutes, else nil:
+// nothing is asked for it.
+func (a *Server) lastEditors() map[string]*relay.VideoEditor {
+	a.editors.mu.Lock()
+	defer a.editors.mu.Unlock()
+	if a.editors.client != a.Relay || time.Since(a.editors.until) > 9*time.Minute { // until: a minute after it was read
+		return nil
+	}
+	return a.editors.cards
+}
+
+// errEditorsAway is no refusal of the model: a card that asks for the price
+// keeps it and asks again, instead of going on to the next one.
+var errEditorsAway = errors.New("视频编辑能力暂时无法核实，请稍后重试")
+
 type editSource struct {
 	id      string
 	size    int64
@@ -219,7 +234,7 @@ func (a *Server) editCard(ctx context.Context, user string, m core.Model, in cor
 	}
 	cards := a.editCatalog(ctx, true)
 	if cards == nil {
-		return nil, fmt.Errorf("视频编辑能力暂时无法核实，请稍后重试")
+		return nil, errEditorsAway
 	}
 	card := cards[m.Key]
 	if !source.allows(m, card) || counts["image"] > card.Images || !card.SupportsResolution(in.Resolution) {

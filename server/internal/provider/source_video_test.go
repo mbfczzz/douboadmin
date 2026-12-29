@@ -171,10 +171,12 @@ func TestNoTroubleWithTheVideoCostsTheJob(t *testing.T) {
 	}
 }
 
-// HappyWan's edits take only a whole number of pictures a second; every other
-// model, and a video that has one, is left alone.
+// HappyWan's edits take only a whole number of pictures a second, and 原片复刻
+// from 24 to 60; every other model, and a video that has such a rate, is left
+// alone.
 func TestAnOddRateIsMadeEvenForTheModelsThatNeedIt(t *testing.T) {
 	happy := core.Model{Key: "happywan-edit", Kind: "video"}
+	recast := core.Model{Key: "video-recast", Kind: "video", ParamsSchema: []byte(`{"recast_modes":["object_swap","motion_transfer"]}`)}
 	for name, c := range map[string]struct {
 		model       core.Model
 		cover, mode string
@@ -185,6 +187,12 @@ func TestAnOddRateIsMadeEvenForTheModelsThatNeedIt(t *testing.T) {
 		"a hair under 24":            {core.Model{Key: "happywan-prime-edit"}, "", "video_edit", 517500. / 21563, "/ready/clip-even-"},
 		"30":                         {happy, "off", "video_edit", 30, ""},
 		"another model":              {anyModel, "off", "video_edit", 24000. / 1001, ""},
+		"23.98 for 原片复刻":             {recast, "off", "video_edit", 24000. / 1001, "/ready/clip-even-"},
+		"15 for it":                  {recast, "off", "video_edit", 15, "/ready/clip-even-"},
+		"120 for it":                 {recast, "off", "video_edit", 120, "/ready/clip-even-"},
+		"29.97, which it takes":      {recast, "off", "video_edit", 30000. / 1001, ""},
+		"24 for it":                  {recast, "off", "video_edit", 24, ""},
+		"23 for HappyWan":            {happy, "off", "video_edit", 23, ""},
 		"hidden, and even with that": {happy, CoverAll, "video_edit", 24000. / 1001, "/ready/clip-covered-"},
 	} {
 		studio := newStudio(t, faceIn(0, 80))

@@ -57,14 +57,16 @@ func tellsWhom(name string) bool { return anybody.ReplaceAllString(name, "") != 
 // "她", or if it does not say. The photo of a single clause tells that any
 // other name in it is one.
 func (e EditInstructions) calledBy(request string, p faceReference) string {
-	known, other, times := "", "", 0
+	known, other, times, shown := "", "", 0, false
+	corrected := thinksAgain.MatchString(request) || strings.Contains(request, "不是") // "不对，是把男主换掉"
 	for _, line := range swapLines(request) {
 		if putsNobody(line) {
 			continue
 		}
 		who, whole := e.replacedBy(Compact(line), p)
-		if name := whom(who); name != "" {
-			known = name
+		name, photo := whom(who), len(pictureRefs(line)) > 0
+		if name != "" && (photo || !shown || corrected) { // not of "女主换成@图片1，路人也换掉"
+			known, shown = name, photo
 		}
 		if whole && !aThingToo.MatchString(who) && (who != "" || e.casts(line)) {
 			other = whoever(who)
@@ -99,7 +101,7 @@ func (e EditInstructions) replacedBy(line string, p faceReference) (who string, 
 	} else {
 		who = named(goesOut, line)["who"] // "把博主换掉，换成@图片1"
 	}
-	if alsoPuts.MatchString(line) && otherSex(who, p.Role) { // "旁边的男生也换掉"
+	if alsoPuts.MatchString(line) && (otherSex(who, p.Role) || passers.MatchString(who) && !passers.MatchString(p.Role)) { // "旁边的男生也换掉"
 		return "", false
 	}
 	return who, whole
@@ -183,6 +185,9 @@ func (m AgentMemory) nameCast(plan *facePlan, ref faceReplacement, question stri
 	question = m.wellPut(question)
 	for i, p := range e.people {
 		name, before := e.calledBy(question, p), false
+		if name != p.Role && samePhoto(m.lastCastIn(*plan), p) && slices.Contains(goToo(question), name) { // besides the one who has the photo
+			name = ""
+		}
 		if name == "" || whom(name) == "" && samePhoto(m.lastCastIn(*plan), p) { // "奖状换成@图片1", her photo already
 			name = m.lastName(*plan, question, ref.Faces, i)
 			before = !hasName(question, name)

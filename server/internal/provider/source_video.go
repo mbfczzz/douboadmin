@@ -89,7 +89,7 @@ func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs
 	if len(who.people) > 0 {
 		tries = append(tries, who)
 	}
-	if core.EvenRateOnly(m) && len(videos) > 0 { // an edit has but one video
+	if core.ChecksRate(m) && len(videos) > 0 { // an edit has but one video
 		tries = append(tries, swap{video: max(who.video, 1)})
 	}
 	for _, hide := range tries {
@@ -138,12 +138,12 @@ func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id 
 	ctx, cancel := context.WithTimeout(ctx, readyLimit)
 	defer cancel()
 	return s.Files.SourceCopy(ctx, j.UserID, id, key, func(ctx context.Context, src, out string) error {
-		return s.write(ctx, j, src, out, who, silent, limit)
+		return s.write(ctx, j, m, src, out, who, silent, limit)
 	})
 }
 
 // write makes the copy: with these people hidden, or only at an even rate.
-func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, who swap, silent bool, limit int64) error {
+func (s *SourceVideos) write(ctx context.Context, j core.Job, m core.Model, src, out string, who swap, silent bool, limit int64) error {
 	started := time.Now()
 	v, err := s.Tools.SourceVideo(ctx, src)
 	if err != nil {
@@ -163,7 +163,7 @@ func (s *SourceVideos) write(ctx context.Context, j core.Job, src, out string, w
 			slog.Info("no face to hide in the source video", "job", j.ID, "faces", len(found))
 			return asItIs
 		}
-	case v.Even():
+	case core.TakesRate(m, v.Rate):
 		return asItIs
 	}
 	if err = s.Tools.ReadyCopy(ctx, src, out, v, hide, silent); err != nil {

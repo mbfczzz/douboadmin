@@ -60,6 +60,7 @@ func (m *AgentMemory) updateRules(q string) {
 	if len(m.Rules) > 8 {
 		m.Rules = m.Rules[len(m.Rules)-8:]
 	}
+	m.Wish.hear(q, m.Active().Recast != "")
 }
 
 // Data goes in the user message; old prompts and transcripts never get

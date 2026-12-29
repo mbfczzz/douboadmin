@@ -36,6 +36,43 @@ func TestPeopleByAnyName(t *testing.T) {
 男主1|把霸总换成这位老师|霸总1`)
 }
 
+// The photo is for the one it is named with, and for nobody who only goes too,
+// nor for a word of time.
+func TestThePhotoStaysWithItsOwn(t *testing.T) {
+	const hers = "将@视频1中的女主主体替换为@图片1中的人物。"
+	for _, q := range []string{"店员也换掉", "老板换掉"} { // whoever has the photo in a clause is the one it is for
+		if got := aSwap(AgentMemory{}, "把女主换成@图片1，"+q, ""); !strings.Contains(got, hers) {
+			t.Errorf("%q: %s", q, got)
+		}
+	}
+	if got := aSwap(AgentMemory{}, "把女主换成@图片1，不是女主，把老板娘换掉", ""); !strings.Contains(got, "将@视频1中的老板娘主体替换为@图片1中的人物。") {
+		t.Error("taken back:", got)
+	}
+	names := map[string]string{"v": "视频1", "p": "图片1"}
+	for _, q := range []string{"路人也换掉", "其他人也都换掉", "旁边的人也换掉", "周围的人也换掉", "背景里的人也换掉", "男主也换掉", "服务员也换掉", "把老板也换掉", "小孩也换掉", "另一个女生也换掉"} {
+		if got := aSwap(AgentMemory{}, "把女主换成@图片1，"+q, ""); !strings.Contains(got, hers) {
+			t.Errorf("%q: %s", q, got)
+		}
+		var m AgentMemory // …and asked for afterwards
+		m.Observe(Job{ID: "a", Input: JobInput{Kind: "chat", Purpose: "agent", Prompt: "把女主换成@图片1", Assets: []string{"v", "p"}}, Result: aSwap(m, "把女主换成@图片1", "")}, names)
+		if got := aSwap(m, q, ""); !strings.Contains(got, hers) {
+			t.Errorf("then %q: %s", q, got)
+		}
+	}
+	castTurns(t, `
+女主1|从头到尾都换成@图片1的人|女主1
+女主1|全程都换成@图片1的人|女主1
+女主1|每一秒都换成@图片1的人|女主1
+女主1|前后都换成@图片1的人|女主1
+女主1|一直到最后都换成@图片1的人|女主1
+女主1|全片换成@图片1|女主1
+女主1|把人换成@图片1，左边的女生换掉|左边的女生1
+女主1|把前面领舞换成@图片1|前面领舞1
+女主1|后面小伙子换成@图片1|后面小伙子1
+女主1|把后面第二个换成@图片1|后面第二个1
+女主1|把博主换掉，换成@图片1|博主1`)
+}
+
 // Whatever else becomes "我…" or "这个…", or gets the photo as well, is a wish
 // of its own: nobody goes by the name of a shop.
 func TestThingsAreNoOnesName(t *testing.T) {

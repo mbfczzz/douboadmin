@@ -72,7 +72,7 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 			recasts = append(recasts, r)
 		}
 	}
-	n := 0
+	n, live := 0, a.lastEditors()
 	for _, id := range s.Assets {
 		row, err := a.Store.Get(ctx, "assets", id)
 		var asset media.Asset
@@ -84,7 +84,7 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 			continue
 		}
 		source := editSource{id: id, size: asset.Size, length: asset.Duration, seconds: int(math.Ceil(asset.Duration))}
-		fit := false
+		name, fit := fmt.Sprintf("视频%d", n), false
 		for _, m := range models {
 			if source.fits(m) {
 				fit = true
@@ -93,11 +93,14 @@ func (a *Server) agentEditors(ctx context.Context, user string, s core.AgentSess
 				}
 				if i := slices.IndexFunc(recasts, func(r core.RecastModel) bool { return r.Name == m.Name }); i >= 0 && len(m.RecastModes()) > 0 {
 					recasts[i].Fits = true
+					if live == nil && asset.Duration >= float64(slices.Min(m.Durations)) || live != nil && source.allows(m, live[m.Key]) {
+						recasts[i].Videos = append(recasts[i].Videos, name) // one that it is to be recommended for
+					}
 				}
 			}
 		}
 		if fit {
-			videos = append(videos, fmt.Sprintf("视频%d", n))
+			videos = append(videos, name)
 		}
 	}
 	if len(videos) == 0 {

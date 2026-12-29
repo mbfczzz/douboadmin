@@ -75,6 +75,21 @@ func swapLines(request string) []string {
 	return slices.DeleteFunc(lines, func(line string) bool { return line == "" })
 }
 
+// alsoGoes is that without "掉" ("服务员也要换").
+var alsoGoes = regexp.MustCompile(`^(?:[把将]|再|另外|还有|同时)*(?P<who>[^` + clauseEnd + `不别]{1,16}?)(?:[也都要得想]|一起)+(?:替换|更换|换)$`)
+
+// goToo are those who are to go as well, and no photo is named for them ("服务员
+// 也换掉").
+func goToo(request string) (names []string) {
+	for _, line := range swapLines(request) {
+		name := whom(named(goesOut, Compact(line))["who"] + named(alsoGoes, Compact(line))["who"])
+		if name != "" && alsoPuts.MatchString(line) && len(pictureRefs(line)) == 0 {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 func photoShape(line string) string {
 	return Compact(photoNumber.ReplaceAllString(line, thePhoto+"的"))
 }

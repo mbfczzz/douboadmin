@@ -32,6 +32,7 @@ type AgentMemory struct {
 	Sound                      string                  `json:",omitempty"` // the voice asked for, while the user is asked for its lines (sound_wish.go)
 	AskedSound                 bool                    `json:",omitempty"` // the last reply asked whether the original's sound stays
 	SwapBefore                 string                  `json:",omitempty"` // a swap that has no plan yet: its words (swap_waits.go)
+	Wish                       RecastWish              `json:",omitzero"`  // of 复刻模式 and what it cannot do (recast_wish.go)
 	keepsSound                 bool                    // this server cannot send a video without its sound: see OnServer
 	byReference                func(video string) bool // which videos a model takes by reference: see OnReference
 	noSounds                   bool                    // none of the project's files is a sound: see inSound
@@ -180,10 +181,11 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		if w.JobID == "" {
 			// A new attachment from the standalone editor may not exist
 			// in this project. Do not fall back to an unrelated old file.
-			*m = AgentMemory{}
+			*m = AgentMemory{Wish: m.Wish.next(false)}
 			return
 		}
 		w.Title, w.Prompt = m.Active().Title, withoutTold(w.Prompt, m.Active()) // made from the plan at hand: as the model wrote that
+		m.Wish.made(w.Recast, m.Active().Recast)
 		if rows := m.Active().Rows; len(rows) > 0 && int(math.Ceil(rows[len(rows)-1].To)) == w.Duration {
 			w.Rows = rows
 		}
@@ -211,6 +213,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 	q := strings.TrimSpace(in.Prompt)
 	if len(in.Assets) == 0 && sideRequest(q) || HasPostPlan(j.Result) { // 后期 changes no draft, and no rule for the next one
 		m.Pending, m.AskedSound = true, false // what was asked before it is answered by the next message only
+		m.Wish.hearWay(q, m.Active().Recast != "")
 		return
 	}
 	since, last := j.CreatedAt, m.Active()
@@ -236,7 +239,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		if !saidBefore.MatchString(q) {
 			since = j.CreatedAt
 		}
-		*m = AgentMemory{Since: since}
+		*m = AgentMemory{Since: since, Wish: m.Wish.next(false)}
 	}
 	m.noSounds = soundless(maps.Values(names))
 	m.awaitSound(q, j.Result, plan.JobID != "")
@@ -284,8 +287,8 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		if m.Settings.fill(plan); plan.Part > 0 { // "做个3分钟的" is the whole drama's length
 			m.Settings = MemorySpec{plan.Duration, plan.Ratio, plan.Resolution}
 		}
-		m.Draft = plan
-		m.Direction = ""
+		m.Draft, m.Direction = plan, ""
+		m.Wish.planned(plan.Recast, j.Result)
 	} else if len(in.Assets) > 0 && (analysisContext(q) || len([]rune(j.Result)) > 100) { // a question of ours tells nothing of them
 		m.Analysis = shortMemory(j.Result, 900)
 	} else if follows {

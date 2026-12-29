@@ -158,7 +158,7 @@ func attachedNote(j core.Job, names map[string]string) string {
 // sessionSystem is the project's system prompt, and its materials' names.
 func sessionSystem(ctx context.Context, s store.Store, j core.Job, session core.AgentSession, history ...core.Job) (string, map[string]string) {
 	files := projectMaterials(ctx, s, j, session)
-	return projectInstructions(j, session, files, core.AgentMemory{}.OnRecasts(turnRecasts(j)).OnServer(keepsSound(j)), history, videoModels(ctx, s)), files.names
+	return projectInstructions(j, session, files, core.AgentMemory{}.OnRecasts(turnRecasts(j)).OnServer(keepsSound(j)).OnCard(opensRecast(j)), history, videoModels(ctx, s)), files.names
 }
 
 func projectInstructions(j core.Job, session core.AgentSession, files projectFiles, memory core.AgentMemory, history []core.Job, models []core.Model) string {
@@ -205,7 +205,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	canRef := canReferencePerson(models, files.seconds, source)
 	if core.SkipModeAdvice(j.Input.Prompt) {
 		system += "\n仅回答用户指定的问题，不附加模式建议。"
-	} else if tip := memory.FaceRetryTip(j.Input.Prompt, editors, editable, videos); tip != "" && (tip != core.RetryReference || canRef) {
+	} else if tip := wayToRetry(j, memory, files.original(source), memory.FaceRetryTip(j.Input.Prompt, editors, editable, videos)); tip != "" && (tip != core.RetryReference || canRef) {
 		system += "\n用户反馈换脸效果不符合预期，先回应具体问题。系统会根据模型可用性决定是否附上以下建议，正文不要重复或反向推荐：" + tip
 	}
 	if !core.AgentEditing(question) {
@@ -238,7 +238,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 		system += core.AgentNext(card)
 	}
 	if core.AgentEditing(question) {
-		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt))
+		system += core.AgentEditGuide(canRef && memory.PreferReference(j.Input.Prompt), recastOpen(j, memory, source))
 	} else if recast {
 		system += core.RecastAsk
 	} else if core.AgentRemakeEdit(question, videos > 0) {
