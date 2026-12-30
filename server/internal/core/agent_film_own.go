@@ -37,7 +37,7 @@ func (m AgentMemory) OwnWork(in JobInput, names map[string]string) bool {
 	if m.Film == nil {
 		return false
 	}
-	if noTie.MatchString(q) {
+	if noTie.MatchString(q) || m.keptApart(q) || m.made() > 0 && m.newScript(in, names) {
 		return true
 	}
 	_, about := asksOwn(q)

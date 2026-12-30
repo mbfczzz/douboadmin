@@ -45,7 +45,7 @@ func FirstMemory(in JobInput, names map[string]string) AgentMemory {
 func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {
 	q := strings.TrimSpace(in.Prompt)
 	if fresh := m.NewBrief(in, names); fresh || m.begins(in, names) {
-		return AgentMemory{Since: m.Since, FilmState: m.FilmState, fresh: fresh, Wish: m.Wish.next(freshBrief(instructions(q)))}
+		return AgentMemory{Subtitle: m.lastingCaptions(in, names), Since: m.Since, FilmState: m.FilmState, fresh: fresh, Wish: m.Wish.next(freshBrief(instructions(q)))}
 	}
 	for name, id := range m.Files {
 		if names[id] != name {

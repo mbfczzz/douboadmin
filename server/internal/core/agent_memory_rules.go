@@ -37,6 +37,16 @@ func (m AgentMemory) empty() bool {
 	return m.Active().JobID == "" && len(m.Files) == 0 && len(m.Rules) == 0 && m.Settings == (MemorySpec{}) && m.Subtitle == 0 && !m.WithoutVideo && !m.WithoutImage && !m.WithoutAudio && m.Analysis == ""
 }
 
+// rulesWith are those of a message with the plan it was answered with. One for
+// other files than the last work had is as long and as clear as its own card
+// says: "所有分镜都要口播" after it does not bring the last work's back.
+func (m *AgentMemory) rulesWith(q string, plan MemoryWork, brought bool) {
+	if brought && m.anotherWork(q, plan) {
+		m.Settings, m.Timed = MemorySpec{}, false
+	}
+	m.updateRules(q)
+}
+
 func (m *AgentMemory) updateRules(q string) {
 	if choice := subtitlePreference(instructions(q)); choice != 0 {
 		m.Subtitle = choice
@@ -44,6 +54,8 @@ func (m *AgentMemory) updateRules(q string) {
 	m.materialRules(q)
 	if wish := m.Settings.adjust(q); wish != lengthUnsaid {
 		m.Timed = wish == lengthNamed
+	} else if m.wantsScene(q) {
+		m.Settings.Duration, m.Timed = 0, false
 	}
 	for _, line := range wholeClause.FindAllString(q, -1) {
 		if !containsAny(unspoken(line), "保留", "保持", "不改", "不变", "不要", "不得", "不能", "禁止", "必须", "务必", "只允许", "原话", "原声", "不加", "不出现", "不显示") {

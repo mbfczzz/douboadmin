@@ -128,10 +128,13 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		}
 		full := cmp.Or(quoting[line], line)
 		// A look told before the photos may only say who is meant.
-		wish := (plainChange(full) || moreWish(full) || voiceWanted.MatchString(wishAlone(full)) && !strings.Contains(full, "图")) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
+		wish := (plainChange(full) || moreWish(full) || voiceWanted.MatchString(wishAlone(full)) && !strings.Contains(full, "图") || feelWish(full)) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
 		if (wish || e.photoWish(line)) && e.forgot(noted, earlier, asked, i) {
 			add(e.numbered(full))
 		}
+	}
+	if !plan.sound.gone && keepsMusic(asked, plan.Prompt+plan.EditNotes+question) && !slices.ContainsFunc(extras, musicKept.MatchString) {
+		extras = append(extras, "保留原片音乐")
 	}
 	e.Notes = extras
 	e.speak(plan)

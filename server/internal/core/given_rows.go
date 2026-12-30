@@ -33,7 +33,7 @@ var (
 	doing    = regexp.MustCompile(`[（(][^）)\n]{1,16}[）)]`)
 	// newPart opens another part of a film told by its shots.
 	newPart   = regexp.MustCompile(`^\s*(?:[-–•*#【]|[0-9.:]+\s*[-–—~～至到]\s*[0-9.:]+|[^：:\n]{1,10}[：:])`)
-	describes = regexp.MustCompile(`[0-9]岁|穿着?|发型|[长短卷直]发|身[高材]|气质|五官|皮肤|长相|妆|参考|图片|外貌`)
+	describes = regexp.MustCompile(`[0-9]岁|穿着?|发型|[长短卷直]发|身[高材]|气质|五官|皮肤|长相|(?:^|[^嫁化])妆|化妆(?:[^品]|$)|参考|图片|外貌`)
 )
 
 // standing is a line where a message has it: with who says it, and its words.
@@ -47,9 +47,8 @@ type standing struct {
 func rowsIn(text string) (rows []standing) {
 	rule := scriptRow
 	heads := rule.FindAllStringSubmatchIndex(text, -1)
-	if own := namedRows(text); len(own) > 0 {
-		heads = append(heads, own...)
-		slices.SortFunc(heads, func(a, b []int) int { return a[1] - b[1] })
+	if own := otherRows(text, heads); len(own) > 0 {
+		heads = headsSorted(append(heads, own...))
 	} else if len(heads) == 0 {
 		if rule = bareRow; len(rule.FindAllString(text, 2)) == 2 {
 			heads = rule.FindAllStringSubmatchIndex(text, -1)

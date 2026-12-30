@@ -54,7 +54,7 @@ func (m AgentMemory) NewBrief(in JobInput, names map[string]string) bool {
 		return false
 	}
 	_, own := asksOwn(q)
-	return own || len(m.lastCast()) > 0 || len(TurnFiles(in, names, "视频")) > 0
+	return own || m.newScript(in, names) || len(m.lastCast()) > 0 || len(TurnFiles(in, names, "视频")) > 0
 }
 
 // begins: nothing set for the last work holds for what a message brings. With
@@ -78,7 +78,7 @@ func (m AgentMemory) begins(in JobInput, names map[string]string) bool {
 			}
 		}
 	}
-	return !m.goesOn(in, names)
+	return !m.goesOn(in, names) || m.newScript(in, names)
 }
 
 // revises: what a message says is of the last work, or may be: all but a piece

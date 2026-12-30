@@ -31,15 +31,17 @@ func (m AgentMemory) sameRows(prompt string, s *FilmStep, film *Film, q string) 
 	if m.Draft.Part == s.Part && m.Draft.Prompt != "" {
 		base = m.Draft.Prompt
 	}
+	off := thingsOff(q)
 	q = filmText(q)
-	if row := filmRuled.FindString(base); worded(row) && !filmStyle.MatchString(q) {
+	if row := withoutThings(filmRuled.FindString(base), off); worded(row) && !filmStyle.MatchString(q) {
 		if filmRuled.MatchString(prompt) {
 			prompt = filmRuled.ReplaceAllLiteralString(prompt, row)
 		} else {
 			prompt = row + "\n" + prompt
 		}
 	}
-	was, now := filmBody.FindString(base), filmBody.FindString(prompt)
+	prompt = filmRuled.ReplaceAllStringFunc(prompt, func(row string) string { return withoutThings(row, off) })
+	was, now := withoutThings(filmBody.FindString(base), off), filmBody.FindString(prompt)
 	story := film.Parts[s.Part-1].Story
 	if worded(was) && worded(now) && !filmLook.MatchString(q) && !filmDress.MatchString(story+now) && s.samePeople(film, was, now) && film.sameLooks(m.Film) {
 		prompt = strings.Replace(prompt, now, was, 1)

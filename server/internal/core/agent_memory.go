@@ -255,7 +255,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 	if old := m.Active().Kind; old != "" && plan.Kind != "" && plan.Kind != old {
 		m.Settings = MemorySpec{}
 	}
-	m.updateRules(q)
+	m.rulesWith(q, plan, !part && len(in.Assets) > 0)
 	revises := last.JobID != "" && m.Active().JobID == last.JobID // 台词短一点 is no brief
 	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows && !revises || materialDetail(q) != "") {
 		m.Brief = shortMemory(q, 480)

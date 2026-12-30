@@ -62,8 +62,10 @@ func (m AgentMemory) turned(in JobInput, names map[string]string) AgentMemory {
 			return m.Resumed()
 		}
 	case filmBeside.MatchString(q) || m.OwnWork(in, names) || m.leaves(in, names):
+		captions := m.lastingCaptions(in, names)
 		m = m.hold()
-		m.fresh = !saidBefore.MatchString(q)
+		m.Subtitle = captions
+		m.fresh = !saidBefore.MatchString(q) && (!m.keptApart(q) || bringsOwn(in))
 	case fresh: // 换个主题
 		m.FilmState = FilmState{}
 	}
@@ -103,7 +105,7 @@ func (m AgentMemory) returns(in JobInput, names map[string]string) bool {
 		return len([]rune(name)) >= least && strings.Contains(q, strings.ToLower(name))
 	}
 	switch {
-	case m.leaves(in, names): // 把视频2的女主换成第1段里的那个
+	case m.leaves(in, names), m.keptApart(q), m.ofItsLines(q), m.newScript(in, names): // 把视频2的女主换成第1段里的那个
 		return false
 	case filmNamed.MatchString(q), filmBack.MatchString(q), named(m.Film.Title, 3), filmAsked(in.Prompt):
 		return true

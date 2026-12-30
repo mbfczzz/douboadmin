@@ -112,6 +112,9 @@ var onlyThese = regexp.MustCompile(`(?:只|仅)(?:使用|用|参考|保留)(\s*[
 // materialRules of a project: where someone in a video is replaced, "只用图片1"
 // leaves out other pictures, not the video.
 func (m *AgentMemory) materialRules(q string) {
+	if onlySaysWords(q) {
+		return // of the numbers in a line, not of the materials
+	}
 	if onlyThese.MatchString(q) && (len(m.lastCast()) > 0 || AgentEditing(q) || AgentFaceIntent(q, true)) {
 		q = onlyThese.ReplaceAllString(q, "用$1")
 	}
@@ -162,7 +165,7 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 			return issue
 		}
 	}
-	if ref := speechOnlyReference(p); ref != "" {
+	if ref := speechOnlyReference(p); ref != "" && !saysShown(in.Prompt) && !saysWords(in.Prompt) { // asked once
 		return ref + " 只在台词或文字里提到了。要把它当参考素材用，还是只当文字？"
 	}
 	if issue := checkBindings(in.Prompt, p, current); issue != "" {

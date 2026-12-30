@@ -57,7 +57,11 @@ func rowsQuoted(text string, rows []standing) string {
 			who = "台词"
 		}
 		who += doing.FindString(text[row.head:row.from])
-		if row.By != "" && !narrators.MatchString(row.By) {
+		if doing := mannerOf(text[row.head:row.from]); doing != "" {
+			if who = doing; !speaksOut.MatchString(who) {
+				who += "，说"
+			}
+		} else if row.By != "" && !narrators.MatchString(row.By) {
 			who += "说"
 		}
 		out.WriteString(text[at:row.head] + who + "：“" + inOneRow(row.Words) + "”")

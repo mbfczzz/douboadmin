@@ -111,7 +111,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 		draft = memory.RestorePlan(memory.TakePhoto(reply, c.j.Input.Prompt), c.j.Input, c.question)
 	}
 	bound := func(question string) string {
-		return memory.CheckPlanSources(memory.PrepareVideoPlan(draft, question, c.have, c.attached...), in, c.have, current, c.files.pictureKeys...)
+		return memory.CheckPlanSources(memory.PrepareVideoPlan(memory.SettleSpoken(draft, in), question, c.have, c.attached...), in, c.have, current, c.files.pictureKeys...)
 	}
 	said := in.Prompt + "\n" + memory.Told() // now or earlier, of what a picture is for
 	if reply = bound(c.question); !planBlock.MatchString(reply) {

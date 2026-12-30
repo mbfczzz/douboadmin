@@ -35,7 +35,7 @@ var waysOn = []struct {
 	{regexp.MustCompile(`^(@\S+?\d+)你说是给(.{1,6}?)用的，方案里却当成了(.{1,6}?)。`), "${1}就是${2}，重新出方案｜${1}改用作${3}"},
 	{regexp.MustCompile(`(?:^|。)(\S{1,6}?)本来用的是(图片\d+|视频\d+|音频\d+)，这版却用了(图片\d+|视频\d+|音频\d+)`), "${1}用@${2}｜${1}改用@${3}"},
 	{regexp.MustCompile(`^你选了((?:图片|视频|音频)\d+)`), "把@${1}用上，重新出方案"},
-	{regexp.MustCompile(`只在台词或文字里提到`), "当参考素材用｜只保留文字"},
+	{regexp.MustCompile(`只在台词或文字里提到`), spokenAsShown + "｜" + spokenAsWords},
 	{regexp.MustCompile(`^你说过不用.*?((?:图片|视频|音频)\d+)`), "去掉它，重新出方案｜还是用@${1}"},
 	{regexp.MustCompile(`^上一版的(音频\d+)还没说清用途`), "@${1}继续用作配乐｜不用@${1}了"},
 	{regexp.MustCompile(`文字分镜`), "按纯文字分镜重写｜还是用原视频做"},

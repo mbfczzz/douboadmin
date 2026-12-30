@@ -44,8 +44,8 @@ func withNote(message any, note string) any {
 // they call their pictures. Each is there only on a turn that needs it.
 func turnNotes(ctx context.Context, j core.Job, asked core.JobInput, memory core.AgentMemory, kept []core.Job, names map[string]string) string {
 	reel := reelOf(j).Note()
-	notes := []string{memory.Note(asked, kept), reel}
-	if filmStep(j) == nil && reel == "" {
+	notes := []string{memory.Note(asked, kept), memory.OffNote(asked.Prompt), reel}
+	if filmStep(j) == nil && (reel == "" || memory.NewBrief(asked, names)) { // a script of its own, though videos were made before it
 		notes = append(notes, memory.LinesNote(j.Input.Prompt, kept), memory.CutNote(asked.Prompt))
 	}
 	sounds := false
