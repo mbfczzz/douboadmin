@@ -14,14 +14,17 @@ import (
 // WhoIs says which of these people is framed in each of some cuttings from one
 // video, numbered from 1 and put together in a single picture: their places in
 // the list from 1, 0 for none of them. places says where in the video's picture
-// each cutting is from; only: they are all of the only face that was found in it.
-func (c *Client) WhoIs(ctx context.Context, sheetURL string, people, places []string, only bool) ([]int, error) {
+// each cutting is from; only: they are all of the only face that was found in it;
+// sure: these people do show in it, and all that matter are on this sheet.
+func (c *Client) WhoIs(ctx context.Context, sheetURL string, people, places []string, only, sure bool) ([]int, error) {
 	count, form, sole := len(places), `{"faces":[0,1]}`, ""
 	if count == 1 {
 		form = `{"faces":[1]}`
 	}
 	if only {
 		sole = "全片只找到这一个人的脸：除非性别、年龄、衣着或位置明显对不上，否则就是要找的人物。"
+	} else if sure {
+		sole = "要找的人物都在这段视频里露过脸：先找最像的，没有一张对得上才不选。"
 	}
 	text, err := c.Picture(ctx, sheetURL, fmt.Sprintf(`这张图由同一段视频里的 %d 张截图拼成，每张左上角有编号，黄框框住一张脸。
 要找的人物：%s。
@@ -38,11 +41,58 @@ func (c *Client) WhoIs(ctx context.Context, sheetURL string, people, places []st
 	}
 	who := make([]int, count)
 	for i, n := range said.Faces {
-		if v, err := n.Float64(); err == nil && v == math.Trunc(v) && v > 0 && int(v) <= len(people) {
+		if v := number(n); v == math.Trunc(v) && v > 0 && int(v) <= len(people) {
 			who[i] = int(v)
 		}
 	}
 	return who, nil
+}
+
+// Spot is a face in one of several pictures: the how-manieth of them, whose it is,
+// and where its middle is, in shares of the picture's width and height.
+type Spot struct {
+	Picture, Who int
+	X, Y         float64
+}
+
+// Uncovered looks over a video whose pictures are to hide these people's faces.
+// They are put together in one picture: first each person as they were, in the
+// order of the list, then so many moments of the video. It says where one of
+// them can still be told by the face.
+func (c *Client) Uncovered(ctx context.Context, sheetURL string, people []string, moments int) ([]Spot, error) {
+	first, last := len(people)+1, len(people)+moments
+	text, err := c.Picture(ctx, sheetURL, fmt.Sprintf(`这张图由同一段视频里的画面拼成，每格左上角有编号。
+第 1 到第 %d 格是原片里的人物本人，用来对照：%s。
+第 %d 到第 %d 格是这段视频按先后截的画面，上面这些人的脸应该都已经打码：眉毛和鼻子糊掉，眼睛和嘴只剩模糊的影子。
+逐格检查第 %d 到第 %d 格：有没有哪一格里，上面某个人的脸（侧脸也算）没有打码，眉眼和鼻子仍然清楚、认得出就是对照格里的长相？
+这些都不算：别的人脸清楚（他们不该打码）；眉毛和鼻子已经糊了，哪怕还看得出眼睛和嘴的大概；只凭头发和衣服认得出；背对镜头、被挡住，或者小得看不出五官。
+只输出一个 JSON 对象，不要其他文字：{"clear":[{"n":5,"who":1,"x":0.5,"y":0.3}]}。n 是格号，who 是对照格的编号，x、y 是这张脸的中心在那一格里从左到右、从上到下的位置（0 到 1）。都没有就输出 {"clear":[]}。`,
+		len(people), numbered("", people), first, last, first, last), 600)
+	if err != nil {
+		return nil, err
+	}
+	var said struct {
+		Clear []struct{ N, Who, X, Y json.Number }
+	}
+	if data := core.LooseJSON(text); data == nil || json.Unmarshal(data, &said) != nil {
+		return nil, errors.New("看不出哪些画面没遮住：" + clip(text, 120))
+	}
+	var spots []Spot
+	for _, one := range said.Clear {
+		n, who, x, y := number(one.N), number(one.Who), number(one.X), number(one.Y)
+		if n >= float64(first) && n <= float64(last) && who >= 1 && who <= float64(len(people)) && x >= 0 && x <= 1 && y >= 0 && y <= 1 {
+			spots = append(spots, Spot{int(n) - first, int(who), x, y})
+		}
+	}
+	return spots, nil
+}
+
+// number is what a model wrote as one, -1 for what is none.
+func number(n json.Number) float64 {
+	if v, err := n.Float64(); err == nil && !math.IsNaN(v) {
+		return v
+	}
+	return -1
 }
 
 // numbered is a list in one line: 1=女主；2=男主.

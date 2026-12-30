@@ -3,6 +3,7 @@ package vision
 import (
 	"bytes"
 	"context"
+	"doubo/server/internal/core"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,6 +21,15 @@ func (c *Client) DescribeProduct(ctx context.Context, imageURL string) (string, 
 		return "", err
 	}
 	return clip(strings.Trim(text, "。.\"“”"), 100), nil
+}
+
+const headAsk = "只看这张照片里最主要的那个人的头部，用一行写出能让人一眼认出来的样子：头发长短和扎法、刘海、发色、脸型，戴眼镜或留胡子也写上。例如：棕黑色齐耳短发，碎刘海盖住额头，圆脸。不写年龄、美丑、表情、妆容、衣服、饰品和背景，看不清的不写，不超过 30 字，只输出这一行。照片里没有人，或者有几个人、分不出谁是主要的，就只输出：无。"
+
+// Head is what the hair and the face in a photo look like, in a few words, ""
+// when it says nothing of them.
+func (c *Client) Head(ctx context.Context, imageURL string) (string, error) {
+	text, err := c.Picture(ctx, imageURL, headAsk, 120)
+	return core.HeadInWords(text), err
 }
 
 // Picture asks one question about one picture (a link, or a data: URL)

@@ -116,10 +116,15 @@ func notedLook(note string) (hair, worn string) {
 func (e EditInstructions) looksLabel() bool {
 	for _, p := range e.people {
 		name := e.alias.shown(p.Role)
-		if !e.KeepOutfit && containsAny(name, "衣", "裙", "外套", "衫", "裤", "西装", "穿", "服装", "制服", "礼服", "夹克", "背心", "旗袍", "羽绒", "针织", "帽", "眼镜") ||
-			!e.KeepHair && containsAny(name, "发", "辫", "马尾", "刘海") {
+		if !e.KeepOutfit && tellsClothes(name) || !e.KeepHair && tellsHair(name) {
 			return true
 		}
 	}
 	return false
 }
+
+func tellsClothes(name string) bool {
+	return containsAny(name, "衣", "裙", "外套", "衫", "裤", "西装", "穿", "服装", "制服", "礼服", "夹克", "背心", "旗袍", "羽绒", "针织", "帽", "眼镜")
+}
+
+func tellsHair(name string) bool { return containsAny(name, "发", "辫", "马尾", "刘海") }

@@ -33,7 +33,7 @@ func TestASwapInTheUsersOwnWordsIsHiddenOnceAModelSeesWhom(t *testing.T) {
 		"no swap":                     {CoverAll, "omni_ref", "参考视频1的运镜，图片1的人在海边散步", theirs, false, false},
 		"our row, and nobody to tell": {CoverReference, "omni_ref", swapPrompt, "看不出来", true, true},
 	} {
-		studio, asked := newStudio(t, faceIn(0, 80)), new(string)
+		studio, asked := newStudio(t, faceIn(0, 0.9)), new(string)
 		var client *vision.Client
 		if c.answer != "" {
 			client, asked = eyes(t, c.answer)
@@ -43,7 +43,7 @@ func TestASwapInTheUsersOwnWordsIsHiddenOnceAModelSeesWhom(t *testing.T) {
 		if hidden := strings.Contains(out[1].URL, "/ready/clip-covered-"); hidden != c.want || (len(studio.hidden) == 1) != c.want || out[0].URL != "https://photo" {
 			t.Errorf("%s: hidden %v, %v", name, hidden, out)
 		}
-		if want := c.prompt + "\n" + core.CoveredFaces(1); c.want && prompt != want || !c.want && prompt != c.prompt {
+		if want := c.prompt + "\n" + core.CoveredFaces(1, !strings.Contains(c.prompt, "【主体】"), c.mode == "video_edit"); c.want && prompt != want || !c.want && prompt != c.prompt {
 			t.Errorf("%s: %q", name, prompt)
 		}
 		if (*asked != "") != c.asks || studio.fetched != c.asks {
@@ -55,7 +55,7 @@ func TestASwapInTheUsersOwnWordsIsHiddenOnceAModelSeesWhom(t *testing.T) {
 // Of several people only the one who is meant, as the user calls them; and of
 // two videos the one they are in.
 func TestTheOneTheUserMeansIsHiddenAmongOthers(t *testing.T) {
-	studio := newStudio(t, faceIn(0, 80), faceIn(0, 80), faceIn(1, 80))
+	studio := newStudio(t, faceIn(0, 0.9), faceIn(0, 0.9), faceIn(1, 0.9))
 	client, asked := eyes(t, `{"faces":[0,1,0]}`)
 	j, refs := swapJob("omni_ref", "参考视频1的运镜，视频2里左边的女生换成图片1，右边的男生不变")
 	j.Input.Assets, refs = []string{"scene", "photo", "clip"}, []core.Reference{{URL: "https://scene", Type: "video"}, refs[0], refs[1]}
@@ -63,7 +63,7 @@ func TestTheOneTheUserMeansIsHiddenAmongOthers(t *testing.T) {
 	if len(studio.hidden) != 1 || &studio.hidden[0].Faces[0] != &studio.found[1].Faces[0] || !strings.Contains(*asked, "要找的人物：1=左边的女生。") {
 		t.Error(len(studio.hidden), *asked)
 	}
-	if !strings.HasSuffix(prompt, core.CoveredFaces(2)) || out[0].URL != "https://scene" || !strings.Contains(out[2].URL, "/ready/clip-covered-") {
+	if !strings.HasSuffix(prompt, core.CoveredFaces(2, true, false)) || out[0].URL != "https://scene" || !strings.Contains(out[2].URL, "/ready/clip-covered-") {
 		t.Error(prompt, out)
 	}
 	// Our own row says it better than whatever else is written beside it.
@@ -75,7 +75,7 @@ func TestTheOneTheUserMeansIsHiddenAmongOthers(t *testing.T) {
 	}
 	// Not said of which video: nobody is hidden in the wrong one.
 	for _, prompt := range []string{"把女主换成图片1的人", "参考视频1和视频2，把女主换成图片1的人"} {
-		studio, client := newStudio(t, faceIn(0, 80)), (*vision.Client)(nil)
+		studio, client := newStudio(t, faceIn(0, 0.9)), (*vision.Client)(nil)
 		client, asked = eyes(t, `{"faces":[1]}`)
 		j.Input.Prompt = prompt
 		if got, _ := readied(t, NewSourceVideos(CoverReference, studio, studio, client), j, anyModel, refs); got != prompt || *asked != "" {
@@ -91,7 +91,7 @@ func TestACopyServesWhoeverWroteTheSwap(t *testing.T) {
 	for name, prompt := range map[string]string{
 		"typed": typedSwap, "our row": strings.Replace(swapPrompt, "黑衣女生", "女主", 1), "another": "把视频1里的男主换成图片1的人",
 	} {
-		studio := newStudio(t, []faces.Track{faceIn(0, 80)}...)
+		studio := newStudio(t, []faces.Track{faceIn(0, 0.9)}...)
 		client, _ := eyes(t, `{"faces":[1]}`)
 		j, refs := swapJob("omni_ref", prompt)
 		readied(t, NewSourceVideos(CoverReference, studio, studio, client), j, anyModel, refs)

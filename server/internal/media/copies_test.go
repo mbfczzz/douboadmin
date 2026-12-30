@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -46,6 +47,16 @@ func TestACopyOfASourceVideoIsMadeOnceForItsOwner(t *testing.T) {
 	}
 	if made != 1 || len(objects.kept) != 1 {
 		t.Error("more was made or kept than one copy:", made, objects.kept)
+	}
+	// A picture made of a file is kept as one.
+	picture := func(_ context.Context, _, out string) error {
+		if filepath.Ext(out) != ".jpg" {
+			t.Error("FFmpeg goes by the name:", out)
+		}
+		return os.WriteFile(out, []byte("head"), 0o600)
+	}
+	if url, err := s.SourceCopy(t.Context(), "u", "clip", "ready/clip-head-v1.jpg", picture); err != nil || url != "https://oss/ready/clip-head-v1.jpg" || objects.kinds["ready/clip-head-v1.jpg"] != "image/jpeg" || objects.kinds[key] != "video/mp4" {
+		t.Error(url, err, objects.kinds)
 	}
 	s.Objects = nil
 	if url, err := s.SourceCopy(t.Context(), "u", "clip", key, write); err == nil {

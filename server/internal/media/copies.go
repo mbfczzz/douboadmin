@@ -29,8 +29,8 @@ func (s *Service) KeptCopy(ctx context.Context, key string) (string, int64) {
 	return url, size
 }
 
-// copied is the address of a copy of a video, as a model fetches it: made of it
-// once by write, on this server, and kept under key. What is kept so can be made
+// copied is the address of a copy of a video, or of a picture (.jpg) made of one,
+// as a model fetches it: made once by write, on this server, and kept under key. What is kept so can be made
 // again, so an OSS lifecycle rule may clear it.
 func (s *Service) copied(ctx context.Context, id, source, key string, write func(ctx context.Context, src, out string) error) (string, error) {
 	if url, size := s.KeptCopy(ctx, key); size > 0 {
@@ -45,7 +45,10 @@ func (s *Service) copied(ctx context.Context, id, source, key string, write func
 	if err != nil {
 		return "", err
 	}
-	out := filepath.Join(dir, "copied.mp4")
+	out, kind := filepath.Join(dir, "copied"+filepath.Ext(key)), "video/mp4"
+	if filepath.Ext(key) == ".jpg" {
+		kind = "image/jpeg"
+	}
 	if err = write(ctx, src, out); err != nil {
 		return "", err
 	}
@@ -54,14 +57,14 @@ func (s *Service) copied(ctx context.Context, id, source, key string, write func
 		return "", err
 	}
 	defer f.Close()
-	if err = s.Objects.Put(ctx, key, f, "video/mp4"); err != nil && !strings.Contains(err.Error(), "FileAlreadyExists") { // another round made it meanwhile
+	if err = s.Objects.Put(ctx, key, f, kind); err != nil && !strings.Contains(err.Error(), "FileAlreadyExists") { // another round made it meanwhile
 		return "", err
 	}
 	return s.InputURL(ctx, key)
 }
 
-// SourceCopy is a copy of one of a user's own videos, made by write for a model
-// and kept under key (provider/source_video.go).
+// SourceCopy is a copy of one of a user's own videos or photos, made by write for
+// a model and kept under key (provider/source_video.go).
 func (s *Service) SourceCopy(ctx context.Context, owner, id, key string, write func(ctx context.Context, src, out string) error) (string, error) {
 	row, err := s.Store.Get(ctx, "assets", id)
 	var a Asset

@@ -19,15 +19,16 @@ type silentStore struct {
 	inputObjects
 	origin string
 	kept   map[string]string
-	full   bool // a put is refused: another round made the file meanwhile
+	kinds  map[string]string // of what is kept
+	full   bool              // a put is refused: another round made the file meanwhile
 }
 
-func (o *silentStore) Put(_ context.Context, key string, body io.Reader, _ string) error {
+func (o *silentStore) Put(_ context.Context, key string, body io.Reader, kind string) error {
 	if o.full {
 		return errors.New("FileAlreadyExists")
 	}
 	data, err := io.ReadAll(body)
-	o.kept[key] = string(data)
+	o.kept[key], o.kinds[key] = string(data), kind
 	return err
 }
 
@@ -57,7 +58,7 @@ func silentService(t *testing.T) (*Service, *silentStore, *[]string) {
 		_, _ = w.Write([]byte("picture+sound of " + r.URL.Path))
 	}))
 	t.Cleanup(origin.Close)
-	records, objects, muted := store.NewMemory(), &silentStore{origin: origin.URL, kept: map[string]string{}}, &[]string{}
+	records, objects, muted := store.NewMemory(), &silentStore{origin: origin.URL, kept: map[string]string{}, kinds: map[string]string{}}, &[]string{}
 	for id, a := range map[string]Asset{"clip": {Key: "uploads/u/clip.mp4", Type: "video/mp4", Size: 9, Duration: 12, Width: 720, Height: 1280}, "face": {Key: "uploads/u/face.jpg", Type: "image/jpeg", Size: 9, Width: 720, Height: 1280}} {
 		if _, err := records.Put(t.Context(), "assets", core.Record{ID: id, Owner: "u", Data: core.Data(a)}, 0); err != nil {
 			t.Fatal(err)

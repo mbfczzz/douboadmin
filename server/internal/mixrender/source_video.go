@@ -62,8 +62,14 @@ func (t Tools) SourceVideo(ctx context.Context, path string) (v SourceVideo, err
 	// (577:576 and the like come from rounding a size, nobody sees them.)
 	points := ratio(s.Points, ":")
 	v.stretched = points > 0 && math.Abs(points-1) > 0.02
+	switch s.Transfer { // FFmpeg calls them otherwise where it is told than where it tells
+	case "bt470m":
+		s.Transfer = "gamma22"
+	case "bt470bg":
+		s.Transfer = "gamma28"
+	}
 	for option, value := range map[string]string{"-colorspace": s.Space, "-color_primaries": s.Primaries, "-color_trc": s.Transfer} {
-		if value != "" && value != "unknown" && value != "reserved" {
+		if value != "" && value != "unknown" && value != "reserved" && value != "gbr" {
 			v.colours = append(v.colours, option, value)
 		}
 	}
@@ -135,30 +141,31 @@ func ffmpegError(ended error, said *bytes.Buffer) error {
 	return errors.New(strings.TrimSpace("ffmpeg " + ended.Error() + " " + tail(said.String(), 400)))
 }
 
-// lookSide is the short side of the pictures in which faces are looked for.
-const lookSide = 360
+// lookSide is the short side of the pictures in which faces are looked for: one
+// of a thirtieth of it is still found, and one that fills it is too.
+const lookSide = 288
 
 // Faces are those that show in a source video, each followed through its shot,
 // picture by picture as a ReadyCopy has them.
-func (t Tools) Faces(ctx context.Context, path string, v SourceVideo) ([]faces.Track, error) {
+func (t Tools) Faces(ctx context.Context, path string, v SourceVideo) (film faces.Film, err error) {
 	if v.stretched { // raw pictures do not say so: the copy would come out squeezed
-		return nil, &InputError{Cause: "画面的像素不是正方形"}
+		return film, &InputError{Cause: "画面的像素不是正方形"}
 	}
 	width, height := fitShort(v.Width, v.Height, lookSide)
 	scan := faces.NewScan(width, height, float64(v.even()))
-	_, err := eachPicture(t.sourcePictures(ctx, path, v, width, height, "gray"), width*height, func(picture []byte) error {
+	if _, err = eachPicture(t.sourcePictures(ctx, path, v, width, height, "gbrp"), 3*width*height, func(picture []byte) error {
 		scan.Add(picture)
 		return ctx.Err()
-	})
-	if err != nil {
-		return nil, err
+	}); err != nil {
+		return film, err
 	}
-	return scan.Tracks(), nil
+	return scan.Film(), nil
 }
 
 // ReadyCopy writes a source video as its model is to have it: at an even rate,
-// with these faces hidden, and without its sound when silent.
-func (t Tools) ReadyCopy(ctx context.Context, path, out string, v SourceVideo, hide []faces.Track, silent bool) error {
+// and without its sound when silent. The faces of hide are hidden, and what comes
+// before its film gives way to the first picture of that.
+func (t Tools) ReadyCopy(ctx context.Context, path, out string, v SourceVideo, hide faces.Film, silent bool) error {
 	encode := append([]string{"-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-threads", threads}, v.colours...)
 	encode = append(encode, "-movflags", "+faststart", "-f", "mp4", out)
 	sound := func(input string) []string {
@@ -167,7 +174,7 @@ func (t Tools) ReadyCopy(ctx context.Context, path, out string, v SourceVideo, h
 		}
 		return []string{"-map", input + ":a:0?", "-c:a", "copy"}
 	}
-	if len(hide) == 0 {
+	if len(hide.Tracks) == 0 {
 		args := append([]string{"-i", path, "-map", "0:v:0", "-vf", fmt.Sprintf("fps=%d:start_time=0,scale=%d:%d,format=yuv420p", v.even(), v.Width, v.Height), "-frames:v", v.pictures()}, sound("0")...)
 		return t.run(ctx, append(args, encode...)...)
 	}
@@ -184,10 +191,18 @@ func (t Tools) ReadyCopy(ctx context.Context, path, out string, v SourceVideo, h
 		return err
 	}
 	at := 0
-	_, err = eachPicture(t.sourcePictures(ctx, path, v, v.Width, v.Height, "yuv420p"), v.Width*v.Height*3/2, func(picture []byte) error {
-		faces.Cover(picture, v.Width, v.Height, faces.At(hide, at))
+	_, err = eachPicture(t.sourcePictures(ctx, path, v, v.Width, v.Height, "yuv420p"), v.Width*v.Height*3/2, func(picture []byte) (end error) {
+		times := 1
+		if at == hide.Opening {
+			times += at
+		}
+		if at >= hide.Opening {
+			faces.Cover(picture, v.Width, v.Height, faces.At(hide.Tracks, at))
+			for ; times > 0 && end == nil; times-- {
+				_, end = to.Write(picture)
+			}
+		}
 		at++
-		_, end := to.Write(picture)
 		return end
 	})
 	_ = to.Close()

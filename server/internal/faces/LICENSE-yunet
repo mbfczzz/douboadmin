@@ -1,10 +1,6 @@
-facefinder.bin is the face cascade of PICO (https://github.com/nenadmarkus/pico),
-copied unchanged from cascade/facefinder of pigo v1.4.6
-(https://github.com/esimov/pigo). finder.go reads and walks its trees the way
-both projects do. Both are under the MIT License:
+MIT License
 
-Copyright (c) 2013 Nenad Markus (PICO)
-Copyright (c) 2018 Endre Simo (pigo)
+Copyright (c) 2020 Shiqi Yu <shiqi.yu@gmail.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

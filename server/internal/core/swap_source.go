@@ -34,12 +34,6 @@ func SwappedOut(prompt string) (people []string, video int) {
 	return people, video
 }
 
-// CoveredFaces tells a model of the features hidden in the source video that it
-// is sent (provider/source_video.go): what is blurred there is not to be made so.
-func CoveredFaces(video int) string {
-	return "【遮挡】@视频" + strconv.Itoa(video) + "中被替换人物的眉眼、鼻子和嘴部做了模糊遮挡，只为去掉原来的长相，不是画面效果。成片的五官按人物图生成，从头到尾清晰完整，不出现模糊、马赛克和遮挡痕迹，口型跟着台词自然张合。"
-}
-
 // NameFiles puts the names back that our lines lost with a file which the user
 // took out and added again: "参考的场景…将中的女主" says nothing of which video, and
 // nobody was replaced in it. Only where a single file can be meant.

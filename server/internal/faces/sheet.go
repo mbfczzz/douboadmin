@@ -9,7 +9,7 @@ import (
 )
 
 // A sheet shows a model the people of a video, one cutting each, to be told who
-// is who.
+// is who, or whole pictures of it.
 const (
 	CutWidth, CutHeight = 240, 320
 	sheetColumns        = 4
@@ -20,33 +20,40 @@ const (
 // hair and clothes too, in shares of the picture's width: where it begins, and
 // how wide it is. It is as high as CutHeight is to CutWidth.
 func (f Face) Cutting() (left, top, wide float64) {
-	wide = 3 * f.Size
-	return f.X - wide/2, f.Y - 1.3*f.Size, wide
+	wide = 3 * f.Size()
+	return f.X - wide/2, f.Y - 1.5*f.Size(), wide
 }
 
-// Shown are the tracks that a sheet has room for, by their places in the list:
-// those that fill most of the video, in the order they come in it.
-func Shown(tracks []Track) []int {
+// Shown are the tracks to show, by their places in the list, a sheet's of them at
+// a time: on the first those that fill most of the video, then the next ones, on
+// each in the order they come in it. What is on none was there for a moment only.
+func Shown(tracks []Track, sheets int) (list [][]int) {
 	all := make([]int, len(tracks))
 	for i := range all {
 		all[i] = i
 	}
 	fills := func(i int) float64 {
 		t := tracks[i]
-		return float64(len(t.Faces)) * t.Faces[t.Best].Size
+		return float64(len(t.Faces)) * t.Faces[t.Best].Size()
 	}
 	slices.SortStableFunc(all, func(a, b int) int { return cmp.Compare(fills(b), fills(a)) })
-	all = all[:min(len(all), SheetMost)]
-	slices.Sort(all)
-	return all
+	for sheet := range slices.Chunk(all[:min(len(all), sheets*SheetMost)], SheetMost) {
+		slices.Sort(sheet)
+		list = append(list, sheet)
+	}
+	return list
 }
 
 // Place is where one of these faces is while most others show with it, which its
 // cutting does not tell: the how-manieth from the left, and of how many.
 func Place(tracks []Track, which int) (at Face, nth, of int) {
-	for i, f := range tracks[which].Faces {
+	seen := make([]Track, len(tracks))
+	for i, t := range tracks {
+		seen[i] = t.seen()
+	}
+	for i, f := range seen[which].Faces {
 		left, all := 1, 0
-		for _, g := range At(tracks, tracks[which].From+i) {
+		for _, g := range At(seen, seen[which].From+i) {
 			if all++; g.X < f.X {
 				left++
 			}
@@ -61,24 +68,24 @@ func Place(tracks []Track, which int) (at Face, nth, of int) {
 // digits are drawn three points wide and five high, a row in three bits.
 var digits = [10]uint16{0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF}
 
-// Cut is one cutting, with where in it the face is.
+// Cut is one cutting, with where in it the face is: nowhere in a whole picture.
 type Cut struct {
 	Picture image.Image
 	Face    image.Rectangle
 }
 
-// Sheet puts the cuttings together, each with its number and a frame round the
-// face that is meant: others may show beside it.
-func Sheet(cuttings []Cut) image.Image {
+// Sheet puts the cuttings together, at most so wide and high, each with its
+// number and a frame round the face that is meant: others may show beside it.
+func Sheet(cuttings []Cut, width, height int) image.Image {
 	const gap, dot, line = 6, 7, 3
 	mark := image.NewUniform(color.RGBA{255, 230, 0, 255})
 	columns := min(sheetColumns, len(cuttings))
 	rows := (len(cuttings) + sheetColumns - 1) / sheetColumns
-	sheet := image.NewRGBA(image.Rect(0, 0, columns*(CutWidth+gap)+gap, rows*(CutHeight+gap)+gap))
+	sheet := image.NewRGBA(image.Rect(0, 0, columns*(width+gap)+gap, rows*(height+gap)+gap))
 	draw.Draw(sheet, sheet.Bounds(), image.White, image.Point{}, draw.Src)
 	for i, cut := range cuttings {
-		x, y := gap+i%sheetColumns*(CutWidth+gap), gap+i/sheetColumns*(CutHeight+gap)
-		tile := image.Rect(x, y, x+CutWidth, y+CutHeight)
+		x, y := gap+i%sheetColumns*(width+gap), gap+i/sheetColumns*(height+gap)
+		tile := image.Rect(x, y, x+width, y+height)
 		draw.Draw(sheet, tile, cut.Picture, cut.Picture.Bounds().Min, draw.Src)
 		f := cut.Face.Add(tile.Min)
 		for _, side := range []image.Rectangle{{f.Min, image.Pt(f.Max.X, f.Min.Y+line)}, {image.Pt(f.Min.X, f.Max.Y-line), f.Max}, {f.Min, image.Pt(f.Min.X+line, f.Max.Y)}, {image.Pt(f.Max.X-line, f.Min.Y), f.Max}} {

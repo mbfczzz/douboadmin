@@ -12,16 +12,19 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // SourceVideos makes the source video of a job ready before its model gets it.
 // Two things are done, on this server and to a copy:
 //
 //   - 换人时遮住原片五官. A model that is shown the face it is to replace goes back to
-//     it, most of all in a close-up. The brows, eyes and nose of whoever is
-//     replaced are hidden, so that the photo is the only face to go by. Off
-//     unless the operator turns it on, for one mode or for both.
+//     it, if only for the first seconds or in a close-up. The face of whoever is
+//     replaced is blurred (source_whose.go, source_check.go), a cover before the
+//     film goes, and the model is told who comes in their place (source_photo.go).
+//     Off unless the operator turns it on, for one mode or for both.
 //   - HappyWan's edits refuse a video whose pictures a second are no whole
 //     number (23.98). Theirs get an even rate.
 //
@@ -32,6 +35,7 @@ type SourceVideos struct {
 	Files  sourceFiles
 	Vision *vision.Client // tells whose the faces are (source_whose.go)
 	turn   chan struct{}  // one video is worked on at a time
+	known  sync.Map       // what was found out for a job: one that the relay has no room for comes again every minute
 }
 
 const (
@@ -40,15 +44,17 @@ const (
 	// readyLimit is the time for one video, a round of the worker's has ten minutes.
 	readyLimit = 4 * time.Minute
 	// turnShare: a job waits for its turn one part in so many of the time that
-	// it has to be done (5 of 40 minutes).
-	turnShare = 8
+	// it has to be done (8 of 40 minutes).
+	turnShare = 5
 )
 
 type sourceTools interface {
 	SourceVideo(ctx context.Context, path string) (mixrender.SourceVideo, error)
-	Faces(ctx context.Context, path string, v mixrender.SourceVideo) ([]faces.Track, error)
-	FaceSheet(ctx context.Context, path, scratch string, v mixrender.SourceVideo, tracks []faces.Track) ([]byte, error)
-	ReadyCopy(ctx context.Context, path, out string, v mixrender.SourceVideo, hide []faces.Track, silent bool) error
+	Faces(ctx context.Context, path string, v mixrender.SourceVideo) (faces.Film, error)
+	FaceSheet(ctx context.Context, path string, v mixrender.SourceVideo, tracks []faces.Track) ([]byte, error)
+	Stills(ctx context.Context, path string, v mixrender.SourceVideo, hide, who []faces.Track, at []int) ([]byte, error)
+	ReadyCopy(ctx context.Context, path, out string, v mixrender.SourceVideo, hide faces.Film, silent bool) error
+	Portrait(ctx context.Context, path, out string) error
 }
 
 type sourceFiles interface {
@@ -68,11 +74,11 @@ var (
 // Ready is the prompt and the references that go to the model for a job. The
 // only error is ErrPending: another job's video is being worked on, or the
 // round ended, and this one asks again in a moment.
-func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs []core.Reference) (prompt string, out []core.Reference, err error) {
+func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs []core.Reference) (prompt string, ready []core.Reference, err error) {
 	defer func() {
 		if e := recover(); e != nil {
 			slog.Error("source video", "job", j.ID, "panic", e)
-			prompt, out, err = j.Input.Prompt, refs, nil
+			prompt, ready, err = j.Input.Prompt, refs, nil
 		}
 	}()
 	videos, photos := []int{}, 0
@@ -92,39 +98,56 @@ func (s *SourceVideos) Ready(ctx context.Context, j core.Job, m core.Model, refs
 	if core.ChecksRate(m) && len(videos) > 0 { // an edit has but one video
 		tries = append(tries, swap{video: max(who.video, 1)})
 	}
+	out, covered := refs, false
 	for _, hide := range tries {
 		at := videos[hide.video-1]
 		url, problem := s.copyOf(ctx, j, m, j.Input.Assets[at], hide)
-		switch {
-		case ctx.Err() != nil || errors.Is(problem, ErrPending):
+		if ctx.Err() != nil || errors.Is(problem, ErrPending) {
 			return "", nil, ErrPending
-		case problem == nil:
-			prompt, out = j.Input.Prompt, slices.Clone(refs)
+		}
+		if problem == nil {
+			out, covered = slices.Clone(refs), len(hide.people) > 0
 			out[at].URL = url
-			if len(hide.people) > 0 {
-				prompt = strings.TrimRight(prompt, "\n ") + "\n" + core.CoveredFaces(hide.video)
-			}
-			return prompt, out, nil
-		case !errors.Is(problem, asItIs):
+			break
+		}
+		if !errors.Is(problem, asItIs) {
 			slog.Warn("source video goes as it is", "job", j.ID, "asset", j.Input.Assets[at], "hiding", len(hide.people), "error", problem)
 		}
 	}
-	return j.Input.Prompt, refs, nil
+	prompt = j.Input.Prompt
+	if covered || who.sure { // where nobody could be hidden it helps all the more to say who comes
+		row := ""
+		if covered {
+			row = "\n" + core.CoveredFaces(who.video, core.HairFromPhoto(prompt, who.people), isEdit(j.Input))
+		}
+		prompt, out = s.introduced(ctx, j, m, out, who.people, m.Settings.PromptLimit("video")-utf8.RuneCountInString(row))
+		if covered {
+			prompt = strings.TrimRight(prompt, "\n ") + row
+		}
+	}
+	return prompt, out, nil
 }
+
+func isEdit(in core.JobInput) bool { return core.NormalizeGenerationMode(in.Mode) == core.VideoEdit }
 
 // copyOf is the address of a copy of a job's video with these people hidden, or
 // only at an even rate: the one that was made before, or a new one.
 func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id string, who swap) (string, error) {
-	silent, kind := core.DropsSourceSound(j.Input), "even"
+	silent, kind, version := core.DropsSourceSound(j.Input), "even", "v2"
 	if len(who.people) > 0 {
-		kind = "covered"
+		if kind, version = "covered", "v3"; isEdit(j.Input) { // it has all of its pictures
+			version = "v3, an edit"
+		}
 	}
-	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint("v2", silent, who.people))[:12])
+	key := fmt.Sprintf("ready/%s-%s-%s.mp4", id, kind, core.Digest(fmt.Sprint(version, silent, who.people))[:12])
 	limit := int64(core.ReferenceSizeLimitMB(m, core.NormalizeGenerationMode(j.Input.Mode), "video") * 1024 * 1024)
 	if url, size := s.Files.KeptCopy(ctx, key); size > limit {
 		return "", tooLarge
 	} else if size > 0 {
 		return url, nil
+	}
+	if _, needless := s.known.Load(j.ID + key); needless {
+		return "", asItIs
 	}
 	select {
 	case s.turn <- struct{}{}:
@@ -137,9 +160,13 @@ func (s *SourceVideos) copyOf(ctx context.Context, j core.Job, m core.Model, id 
 	}
 	ctx, cancel := context.WithTimeout(ctx, readyLimit)
 	defer cancel()
-	return s.Files.SourceCopy(ctx, j.UserID, id, key, func(ctx context.Context, src, out string) error {
+	url, err := s.Files.SourceCopy(ctx, j.UserID, id, key, func(ctx context.Context, src, out string) error {
 		return s.write(ctx, j, m, src, out, who, silent, limit)
 	})
+	if errors.Is(err, asItIs) {
+		s.known.Store(j.ID+key, true)
+	}
+	return url, err
 }
 
 // write makes the copy: with these people hidden, or only at an even rate.
@@ -149,24 +176,28 @@ func (s *SourceVideos) write(ctx context.Context, j core.Job, m core.Model, src,
 	if err != nil {
 		return err
 	}
-	var hide []faces.Track
+	var film faces.Film
 	switch {
 	case len(who.people) > 0:
-		found, err := s.Tools.Faces(ctx, src, v)
+		if v.Rate >= 48 && !isEdit(j.Input) { // half of them show as much, and take half as long
+			v.Rate /= 2
+		}
+		if film, err = s.Tools.Faces(ctx, src, v); err != nil {
+			return err
+		}
+		whose, err := s.whose(ctx, src, v, film.Tracks, who)
 		if err != nil {
 			return err
 		}
-		if hide, err = s.whose(ctx, src, v, found, who); err != nil {
-			return err
-		}
-		if len(hide) == 0 {
-			slog.Info("no face to hide in the source video", "job", j.ID, "faces", len(found))
+		if found := len(film.Tracks); !slices.ContainsFunc(whose, func(one int) bool { return one > 0 }) {
+			slog.Info("no face to hide in the source video", "job", j.ID, "faces", found)
 			return asItIs
 		}
+		film.Tracks = s.checked(ctx, src, v, film, whose, who.people)
 	case core.TakesRate(m, v.Rate):
 		return asItIs
 	}
-	if err = s.Tools.ReadyCopy(ctx, src, out, v, hide, silent); err != nil {
+	if err = s.Tools.ReadyCopy(ctx, src, out, v, film, silent); err != nil {
 		return err
 	}
 	made, err := s.Tools.SourceVideo(ctx, out)
@@ -181,6 +212,6 @@ func (s *SourceVideos) write(ctx context.Context, j core.Job, m core.Model, src,
 	case file.Size() > limit:
 		return tooLarge
 	}
-	slog.Info("source video made ready", "job", j.ID, "hidden", len(hide), "rate", v.Rate, "seconds", v.Seconds, "took", time.Since(started).Round(time.Second))
+	slog.Info("source video made ready", "job", j.ID, "hidden", len(film.Tracks), "opening", film.Opening, "rate", v.Rate, "seconds", v.Seconds, "took", time.Since(started).Round(time.Second))
 	return nil
 }

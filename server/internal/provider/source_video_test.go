@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // sourceStudio stands for FFmpeg and the store. What it was asked is kept.
@@ -18,8 +19,17 @@ type sourceStudio struct {
 	dir           string
 	source, made  mixrender.SourceVideo
 	found, hidden []faces.Track
+	opening       int // pictures before the film, and how many the copy left out
+	left          int
+	shown         []faces.Track // hidden in the pictures that were looked over
+	known         []faces.Track // and who came before them
+	cuttings      []int         // the pictures of the faces that were last shown one by one
+	portrait      bool          // the photos give one
+	portraits     int           // and how often they were asked for it
+	rate          float64       // at which faces were looked for
 	silent        bool
 	fetched       bool
+	within        time.Duration // what is left of the time for the last file
 	bytes         int
 	fails, breaks string
 	keys          []string         // of the copies that were made
@@ -43,16 +53,35 @@ func (s *sourceStudio) SourceVideo(_ context.Context, path string) (mixrender.So
 	return s.source, s.step("read")
 }
 
-func (s *sourceStudio) Faces(context.Context, string, mixrender.SourceVideo) ([]faces.Track, error) {
-	return s.found, s.step("find")
+func (s *sourceStudio) Faces(_ context.Context, _ string, v mixrender.SourceVideo) (faces.Film, error) {
+	s.rate = v.Rate
+	return faces.Film{Tracks: s.found, Pictures: 120, Shots: []int{0, 30, 60, 90}, Opening: s.opening}, s.step("find")
 }
 
-func (s *sourceStudio) FaceSheet(_ context.Context, _, _ string, _ mixrender.SourceVideo, tracks []faces.Track) ([]byte, error) {
+func (s *sourceStudio) FaceSheet(_ context.Context, _ string, _ mixrender.SourceVideo, tracks []faces.Track) ([]byte, error) {
+	s.cuttings = nil
+	for _, track := range tracks {
+		s.cuttings = append(s.cuttings, track.From+track.Best)
+	}
 	return []byte(fmt.Sprint(len(tracks), " faces")), s.step("sheet")
 }
 
-func (s *sourceStudio) ReadyCopy(_ context.Context, _, out string, _ mixrender.SourceVideo, hide []faces.Track, silent bool) error {
-	s.hidden, s.silent = hide, silent
+func (s *sourceStudio) Stills(_ context.Context, _ string, _ mixrender.SourceVideo, hide, who []faces.Track, at []int) ([]byte, error) {
+	s.shown, s.known = hide, who
+	return []byte(fmt.Sprint(len(at), " moments")), s.step("stills")
+}
+
+func (s *sourceStudio) Portrait(_ context.Context, _, out string) error {
+	s.portraits++
+	if !s.portrait {
+		return mixrender.ErrNoPortrait
+	}
+	_ = os.WriteFile(out, make([]byte, 10), 0o600)
+	return s.step("portrait")
+}
+
+func (s *sourceStudio) ReadyCopy(_ context.Context, _, out string, _ mixrender.SourceVideo, hide faces.Film, silent bool) error {
+	s.hidden, s.left, s.silent = hide.Tracks, hide.Opening, silent
 	_ = os.WriteFile(out, make([]byte, s.bytes), 0o600)
 	return s.step("copy")
 }
@@ -63,6 +92,9 @@ func (s *sourceStudio) KeptCopy(_ context.Context, key string) (string, int64) {
 
 func (s *sourceStudio) SourceCopy(ctx context.Context, owner, id, key string, write func(context.Context, string, string) error) (string, error) {
 	s.fetched = true
+	if until, ok := ctx.Deadline(); ok {
+		s.within = time.Until(until)
+	}
 	if err := s.step("fetch"); err != nil {
 		return "", err
 	}
@@ -75,7 +107,9 @@ func (s *sourceStudio) SourceCopy(ctx context.Context, owner, id, key string, wr
 
 func faceIn(shot int, score float64) faces.Track {
 	track := faces.Track{Shot: shot, From: 30 * shot, Faces: make([]faces.Face, 30)}
-	track.Faces[0] = faces.Face{X: 0.5, Y: 0.6, Size: 0.4, Score: score}
+	for i := range track.Faces {
+		track.Faces[i] = faces.Face{X: 0.5, Y: 0.6, Wide: 0.4, High: 0.5, Score: score}
+	}
 	return track
 }
 
@@ -118,17 +152,17 @@ func TestTheReplacedFaceIsHiddenWhereItIsTurnedOn(t *testing.T) {
 		"nobody is replaced":      {CoverAll, "omni_ref", "参考@视频1的镜头拍一条咖啡广告", false},
 		"of a video there is not": {CoverAll, "omni_ref", strings.ReplaceAll(swapPrompt, "@视频1", "@视频2"), false},
 	} {
-		studio := newStudio(t, faceIn(0, 80))
+		studio := newStudio(t, faceIn(0, 0.9))
 		j, refs := swapJob(c.mode, c.prompt)
 		prompt, out := readied(t, NewSourceVideos(c.cover, studio, studio, nil), j, anyModel, refs)
 		if refs[1].URL != "https://clip" || out[0].URL != "https://photo" {
 			t.Fatal(name, "the job's own references were changed")
 		}
-		if hidden := strings.Contains(out[1].URL, "/ready/clip-covered-"); hidden != c.want || (prompt == c.prompt+"\n"+core.CoveredFaces(1)) != c.want || !c.want && (prompt != c.prompt || out[1].URL != "https://clip" || len(studio.keys) > 0) {
+		if hidden := strings.Contains(out[1].URL, "/ready/clip-covered-"); hidden != c.want || (prompt == c.prompt+"\n"+core.CoveredFaces(1, false, c.mode == "video_edit")) != c.want || !c.want && (prompt != c.prompt || out[1].URL != "https://clip" || len(studio.keys) > 0) {
 			t.Errorf("%s: %v %q", name, out, prompt)
 		}
 	}
-	studio := newStudio(t, faceIn(0, 80))
+	studio := newStudio(t, faceIn(0, 0.9))
 	if prompt, out := readied(t, NewSourceVideos(CoverAll, studio, studio, nil), recast, anyModel, []core.Reference{{URL: "https://clip", Type: "video"}, {URL: "https://photo", Type: "image"}}); prompt != swapPrompt || out[0].URL != "https://clip" {
 		t.Error("原片复刻 finds the people itself")
 	}
@@ -144,10 +178,10 @@ func TestNoTroubleWithTheVideoCostsTheJob(t *testing.T) {
 		}
 	}
 	for _, step := range []string{"fetch", "read", "find", "copy", "read the copy"} {
-		studio := newStudio(t, faceIn(0, 80))
+		studio := newStudio(t, faceIn(0, 0.9))
 		studio.fails = step
 		untouched(step+" fails", NewSourceVideos(CoverAll, studio, studio, nil), anyModel)
-		studio = newStudio(t, faceIn(0, 80))
+		studio = newStudio(t, faceIn(0, 0.9))
 		studio.breaks = step
 		untouched(step+" breaks down", NewSourceVideos(CoverAll, studio, studio, nil), anyModel)
 	}
@@ -158,11 +192,11 @@ func TestNoTroubleWithTheVideoCostsTheJob(t *testing.T) {
 		"an odd rate":        func(s *sourceStudio) { s.made.Rate = 29.97 },
 		"too large":          func(s *sourceStudio) { s.bytes = 60 << 20 },
 	} {
-		studio := newStudio(t, faceIn(0, 80))
+		studio := newStudio(t, faceIn(0, 0.9))
 		change(studio)
 		untouched(name, NewSourceVideos(CoverAll, studio, studio, nil), anyModel)
 	}
-	studio := newStudio(t, faceIn(0, 80))
+	studio := newStudio(t, faceIn(0, 0.9))
 	short := anyModel
 	short.Settings.MaxPromptChars = len([]rune(swapPrompt)) + 20
 	untouched("no room for the line in the prompt", NewSourceVideos(CoverAll, studio, studio, nil), short)
@@ -183,7 +217,7 @@ func TestAnOddRateIsMadeEvenForTheModelsThatNeedIt(t *testing.T) {
 		rate        float64
 		want        string
 	}{
-		"23.98 for HappyWan's edit":  {happy, "off", "video_edit", 24000. / 1001, "/ready/clip-even-"},
+		"23.98 for HappyWan's edit":  {happy, "off", "video_edit", 24000. / 1001, "/ready/clip-even-9dec016b67e9.mp4"}, // as those that are kept already
 		"a hair under 24":            {core.Model{Key: "happywan-prime-edit"}, "", "video_edit", 517500. / 21563, "/ready/clip-even-"},
 		"30":                         {happy, "off", "video_edit", 30, ""},
 		"another model":              {anyModel, "off", "video_edit", 24000. / 1001, ""},
@@ -195,7 +229,7 @@ func TestAnOddRateIsMadeEvenForTheModelsThatNeedIt(t *testing.T) {
 		"23 for HappyWan":            {happy, "off", "video_edit", 23, ""},
 		"hidden, and even with that": {happy, CoverAll, "video_edit", 24000. / 1001, "/ready/clip-covered-"},
 	} {
-		studio := newStudio(t, faceIn(0, 80))
+		studio := newStudio(t, faceIn(0, 0.9))
 		studio.source.Rate = c.rate
 		j, refs := swapJob(c.mode, swapPrompt)
 		_, out := readied(t, NewSourceVideos(c.cover, studio, studio, nil), j, c.model, refs)
@@ -209,5 +243,21 @@ func TestAnOddRateIsMadeEvenForTheModelsThatNeedIt(t *testing.T) {
 	j, refs := swapJob("video_edit", swapPrompt)
 	if prompt, out := readied(t, NewSourceVideos(CoverAll, studio, studio, nil), j, happy, refs); !strings.Contains(out[1].URL, "-even-") || prompt != swapPrompt {
 		t.Error(out, prompt)
+	}
+}
+
+// Sixty pictures a second take twice the time of thirty, and tell a model no more.
+// An edit may give back as many as it got.
+func TestAFastVideoIsHalved(t *testing.T) {
+	for _, c := range []struct {
+		mode       string
+		rate, want float64
+	}{{"omni_ref", 60, 30}, {"omni_ref", 50, 25}, {"omni_ref", 60000. / 1001, 30000. / 1001}, {"omni_ref", 30, 30}, {"omni_ref", 47, 47}, {"video_edit", 60, 60}} {
+		studio := newStudio(t, faceIn(0, 0.9))
+		studio.source.Rate = c.rate
+		j, refs := swapJob(c.mode, swapPrompt)
+		if readied(t, NewSourceVideos(CoverAll, studio, studio, nil), j, anyModel, refs); studio.rate != c.want {
+			t.Errorf("%s at %.2f: looked at %.2f", c.mode, c.rate, studio.rate)
+		}
 	}
 }
