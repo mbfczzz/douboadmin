@@ -38,6 +38,9 @@ func (t *VideoTurn) Unknown() bool { return t != nil && (t.None || len(t.Missing
 // then is the talk before it read for which one (VideosMeant).
 func MayMeanVideo(in JobInput) bool {
 	q := in.Prompt
+	if t := in.AgentTurn; t != nil && t.Made != "" && len(videoMentions(t.Made)) > 0 && KeepsPair(q) {
+		return false // attachMade already named the cast reference, no second video to look up
+	}
 	if in.filmStep() != nil || in.Purpose != "" && in.Purpose != "agent" || lettersIn(q) > 200 || len(NamedVideos(q)) > 0 || madeHere.MatchString(q) && !bySender.MatchString(q) {
 		return false // named, or one made here
 	}

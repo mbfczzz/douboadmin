@@ -94,6 +94,7 @@ func TestARecastCardEditsWithAPictureAndItsMode(t *testing.T) {
 	if code, body, _ := edit("local-video-recast", "编辑@视频1。把字幕去掉。", ""); code != 400 || !strings.Contains(body, "「原片复刻」要有一张参考图才能做") {
 		t.Error("taken without a picture:", code, body)
 	}
+	var motionJob string
 	for name, c := range map[string]struct{ prompt, asked, mode string }{
 		"a subject replaced":    {swap, "", core.RecastSwap},
 		"a motion carried over": {"编辑@视频1。让@图片1里的角色照着@视频1的动作跳一遍。", "", core.RecastMotion},
@@ -102,6 +103,9 @@ func TestARecastCardEditsWithAPictureAndItsMode(t *testing.T) {
 		code, body, in := edit("local-video-recast", c.prompt, c.asked, "girl")
 		if code != 202 || in.RecastMode != c.mode || in.VideoTimeoutMinutes != core.RecastMinutes || in.Prompt != c.prompt {
 			t.Errorf("%s: %d %s", name, code, body)
+		}
+		if c.asked == core.RecastMotion {
+			motionJob = body
 		}
 	}
 	if code, body, _ := edit("local-video-recast", swap, core.RecastCreative, "girl"); code != 400 || !strings.Contains(body, "不支持这种复刻方式") {
@@ -113,6 +117,7 @@ func TestARecastCardEditsWithAPictureAndItsMode(t *testing.T) {
 	var q struct{ Units int64 }
 	_ = json.Unmarshal(call(a, "POST", "/api/jobs/quote", user, "", again).Body.Bytes(), &q)
 	again.ExpectedCostUnits = &q.Units
+	checkPendingThenFail(t, a, user, motionJob, again)
 	var first, second core.Job
 	one, two := call(a, "POST", "/api/jobs", user, "recast-retry-1", again), call(a, "POST", "/api/jobs", user, "recast-retry-1", again)
 	_, _ = json.Unmarshal(one.Body.Bytes(), &first), json.Unmarshal(two.Body.Bytes(), &second)

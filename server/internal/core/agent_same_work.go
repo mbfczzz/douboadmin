@@ -47,7 +47,7 @@ func looksOnly(q string) bool {
 // 海报 does not say of what.
 func (m AgentMemory) NewBrief(in JobInput, names map[string]string) bool {
 	q := strings.TrimSpace(in.Prompt)
-	if m.fresh || freshBrief(instructions(q)) {
+	if m.fresh || freshBrief(instructions(q)) || m.Film == nil && len(m.ofKind("视频")) > 0 && photoStoryboard(in, names) {
 		return true
 	}
 	if m.Active().JobID == "" || !m.begins(in, names) || looksOnly(q) || saidBefore.MatchString(q) {

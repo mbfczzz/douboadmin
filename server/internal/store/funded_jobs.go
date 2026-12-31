@@ -37,6 +37,15 @@ func createFundedJob(ctx context.Context, s Store, j core.Job) (out core.Job, er
 		}
 		bill := core.JobBilling{Units: j.CostUnits, State: "free", EstimatedCostMicros: j.EstimatedCostMicros}
 		if j.CostUnits > 0 {
+			// Different submission keys can still be a double tap. The wallet
+			// lock serializes the check and insert across API instances.
+			if j.Input.Kind == "video" {
+				if pending, e := tx.RecentVideo(j.UserID, j.Input); e != nil {
+					return e
+				} else if pending {
+					return core.ErrVideoPending
+				}
+			}
 			_, e := ApplyFunds(tx, core.LedgerEntry{UserID: j.UserID, Reference: "job:" + j.ID + ":hold", Kind: "job_hold", AvailableDelta: -j.CostUnits, HeldDelta: j.CostUnits, Note: HoldNote})
 			if e != nil {
 				return e

@@ -15,6 +15,7 @@ type Transaction interface {
 	Lock(string, core.Record) (core.Record, error)
 	Put(string, core.Record, int64) (core.Record, error)
 	Job(string) (core.Job, error)
+	RecentVideo(string, core.JobInput) (bool, error)
 	InsertJob(core.Job) error
 	// InsertFinishedJob stores an already-succeeded job (an uploaded work);
 	// it never enters the queue.

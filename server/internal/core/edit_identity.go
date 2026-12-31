@@ -186,6 +186,9 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 	styled := e.photoFeatures() + rule
 	forms := []string{
 		full,
+		// Keep the full original template where the additional motion
+		// instruction alone would push a reference past the model limit.
+		strings.Replace(full, originalMotion+"\n", "\n", 1),
 		intro + compact + styled + e.photoUse() + timeline + e.extra(),
 		intro + compact + styled + timeline + e.extra(),
 		intro + compact + rule + timeline + e.extra(),
@@ -205,7 +208,7 @@ func (e EditInstructions) PersonPrompt(reference bool, limit int) (string, error
 			return text, nil
 		}
 	}
-	for _, text := range forms[5:] { // no room for that line: the swap itself still fits
+	for _, text := range forms[len(forms)-2:] { // no room for that line: the swap itself still fits
 		if utf8.RuneCountInString(text) <= limit {
 			return text, nil
 		}

@@ -13,6 +13,7 @@ const (
 	SteadyFrame         = refSteady
 	refSteady           = "画面稳定，人物结构自然无变形。"
 	photoFace           = "脸型、眉眼、鼻唇、肤色"
+	originalMotion      = "背景、手势逐帧对齐原片，人物图不作首尾帧。"
 )
 
 var (
@@ -65,6 +66,8 @@ func (e EditInstructions) sectioned(reference bool, source, priority, rule, audi
 		action := "替换后的人物接替原角色的动作、走位和表情节奏，场景" + places + "、道具、光线、机位和遮挡关系照原片。"
 		if change != "" {
 			action = "除指定修改外，" + action + "\n【修改】" + change
+		} else if scene != "" && e.Dialogue == "" && len(sound) == 0 && !e.photoGives(poseOf) && !e.photoGives(placeOf) {
+			action += originalMotion
 		}
 		rows = []string{
 			"参考" + source + "的" + scene + ShotOrder + "复刻成片，不参考其中" + e.notCopied() + "。",

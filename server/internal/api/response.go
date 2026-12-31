@@ -65,7 +65,7 @@ func dbError(w http.ResponseWriter, err error) {
 		fail(w, 400, err.Error())
 	case errors.Is(err, core.ErrNotFound):
 		fail(w, 404, err.Error())
-	case errors.Is(err, core.ErrConflict) || errors.Is(err, core.ErrIdempotency):
+	case errors.Is(err, core.ErrConflict), errors.Is(err, core.ErrIdempotency), errors.Is(err, core.ErrVideoPending):
 		fail(w, 409, err.Error())
 	default:
 		slog.Error("storage failure", "error", err)

@@ -91,6 +91,16 @@ func UsesMade(q string) (use MadeUse) {
 			use.Picture = madeSet
 		}
 	}
+	// A scene change can need both actors of the finished video even when
+	// the original plan had a portrait for just one of them.
+	if KeepsPair(q) && !named("视频") && !madeOwn.MatchString(text) && !PostOnly(q) &&
+		!containsAny(text, "不参考视频", "不用视频", "不用原片", "仅用图片", "只用图片") {
+		use.Picture, use.Video = use.Picture.Named(), madeLast
+		if spoken(madeVideo, notVideo) {
+			use.Video = madeNamed
+		}
+		return use
+	}
 	swap := AgentRemakeEdit(q, true)
 	if named("视频") || again || words || !swap && !change && !madeCopy.MatchString(text) || PostOnly(q) || GoesOn(q, false) || AgentTextOnly(q) {
 		return use

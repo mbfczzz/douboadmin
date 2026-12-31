@@ -84,8 +84,9 @@ func captionsIn(prompt string) int { return captionChoice(prompt, captionDirecti
 
 func captionChoice(text string, directive *regexp.Regexp) int {
 	text = spokenText.ReplaceAllString(instructions(text), "")
-	if englishNoSubs.MatchString(text) {
-		return -1
+	if directive == captionDirective {
+		text = captionListText(text, false)
+		text = englishNoSubs.ReplaceAllString(text, "禁止字幕")
 	}
 	text = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
@@ -176,6 +177,7 @@ func agentSubtitleText(visual, request string) string {
 	}
 	if choice > 0 {
 		visual = strings.ReplaceAll(visual, noSubtitlePrefix+"\n", "")
+		visual = captionListText(visual, true)
 	}
 	visual = quotedOrClause.ReplaceAllStringFunc(removalLast.ReplaceAllString(visual, "。$1"), func(part string) string {
 		if removalSentence.MatchString(strings.TrimSpace(part)) {

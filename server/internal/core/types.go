@@ -14,6 +14,7 @@ var ErrAdminPhoneTaken = errors.New("该手机号已被其他后台账号使用"
 var ErrUserPhoneTaken = errors.New("该手机号已被其他用户账号使用")
 var ErrConflict = errors.New("数据已发生变化，请刷新后重试")
 var ErrIdempotency = errors.New("重复请求标识已用于其他参数")
+var ErrVideoPending = errors.New("相同的视频任务已提交，本次未重复扣分。请到生成记录查看进度。")
 
 type Record struct {
 	ID        string          `json:"id"`

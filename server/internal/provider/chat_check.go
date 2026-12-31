@@ -96,6 +96,7 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 			checked = c.memory.KeepTimedLines(checked, in, func(n int) int {
 				return promptRoom(videoModels(ctx, s), "video", n)
 			})
+			checked = c.memory.KeepPair(checked, in, c.have)
 		}
 		checked = c.memory.SayUnused(checked, c.question)
 	}
@@ -137,6 +138,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	if filmStep(c.j) != nil {
 		draft = memory.BindFilm(reply, c.j.Input, c.have)
 	} else {
+		reply = core.IndependentStoryboard(reply, c.j.Input, c.files.names)
 		reply = memory.CutShots(reply, c.j.Input.Prompt)
 		draft = memory.RestorePlan(memory.TakePhoto(reply, c.j.Input.Prompt), c.j.Input, c.question)
 		// Before the model's per-second preview rows become extra shots.

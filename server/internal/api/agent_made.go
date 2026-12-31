@@ -78,6 +78,12 @@ func (a *Server) joinMade(ctx context.Context, user string, in *core.JobInput, i
 			return ""
 		}
 		if slices.Contains(session.Assets, id) {
+			// The two actors are referenced by the generation plan. Naming
+			// their video is enough here, without a new video analysis or
+			// treating it as a new upload that resets the dialogue clock.
+			if kind == "video" && core.KeepsPair(in.Prompt) {
+				return a.materialName(ctx, user, session.Assets, id, kind)
+			}
 			if m, err := a.model(ctx, in.Model); err == nil && !slices.Contains(in.Assets, id) {
 				_, _, direct := core.DirectChat(m.Key)
 				if slices.Contains(m.ReferenceTypes, kind) || kind == "video" && direct {

@@ -103,10 +103,10 @@ func (m AgentMemory) onClock(reply string, in JobInput) (string, bool) {
 		return reply, false
 	}
 	p, _, at := lastFilmPlan(reply)
-	if at == nil || p.Prompt == "" || len(p.FaceReplacement) > 0 || len(videoMentions(p.Prompt)) > 0 {
+	if at == nil || p.Prompt == "" || len(p.FaceReplacement) > 0 || len(videoMentions(p.Prompt)) > 0 && !KeepsPair(in.Prompt) {
 		return reply, false
 	}
-	ends := m.shotClock(in.Prompt, planWork(Job{ID: "card", Result: reply}))
+	ends := m.planClock(p, in.Prompt, reply)
 	n := len(ends) - 1
 	if n < 2 {
 		return reply, false

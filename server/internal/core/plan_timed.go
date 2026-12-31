@@ -71,9 +71,11 @@ type timedPlan struct {
 // plain: the plan is a video made anew: not an edit of an original, not a
 // person replaced in one, and not made after a video at all (the app may
 // send such a plan as an edit of it, and its shots are the video's).
+// A cast reference alone supplies no timing for the new scene.
 func (p timedPlan) plain() bool {
 	return (p.Kind == "video" || p.Kind == "视频" || p.Kind == "") && strings.TrimSpace(p.Prompt) != "" && p.EditVideo == "" && p.EditPrompt == "" && !p.EditMode &&
-		len(p.FaceReplacement) == 0 && !containsAny(p.Prompt, "编辑@", "编辑 @", "\n"+subjectPriority+"将") && len(videoMentions(p.Prompt)) == 0
+		len(p.FaceReplacement) == 0 && !containsAny(p.Prompt, "编辑@", "编辑 @", "\n"+subjectPriority+"将") &&
+		(len(videoMentions(p.Prompt)) == 0 || strings.Contains(p.Prompt, pairIdentity))
 }
 
 // WithTimes is a reply whose video plan tells in its prompt when each shot

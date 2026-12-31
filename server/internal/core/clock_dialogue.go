@@ -16,9 +16,9 @@ func (m AgentMemory) KeepTimedLines(reply string, in JobInput, room func(int) in
 		return reply
 	}
 	p, _, b := lastFilmPlan(reply)
-	if b == nil || len(p.Shots) < 2 || len(p.FaceReplacement) > 0 || p.EditVideo != "" || len(videoMentions(p.Prompt)) > 0 ||
+	if b == nil || len(p.Shots) < 2 || len(p.FaceReplacement) > 0 || p.EditVideo != "" || len(videoMentions(p.Prompt)) > 0 && !KeepsPair(in.Prompt) ||
 		fixedAudio(p.Prompt) || containsAny(p.Prompt, readAsWritten, "一字不改", "一字不差", "逐字照读", "台词不改", "台词原样", "一字不漏") ||
-		len(m.shotClock(in.Prompt, planWork(Job{ID: "card", Result: reply}))) != len(p.Shots)+1 {
+		len(m.planClock(p, in.Prompt, reply)) != len(p.Shots)+1 {
 		return reply
 	}
 	given := m.Given

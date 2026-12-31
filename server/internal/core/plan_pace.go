@@ -48,14 +48,15 @@ func (m AgentMemory) PacePlan(reply string, in JobInput) string {
 		return fixed
 	}
 	q := in.Prompt
-	if in.filmStep() != nil || m.Active().JobID != "" && m.OnlyDuration(in) == 0 ||
+	pair := KeepsPair(q)
+	if in.filmStep() != nil || m.Active().JobID != "" && !pair && m.OnlyDuration(in) == 0 ||
 		!strings.Contains(reply, "秒") || memoryRange.MatchString(q) || timeLabel.MatchString(q) || fixedPace.MatchString(q) {
 		return reply
 	}
 	plan, info, b := lastFilmPlan(reply)
 	if b == nil || plan.Prompt == "" || plan.Kind == "image" || plan.Kind == "图片" || plan.EditVideo != "" ||
 		readPart(info.Part) > 0 || len(plan.FaceReplacement) > 0 || len(plan.Shots) < 2 || len(plan.Shots) > shownShots ||
-		len(videoMentions(plan.Prompt)) > 0 || strings.Contains(plan.Prompt, "一镜到底") || fixedAudio(plan.Prompt) {
+		len(videoMentions(plan.Prompt)) > 0 && !pair || strings.Contains(plan.Prompt, "一镜到底") || fixedAudio(plan.Prompt) {
 		return reply
 	}
 	seconds := planSeconds(plan)

@@ -96,11 +96,13 @@ func TestATemplateRecipeIsNotJudgedAsTheUsersWords(t *testing.T) {
 	var price struct{ Units int64 }
 	_ = json.Unmarshal(call(a, "POST", "/api/jobs/quote", user, "", in).Body.Bytes(), &price)
 	in.ExpectedCostUnits = &price.Units
-	if w := call(a, "POST", "/api/jobs", user, "recipe-key", in); w.Code != 202 || strings.Contains(strings.Join(*asked, "\n"), "违规词") {
+	w := call(a, "POST", "/api/jobs", user, "recipe-key", in)
+	if w.Code != 202 || strings.Contains(strings.Join(*asked, "\n"), "违规词") {
 		t.Fatal("the operator's recipe judged as the user's", w.Code, w.Body.String())
 	}
 	// A retry submits the stored input: the recipe already bound in.
 	in.Prompt = tpl.Prompt
+	checkPendingThenFail(t, a, user, w.Body.String(), in)
 	if w := call(a, "POST", "/api/jobs", user, "recipe-retry-key", in); w.Code != 202 || strings.Contains(strings.Join(*asked, "\n"), "违规词") {
 		t.Fatal("a retried recipe judged as the user's", w.Code, w.Body.String())
 	}

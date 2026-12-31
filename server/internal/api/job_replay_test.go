@@ -3,9 +3,28 @@ package api
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/store"
 	"encoding/json"
+	"strings"
 	"testing"
 )
+
+// A fresh submission key is a double tap while the first job is queued.
+// End that specific job before testing a genuine retry of its saved input.
+func checkPendingThenFail(t *testing.T, a *Server, user, body string, in core.JobInput) {
+	t.Helper()
+	var first core.Job
+	if json.Unmarshal([]byte(body), &first) != nil || first.ID == "" {
+		t.Fatal("missing original job", body)
+	}
+	w := call(a, "POST", "/api/jobs", user, core.NewID(), in)
+	if w.Code != 409 || !strings.Contains(w.Body.String(), core.ErrVideoPending.Error()) {
+		t.Fatal("double submission while pending", w.Code, w.Body.String())
+	}
+	if err := store.FailJob(t.Context(), a.Store, first.ID, "测试生成失败", "test"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // A submission retried under its key after the price changed (the response
 // was lost, the user confirmed the new price) gives back the job already
@@ -35,6 +54,25 @@ func TestARetriedSubmissionAtANewPriceGivesBackItsJob(t *testing.T) {
 	in.ExpectedCostUnits = &higher
 	if w := call(a, "POST", "/api/jobs", user, "replay-key-0001", in); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &again) != nil || again.ID != first.ID {
 		t.Fatal("a retry at a new price not given back its job", w.Code, w.Body.String())
+	}
+	if w := call(a, "POST", "/api/jobs", user, "replay-key-0002", in); w.Code != 409 || !strings.Contains(w.Body.String(), "未重复扣分") {
+		t.Fatal("a separate tap on a queued video", w.Code, w.Body.String())
+	}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
+		t.Fatal("re-quoting the original submission", w.Code, w.Body.String())
+	}
+	claimed, err := a.Store.Claim(ctx)
+	if err != nil || claimed.ID != first.ID {
+		t.Fatal(claimed.ID, err)
+	}
+	if w := call(a, "POST", "/api/jobs", user, "replay-key-0002", in); w.Code != 409 || !strings.Contains(w.Body.String(), "未重复扣分") {
+		t.Fatal("a separate tap on a running video", w.Code, w.Body.String())
+	}
+	if err := a.Store.Finish(ctx, claimed, "", "生成失败"); err != nil {
+		t.Fatal(err)
+	}
+	if w := call(a, "POST", "/api/jobs", user, "replay-key-0002", in); w.Code != 202 {
+		t.Fatal("new submission after failure", w.Code, w.Body.String())
 	}
 	in.Prompt = "雪山日出"
 	if w := call(a, "POST", "/api/jobs", user, "replay-key-0001", in); w.Code != 409 {
