@@ -61,6 +61,12 @@ func (m AgentMemory) turned(in JobInput, names map[string]string) AgentMemory {
 		if m.returns(in, names) {
 			return m.Resumed()
 		}
+	case m.Draft.Part > 0 && m.made() == 0 && len(in.Assets) == 0 && completeRequest.MatchString(q):
+		one := m.undivided()
+		one.wholeDraft = m.Film
+		one.Settings.Duration = wholeSeconds(m.Brief, m.Film)
+		one.Timed = one.Settings.Duration > 0
+		return one
 	case m.Draft.Part > 0 && AsksInOne(q) || m.scriptAgain(in, names):
 		return m.undivided()
 	case filmBeside.MatchString(q) || m.OwnWork(in, names) || m.leaves(in, names):

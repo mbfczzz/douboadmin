@@ -21,6 +21,9 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 			answer = reply
 		}
 	}()
+	if j.Input.SessionID != "" {
+		reply = honestAudio(reply)
+	}
 	plain, card := turnShows(j)
 	reply = core.WithoutTimes(core.OnePlan(core.RepairPlan(core.FencedPlan(reply)))) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID != "" && filmStep(j) == nil && !postOnly(j) {
@@ -45,6 +48,8 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	told := core.SayRest(core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
 		return promptRoom(planModels(ctx, s, "video"), "video", size)
 	}))
+	told = core.ExplainCard(told)
+	told = core.SayResolution(told, j.Input.Prompt, func() []core.Model { return videoModels(ctx, s) })
 	return saidInstead(j, reelOf(j).Say(told))
 }
 
@@ -131,7 +136,7 @@ func turnQuestion(j core.Job, memory core.AgentMemory, pinned []string, videos i
 	if filmStep(j) != nil || postOnly(j) || coverOf(j) != nil {
 		return j.Input.Prompt, 0
 	}
-	if memory.Videos = attached; memory.NewScene(j.Input.Prompt) {
+	if memory.Videos = attached; memory.NewScene(j.Input.Prompt) || core.AddedRole(j.Input.Prompt) != "" && !core.AgentRemakeEdit(j.Input.Prompt, videos > 0) {
 		return j.Input.Prompt, 0
 	}
 	editors, editable := turnEdit(j)

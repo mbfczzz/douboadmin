@@ -147,6 +147,8 @@ func (s FilmState) outdated(part int) bool {
 // the one its plan was for, or the one whose video was edited in it.
 func (s FilmState) partMade(in JobInput, draft MemoryWork) int {
 	switch {
+	case draft.OldPart > 0 && in.Part == draft.OldPart && NormalizeGenerationMode(in.Mode) != VideoEdit:
+		return draft.Part
 	case in.Part > 0:
 		return in.Part
 	case NormalizeGenerationMode(in.Mode) == VideoEdit:
@@ -198,6 +200,7 @@ func (m *AgentMemory) observeFilm(before FilmState, draft MemoryWork, j Job) {
 		if m.Film == nil {
 			m.Began = j.CreatedAt
 		}
+		m.pastEpisode(film, part, j.Input.Prompt)
 		film.after(m.Film)
 		m.Film = film
 		if part > 1 && from != "" && m.Video(part-1) == "" {

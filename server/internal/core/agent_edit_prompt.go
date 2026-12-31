@@ -57,6 +57,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	var extras []string
 	add := func(line string) {
 		line = e.currentKeepNote(strings.TrimSpace(line), assignments)
+		if noSubs {
+			line = dropCaptionKeep(line)
+		}
 		if line != "" && !slices.Contains(extras, line) && !forAgent(line) && !(noSubs && withCaptions(line)) { // "字幕留着", and they go now
 			extras = append(extras, line)
 		}
@@ -139,6 +142,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	if !plan.sound.gone && keepsMusic(asked, plan.Prompt+plan.EditNotes+question) && !slices.ContainsFunc(extras, musicKept.MatchString) {
 		extras = append(extras, "保留原片音乐")
 	}
+	add(cameraStyle(cmp.Or(plan.request, told), extras))
 	e.Notes = extras
 	e.speak(plan)
 	e.revoice(plan)

@@ -29,6 +29,7 @@ const materialObject = `(?:参考素材|参考文件|素材|原视频|参考视�
 const materialItem = `(?:[@＠]\s*)?` + materialObject + `(?:\s*[0-9]+)?`
 
 var (
+	droppedVideo    = regexp.MustCompile(`^不报参考[@＠]?视频[0-9一二三四五六七八九十]*[。！! ]*$`)
 	materialCommand = regexp.MustCompile(`(只用|只使用|仅用|仅使用|只参考|仅参考|只保留|不带|不引用|不再使用|不再引用|不再用|不要|不用|无需|不使用|去掉|移除|删除|取消|恢复|重新使用|继续使用|保留|引用|参考|用|使用|编辑|别用|不加)(?:再|任何|全部|所有|引用|使用|之前的|原来的|上传的|添加|带上|的|\s)*(` + materialItem + `(?:\s*(?:和|与|、|及|以及|加|配|\+)\s*` + materialItem + `)*)`)
 	materialNames   = regexp.MustCompile(materialObject)
 	onePicture      = regexp.MustCompile(`(?:图|图片|照片)\s*[0-9]+$`)
@@ -37,6 +38,9 @@ var (
 
 func (m *MaterialUse) materialRules(q string) {
 	// Keep “分别用图片” positive in the material preference scan.
+	if droppedVideo.MatchString(strings.TrimSpace(q)) {
+		q = strings.Replace(q, "不报", "不要", 1)
+	}
 	q = strings.ReplaceAll(calledVideos(currentAssignments(q)), "分别", "各自")
 	// A request may select one picture and exclude a different picture.
 	// Count references by type so mentioning a picture cannot undo a video exclusion.

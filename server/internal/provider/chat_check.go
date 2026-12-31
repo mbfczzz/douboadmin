@@ -49,7 +49,13 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 	if editors, _ := turnEdit(j); len(editors) > 0 || strings.Contains(reply, "```") || strings.Contains(reply, "图片") {
 		c.memory = projectMemory(ctx, s, j, names)
 		if filmStep(j) == nil { // whose cast has pictures of its own
+			if seconds := c.memory.OnlyDuration(j.Input); seconds > 0 && !postOnly(j) {
+				reply = c.memory.RetimeCard(c.lastShown(), reply, seconds)
+			}
 			reply = c.memory.InPlace(reply, j.Input.Prompt, names)
+			if c.memory.WantsWhole(message) {
+				reply = c.memory.CompleteDraft(reply, message, videoModels(ctx, s))
+			}
 		}
 		j.Input = c.memory.Asked(j.Input, names)
 		c.j, c.memory = j, c.memory.Planned(reply, j.Input)
@@ -83,6 +89,14 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		checked, drafted = again, true
 	}
 	if filmStep(c.j) == nil { // whose pictures are kept for its cast
+		if drafted {
+			in := j.Input
+			in.Prompt = message
+			checked = c.memory.PacePlan(checked, in)
+			checked = c.memory.KeepTimedLines(checked, in, func(n int) int {
+				return promptRoom(videoModels(ctx, s), "video", n)
+			})
+		}
 		checked = c.memory.SayUnused(checked, c.question)
 	}
 	checked = c.memory.SayChanged(c.memory.SaySilent(c.memory.UsualResolution(message, checked), message), message)
@@ -98,6 +112,9 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 		if issue := t.Meant.Absent(reply); issue != "" && !core.AgentTextOnly(c.question) {
 			return issue, false // the user told of a video that is not there
 		}
+	}
+	if filmStep(c.j) == nil && !postOnly(c.j) {
+		reply = memory.AddToScene(reply, in.Prompt, c.lastShown)
 	}
 	reply = core.WithoutSounds(core.MarkMaterials(reply, c.have), in.Prompt, c.have)
 	in.Prompt = core.MaterialQuestion(in, c.files.names)
@@ -122,6 +139,8 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	} else {
 		reply = memory.CutShots(reply, c.j.Input.Prompt)
 		draft = memory.RestorePlan(memory.TakePhoto(reply, c.j.Input.Prompt), c.j.Input, c.question)
+		// Before the model's per-second preview rows become extra shots.
+		draft = memory.ClockPlan(draft, c.j.Input)
 	}
 	bound := func(question string) string {
 		return memory.CheckPlanSources(memory.PrepareVideoPlan(memory.SettleSpoken(draft, in), question, c.have, c.attached...), in, c.have, current, c.files.pictureKeys...)

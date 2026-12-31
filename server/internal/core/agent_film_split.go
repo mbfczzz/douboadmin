@@ -1,6 +1,9 @@
 package core
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // "分段" is said of two things: a film in several videos, one after another, and
 // the shots of one plan told apart. "分段发给我看", "台词也写进你的分段里" and "不要
@@ -15,4 +18,9 @@ const (
 var inRows = regexp.MustCompile(noSplit + `|` + tellsApart + `|` + planShots)
 
 // ofFilms is what a message says of films, without what is on the shots of a plan.
-func ofFilms(q string) string { return inRows.ReplaceAllString(q, "…") }
+func ofFilms(q string) string {
+	if strings.Contains(q, "集") {
+		q = episodeHint.ReplaceAllString(q, "…")
+	}
+	return inRows.ReplaceAllString(q, "…")
+}

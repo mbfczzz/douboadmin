@@ -52,6 +52,11 @@ func (r *Reel) BindPost(reply string) string {
 	if asked.narration != had.narration || asked.say != had.say {
 		asked.say = r.Tools.VoiceNamed(asked.say)
 	}
+	if base == nil && simpleJoin(fields) {
+		if all, note := r.completeCuts(asked.clips); note != "" {
+			asked.clips, head = all, note+"\n\n"
+		}
+	}
 	in, clips, issue := r.cut(asked.clips)
 	if issue != "" {
 		return refuse(issue)

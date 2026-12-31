@@ -152,6 +152,9 @@ func (m AgentMemory) episode(q string) (part int, fresh bool) {
 // films: a new 集 is to be filmed, not one that is there spoken of
 // (第二集太短了).
 func films(q string) bool {
+	if episodeHeader(q) > 0 {
+		return true
+	}
 	return !filmRedo.MatchString(q) && (filmShoots.MatchString(q) || filmTells.MatchString(q) && !filmChange.MatchString(q) && !filmJudged.MatchString(q))
 }
 

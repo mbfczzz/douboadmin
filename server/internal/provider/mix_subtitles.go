@@ -76,11 +76,20 @@ type subtitleRenderer interface {
 // its own interval only, leaving any silence between utterances intact
 // (the mini-program shows the same parts: pages/mix/subtitle-lines.ts).
 func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
-	const maxChars = 20
+	return fitCaptionLines(lines, false)
+}
+
+// Automatic captions are not pre-split by the editor. They can prefer a
+// clause or a word boundary without moving a manual edit on the preview.
+func fitHeardLines(lines []mixplan.Caption) []mixplan.Caption {
+	return fitCaptionLines(lines, true)
+}
+
+func fitCaptionLines(lines []mixplan.Caption, auto bool) []mixplan.Caption {
 	out := make([]mixplan.Caption, 0, len(lines))
 	for _, line := range lines {
 		runes := []rune(line.Text)
-		if len(runes) <= maxChars {
+		if len(runes) <= captionChars {
 			out = append(out, line)
 			continue
 		}
@@ -88,15 +97,7 @@ func fitSubtitleLines(lines []mixplan.Caption) []mixplan.Caption {
 		var spaced []bool // a space was dropped before this part: words were parted there, not a word or a number cut in two
 		gap := false
 		for len(runes) > 0 {
-			n := min(maxChars, len(runes))
-			if n < len(runes) {
-				for i := n - 1; i >= n/2; i-- {
-					if strings.ContainsRune("，。！？、；,.!?; ", runes[i]) {
-						n = i + 1
-						break
-					}
-				}
-			}
+			n := captionCut(runes, auto)
 			if part := strings.TrimSpace(string(runes[:n])); part != "" {
 				parts, spaced = append(parts, part), append(spaced, gap || unicode.IsSpace(runes[0]))
 				gap = unicode.IsSpace(runes[n-1])

@@ -38,6 +38,7 @@ type AgentMemory struct {
 	keepsSound                 bool                    // this server cannot send a video without its sound: see OnServer
 	byReference                func(video string) bool // which videos a model takes by reference: see OnReference
 	noSounds                   bool                    // none of the project's files is a sound: see inSound
+	wholeDraft                 *Film                   // a request to make the unfilmed outline in one video, this turn only
 	now                        *Given                  // those of this message
 	Sent                       SentPictures
 	MaterialUse
@@ -53,7 +54,9 @@ type MemoryWork struct {
 	Recast, Prefer                                string    // …made for 复刻模式, this way of it (agent_recast.go); the way its card opens on
 	SubmittedMode                                 string    // only a generation job establishes the actual choice
 	Part                                          int       // of the project's long drama
+	OldPart                                       int       `json:",omitempty"` // written on an older, misnumbered episode
 	Role                                          string    // whom of its cast a picture draws
+	Cuts                                          []float64 `json:",omitempty"` // the user’s shot boundaries, in seconds
 	Rows                                          []PlanRow `json:",omitempty"` // as its card shows them
 	Told                                          []string  `json:",omitempty"` // the lines that its plan was told beside the model's words (plan_timed.go)
 	FilmStart                                               // what that part goes on from
@@ -167,6 +170,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 	m.Earlier = m.Given.after(had, earlier)
 	m.observeFilm(film, draft, j)
 	m.fresh, m.back, m.moved = false, false, false
+	m.wholeDraft = nil
 }
 
 func (m *AgentMemory) observe(j Job, names map[string]string) {
@@ -185,7 +189,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 			w.Rows = rows
 		}
 		set := m.Draft.Duration > 0 && m.Draft.Duration != w.Duration // on its card
-		m.Draft, m.Confirmed, m.Files = MemoryWork{}, w, files
+		m.Draft, m.Confirmed, m.Files = MemoryWork{}, m.timedDraft(w, ""), files
 		m.Sound, m.AskedSound, m.SwapBefore = "", false, "" // nothing waits once a work is made
 		m.Direction, m.Pending = "", false
 		m.Timed = m.Timed || set
@@ -283,7 +287,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 		if m.Settings.fill(plan); plan.Part > 0 { // "做个3分钟的" is the whole drama's length
 			m.Settings = MemorySpec{plan.Duration, plan.Ratio, plan.Resolution}
 		}
-		m.Draft, m.Direction = plan, ""
+		m.Draft, m.Direction = m.timedDraft(plan, q), ""
 		m.Wish.planned(plan.Recast, j.Result)
 	} else if len(in.Assets) > 0 && (analysisContext(q) || len([]rune(j.Result)) > 100) { // a question of ours tells nothing of them
 		m.Analysis = shortMemory(j.Result, 900)

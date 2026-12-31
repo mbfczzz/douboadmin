@@ -41,6 +41,9 @@ func MayMeanVideo(in JobInput) bool {
 	if in.filmStep() != nil || in.Purpose != "" && in.Purpose != "agent" || lettersIn(q) > 200 || len(NamedVideos(q)) > 0 || madeHere.MatchString(q) && !bySender.MatchString(q) {
 		return false // named, or one made here
 	}
+	if AddedRole(q) != "" && !containsAny(q, "原视频", "原片", "上传的视频") {
+		return false
+	}
 	return changesVideo(q) || AsksContent(q) && !AsksOfService(q) || AsksPost(q) && videoWord(q) != nil || AsksOfAFile(q)
 }
 

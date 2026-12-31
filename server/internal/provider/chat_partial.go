@@ -17,10 +17,13 @@ var errTurnTaken = errors.New("another worker owns this chat turn")
 // partial publishes the reply so far and saves it on the turn's execution at
 // most every PartialEvery. A failed save means another worker took the turn:
 // stop. written keeps the latest text (for a reply the user stops).
-func (p *DirectChat) partial(ctx context.Context, id string, row *core.Record, e *Execution, written *string) func(string) error {
+func (p *DirectChat) partial(ctx context.Context, id string, recordings bool, row *core.Record, e *Execution, written *string) func(string) error {
 	var last time.Time
 	return func(text string) error {
 		*written = text
+		if recordings {
+			text = recordingPreview(text)
+		}
 		Turns.set(id, text)
 		if time.Since(last) < PartialEvery {
 			return nil

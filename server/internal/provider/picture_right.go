@@ -105,9 +105,9 @@ func (c *planCheck) picturesRight(reply, said string, holds func(string) bool) s
 func (c *planCheck) lastShown() string {
 	if w := c.memory.Active(); c.shown == nil && w.JobID != "" {
 		shown := ""
-		if old, err := c.store.Job(c.ctx, w.JobID); err == nil && old.UserID == c.j.UserID && old.Input.Kind == "chat" {
+		if old, err := c.store.Job(c.ctx, w.JobID); err == nil && old.UserID == c.j.UserID && old.Input.Kind == "chat" && !old.Deleted && !old.Blocked && old.Input.SessionID == c.j.Input.SessionID {
 			shown = old.Result
-		} else if err == nil && old.UserID == c.j.UserID {
+		} else if err == nil && old.UserID == c.j.UserID && old.Input.Kind != "chat" && !old.Deleted && !old.Blocked && old.Input.SessionID == c.j.Input.SessionID {
 			shown = "```plan\n" + string(core.Data(map[string]string{"prompt": old.Input.Prompt})) + "\n```"
 		}
 		shown = core.WithoutTimes(shown) // as the model wrote it, which is what a fragment of it is matched to

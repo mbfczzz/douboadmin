@@ -145,7 +145,7 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 	go watchStop(call, p.Store, j.ID, cancel)
 	written := ""
 	started := time.Now()
-	onText := p.partial(ctx, j.ID, &row, &e, &written)
+	onText := p.partial(ctx, j.ID, hasRecordings(messages), &row, &e, &written)
 	text, usage, err := client.Complete(call, key, messages, m.Settings.OutputTokens(), onText)
 	if err == nil && usage.Truncated { // a long plan: carried on in further calls
 		text, usage, err = continueReply(call, client, key, messages, m.Settings.OutputTokens(), m.Settings.ReplyRounds(), text, usage, onText)
@@ -192,6 +192,9 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 			// Keep already streamed prose visible to a reconnecting client.
 			// The draft plan stays in the private recovery payload.
 			e.Partial, _, _ = strings.Cut(written, "```")
+			if j.Input.SessionID != "" {
+				e.Partial = honestAudio(e.Partial)
+			}
 			if err := p.checkpoint(check, &row, e); err != nil {
 				return "", err
 			}

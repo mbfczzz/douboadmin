@@ -28,6 +28,10 @@ func (m AgentMemory) PlannedPart(reply string, in JobInput) int {
 	asked := GoesOn(q, true) || filmNamed.MatchString(filmText(q)) || m.asksOfCast(q)
 	joins := s.Frame == "" || slices.Contains(pictureRefs(p.Prompt), s.Frame) || strings.Contains(p.Prompt, "【衔接】")
 	switch {
+	case m.Film != nil && s.Part == m.made()+1 && m.made() > 0 && restOfEpisode.MatchString(filmText(q)) && !NamesPart(q) && !filmRedo.MatchString(q):
+		return s.Part
+	case m.Film != nil && episodeHeader(filmText(q)) > 1 && s.Part > 1:
+		return s.Part // an episode has its own title and may have an entirely new cast
 	case film != nil && film.another(m.Film) && !(part != 1 && s.Part > 1 && GoesOn(q, true) && film.sharesCast(m.Film)):
 		return 1 // a new drama
 	case m.Film == nil && film == nil && part == 0 && !joins && maybeAnother(q):
@@ -79,6 +83,16 @@ func PlannedStart(reply string) float64 {
 
 func lastFilmPlan(reply string) (p facePlan, said filmPlan, at []int) {
 	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
+	// A copyable plain-text appendix is not a second card. Don't look
+	// past a broken plan block to an earlier, superseded plan.
+	for len(blocks) > 0 {
+		last := blocks[len(blocks)-1]
+		body := reply[last[4]:last[5]]
+		if last[2] >= 0 || !startsWithAny(body, "plain\n", "plain\r\n") {
+			break
+		}
+		blocks = blocks[:len(blocks)-1]
+	}
 	if len(blocks) == 0 {
 		return p, said, nil
 	}
@@ -239,6 +253,10 @@ func (m AgentMemory) outlineFor(film *Film, s *FilmStep, plan MemoryWork, q stri
 	if _, fresh := m.episode(filmText(q)); fresh && s.Part > len(old.Parts) {
 		film.entitle(len(old.Parts), q)
 	}
+	if old != nil && s.Part > len(old.Parts) && plan.Part > 0 && plan.Part != s.Part && (episodeHeader(filmText(q)) > 0 || restOfEpisode.MatchString(q)) {
+		film.Parts[s.Part-1] = plan.asPart()
+	}
+	film.keepEpisodes(old, s.Part, q)
 	if plan.Duration > 0 {
 		film.Parts[s.Part-1].Seconds = plan.Duration
 	}

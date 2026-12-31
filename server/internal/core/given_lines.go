@@ -122,7 +122,7 @@ var blamedLine = regexp.MustCompile(`^[\s，,]*(?:(?:这|那)(?:一?[句段]|个
 
 // GivenLines is the lines a message gives, in order; none if it only speaks of
 // lines.
-func GivenLines(message string) []GivenLine { return readsLines(message).lines }
+func GivenLines(message string) []GivenLine { return readsLines(scriptOnly(message)).lines }
 
 // quotedLines is what is said in quotes in a message that tells the film.
 func quotedLines(text string) (lines []standing) {

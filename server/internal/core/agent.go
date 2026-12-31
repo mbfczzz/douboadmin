@@ -75,6 +75,10 @@ func AgentTurnPrompt(skill AgentSkill, pinned []string, question string, counts 
 	return agentSystemPrompt(skill, counts, seconds, audio, edit)
 }
 
+// AgentNamesAudio reports whether the system contract lists reference
+// recordings. It does not inspect the user's words or any URLs.
+func AgentNamesAudio(system string) bool { return strings.Contains(system, agentSounds) }
+
 func agentSystemPrompt(skill AgentSkill, counts map[string]int, seconds, audio []float64, edit bool) string {
 	b := strings.Builder{}
 	if counts["audio"] > 0 {

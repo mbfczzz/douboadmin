@@ -46,7 +46,7 @@ func turnNotes(ctx context.Context, j core.Job, asked core.JobInput, memory core
 	reel := reelOf(j).Note()
 	notes := []string{memory.Note(asked, kept), memory.MovedNote(), memory.OffNote(asked.Prompt), reel}
 	if filmStep(j) == nil && !postOnly(j) { // though videos were made before it: "台词漏掉了" is of the next version
-		notes = append(notes, memory.LinesNote(j.Input.Prompt, kept), memory.CutNote(asked.Prompt))
+		notes = append(notes, memory.LinesNote(j.Input.Prompt, kept), memory.CutNote(asked.Prompt), memory.DraftGuide(j.Input.Prompt), memory.ActorGuide(asked), memory.PaceGuide(j.Input.Prompt))
 	} else if s := filmStep(j); s != nil {
 		notes = append(notes, memory.PartLinesNote(s.Part, j.Input.Prompt, kept))
 	}
@@ -55,6 +55,9 @@ func turnNotes(ctx context.Context, j core.Job, asked core.JobInput, memory core
 		sounds = sounds || strings.HasPrefix(name, materialWords["audio"])
 	}
 	notes = append(notes, memory.Sent.Note(names), core.SongNote(asked.Prompt, sounds))
+	if sounds && (len(core.TurnFiles(j.Input, names, "音频")) > 0 || fileAudio.MatchString(asked.Prompt) || strings.Contains(asked.Prompt, "口播")) {
+		notes = append(notes, audioGuide)
+	}
 	if t := j.Input.AgentTurn; t != nil {
 		notes = append(notes, t.Made, t.Meant.Note())
 	}

@@ -44,6 +44,9 @@ func (p *Mix) postHeard(ctx context.Context, j core.Job, videos []media.MixAsset
 			hear(i, a.ID)
 		}
 	}
+	if ok {
+		p.checkSpellings(ctx, j, videos, said, made)
+	}
 	return said, missed, ok
 }
 
@@ -119,7 +122,7 @@ func postCaptions(edit *core.PostEdit, videos []media.MixAsset, said map[int][]T
 		}
 		return 1
 	})
-	out = fitSubtitleLines(out)
+	out = fitHeardLines(out)
 	for i := range out {
 		out[i].Text = strings.TrimRight(out[i].Text, "，。、；：,.;: ")
 	}
