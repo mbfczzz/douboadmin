@@ -55,10 +55,12 @@ func lettersBy(words string, i int) (out []letter) {
 
 // fitLines is the prompt with the user's lines put right, the same if they are.
 func fitLines(prompt, request string, given Given) string {
-	f := &fit{prompt: prompt, request: bareText(request), units: sentencesOf(given.Lines), at: mouths(prompt), exact: given.Exact, all: given.All}
-	if len(f.units) == 0 {
+	units := sentencesOf(given.Lines)
+	if len(units) == 0 {
 		return prompt
 	}
+	prompt = withoutTags(prompt, units)
+	f := &fit{prompt: prompt, request: bareText(quotedOff.ReplaceAllString(plainText(request), "") + given.seen), units: units, at: mouths(prompt), exact: given.Exact, all: given.All}
 	f.loose = given.Within && !given.Exact && f.sayEnough()
 	f.match()
 	f.place()

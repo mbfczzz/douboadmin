@@ -17,25 +17,17 @@ const (
 	filmYes   = `^(?:好的?|可以|行|嗯|不错|ok|没问题)?[，,。\s]*`
 
 	filmAnyNext = `下(?:一个?|个)(?:视频|片段|镜头)` // or another work
-	filmLong    = `[0-9一二两三四五六七八九十半.]+\s*个?(?:分钟?半?|秒钟?|s|min)(?:钟|[0-9零一二两三四五六七八九十]+秒)?`
 )
 
 var (
-	filmMinutes = regexp.MustCompile(`(半|[0-9]+(?:\.[0-9]+)?|[一二两三四五六七八九十]+)\s*个?(?:分钟|分(?:半|[0-9零一二两三四五六七八九十]+秒)|min)(半)?`)
-	filmSecs    = regexp.MustCompile(`([0-9]{2,4})\s*(?:秒|s\b|sec)`)
-	filmEach    = regexp.MustCompile(`每一?([段集条个])` + filmRest + `{0,4}?([0-9]+)\s*(?:秒|s)`)
-	filmPieces  = regexp.MustCompile(`(?:^|[^第0-9一二两三四五六七八九十])([0-9]+|[二两三四五六七八九十]+)\s*[段集]`)
-	filmWords   = regexp.MustCompile(`长剧|长片|长视频|连续剧|连载|多集|分集|续集|` + filmCount + `\s*集|第一\s*集`)
-	filmSplit   = regexp.MustCompile(`(?:分|拆|切)(?:成|为|开)?` + filmRest + `{0,4}段|一段一段`)
-	filmParts   = regexp.MustCompile(`第一\s*段|(?:[0-9]+|[二两三四五六七八九十几多]+)\s*段`)
+	filmWords = regexp.MustCompile(`长剧|长片|长视频|连续剧|连载|多集|分集|续集|` + filmCount + `\s*集|第一\s*集`)
+	filmSplit = regexp.MustCompile(`(?:分|拆|切)(?:成|为|开)?` + filmRest + `{0,4}段|一段一段`)
+	filmParts = regexp.MustCompile(`第一\s*段|(?:[0-9]+|[二两三四五六七八九十几多]+)\s*段`)
 	// "做4条带货视频，每条15秒" are four works, unless they tell one story.
 	filmOne      = regexp.MustCompile(`连(?:成|起来|在一|续|贯)|接(?:起来|在一起|成)|[串拼剧]|合成|故事|情节|[一整]部|长片|长视频|每一?[段集]`)
 	filmSeveral  = regexp.MustCompile(`段` + filmRest + `{0,2}(?:不同|不一样|独立)的?` + filmRest + `{0,8}(?:广告|视频|短片)`)
 	filmStillOne = regexp.MustCompile(`[张幅]` + filmRest + `{0,8}(?:图|海报|照|封面|插画|写真|壁纸)`)
 	filmBound    = regexp.MustCompile(`(?:不(?:要|能)?超过|别超过|少于|最多|最长|不到)[0-9一二两三四五六七八九十半]+\s*个?(?:分|秒)|(?:分钟?|秒钟?|s)\s*(?:以|之)?内`)
-
-	// "把这条3分钟的视频剪成1分钟": how long one is, or is to be cut to.
-	filmHas = regexp.MustCompile(`(?:[这那]一?[条个段部]|(?:上传|发|传|拍)(?:过?来)?[的了](?:一?[条个段])?)\s*` + filmLong + `(?:长的?|的)?(?:长)?(?:视频|片子|素材|录像|原片)|(?:视频|片子|素材|录像|原片)(?:一共|总共)?有\s*` + filmLong + `|(?:剪|裁|截|缩|压|精简|浓缩)(?:辑|短|减|缩)?(?:成|到|至|为|出|在|[一个条段]){0,4}\s*` + filmLong)
 
 	filmGoes = regexp.MustCompile(`下(?:一个?|个)(?:段|集|幕|场戏|片段|镜头|视频|` + filmCount + `\s*(?:秒|s))|(?:^|[^一])下[段集]|` +
 		`(?:接着|继续|往下|接下去|接下来|顺着)(?:(?:上|前|刚才|这|那)一?[段条个集]?(?:视频)?|前面的?|剧情|故事|往下|往后|再|也|都|来|去|的|，|\s){0,4}` + filmMakes + `|` +
@@ -127,7 +119,7 @@ func saidSecond(q string, patterns ...*regexp.Regexp) float64 {
 	return 0
 }
 
-func filmText(q string) string { return strings.ToLower(scopeDirections(q)) }
+func filmText(q string) string { return ofFilms(strings.ToLower(scopeDirections(q))) }
 
 // filmNumber reads 3, ３, 三 or 两; 0 when it is none.
 func filmNumber(text string) int {
@@ -137,39 +129,11 @@ func filmNumber(text string) int {
 	return materialNumber("", strings.ReplaceAll(text, "两", "二"))
 }
 
-// FilmSeconds is the longest length a request speaks of, 0 for none:
-// 3分钟, 1分半, 6段每段30秒.
-func FilmSeconds(q string) int {
-	q, most := filmHas.ReplaceAllString(filmText(q), ""), 0
-	for _, g := range filmMinutes.FindAllStringSubmatch(q, -1) {
-		n, err := strconv.ParseFloat(g[1], 64)
-		if g[1] == "半" {
-			n = 0.5
-		} else if err != nil {
-			n = float64(filmNumber(g[1]))
-		}
-		seconds := n * 60
-		_, rest, _ := strings.Cut(g[0], "分")
-		if strings.HasPrefix(rest, "半") || g[2] != "" {
-			seconds += 30
-		} else if rest, found := strings.CutSuffix(rest, "秒"); found {
-			seconds += float64(filmNumber(strings.TrimPrefix(rest, "零")))
-		}
-		most = max(most, int(seconds))
-	}
-	for _, g := range filmSecs.FindAllStringSubmatch(q, -1) {
-		most = max(most, filmNumber(g[1]))
-	}
-	if each, pieces := filmEach.FindStringSubmatch(q), filmPieces.FindStringSubmatch(q); each != nil && pieces != nil {
-		most = max(most, filmNumber(each[2])*filmNumber(pieces[1]))
-	}
-	return most
-}
-
 // WantsFilm: more than one video is asked for, one after another, where a
 // single one can last longest seconds.
 func WantsFilm(q string, longest int) bool {
-	seconds, still := FilmSeconds(q), outputFormat(q) == "image"
+	seconds, named := filmLengths(q)
+	still := outputFormat(q) == "image"
 	q = filmText(q)
 	still = (still || filmStillOne.MatchString(q)) && !strings.Contains(q, "视频")
 	if !filmOne.MatchString(q) && (still || filmBound.MatchString(q)) {
@@ -184,13 +148,14 @@ func WantsFilm(q string, longest int) bool {
 	if filmSeveral.MatchString(q) {
 		return false
 	}
-	return filmWords.MatchString(q) || (seconds == 0 || longest == 0) && (filmSplit.MatchString(q) || filmParts.MatchString(q))
+	return filmWords.MatchString(q) || (named == 0 || longest == 0) && (filmSplit.MatchString(q) || filmParts.MatchString(q))
 }
 
 // OfParts: parts that are there are spoken of ("第3段和第2段接不上"), none asked for.
 func OfParts(q string) bool {
 	text := filmText(q)
-	return filmParts.MatchString(text) && !filmSplit.MatchString(text) && !filmWords.MatchString(text) && FilmSeconds(q) == 0 && !makesVideo(text)
+	_, named := filmLengths(q)
+	return named == 0 && filmParts.MatchString(text) && !filmSplit.MatchString(text) && !filmWords.MatchString(text) && !makesVideo(text)
 }
 
 // filmPlain: 继续生成, 接着做, 继续写, with nothing after them (filmStops),

@@ -3,6 +3,7 @@ package vision
 import (
 	"doubo/server/internal/core"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -86,4 +87,16 @@ func ends(text string) string {
 		return text
 	}
 	return string(r[:120]) + " … " + string(r[len(r)-120:])
+}
+
+// brokenAt is what stands around the place where an answer is no JSON any more,
+// for the log: both its ends may look well.
+func brokenAt(text string) string {
+	from := max(strings.IndexByte(text, '{'), 0)
+	var wrong *json.SyntaxError
+	if !errors.As(json.Unmarshal([]byte(text[from:]), &map[string]any{}), &wrong) {
+		return ""
+	}
+	at := from + int(wrong.Offset)
+	return strings.ToValidUTF8(text[max(0, at-150):min(len(text), at+90)], "")
 }

@@ -61,6 +61,8 @@ func (m AgentMemory) turned(in JobInput, names map[string]string) AgentMemory {
 		if m.returns(in, names) {
 			return m.Resumed()
 		}
+	case m.Draft.Part > 0 && AsksInOne(q) || m.scriptAgain(in, names):
+		return m.undivided()
 	case filmBeside.MatchString(q) || m.OwnWork(in, names) || m.leaves(in, names):
 		captions := m.lastingCaptions(in, names)
 		m = m.hold()
@@ -107,8 +109,10 @@ func (m AgentMemory) returns(in JobInput, names map[string]string) bool {
 	switch {
 	case m.leaves(in, names), m.keptApart(q), m.ofItsLines(q), m.newScript(in, names): // 把视频2的女主换成第1段里的那个
 		return false
-	case filmNamed.MatchString(q), filmBack.MatchString(q), named(m.Film.Title, 3), filmAsked(in.Prompt):
+	case filmBack.MatchString(q), named(m.Film.Title, 3):
 		return true
+	case filmNamed.MatchString(q), filmAsked(in.Prompt): // "第一段太拖沓", "分段给我看": of the plan on the screen, which has its 段 as well
+		return !m.PlanWaits() || m.Draft.Kind != "video" || len(m.Given.Lines) == 0 && len(m.Draft.Rows) < 2 || GoesOn(in.Prompt, false) || filmRedo.MatchString(q) || makesVideo(q)
 	case AgentFaceIntent(q, true), replacesWithMaterial(q): // 下一个视频也换成她
 		return false
 	case GoesOn(in.Prompt, false):
@@ -156,7 +160,7 @@ func (m AgentMemory) Planned(reply string, in JobInput) AgentMemory {
 	case m.Film == nil || plan.JobID == "":
 	case in.filmStep() != nil:
 		m = m.Resumed()
-	case in.filmTurn() && !m.Aside() && plan.Role == "":
+	case in.filmTurn() && !m.Aside() && plan.Role == "" && !(m.PlanWaits() && SmallTalk(in.Prompt)): // "可以" is of the plan on the screen
 		m = m.hold()
 	}
 	return m.Answered(reply)

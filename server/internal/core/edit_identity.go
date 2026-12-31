@@ -1,6 +1,7 @@
 package core
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -21,7 +22,7 @@ const (
 // 主体 belongs to the replacement instruction, not the stored cast name.
 // A generic 主体 is already complete and must not become 主体主体.
 func portraitRole(role string) string {
-	role = strings.TrimSpace(role)
+	role = strings.TrimSpace(ofItsRow(role))
 	if strings.HasPrefix(role, "【") && strings.HasSuffix(role, "】") {
 		role = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(role, "【"), "】"))
 	}
@@ -29,6 +30,24 @@ func portraitRole(role string) string {
 		return role
 	}
 	return strings.TrimSpace(strings.TrimSuffix(role, "主体"))
+}
+
+// ofItsRow is a role without the label of the row it was read from ("【主体】蓝衣
+// 男士换成@图片2" in a plan's prompt became "将主体】蓝衣男士主体替换为…").
+func ofItsRow(role string) string {
+	if at := strings.LastIndex(role, "】"); at >= 0 && strings.TrimSpace(role[at+len("】"):]) != "" {
+		return strings.TrimSpace(role[at+len("】"):])
+	}
+	return role
+}
+
+// UnmarshalJSON has every plan call its people so, also one that went by the
+// name before.
+func (p *faceReference) UnmarshalJSON(raw []byte) error {
+	type plain faceReference
+	err := json.Unmarshal(raw, (*plain)(p))
+	p.Role = ofItsRow(p.Role)
+	return err
 }
 
 func (e *EditInstructions) AddPerson(role, image string) {

@@ -26,11 +26,15 @@ func (p *Mix) SoundScene(ctx context.Context, user, id string) (string, error) {
 	return note.Note, err
 }
 
+// speakingNote also tells the next round that the video was listened to: its turn to be
+// made ready (source_video.go) may be long in coming.
+const speakingNote = "原视频有声音，等待处理"
+
 // speaks refuses a silent video before AI 翻译 or 分离 is paid for: nothing
 // could come of it. Looked at once, before the turn is first sent.
 func (p *Mix) speaks(ctx context.Context, j core.Job, video media.MixAsset, row *core.Record, e Execution) error {
 	part := soundPart(j.Input.Mix.Sound)
-	if j.Input.Mix.SoundModel == "" || part == "sound" {
+	if j.Input.Mix.SoundModel == "" || part == "sound" || e.Note == speakingNote {
 		return nil
 	}
 	if _, err := p.Store.Get(ctx, "executions", soundID(j, part)); err == nil {
@@ -52,6 +56,7 @@ func (p *Mix) speaks(ctx context.Context, j core.Job, video media.MixAsset, row 
 	} else if !heard {
 		return p.fail(ctx, row, e, 5103, "原视频没有声音，请换一段有声音的视频", "")
 	}
+	p.note(ctx, row, e, speakingNote)
 	return nil
 }
 

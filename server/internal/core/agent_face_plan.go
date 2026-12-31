@@ -17,19 +17,20 @@ type faceReplacement struct {
 }
 
 type facePlan struct {
-	Duration        json.RawMessage `json:"duration"`
-	EditNotes       string          `json:"editNotes"`
-	Kind            string          `json:"kind"`
-	Prompt          string          `json:"prompt"`
-	EditVideo       string          `json:"editVideo"`
-	FaceReplacement json.RawMessage `json:"faceReplacement"`
-	heard, recalled string          // see last_draft.go
-	lines, asks     []string        // to be said, see plan_lines.go
-	several         bool            // pictures in the message
-	sound           soundPlan       // how it has the original's sound (source_sound.go)
-	retold          bool            // see earlier_wishes.go
-	alias           castAlias
-	Shots           []planShot `json:"shots"`
+	Duration, Part, Film json.RawMessage // only ever read
+	EditNotes            string          `json:"editNotes"`
+	Kind                 string          `json:"kind"`
+	Prompt               string          `json:"prompt"`
+	EditVideo            string          `json:"editVideo"`
+	FaceReplacement      json.RawMessage `json:"faceReplacement"`
+	heard, recalled      string          // see last_draft.go
+	request              string          // with what it says of the sound, which is told apart
+	lines, asks          []string        // to be said, see plan_lines.go
+	several              bool            // pictures in the message
+	sound                soundPlan       // how it has the original's sound (source_sound.go)
+	retold               bool            // see earlier_wishes.go
+	alias                castAlias
+	Shots                []planShot `json:"shots"`
 }
 
 type planShot struct {
@@ -50,7 +51,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 	if m.now == nil {
 		m = m.Hearing(unmarked(question))
 	}
-	question = bothToo(wellQuoted(AsGiven(question)))
+	reply, question = tightTold.ReplaceAllString(reply, ""), bothToo(wellQuoted(AsGiven(question)))
 	var alias castAlias
 	defer func() { prepared = alias.shown(prepared) }()
 	if AgentTextOnly(question) {
@@ -70,6 +71,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 	}
 	retry := reportedFaceMiss(question)
 	hasVideo := anyVideo(have)
+	question = personFirst(question, hasVideo)
 	directions := scopeDirections(unmarked(question))
 	needsBinding := retry || AgentFaceIntent(directions, hasVideo) || hasVideo && requestsIdentityChange(directions)
 	remake := AgentRemakeEdit(question, hasVideo)
@@ -279,9 +281,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 			header = strings.TrimSpace(strings.TrimSpace(header)+"\n\n"+cardNote) + "\n\n"
 		}
 		const warning = "这版保留原视频作参考，成片可能仍带有原人物的外观特征。"
-		if face && strings.HasSuffix(strings.TrimSpace(header), warning) {
-			header = strings.TrimSuffix(strings.TrimSpace(header), warning)
-		}
+		header = traceTold.ReplaceAllString(header, "") // in the model's words too ("这版保留 @视频1 作参考，…")
 		if edit && face && !AgentEditing(question) {
 			header = strings.TrimSpace(header) + "\n\n" + warning + "\n\n"
 		}

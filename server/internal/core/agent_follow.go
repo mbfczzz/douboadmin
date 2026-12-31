@@ -45,7 +45,11 @@ func FirstMemory(in JobInput, names map[string]string) AgentMemory {
 func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {
 	q := strings.TrimSpace(in.Prompt)
 	if fresh := m.NewBrief(in, names); fresh || m.begins(in, names) {
-		return AgentMemory{Subtitle: m.lastingCaptions(in, names), Since: m.Since, FilmState: m.FilmState, fresh: fresh, Wish: m.Wish.next(freshBrief(instructions(q)))}
+		next := AgentMemory{Subtitle: m.lastingCaptions(in, names), Since: m.Since, FilmState: m.FilmState, fresh: fresh, Wish: m.Wish.next(freshBrief(instructions(q)))}
+		if !freshBrief(instructions(q)) {
+			next.Rules = m.spokenAll()
+		}
+		return next
 	}
 	for name, id := range m.Files {
 		if names[id] != name {
@@ -64,6 +68,9 @@ func (m AgentMemory) forTurn(in JobInput, names map[string]string) AgentMemory {
 	}
 	for _, id := range in.Assets {
 		m.allow(names[id])
+	}
+	if video := m.otherOriginalOf(in, names); video != "" {
+		m.rebase(video, names)
 	}
 	if s := in.filmStep(); s != nil && s.Frame != "" {
 		m.WithoutImage = withoutPictures(q) // said of an earlier part, it does not cut this one off
@@ -101,6 +108,10 @@ func (m AgentMemory) Answered(reply string) AgentMemory {
 		return m
 	}
 	bound := json.Unmarshal(plan.FaceReplacement, &ref) == nil
+	if m.moved && bound {
+		m.nameAnew(cast, ref.Faces)
+		cast = m.lastCast()
+	}
 	if len(cast) == 0 {
 		m.replaces = bound && ref.VideoMode == "motion" && len(ref.Faces) > 0 || !bound && plan.swapsSomeone()
 	}

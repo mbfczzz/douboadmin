@@ -24,7 +24,8 @@ func planRows(raw json.RawMessage) (rows []PlanRow) {
 		return nil
 	}
 	for _, shot := range shots {
-		row := PlanRow{Scene: shortMemory(shot.Scene, 80), Line: strings.TrimSpace(shot.Line)}
+		line, scene := allSaid(shot)
+		row := PlanRow{Scene: shortMemory(scene, 80), Line: line}
 		if at := memoryRange.FindStringSubmatchIndex(shot.Time); at != nil {
 			row.From, row.To = rangeAt(shot.Time, at)
 		}

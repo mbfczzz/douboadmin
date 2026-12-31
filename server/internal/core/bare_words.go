@@ -65,6 +65,8 @@ func (s *script) bare(part, last string) string {
 	}
 	say, plain := it["words"], it["plain"]
 	switch {
+	case justTalks.MatchString(part):
+		return ""
 	case say == "", s.planned(say), plain != "" && givesWords(part): // "女主说大家好"
 	case plain != "" && !strings.HasSuffix(plain, "句"), len(s.lines) == 0, it["row"] == "文案", !sayable(oldSay.ReplaceAllString(say, "$1")):
 		return ""

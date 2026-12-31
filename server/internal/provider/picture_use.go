@@ -24,7 +24,7 @@ var (
 	// A person, or what a person photo lends (looks, hair, clothes).
 	sceneWords  = []string{"背景", "环境", "场景", "光线", "风格", "布景"}
 	heldWords   = []string{"手持", "拿着", "手里", "手中", "手拿", "捧", "产品", "商品", "包装", "瓶", "盒", "袋"}
-	personWords = []string{"长相", "容貌", "样貌", "神态", "人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
+	personWords = []string{"主播", "主体", "老师", "老板", "医生", "大夫", "店员", "教练", "顾客", "嘉宾", "长相", "容貌", "样貌", "神态", "人", "女", "男", "她", "他", "主角", "模特", "演员", "角色", "孩", "宝宝", "妈", "爸", "脸", "五官", "发", "妆", "衣", "服", "裙", "裤", "穿", "鞋", "帽", "身材", "体型", "肤", "形象"}
 )
 
 // shownThere is a person in the note on a product's picture ("女子手持面霜").
@@ -118,11 +118,18 @@ func productUse(plan, number string) string {
 		if len(what) > 6 {
 			what = what[len(what)-6:]
 		}
-		if thing := string(what); !containsWord(thing, personWords) && !containsWord(thing, sceneWords) {
+		if thing := string(what); !containsWord(thing, personWords) && !containsWord(thing, sceneWords) && !doesThings(plan, thing) {
 			return thing
 		}
 	}
 	return ""
+}
+
+// doesThings: a name that no list has is that of a person, who speaks and walks in
+// the plan ("凯拉外观以@图片10为准。凯拉走进更衣室"), or is said to be one.
+func doesThings(plan, name string) bool {
+	return len([]rune(name)) > 1 && !containsWord(name, []string{"猫", "狗", "兔", "鸟", "熊", "龙", "马"}) &&
+		regexp.MustCompile(regexp.QuoteMeta(name)+`(?:[^，。；：:\n]{0,3}(?:说|开口|微笑|走|跑|站|坐|跪|抬头|低头|转身|回头|看[向着]|伸手|拿起|举起|穿着?|戴着?|点头|哭|唱|跳)|[：:（(][^。；\n]{0,14}(?:岁|[男女]))`).MatchString(plan)
 }
 
 // personUse: the plan casts the picture as a person, or binds a face to it.

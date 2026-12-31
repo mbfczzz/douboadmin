@@ -40,7 +40,8 @@ var (
 type standing struct {
 	GivenLine
 	head, from, to int
-	exact          bool // in quotes there
+	exact          bool   // in quotes there
+	how            string // what they do before it, told among its words
 }
 
 // rowsIn is the rows of a script in a message.
@@ -79,14 +80,19 @@ func rowsIn(text string) (rows []standing) {
 		if m := rowWithin.FindStringSubmatch(words); by == "" && m != nil {
 			by, words, exact = m[1], m[2], true
 		}
+		how := ""
+		if !exact && by != "" {
+			how = actsFirst(by, words)
+			words = words[len(how):]
+		}
 		raw := words
-		if words = strings.Trim(doing.ReplaceAllString(words, ""), quoteMarks+" \n"); lettersIn(words) == 0 || !exact && describes.MatchString(words) {
+		if words = strings.Trim(doing.ReplaceAllString(words, ""), quoteMarks+" \n"); lettersIn(words) == 0 || !exact && describes.MatchString(words) || noRow(text[h[0]:h[1]], raw) {
 			continue
 		}
 		if quoted = quoted || exact; by != "" {
 			people++
 		}
-		row := standing{GivenLine{by, words}, h[0], from, to, exact}
+		row := standing{GivenLine{by, words}, h[0], from, to, exact, how}
 		if at := strings.Index(text[from:to], raw); at >= 0 {
 			row.from, row.to = from+at, from+at+len(raw)
 		}
@@ -129,7 +135,7 @@ func rowWords(text string, short bool) (words string, exact bool) {
 		return text[:at[1]], true
 	}
 	text, _, _ = strings.Cut(text, "\n\n")
-	if at := saidAbove.FindStringIndex(text); at != nil {
+	if at := linesAbove(text); at != nil {
 		text = text[:at[0]]
 	}
 	lines := strings.Split(text, "\n")
@@ -139,5 +145,8 @@ func rowWords(text string, short bool) (words string, exact bool) {
 			break
 		}
 	}
-	return strings.Join(lines, "\n"), false
+	return nextNumber.ReplaceAllString(strings.Join(lines, "\n"), ""), false
 }
+
+// nextNumber is that of the row below ("你昨天去哪了？\n2. 女：…").
+var nextNumber = regexp.MustCompile(`\n\s*(?:[0-9]{1,2}\s*[.、．)）]|[①-⑳])\s*$`)

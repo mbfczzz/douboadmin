@@ -67,7 +67,7 @@ func (a *Server) referenceAssetSize(ctx context.Context, row core.Record, asset 
 	return size, nil
 }
 
-func (a *Server) validateReferenceVideoAspect(ctx context.Context, row core.Record, asset *media.Asset, index int) error {
+func (a *Server) validateReferenceVideoAspect(ctx context.Context, m core.Model, row core.Record, asset *media.Asset, index int) error {
 	if asset.Width < 1 || asset.Height < 1 {
 		size, err := a.referenceAssetSize(ctx, row, asset, "video")
 		if err != nil {
@@ -83,11 +83,14 @@ func (a *Server) validateReferenceVideoAspect(ctx context.Context, row core.Reco
 		asset.Width, asset.Height = width, height
 		a.keepAssetFacts(ctx, row, map[string]any{"width": width, "height": height})
 	}
-	if !media.RelayAspectValid(asset.Width, asset.Height) {
-		ratio := float64(asset.Width) / float64(asset.Height)
-		return fmt.Errorf("参考视频%d 画面比例为 %.3f，当前模型要求在 0.4–2.5 之间，请补边或重新导出后上传", index, ratio)
+	if taken := core.FrameTaken(asset.Width, asset.Height); taken || !core.ArkDirect(m.Key) && a.Media.TakesVideo(asset.Width, asset.Height) {
+		return nil
 	}
-	return nil
+	shape := "窄长"
+	if asset.Width > asset.Height {
+		shape = "扁宽"
+	}
+	return fmt.Errorf("参考视频%d 的画面太%s（%d×%d），当前模型做不了。请在手机相册里把多余的黑边或边缘裁掉，再重新上传", index, shape, asset.Width, asset.Height)
 }
 
 func (a *Server) measureReferenceVideoShape(ctx context.Context, key string, size int64) (int, int, error) {

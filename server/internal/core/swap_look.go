@@ -57,7 +57,7 @@ func namesStay(clause string) bool {
 func ownWish(prompt string, people []string) (wish string, hair bool) {
 	prompt = notCopiedLine.ReplaceAllString(featuresLine.ReplaceAllString(prompt, ""), "")
 	var left []string
-	for _, clause := range strings.FieldsFunc(prompt, func(r rune) bool { return strings.ContainsRune(clauseEnd, r) }) {
+	for _, clause := range strings.FieldsFunc(prompt, func(r rune) bool { return strings.ContainsRune(clauseMarks, r) }) {
 		if namesStay(clause) {
 			continue
 		}

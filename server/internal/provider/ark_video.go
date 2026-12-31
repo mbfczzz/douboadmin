@@ -151,7 +151,9 @@ func (p *ArkVideo) submit(ctx context.Context, j core.Job) (string, error) {
 	if err != nil {
 		return "", refsError(ctx, j, err)
 	}
-	body, err := arkvideo.Body(modelID, j.Input, refs)
+	in := j.Input
+	in.Prompt = core.SentPrompt(in.Prompt, refs)
+	body, err := arkvideo.Body(modelID, in, refs)
 	if err != nil {
 		return "", err
 	}

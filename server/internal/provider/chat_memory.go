@@ -6,6 +6,7 @@ import (
 	"doubo/server/internal/store"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 )
@@ -19,7 +20,7 @@ const memoryTable = "agent_memories"
 // analysis-only exclusions, long dramas with the works made between their
 // parts, and which way of generating the user named. Never downgrade a newer
 // cache.
-const memorySchema = 8
+const memorySchema = 9
 
 type projectCheckpoint struct {
 	State struct {
@@ -61,7 +62,8 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 		writable = false
 	}
 	q := core.JobQuery{User: current.UserID, Session: in.SessionID, Page: 1, Size: 100, CreatedBefore: current.CreatedAt, Deleted: "active"}
-	if state.Schema == memorySchema && in.Revises == "" && writable {
+	goesBack := core.GoesBack(in.Prompt)
+	if state.Schema == memorySchema && in.Revises == "" && writable && !goesBack {
 		q.Size = 12
 	}
 	page, err := s.JobPage(ctx, q)
@@ -74,14 +76,22 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 	if head.UserID != current.UserID || head.Input.SessionID != in.SessionID {
 		return core.AgentMemory{}
 	}
+	back := ""
+	if goesBack {
+		back = core.Digest(fmt.Sprint(current.ID, head.ID, page.Total, names))
+		if then, ok := wentBack.of(back); ok {
+			return then.ForTurn(in, names)
+		}
+	}
 	delta := page.Total - state.Total
 	// When a previous job is hidden or a message revised, rebuild without
-	// it. An in-flight predecessor also remains uncached until it settles.
+	// it, and to go back to a plan from before, up to that. An in-flight
+	// predecessor also remains uncached until it settles.
 	hit := state.Schema == memorySchema && delta >= 0 && delta < len(page.Items) && page.Items[delta].ID == state.LastID &&
-		state.LastAt.Before(current.CreatedAt) && in.Revises == ""
+		state.LastAt.Before(current.CreatedAt) && in.Revises == "" && !goesBack
 	if hit {
 		for _, j := range page.Items[:delta] {
-			if j.Input.Revises != "" {
+			if j.Input.Revises != "" || core.GoesBack(j.Input.Prompt) {
 				hit = false
 				break
 			}
@@ -125,6 +135,7 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 		}
 	}
 	slices.Reverse(jobs)
+	backs := backsIn(ctx, s, append(slices.Clone(jobs), current)...)
 	for _, j := range jobs {
 		if omitted[j.ID] || j.Deleted || j.Blocked {
 			continue
@@ -136,7 +147,9 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 		if j.Input.Kind == "chat" {
 			j.Result = core.RepairSharedPicture(j.Result, core.SingleTurnPicture(j.Input, names), true)
 		}
+		state.Memory = backs.before(state.Memory, j)
 		state.Memory.Observe(j, names)
+		backs.after(state.Memory, j)
 	}
 	if writable && in.Revises == "" && !head.CreatedAt.Before(state.LastAt) {
 		state.LastAt, state.LastID, state.Total, state.Schema = head.CreatedAt, head.ID, page.Total, memorySchema
@@ -145,5 +158,9 @@ func savedMemory(ctx context.Context, s store.Store, current core.Job, names map
 		// Rebuild from authoritative jobs next time, never retry over newer data.
 		_, _ = s.Put(ctx, memoryTable, core.Record{ID: in.SessionID, Owner: current.UserID, Data: core.Data(cache)}, row.Version)
 	}
-	return state.Memory.ForTurn(in, names)
+	then := backs.before(state.Memory, current)
+	if goesBack {
+		wentBack.keep(back, then)
+	}
+	return then.ForTurn(in, names)
 }

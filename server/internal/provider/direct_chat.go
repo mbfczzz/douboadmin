@@ -262,7 +262,7 @@ func (p *DirectChat) messages(ctx context.Context, j core.Job, m core.Model, sum
 		// The model sees the pictures but not their project names; plans must
 		// say @图片3 for the third picture, not count from this message.
 		if len(names) == len(pictures) && len(names) > 0 {
-			text += "\n\n（这条消息附带的素材依次是：" + strings.Join(names, "、") + "）"
+			text += "\n\n（这条消息附带的素材依次是：" + strings.Join(names, "、") + "）" + notSentNow(j, func(id string) string { return materialLabel(ctx, p, j, id) })
 		}
 		if len(sounds) > 0 {
 			text += "\n\n（这条消息附带的音频：" + strings.Join(sounds, "、") + "；你听不到内容，方案里按名字引用）"

@@ -32,7 +32,7 @@ var (
 	alters    = regexp.MustCompile(`[换改变染]|[吗哪]|什么|怎么`)
 	// nameEnds is what may follow a name that could read as other words too
 	// ("图一样", "第一张桌子", "图案").
-	nameEnds = regexp.MustCompile(`^(?:[\p{Zs}\t、：:（）()中的里上是就也用当作做为给来换改变替穿戴放和与跟及或不别]|去掉|删|撤|取消|了$|一[样致]|$)`)
+	nameEnds = regexp.MustCompile(`^(?:[\p{Zs}\t、：:（）()中的里上是就也用当作做为给来换改变替穿戴放和与跟及或不别都没有]|去掉|删|撤|取消|了$|一[样致]|图片?[0-9０-９一二三四五六七八九十]|$)`)
 	partOf   = regexp.MustCompile(`^(?:[里中]|上?的)`)
 	// itsPhoto may come before one that is not pointed at, unlike "背景图".
 	itsPhoto = regexp.MustCompile(`(?:^|[用按照考跟像和与同连成为以从在把将给是穿戴带拿着要欢留借沿取有不别除掉去换上发我她他\p{Zs}\t]|自己的?|人物|模特|人像|(?:` + castActor + `|[她他我])的?)$`)

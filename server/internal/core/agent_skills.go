@@ -74,6 +74,11 @@ type AgentTurn struct {
 	// Meant: the videos sent long before that a message is of, without their
 	// numbers (agent_meant_video.go).
 	Meant *VideoTurn `json:"-"`
+	// Again: pictures sent before that this message speaks of without any of its
+	// own ("我刚发的图你没看"), shown to the model once more.
+	Again []string `json:"-"`
+	// OnlyAgain: no others can be meant.
+	OnlyAgain bool `json:"-"`
 }
 
 func (s AgentSession) ForTurn(in JobInput) AgentSession {

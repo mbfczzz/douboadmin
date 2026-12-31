@@ -21,7 +21,23 @@ var (
 	// asIf on a look ("像在说“试试看”").
 	echoed = regexp.MustCompile(`^[时处]`)
 	asIf   = regexp.MustCompile(`(?:像|好像|仿佛|似乎|如同)是?[在要]?(?:说|问|喊)(?:着|道)?$`)
+	// thingRow is a label with something in quotes that nobody says ("道具：「丰收」毛巾").
+	thingRow = regexp.MustCompile(`(?:道具|产品|商品|品牌|[品店片剧书歌菜]名|名[称字]|场景|背景|地点|主题|风格|服装|造型|动作|投影|描边|关键词|音效|音乐|配乐|(?i:bgm))$`)
 )
+
+// toBeRead: what stands behind a quote says that it is written somewhere, where
+// it is not the name of what comes next ("小李：“再见！”字幕：全剧终", "“再见！”字幕「全剧
+// 终」").
+func toBeRead(behind string) bool {
+	at := shownBehind.FindStringIndex(behind)
+	return at != nil && !startsWithAny(behind[at[1]:], "：", ":", "“", "「", "『", "\"")
+}
+
+// speaksIt: these words before a colon end with one who speaks, or with how.
+func speaksIt(cue string) bool {
+	who := aPerson.FindAllStringIndex(cue, -1)
+	return saidCue.MatchString(cue) || len(who) > 0 && who[len(who)-1][1] == len(cue)
+}
 
 // saidQuotes is where those that somebody says are.
 func saidQuotes(text string) (at [][]int) {
@@ -30,16 +46,19 @@ func saidQuotes(text string) (at [][]int) {
 		before, behind := text[end:q[0]], text[q[1]:]
 		again := end > 0 && !strings.ContainsAny(before, "。！？；\n") // "他说：“好。”停一拍，“走吧。”"
 		next := len(at) > 0 && at[len(at)-1][1] == end && strings.Trim(before, "；;、，, \n") == "" && quoteEnds.MatchString(behind)
-		first := (strings.TrimSpace(before) == "" || endsWithAny(strings.TrimSpace(before), "。", "！", "？")) && lettersIn(text[q[0]:q[1]]) > 5
+		alone := strings.HasSuffix(strings.TrimRight(before, " \t"), "\n") // in a row of its own, under a heading or a manner
+		first := (alone || strings.TrimSpace(before) == "" || endsWithAny(strings.TrimSpace(before), "。", "！", "？")) && lettersIn(text[q[0]:q[1]]) > 5
 		end = q[1]
-		cue := strings.TrimRight(before, "：:，, \t")
-		colon := cue != strings.TrimRight(before, " \t") && strings.ContainsAny(before[len(cue):], "：:")
+		cue := strings.TrimRight(before, "：:，, \t\n】") // "口播台词：" may head a list of them
+		colon := strings.ContainsAny(before[len(cue):], "：:")
 		cue = tailOf(cue, 40)
 		switch {
 		case lettersIn(text[q[0]:q[1]]) == 0, asIf.MatchString(cue):
 		case saidCue.MatchString(cue) && echoed.MatchString(behind):
 			echoes = append(echoes, q)
-		case shownBehind.MatchString(behind), shownBefore.MatchString(cue) && !saidCue.MatchString(cue):
+		case colon && speaksIt(cue): // "店员说：“…。”包装上…"
+			at = append(at, q)
+		case toBeRead(behind), shownBefore.MatchString(cue) && !saidCue.MatchString(cue), colon && thingRow.MatchString(cue):
 		case colon, saidCue.MatchString(cue), next, (again && len(at) > 0 || first) && saidEnd.MatchString(text[q[0]:q[1]]):
 			at = append(at, q)
 		}

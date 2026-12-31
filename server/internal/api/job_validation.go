@@ -126,6 +126,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	}
 	references := []loadedReference{}
 	var pictureKeys []string
+	var shapes [][2]int // of the pictures
 	for _, id := range in.Assets {
 		r, e := a.Store.Get(ctx, "assets", id)
 		if e != nil || r.Owner != user {
@@ -141,7 +142,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 			if err := a.validateReferenceImage(ctx, r, &asset); err != nil {
 				return err
 			}
-			pictureKeys = append(pictureKeys, asset.PictureKey(id))
+			pictureKeys, shapes = append(pictureKeys, asset.PictureKey(id)), append(shapes, [2]int{asset.Width, asset.Height})
 		}
 		references = append(references, loadedReference{r, asset, typ})
 		counts[typ]++
@@ -202,6 +203,9 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 	if slices.Contains([]string{"t2i", "t2v"}, mode) && len(in.Assets) > 0 {
 		return fmt.Errorf("纯文本生成不接受参考素材，请切换生成方式")
 	}
+	if err := framesFit(m, *in, shapes); err != nil {
+		return err
+	}
 	if in.Kind == "video" && mode == "omni_ref" && counts["audio"] > 0 {
 		lengths := []float64{}
 		for _, r := range references {
@@ -223,7 +227,7 @@ func (a *Server) validateJob(ctx context.Context, user string, in *core.JobInput
 				continue
 			}
 			position++
-			if err := a.validateReferenceVideoAspect(ctx, references[i].row, &references[i].asset, position); err != nil {
+			if err := a.validateReferenceVideoAspect(ctx, m, references[i].row, &references[i].asset, position); err != nil {
 				return err
 			}
 		}

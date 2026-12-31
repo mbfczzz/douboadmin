@@ -95,6 +95,9 @@ func (e EditInstructions) sameWish(a, b string) bool {
 // replaces: a direction of this turn ends an earlier one, as a new outfit
 // does with each piece of the last, and any with a garment kept.
 func (e EditInstructions) replaces(line, note string) bool {
+	if line != note && stylings.MatchString(line) && !restyles(line) && !finerStyle.MatchString(line) {
+		return false // "造型是对的"
+	}
 	if e.sameThing(line, note) {
 		return true
 	}

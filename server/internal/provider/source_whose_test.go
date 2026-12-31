@@ -15,9 +15,9 @@ import (
 // watcher stands for the vision model: what it says to each question, the next
 // answer each time and the last one from then on, and what it was asked.
 type watcher struct {
-	who, clear, head []string
-	asked            map[string][]string
-	last             *string // asked who is who
+	who, clear, head, words []string
+	asked                   map[string][]string
+	last                    *string // asked who is who
 }
 
 func (e *watcher) client(t *testing.T) *vision.Client {
@@ -31,6 +31,8 @@ func (e *watcher) client(t *testing.T) *vision.Client {
 			}
 		} else if strings.Contains(body, "已经打码") {
 			question, answers = "clear", e.clear
+		} else if strings.Contains(body, "跟着说话或歌声出现") {
+			question, answers = "words", e.words
 		}
 		e.asked[question] = append(e.asked[question], body)
 		answer := ""

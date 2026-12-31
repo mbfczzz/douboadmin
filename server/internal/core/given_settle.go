@@ -23,14 +23,14 @@ func (f *fit) settle(said, given []letter) {
 		}
 		n := to - from
 		switch {
-		case found == n, !f.exact && found*4 >= n*3 && n > 3, slips(said, given[from:to]): // the same, or but for a word
+		case found == n, !f.exact && found*4 >= n*3 && n > 3 && !f.dropsACry(u, given[from:to]), slips(said, given[from:to]): // the same, or but for a word
 			f.home[u] = f.pieces[said[firstSaid(given[from:to])].piece].mouth
 			for _, l := range given[from:to] {
 				if l.mine != nobody && f.pieces[said[l.mine].piece].unit == nobody {
 					f.pieces[said[l.mine].piece].unit = u
 				}
 			}
-		case found*5 >= n*2 && f.retell(u, said, given[from:to]):
+		case found*5 >= n*2 && f.retell(u, said, given[from:to]), !f.loose && f.wholeAgain(u, said, given[from:to]):
 		case n > 5 && strings.Contains(whole, bareText(f.units[u].Words)): // told in a row of its own
 			f.home[u] = elsewhere
 		default:
@@ -52,8 +52,8 @@ func (f *fit) settle(said, given []letter) {
 	}
 	// Where they say more than the user gave them, what others answer goes with it.
 	none := f.all && (f.exact || slices.ContainsFunc(added, func(i int) bool { return f.theirs(f.at[f.pieces[i].mouth].by) }))
-	for _, i := range added {
-		f.pieces[i].dropped = none || pairsIn(f.pieces[i].words, all) >= 0.6
+	for _, i := range added { // a cry is like another without being it once more ("快拍快拍！")
+		f.pieces[i].dropped = none || lettersIn(f.pieces[i].words) > 5 && pairsIn(f.pieces[i].words, all) >= 0.6
 	}
 	if f.exact {
 		f.toTheLetter(said, given)
@@ -61,10 +61,19 @@ func (f *fit) settle(said, given []letter) {
 }
 
 // onlyWhole leaves all as it is told, but for the rest of a line that is told
-// in part.
+// in part, and for the one or two missing among many.
 func (f *fit) onlyWhole() {
 	for i := range f.pieces {
 		f.pieces[i].instead, f.pieces[i].dropped = "", false
+	}
+	told := 0
+	for _, at := range f.home {
+		if at != nobody {
+			told++
+		}
+	}
+	if told*4 >= len(f.units)*3 {
+		return // nearly all of them as they were given: one that is not there was forgotten
 	}
 	for u := range f.units {
 		if f.home[u] == nobody && !slices.ContainsFunc(f.units, func(other unit) bool {

@@ -91,13 +91,17 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 		}
 	}
 	turns = latestTurns(turns)
+	numbered := numberedNote(ctx, s, j)
+	if plan, ok := planBack(ctx, s, j); ok {
+		turns = planLast(turns, plan)
+	}
 	messages := []any{map[string]string{"role": "system", "content": system}}
-	kept := trimTurns(turns, keep)
+	kept := trimTurns(turns, keep, numbered)
 	reel := reelOf(j).Note()
 	if film != nil || reel != "" { // their rules and notes take room of the history: a turn holds no more
 		more := j.Input.TurnRules()
 		messages[0] = map[string]string{"role": "system", "content": system + more}
-		kept = trim(turns, keep, max(historyRunes-len([]rune(more+reel+memory.Note(asked, nil))), historyRunes/4))
+		kept = trim(turns, keep, max(historyRunes-len([]rune(more+reel+numbered+memory.Note(asked, nil))), historyRunes/4))
 	}
 	for _, old := range kept {
 		result := core.RepairSharedPicture(old.Result, core.SingleTurnPicture(old.Input, names), true)
@@ -109,7 +113,7 @@ func chatHistory(ctx context.Context, s store.Store, j core.Job, body map[string
 	if current, ok := body["messages"].([]any); ok {
 		if n := len(current); n > 0 && session != nil && j.Input.Purpose == "agent" {
 			last := withMore(current[n-1], heardLines(ctx, s, j, memory, names, current[n-1])) // the lines for another voice
-			if note := turnNotes(ctx, j, asked, memory, kept, names); note != "" {
+			if note := strings.TrimSpace(numbered + "\n" + turnNotes(ctx, j, asked, memory, kept, names)); note != "" {
 				last = withNote(last, note)
 			}
 			current = append(current[:n-1:n-1], last)

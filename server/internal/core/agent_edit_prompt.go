@@ -26,6 +26,9 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	told := question
 	question = e.wholly(e.inRoles(unspoken(question)))
 	already := len(prior) > 0 && len(renderedPortraits(prior[0])) > 0 && slices.Equal(videoMentions(prior[0]), videoMentions(plan.EditVideo))
+	if already { // of the plan at hand: what it has stays
+		question = withoutClauses(question, styleStays.MatchString)
+	}
 	question, plan.EditNotes = e.faceToo(question, already), e.faceToo(plan.EditNotes, true)
 	assignments := currentAssignments(question)
 	question, keptRoles := e.separateKept(question)
@@ -54,7 +57,7 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 	var extras []string
 	add := func(line string) {
 		line = e.currentKeepNote(strings.TrimSpace(line), assignments)
-		if line != "" && !slices.Contains(extras, line) && !(noSubs && withCaptions(line)) { // "字幕留着", and they go now
+		if line != "" && !slices.Contains(extras, line) && !forAgent(line) && !(noSubs && withCaptions(line)) { // "字幕留着", and they go now
 			extras = append(extras, line)
 		}
 	}
@@ -115,22 +118,22 @@ func agentIdentityInstructions(plan facePlan, ref faceReplacement, question stri
 		if line = e.numbered(line); !wish && (strings.ContainsAny(line, "@＠") || len(pictureRefs(line)) > 0) || len(videoMentions(line)) > 0 || containsAny(line, "【人脸参考】", "【画面文字限制】", "素材分工", "镜头1", "分镜", "换脸", "替换人物", "人脸", "换人") || subtitlePreference(line) < 0 {
 			continue
 		}
-		if lookNote(line) || setsOnly(line) || asWas.MatchString(line) || e.swapsOnly(line) || e.recasts(line) || endsSwap(line) || idleNote(line, question, plan.heard) || slices.Contains(asked, line) && onResult(line, plan.heard, len(prior) > 0 && prior[0] != "") || toldWith(found, line) ||
+		if lookNote(line) || setsOnly(line) || asWas.MatchString(line) || e.swapsOnly(line) || e.recasts(line) || endsSwap(line) || idleNote(line, question, plan.heard) || slices.Contains(asked, line) && onResult(line, plan.heard, len(prior) > 0 && prior[0] != "") || toldWith(found, line) || strayFault(line) ||
 			turned && (exchanges.MatchString(line) && !notPhotos.MatchString(line) || turnsBack.MatchString(line)) { // "两个人的照片对调" is done
 			continue
 		}
 		add(line)
 	}
-	noted := extras
+	noted, said, beside := extras, wordsSaid(plan, told), askedBeside(cmp.Or(plan.request, told))
 	for i, line := range asked { // what the model forgot
-		if slices.Contains(noted, line) || exceptFor.MatchString(line) {
+		full := besideSettings(cmp.Or(quoting[line], line))
+		if slices.Contains(noted, line) || exceptFor.MatchString(line) || strings.Contains(said, bareText(full)) || inBanList(cmp.Or(plan.request, told), full) {
 			continue
 		}
-		full := cmp.Or(quoting[line], line)
 		// A look told before the photos may only say who is meant.
-		wish := (plainChange(full) || moreWish(full) || voiceWanted.MatchString(wishAlone(full)) && !strings.Contains(full, "图") || feelWish(full)) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
+		wish := (plainChange(full) || moreWish(full) || voiceWanted.MatchString(wishAlone(full)) && !strings.Contains(full, "图") || feelWish(full) || qualityWish(full) && !setsOnly(line) && strings.Contains(beside, bareText(full))) && !e.recasts(line) && !endsSwap(line) && !e.swapsOnly(line) || lookWish(full) && !strings.Contains(full, "…") && !slices.ContainsFunc(pictureRefs(strings.Join(asked[i:], "，")), e.portrait)
 		if (wish || e.photoWish(line)) && e.forgot(noted, earlier, asked, i) {
-			add(e.numbered(full))
+			add(e.numbered(withItsList(cmp.Or(plan.request, told), full)))
 		}
 	}
 	if !plan.sound.gone && keepsMusic(asked, plan.Prompt+plan.EditNotes+question) && !slices.ContainsFunc(extras, musicKept.MatchString) {

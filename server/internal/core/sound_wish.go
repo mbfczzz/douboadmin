@@ -51,8 +51,11 @@ var (
 	// they are said ("边散步边说台词"). reworks does something to it.
 	namesOriginal  = regexp.MustCompile(`原片|原视频|原声|原音|原话|原来|原有|视频[里中]|里面的`)
 	saidAsOriginal = regexp.MustCompile(`(?:复刻|照搬|照着|按照?|还原|翻拍)[^` + clauseEnd + `]{0,4}(?:口播|台词|声音|对白|旁白|配音|文案)|[边着地][说讲念唱](?:台词|话|口播)?$`)
-	speaksWell     = regexp.MustCompile(`发音|读错|口齿|咬字|吐字|字正腔圆`) // how well it is said, whoever says it
-	reworks        = regexp.MustCompile(`换|改|替换|去掉|去除|删|关|屏蔽|消|重新|重配|新的|另|不要|不用|别用`)
+	// soundsClear is no more than that, which the original's sound may be as well:
+	// "口播清晰流畅" stands under every request of some users.
+	soundsClear = regexp.MustCompile(`^(?:全程|全片|人物|主角|的)*(?:口播|声音|说话|讲话|配音|台词|对白|人声|普通话|语音)(?:都|也|要|得|一定|必须|保持|说得?|讲得?)*(?:清晰|清楚|流畅|流利|标准|连贯|自然|干净|(?:不要|不能|别|不)卡顿?|[、和且又])+(?:一?[点些])?$`)
+	speaksWell  = regexp.MustCompile(`发音|读错|口齿|咬字|吐字|字正腔圆`) // how well it is said, whoever says it
+	reworks     = regexp.MustCompile(`换|改|替换|去掉|去除|删|关|屏蔽|消|重新|重配|新的|另|不要|不用|别用`)
 	// saysYes and saysNo answer AskSound in a word that is all the message
 	// says. "不用了" and "算了" answer nothing: they leave things as they are.
 	saysYes = regexp.MustCompile(`^(?:要的?|要沿用|沿用|是的?|对的?|好的?|嗯+|可以|行|保留|不改|不用改|不换|不用换|不变)[吧啊呀哦]?$`)
@@ -233,6 +236,7 @@ func readWish(question string, answering bool) (w soundWish) {
 				one, other = bare, other || strings.Contains(part, "只") // "只保留背景音乐": and nothing else
 			case ofSound(part) && byThemselves.MatchString(bare): // what the user adds later is not in the film
 				own = true
+			case soundsClear.MatchString(part):
 			case ofSound(part) && !asIs(part), inAnother(part), saidHow.MatchString(bare), asksVoice(bare): // "声音也换了": as a wish, or of the result
 				less, other = less || refuses(part), other || !refuses(part)
 				reworded = reworded || onLines(part) && !refuses(part) && (turned.MatchString(part) || inTongue.MatchString(part))

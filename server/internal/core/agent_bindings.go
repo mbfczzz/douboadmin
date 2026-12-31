@@ -33,6 +33,7 @@ var (
 	// orElse proposes a file ("要不用图片2").
 	orElse     = regexp.MustCompile(`(?:^|[^只主需重])要不(?:然|就|还是)*(?:采?用|使用|参考|(?:替?换|改)[成为])$`)
 	imageUse   = regexp.MustCompile(`(?:^|请|帮我|[，。；,：\s])(?:用|参考|使用|根据|按照|沿用)(?:我上传的|上传的)?(?:这张图|这张照片|这只猫|这张人像|这张脸|这张相片|这张参考图|这张商品图)`)
+	replacedBy = regexp.MustCompile(`@视频[0-9]+(?:来|去)?(?:替换掉?|代替|取代|换掉)$`) // "用@视频2替换@视频1"
 	joinedFile = regexp.MustCompile(`^(?:和|与|及|以及|、|\+|配|或|或者)$`)
 )
 
@@ -40,6 +41,7 @@ var (
 type sourceRequest struct {
 	name, kind       string
 	exclude, require bool
+	group            int // where the list begins that it stands in ("图片1和图片2做主角")
 }
 
 func analysisOnly(after string) bool {
@@ -74,9 +76,9 @@ func sourceRequests(q string) []sourceRequest {
 					refs[k].exclude, refs[k].require = true, false
 				}
 			}
-			excluded := analysis || post || omit && !inside || replaced && kind == "视频" && strings.Contains(after, "@视频")
+			excluded := analysis || post || omit && !inside || kind == "视频" && (replaced && strings.Contains(after, "@视频") || replacedBy.MatchString(before))
 			needed := !excluded && !omit && !replaced && (required || startsWithAny(after, "作", "用作", "当作", "做", "是"))
-			refs = append(refs, sourceRequest{name, kind, excluded, needed})
+			refs = append(refs, sourceRequest{name, kind, excluded, needed, group})
 		}
 	}
 	for i, ref := range refs { // "女主不用图片2，男主用图片2"
@@ -114,7 +116,7 @@ func (c pictureChoice) leavesOut(picture string) bool {
 }
 
 func requestedVideos(question string) []string {
-	q := canonicalFiles(instructions(question))
+	q := calledVideos(instructions(question))
 	videos := videoMentions(q)
 	for _, ref := range sourceRequests(q) {
 		if ref.exclude && ref.kind == "视频" {
@@ -122,6 +124,32 @@ func requestedVideos(question string) []string {
 		}
 	}
 	return videos
+}
+
+// oneEach: every one of the pictures is for somebody else ("三个人物换成图片1、图片2、图片3").
+var oneEach = regexp.MustCompile(`(?:[两二三四五六七八2-8]|几|所有|每一?|全部)个?(?:人|角色|主角|演员)|[男女][男女]主|分别|依次|各自|对应`)
+
+// toldBeside: a picture that a plan leaves out is told of beside its card (unused):
+// another one has the same use ("图片1和图片2做主角"), or it is one of a long list whose
+// others are there.
+func toldBeside(q string, asked []sourceRequest, ref sourceRequest, used []string) bool {
+	if ref.kind != "图片" || oneEach.MatchString(q) {
+		return false
+	}
+	for _, files := range MaterialRoles(q) {
+		if slices.Contains(files, ref.name) && slices.ContainsFunc(files, func(name string) bool { return slices.Contains(used, name) }) {
+			return true
+		}
+	}
+	named, there := 0, 0
+	for _, other := range asked {
+		if other.kind == "图片" && other.group == ref.group {
+			if named++; slices.Contains(used, other.name) {
+				there++
+			}
+		}
+	}
+	return named > 3 && there*4 >= named*3
 }
 
 // A thumbnail or a preview-only shot is not evidence of a final binding.
@@ -150,7 +178,8 @@ func checkBindings(question string, p facePlan, current string) string {
 	all := planSources(p)
 	q = resolveChoices(q, used)
 	excluded := map[string]bool{}
-	for _, ref := range sourceRequests(q) {
+	asked := sourceRequests(q)
+	for _, ref := range asked {
 		excluded[ref.name] = ref.exclude
 		if ref.exclude && slices.Contains(all, ref.name) {
 			return "你说过不用" + ref.name + "，这版却还用着，需要去掉。"
@@ -158,7 +187,7 @@ func checkBindings(question string, p facePlan, current string) string {
 		if (p.Kind == "image" || p.Kind == "图片") && ref.kind != "图片" {
 			continue
 		}
-		if ref.require && !slices.Contains(used, ref.name) {
+		if ref.require && !slices.Contains(used, ref.name) && !toldBeside(q, asked, ref, used) {
 			return "你选了" + ref.name + "，这版方案却没用上，需要补上。"
 		}
 	}
@@ -173,7 +202,7 @@ func checkBindings(question string, p facePlan, current string) string {
 			return "你选了" + refs[0] + "做" + role + "，这版方案却没用上，需要补上。"
 		}
 		if len(actual[role]) == 0 {
-			if other := otherUse(actual, role, refs[0]); other != "" {
+			if other := otherUse(actual, role, refs[0]); other != "" && !shownAsPerson(p.Prompt, refs[0]) {
 				return "@" + refs[0] + "你说是给" + role + "用的，方案里却当成了" + other + "。按哪个来？"
 			}
 		}

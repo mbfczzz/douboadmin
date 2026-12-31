@@ -157,7 +157,7 @@ func sameReviewLocks(old, next string) bool {
 		slices.Equal(reviewSpec.FindAllString(old, -1), reviewSpec.FindAllString(next, -1)) &&
 		slices.Equal(mention.FindAllString(old, -1), mention.FindAllString(next, -1)) &&
 		slices.Equal(sceneHeading.FindAllString(old, -1), sceneHeading.FindAllString(next, -1)) &&
-		subtitlePreference(old) == subtitlePreference(next) && changedRoles(old, next) == "" && changedRoles(next, old) == ""
+		captionsIn(old) == captionsIn(next) && changedRoles(old, next) == "" && changedRoles(next, old) == ""
 }
 
 // Protect literal user directions even if the model includes a little extra

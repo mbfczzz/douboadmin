@@ -13,6 +13,10 @@ var (
 	wholeFromPicture = regexp.MustCompile(`(?:整个人(?:物)?|整个角色|全身)(?:都|全部|完全|必须)*(?:按|按照|根据|跟随|参考|以|换成|替换为|替换成)(?:我上传的|上传的|这张|对应的|参考)*[@＠]?(?:图片|图像|照片|图[0-9一二三])`)
 	personAsObject   = regexp.MustCompile(`(?:更换|替换|换)掉?(?:一个|一位|两个|两位)?(?:原视频|[@＠]?视频[0-9０-９]*|原片)?(?:里|中|里面|中的|里的)?(?:的)?(?:原来|原本|原)?(?:的)?(?:` + videoPerson + `|个人)`)
 	personAsSubject  = regexp.MustCompile(videoPerson + `(?:主体)?(?:全都|全部|都|也|直接)?(?:替换成|替换为|换成|换为|改成|换掉|替换一下)`)
+	// copiedWhole is an original copied without a change, castFrom the user's own people in it
+	// ("把视频1的内容原样做过来，男角色用图片1").
+	copiedWhole = regexp.MustCompile(`原样|一模一样|一比一|原封不动|不[做作]任何(?:修改|改动|变动)|不(?:改动?|修改|变动)任何`)
+	castFrom    = regexp.MustCompile(`(?:[男女](?:主角?|主?人公|角色?|人|士|生|方|孩|演员)|主角|人物|角色|主人公|主播|模特)[^` + clauseEnd + `]{0,6}?(?:用|是|为|采用|改用|选用)(?:成|的是?)?(?:[@＠]?图片?\s*[0-9一二三四五六七八九]|(?:我|这)?(?:的|上传的|发的)?照片|这张)`)
 	// faceInVideo is the face alone, in either order: 换视频中的脸, 视频里的人脸换一下.
 	faceInVideo = regexp.MustCompile(`(?:更换|替换|换)(?:掉|一下|下)?(?:[^，。；]{0,8}(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?的?)(?:人脸|脸部?|面部)(?:$|[^色型上蛋])|(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?的?(?:人脸|脸部?|面部)(?:全都|全部|都|也|给我|给)?(?:替换|更换|换)(?:$|[^不得没])|(?:视频|原片|片子)[0-9０-９]*(?:里面|里|中|内|上)?(?:的)?(?:` + videoPerson + `|人)?(?:也|都)?换(?:一?[个张]|一下|下|掉)?脸(?:$|[^的模视])`)
 )
@@ -21,6 +25,9 @@ var (
 // covers short requests that leave the source video implicit in the project.
 func AgentFaceIntent(question string, hasVideo bool) bool {
 	video := hasVideo || containsAny(question, "复刻", "同款", "照着拍", "视频", "原片", "原镜头", "这段片")
+	if video && copiedWhole.MatchString(question) && castFrom.MatchString(question) && !declinesRemake(question) {
+		return true
+	}
 	for _, clause := range strings.FieldsFunc(question, func(r rune) bool {
 		return strings.ContainsRune("，,。；;！!？?\n", r)
 	}) {

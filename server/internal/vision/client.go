@@ -83,7 +83,7 @@ func (c *Client) Breakdown(ctx context.Context, v Video) (Breakdown, error) {
 	}
 	b, err := Parse(text)
 	if err != nil {
-		slog.Warn("video breakdown unreadable", "model", c.ModelID(), "error", err.Error(), "characters", len([]rune(text)), "answer", ends(text))
+		slog.Warn("video breakdown unreadable", "model", c.ModelID(), "error", err.Error(), "characters", len([]rune(text)), "at", brokenAt(text), "answer", ends(text))
 	}
 	return b, err
 }

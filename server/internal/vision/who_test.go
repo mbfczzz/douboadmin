@@ -93,3 +93,35 @@ func TestUncoveredReadsWhereSomebodyStillShows(t *testing.T) {
 		t.Error(look, err, asked)
 	}
 }
+
+func TestCaptionedReadsWhetherTheLinesAreCaptions(t *testing.T) {
+	answer, asked := "", ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, _ := io.ReadAll(r.Body)
+		asked = string(data)
+		_, _ = fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, answer)
+	}))
+	defer srv.Close()
+	c := &Client{BaseURL: srv.URL, Key: "k", Model: "m"}
+	for said, want := range map[string]string{
+		`{"captions":true}`: "true", "好的：```json\n{\"captions\": false}\n```": "false", `{"captions":"yes"}`: "error", `{}`: "error", `有字幕`: "error", ``: "error",
+	} {
+		answer = said
+		are, err := c.Captioned(t.Context(), "data:image/jpeg;base64,AA", 4, 78, 86)
+		got := fmt.Sprint(are)
+		if err != nil {
+			got = "error"
+		}
+		if got != want {
+			t.Errorf("%s: %s", said, got)
+		}
+	}
+	for _, part := range []string{"4 张截图", "从上往下 78% 到 86% 的位置", "data:image/jpeg;base64,AA"} {
+		if !strings.Contains(asked, part) || strings.Contains(asked, "%!") {
+			t.Errorf("%q expected in %s", part, asked)
+		}
+	}
+	if _, err := (&Client{}).Captioned(t.Context(), "", 1, 0, 10); err == nil {
+		t.Error("nobody to ask")
+	}
+}

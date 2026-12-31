@@ -39,12 +39,17 @@ func recentTurns(ctx context.Context, s store.Store, j core.Job) ([]core.Job, er
 			continue
 		}
 		if old.Input.SessionID == j.Input.SessionID && old.ID != j.ID && old.CreatedAt.Before(j.CreatedAt) {
-			old.Result = core.WithoutFold(core.WithoutTimes(core.WithoutPostInput(old.Result))) // a plan as the model wrote it
+			old.Result = asWritten(old.Result)
 			out = append(out, old)
 		}
 	}
 	slices.Reverse(out)
 	return out, nil
+}
+
+// asWritten is a reply with its plan as the model wrote it.
+func asWritten(reply string) string {
+	return core.WithoutFold(core.WithoutTimes(core.WithoutPostInput(reply)))
 }
 
 var planBlock = regexp.MustCompile("(?s)```(plan|json)?\\s*\\n?(.*?)```")
@@ -54,18 +59,20 @@ var planTitle = regexp.MustCompile(`"title"\s*:\s*"([^"]{0,40})"`)
 // one-line note (the newest is what a revision builds on), each reply is
 // capped at keep characters, and the oldest turns go first when all of them
 // together are still too long.
-func trimTurns(turns []core.Job, keep int) []core.Job {
-	return trim(turns, keep, historyRunes)
+// What is told beside them takes of their room.
+func trimTurns(turns []core.Job, keep int, beside ...string) []core.Job {
+	return trim(turns, keep, historyRunes-len([]rune(strings.Join(beside, ""))))
 }
 
 // trim does the work; budget 0 keeps every turn (each still capped).
 func trim(turns []core.Job, keep, budget int) []core.Job {
 	newest := newestPlan(turns)
 	out := make([]core.Job, len(turns))
-	total := 0
+	total, left := 0, "" // out of the reply before
 	for i := range turns {
 		t := turns[i]
-		if i != newest {
+		t.Result, t.Input.Prompt = core.WithoutStub(t.Result), left+t.Input.Prompt
+		if left = ""; i != newest {
 			t.Result = planBlock.ReplaceAllStringFunc(t.Result, func(block string) string {
 				m := planBlock.FindStringSubmatch(block)
 				if m[1] != "plan" && !promptKey.MatchString(m[2]) || postKey.MatchString(m[2]) {
@@ -75,8 +82,14 @@ func trim(turns []core.Job, keep, budget int) []core.Job {
 				if tm := planTitle.FindStringSubmatch(m[2]); tm != nil {
 					title = tm[1]
 				}
-				return "（这里给出过方案《" + title + "》，已被后面的版本取代）"
+				// Told to the model in the message after it: one that stood in the reply was written by it in
+				// the place of a plan, and 24 replies had no card.
+				left = "（系统注：上条回复的旧方案《" + title + "》已省略）\n"
+				return ""
 			})
+			if t.Result = strings.TrimSpace(t.Result); t.Result == "" {
+				t.Result = "好的。" // it was a plan alone, and some models refuse an empty message
+			}
 		}
 		if r, cap := []rune(t.Result), keepOf(i == newest, keep); len(r) > cap {
 			t.Result = string(r[:cap])

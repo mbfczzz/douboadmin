@@ -12,10 +12,6 @@ import (
 // and style drift from part to part.
 
 var (
-	filmRuled = regexp.MustCompile(`【约束】[^【\n]*`)
-	filmBody  = regexp.MustCompile(`【主体】[^【\n]*`)
-	filmSpecs = regexp.MustCompile(`【规格】[^【\n]*`)
-
 	filmStyle = regexp.MustCompile(`约束|风格|画风|色调|光线|写实|动漫|动画|字幕|水印|质感|电影感|黑白|滤镜|卡通`)
 	filmLook  = regexp.MustCompile(`换[上了掉装衣身]|脱[下掉]|衣服|服装|穿[着上件]|发型|造型|妆|长相|外貌|形象|裙|戴`)
 	filmDress = regexp.MustCompile(`换[上了掉装衣身]|脱[下掉]|变装|乔装|长大|变老`)
@@ -25,28 +21,40 @@ var (
 )
 
 // sameRows keeps those rows as the part before has them (this part's own
-// plan, once there is one), unless they are what changes now.
+// plan, once there is one), but for what the message changes in them.
 func (m AgentMemory) sameRows(prompt string, s *FilmStep, film *Film, q string) string {
-	base := s.Last.Prompt
+	base := withRow(s.Last.Prompt, ruledRow, ofNoPart)
 	if m.Draft.Part == s.Part && m.Draft.Prompt != "" {
 		base = m.Draft.Prompt
 	}
-	off := thingsOff(q)
+	off, pictures := thingsOff(q), len(m.Pictures) > 0
 	q = filmText(q)
-	if row := withoutThings(filmRuled.FindString(base), off); worded(row) && !filmStyle.MatchString(q) {
-		if filmRuled.MatchString(prompt) {
-			prompt = filmRuled.ReplaceAllLiteralString(prompt, row)
-		} else {
+	if row := withoutThings(theRow(base, ruledRow), off); worded(row) && !filmStyle.MatchString(q) {
+		if row = mergedRow(row, theRow(prompt, ruledRow), q, pictures); theRow(prompt, ruledRow) == "" {
 			prompt = row + "\n" + prompt
 		}
+		prompt = withRow(prompt, ruledRow, func(string) string { return row })
 	}
-	prompt = filmRuled.ReplaceAllStringFunc(prompt, func(row string) string { return withoutThings(row, off) })
-	was, now := withoutThings(filmBody.FindString(base), off), filmBody.FindString(prompt)
+	prompt = withRow(prompt, ruledRow, func(row string) string { return withoutThings(row, off) })
+	was, now := withoutThings(theRow(base, bodyRow), off), theRow(prompt, bodyRow)
 	story := film.Parts[s.Part-1].Story
-	if worded(was) && worded(now) && !filmLook.MatchString(q) && !filmDress.MatchString(story+now) && s.samePeople(film, was, now) && film.sameLooks(m.Film) {
-		prompt = strings.Replace(prompt, now, was, 1)
+	if worded(was) && worded(now) && !pictures && !filmLook.MatchString(q) && !rowTopics[0].asked.MatchString(q) && !filmDress.MatchString(story+now) && s.samePeople(film, was, now) && film.sameLooks(m.Film) {
+		prompt = withRow(prompt, bodyRow, func(string) string { return was })
 	}
 	return prompt
+}
+
+// ofOnePart is a rule for the part it was written for alone ("本段不出现人物").
+var ofOnePart = regexp.MustCompile(`(?:本|[这该]一?)[段集](?:戏|里|中|内)?[^；;。，,【\n]*(?:[，,][^；;。【\n]*)?[；;。]?`)
+
+// ofNoPart is a row of rules without those.
+func ofNoPart(row string) string {
+	label, text, _ := strings.Cut(row, "】")
+	if !ofOnePart.MatchString(text) {
+		return row
+	}
+	text = strings.Trim(ofOnePart.ReplaceAllString(text, ""), "；;。，, ")
+	return label + "】" + text + map[bool]string{true: "。"}[text != ""]
 }
 
 // worded: a row with words of its own, not one that puts someone in a video.
@@ -83,7 +91,7 @@ func (f *Film) sameLooks(old *Film) bool {
 
 // sameSpec has 【规格】 say what the plan is made with.
 func sameSpec(prompt, ratio string, seconds int) string {
-	return filmSpecs.ReplaceAllStringFunc(prompt, func(row string) string {
+	return withRow(prompt, specRow, func(row string) string {
 		if ratio != "" {
 			row = filmRatio.ReplaceAllLiteralString(row, ratio)
 		}

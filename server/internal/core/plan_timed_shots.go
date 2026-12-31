@@ -1,6 +1,7 @@
 package core
 
 import (
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -88,16 +89,25 @@ func withShotTimes(prompt string, plan timedPlan, spans [][2]float64) string {
 // sentence or a quoted line: "…。”镜头2：同一车间"), and a colon or a bar
 // follows it, at once or behind a word in brackets ("镜头1（茶室全景）：",
 // "镜头3｜"), or at the start of a line a comma or a space ("镜头2，切到侧面
-// 近景"). "镜头1、镜头2都在室内" and "预留给镜头2：门把手" speak of shots.
+// 近景", "镜头2、他放下酒杯"), or it is a label of its own ("【镜头1】").
+// "镜头1、镜头2都在室内" and "预留给镜头2：门把手" speak of shots.
 func beginsShot(prompt string, from, to int) bool {
-	line := prompt[strings.LastIndexByte(prompt[:from], '\n')+1 : from]
+	before, rest := prompt[:from], strings.TrimLeft(prompt[to:], " \t")
+	label := endsWithAny(before, "【", "[") && startsWithAny(rest, "】", "]")
+	if label {
+		_, size := utf8.DecodeLastRuneInString(before)
+		before = before[:len(before)-size]
+	}
+	line := before[strings.LastIndexByte(before, '\n')+1:]
 	first := strings.TrimLeft(line, " \t>*#-") == ""
 	if !first && !endsWithAny(strings.TrimRight(line, " \t"), "。", "！", "？", "!", "?", "；", ";", "”", "’", "」", "』", "…") {
 		return false
 	}
-	rest := strings.TrimLeft(prompt[to:], " \t")
-	return shotOpens.MatchString(rest) || first && (startsWithAny(rest, "，", ",") || rest != prompt[to:] && rest != "")
+	return label || shotOpens.MatchString(rest) || shotNamed.MatchString(rest) || first && (startsWithAny(rest, "，", ",") || rest != prompt[to:] && rest != "")
 }
+
+// shotNamed goes on with what the shot shows, and not with the next number.
+var shotNamed = regexp.MustCompile(`^、\s*[^0-9０-９一二三四五六七八九十镜\s]`)
 
 // sub is a group of a match, "" where it took no part.
 func sub(text string, at []int, group int) string {

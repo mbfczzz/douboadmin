@@ -40,8 +40,8 @@ type group struct {
 }
 
 // Failures the user caused: content refused (5002, 5009), stopped (5013),
-// files the model cannot take (5101–5104).
-var userCodes = map[int]bool{5002: true, 5009: true, 5013: true, 5101: true, 5102: true, 5103: true, 5104: true}
+// files the model cannot take (5101–5105).
+var userCodes = map[int]bool{5002: true, 5009: true, 5013: true, 5101: true, 5102: true, 5103: true, 5104: true, 5105: true}
 
 // A job's failure is stamped inside its transaction and committed a moment
 // later, so one stamped earlier can commit after a later one: the scan

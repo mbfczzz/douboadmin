@@ -106,9 +106,16 @@ func (t *turnReading) read(line, raw string) {
 			t.settled = append(t.settled, raw)
 		}
 	case undoes.MatchString(mildly.ReplaceAllString(directions(line), "")):
-		if t.takeBack(line) {
-			t.settled = append(t.settled, raw)
+		stands := func(note string) bool {
+			left, changed := t.left[note]
+			return sameMood(line, note) && (!changed || left == note)
 		}
+		if t.takeBack(line) && !slices.ContainsFunc(t.old, stands) {
+			t.settled = append(t.settled, raw)
+		} else { // "不要那么真实", after "真实一点"
+			t.cutAll(line, stands)
+		}
+	case t.cutAll(line, func(note string) bool { return sameMood(line, note) }):
 	case plainChange(line) || lookWish(line) || t.putsIn(line) || t.photoWish(line) || stance.MatchString(line):
 		for _, note := range t.old {
 			if t.replaces(line, note) {

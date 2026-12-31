@@ -117,16 +117,18 @@ func (s editSource) fits(m core.Model) bool {
 }
 
 // agentEditSource is the source of an Agent project's edit job: its first
-// material, one of the project's videos.
+// material, a video of the user's.
 func (a *Server) agentEditSource(ctx context.Context, user string, in core.JobInput) (editSource, error) {
-	row, err := a.Store.Get(ctx, "agent_sessions", in.SessionID)
-	var s core.AgentSession
-	if err != nil || row.Owner != user || json.Unmarshal(row.Data, &s) != nil || s.Deleted || !slices.Contains(s.Assets, in.Assets[0]) {
-		return editSource{}, fmt.Errorf("原片不在本项目素材里，请重新打开项目")
+	_, s, err := a.projectOf(ctx, user, in.SessionID)
+	if err != nil {
+		return editSource{}, fmt.Errorf("这个项目打不开了，请重新打开再试")
 	}
 	source, err := a.videoForEdit(ctx, user, in.Assets[0])
 	if err != nil {
 		return source, err
+	}
+	if !slices.Contains(s.Assets, source.id) { // another original picked on the card: it is one of the project's from now on
+		a.joinProject(ctx, user, in.SessionID, source.id)
 	}
 	if source.seconds != in.Duration {
 		return source, fmt.Errorf("编辑模式跟随原片时长 %d 秒，请重新确认", source.seconds)

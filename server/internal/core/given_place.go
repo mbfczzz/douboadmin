@@ -49,7 +49,7 @@ func (f *fit) inTurns() bool {
 func (f *fit) around(from, to int) (lo, hi int) {
 	lo, hi = nobody, nobody
 	for i := from - 1; i >= 0 && lo == nobody; i-- {
-		lo = max(lo, f.home[i])
+		lo = max(lo, f.until(i))
 	}
 	for i := to; i < len(f.units) && hi == nobody; i++ {
 		hi = max(hi, f.home[i])
@@ -82,7 +82,8 @@ func (f *fit) spread(from, to int) {
 		load += lettersIn(f.units[u].Words)
 		voices[voiceOf(f.by(u))] = true
 	}
-	if len(voices) == 1 && (lo == nobody && hi == nobody || len(free) > 0) && load > 45*len(free) {
+	over := narrators.MatchString(f.by(from)) && load > 20 // told over the shots in which nobody speaks
+	if len(voices) == 1 && (lo == nobody && hi == nobody || len(free) > 0 || over) && load > 45*len(free) {
 		free = append(free, f.quiet(f.by(from), lo, hi)...)
 		slices.SortFunc(free, func(a, b int) int { return f.at[a].from - f.at[b].from })
 	}
@@ -147,7 +148,7 @@ func (f *fit) quiet(by string, lo, hi int) (at []int) {
 	for shot, b := range shotBodies(f.prompt) {
 		body := strings.TrimRight(f.prompt[b[0]:b[1]], " \n")
 		end := b[0] + len(body)
-		if lettersIn(body) == 0 || !f.between(end, lo, hi) || slices.ContainsFunc(f.at, func(m mouth) bool { return m.shot == shot }) {
+		if lettersIn(body) == 0 || silentThere.MatchString(body) || !f.between(end, lo, hi) || slices.ContainsFunc(f.at, func(m mouth) bool { return m.shot == shot }) {
 			continue
 		}
 		seen := aPerson.FindAllString(body, -1)

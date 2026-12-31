@@ -54,7 +54,11 @@ func (m AgentMemory) DirectionFor(pinned []string, question string, history []Jo
 			format = m.Active().Kind
 		}
 	}
-	return creativeDirection(id, q, prev, format)
+	out := creativeDirection(id, q, prev, format)
+	if (m.empty() || !m.revises(q)) && speaksUp(id, q, format) {
+		out += speechAll
+	}
+	return out
 }
 
 // A dedicated editor knows the output format. A phrase such as "用这张

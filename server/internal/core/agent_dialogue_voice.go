@@ -15,7 +15,7 @@ var (
 	speakerName     = regexp.MustCompile(`^[\p{Han}A-Za-z][\p{Han}A-Za-z0-9·]{0,15}$`)
 	allDialogue     = regexp.MustCompile(globalCue + `(?:(?:全部|所有)?(?:台词|对白)(?:全部|全都|均|都|只|仅|统一)?|全部|全都|均)(?:由|让)` + dialogueRole + `(?:本人|亲自|亲口|现场|开口)*(?:说|讲|念)(?:出|完|话|台词|对白)?(?:[。！？，、,；;\n]|$)`)
 	onlySpeaker     = regexp.MustCompile(globalCue + `(?:只有|仅有|只让|只允许)` + dialogueRole + `(?:一人|一个人)?(?:在|能|可以)?(?:开口(?:说话|说台词)?|说话|说台词|讲话|发言)(?:[。！？，、,；;\n]|$)`)
-	noVoiceOver     = regexp.MustCompile(`(?:不要|不用|禁止|不得|不许|不加|不|无|没有)(?:使用|添加|采用|安排|用|有|加)?(?:任何)?` + otherVoice + `(?:[、和或及]` + otherVoice + `)*`)
+	noVoiceOver     = regexp.MustCompile(`(?:不要|不用|禁止|不得|不许|不加|不|无|没有)(?:使用|添加|采用|安排|用|有|加)?(?:任何)?` + otherVoice + `(?:[、和或及](?:任何|其[他它]|额外的?|第三方)?` + otherVoice + `)*`)
 	offScreen       = regexp.MustCompile(`(?i)` + otherVoice + `|内心\s*OS|独白|静音|(?:^|全片|全程|整段|[。！？；，、,\n])无声|(?:无|没有|不需要|不要|不用|禁止)(?:任何)?(?:人声|对白|台词)|(?:纯|仅|只有|只显示|只用)字幕|不出镜|voice[ -]?over|\bv\.?o\b`)
 	silentDirection = regexp.MustCompile(`(?:全程|全片|始终|都|均)*(?:不要|不许|禁止|不得|不能|不)(?:开口|说话|讲话|发言)`)
 	dialogueQuote   = regexp.MustCompile(`“[^”]*”|「[^」]*」|『[^』]*』|"[^"]*"`)

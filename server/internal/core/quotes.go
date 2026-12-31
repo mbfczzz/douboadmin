@@ -93,7 +93,7 @@ func unquoted(line string) string { return dialogueQuote.ReplaceAllString(line, 
 // openWords is where the words of a line without quotes start, -1 for none. A
 // quote may itself tell what somebody says ("她说：“我妈常说：吃亏是福”").
 func openWords(line string) int {
-	if !openLine.MatchString(line) {
+	if !openLine.MatchString(line) || tellsManner(line) {
 		return -1
 	}
 	at := openLine.FindStringSubmatchIndex(line)[2*openLine.SubexpIndex("words")]

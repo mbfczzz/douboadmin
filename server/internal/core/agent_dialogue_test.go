@@ -101,7 +101,7 @@ func TestAgentDialogueTimingWarningIsOnlyInChat(t *testing.T) {
 	raw := dialogueCard("只有女主在说话。", map[string]any{"line": line})
 	got := PrepareAgentVideoPlan(raw, "做一条15秒的视频", nil)
 	p := dialoguePlan(t, got)
-	if !strings.Contains(got, "105字，正常语速约需30秒") || strings.Contains(p.Prompt, "建议加长") ||
+	if !strings.Contains(got, "105字，正常语速约需27秒") || strings.Contains(p.Prompt, "建议加长") ||
 		string(p.Duration) != "15" || !strings.Contains(p.Prompt, line) || p.Shots[0].Line != line {
 		t.Fatal(got)
 	}

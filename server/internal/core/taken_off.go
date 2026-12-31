@@ -62,6 +62,7 @@ var (
 
 // apiece is a request with each of them in a clause of its own.
 func apiece(text string) string {
+	text = eachUnwanted(text)
 	if !containsAny(text, "字幕", "声", "音", "水印") {
 		return text
 	}
@@ -97,6 +98,9 @@ func apiece(text string) string {
 		return out.String()
 	})
 }
+
+// oddly takes captions off in words that not every rule knows ("字幕删掉").
+var oddly = regexp.MustCompile(`删[掉除]|擦掉|清[理除]|抹掉|消[除掉]|存在|一律|统统`)
 
 // withoutCommas is a text with such a list in one clause.
 func withoutCommas(text string) string {
@@ -169,7 +173,7 @@ func eachOff(part string) string {
 	switch text, all := things["text"], things["all"]; {
 	case len(lines) == 1 && things["rest"] != nil && strings.HasPrefix(lines[0], "去掉") && !strings.Contains(part, "去掉"):
 		return lines[0] // "把水印抹掉", in the word that the other rules know
-	case len(lines) == 1 && (text == nil || strings.HasSuffix(text[0], "的字幕") || subtitlePreference(part) == subtitlePreference(lines[0])),
+	case len(lines) == 1 && (text == nil || strings.HasSuffix(text[0], "的字幕") || subtitlePreference(part) == subtitlePreference(lines[0]) && !oddly.MatchString(part)),
 		len(lines) > 1 && (text == nil && all == nil || !itsJoint.MatchString(it["items"]) && !closely.MatchString(it["items"])):
 		return ""
 	}

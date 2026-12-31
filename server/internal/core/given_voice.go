@@ -18,8 +18,8 @@ const (
 var (
 	// aPerson is somebody in a sentence, by a name of theirs or none.
 	aPerson = regexp.MustCompile(`旁白|画外音|解说|[她他]|(?:` + paint + `|[中青老少]年|年轻|[短长卷直]发)*(?:` + castActor + `|[男女](?:[方士声孩性]|[12一二]号?|前辈|[同学闺友邻]\p{Han}))|` +
-		surname + `(?:总|姐|哥|叔|姨|伯|老师|老板|经理|师傅|医生|主任|先生|小姐|太太)|` + callName + `|老师|小豆播|主播|博主|主讲人|主理人|数字人|创始人|当事人|(?:美容|理疗|按摩|技|医|厨|讲|导|律|设计)师|教练|[店厂院校]长|嘉宾|歌手|客服|导购|学员|同事|护士|警察|保安|司机|[快外]\p{Han}员|` +
-		`[男女]?(?:老人|老板|姑娘|闺蜜|前辈|员工[A-Za-z甲乙丙丁]?|记者|店主|医生|同事|邻居|客人|主人公|掌柜|孩子|[爷奶妈爸哥姐叔]{2}|大[哥姐爷妈叔]|二姨)|人物|[女男]`)
+		surname + `(?:总|姐|哥|叔|姨|伯|老师|老板|经理|师傅|医生|大夫|主任|先生|小姐|太太)|` + callName + `|老师|小豆播|主播|博主|主讲人|主理人|数字人|创始人|当事人|(?:美容|理疗|按摩|技|医|厨|讲|导|律|设计)师|教练|大夫|病[人号]|患者|[店厂院校]长|嘉宾|歌手|客服|导购|学员|同事|护士|警察|保安|司机|[快外]\p{Han}员|` +
+		`[男女]?(?:老人|老板|姑娘|闺蜜|前辈|员工[A-Za-z甲乙丙丁]?|记者|店主|医生|同事|邻居|客人|主人公|掌柜|孩子|[爷奶妈爸哥姐叔]{2}|大[哥姐爷妈叔]|二姨)|丈夫|妻子|老[公婆]|媳妇|儿媳|女婿|[公婆]{2}|岳[父母]|外[公婆]|姥[姥爷]|舅[舅妈]|姑[姑妈]|姨妈|婶[婶子]|嫂子|[表堂][姐妹哥弟]|室友|老师傅|人物|[女男]`)
 	// anyOne tells no more of somebody than their sex, or that the film is on them.
 	anyOne  = regexp.MustCompile(`^(?:` + paint + `|[中青老少]年|年轻|[短长卷直]发)*(?:[男女](?:主(?:角|人公|播)?|人|子|生|性|士|孩|方|声|的|[12一二]号?)?|[她他]|人物|主角|主人公|模特儿?|主播|博主|主持人|主讲人|主理人|数字人|创始人|讲师|歌手|老人|姑娘)$`)
 	heOrShe = strings.NewReplacer("她", "女", "他", "男")
@@ -40,7 +40,7 @@ func speakerAt(text string) string {
 		}
 	}
 	for _, at := range aPerson.FindAllStringIndex(text, -1) {
-		if before, _ := utf8.DecodeLastRuneInString(text[:at[0]]); !strings.ContainsRune("看见望盯向对朝把将给跟和与让叫比", before) {
+		if before, _ := utf8.DecodeLastRuneInString(text[:at[0]]); !strings.ContainsRune("看见望盯向对朝把将给跟和与让叫比", before) && !toAnother.MatchString(text[:at[0]]) {
 			return text[at[0]:at[1]]
 		}
 	}

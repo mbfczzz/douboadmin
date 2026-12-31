@@ -24,7 +24,7 @@ var waysOn = []struct {
 	{regexp.MustCompile(`^(图片\d+)给谁用：(.+)还是(.+)？`), "${2}换成@${1}｜${3}换成@${1}"},
 	{regexp.MustCompile(`^你这次只发了(图片\d+)`), "只用@${1}，重新出方案｜两张图都用上"},
 	{regexp.MustCompile(`^(@图片\d+) 是一张人物照片，方案却把它当成了(.{1,8}?)。`), "${1}就是${2}｜用${1}里的人出镜"},
-	{regexp.MustCompile(`^(@图片\d+) 是一张商品图`), "${1}里就是要出镜的人｜把${1}当商品用"},
+	{regexp.MustCompile(`^(@图片\d+) 是一张商品图`), "把${1}当商品用｜人物用@图片"},
 	{regexp.MustCompile(`^(@图片\d+) 看起来是.{2,4}，方案却把它当成了「(.{1,8}?)」`), "${1}就是${2}｜重新安排${1}的用途"},
 	{regexp.MustCompile(`^@(\S+?\d+) 没法当`), "重新安排@${1}的用途｜不用@${1}了"},
 	{regexp.MustCompile(`^「(.{1,20}?)」要换成照片里的人，又说了保留原样`), "把${1}换掉，重新出方案｜${1}不换，重新出方案"},
@@ -43,6 +43,7 @@ var waysOn = []struct {
 	{regexp.MustCompile(`^这版换掉了上一版用的图片`), "沿用上一版的图片，重新出方案｜就用新的图片"},
 	{regexp.MustCompile(`上一版`), "沿用上一版的素材重新出方案"},
 	{regexp.MustCompile(`正脸|人物图|替换的?[角人对]|哪个角色|人物替换|只改脸`), "§换成@图片"},
+	{regexp.MustCompile(`^项目里还没有图片`), "不用图片，直接出方案"},
 	{regexp.MustCompile(`^项目里没有`), "用现有的素材重新出方案"},
 	{regexp.MustCompile(`照着台词重新配音，所以需要台词|^换声音还差台词`), "声音还是用原片的"},
 }
@@ -53,6 +54,7 @@ const (
 	planTooLong     = "方案太长了，需要精简后重新出一版。"
 	missingPortrait = "还差一张要换上去的人的清晰正脸照：可以现在上传，也可以告诉我用项目里的哪一张。"
 	sayNumber       = "说一下编号就行，比如「视频2」。"
+	noPictureYet    = "项目里还没有图片：要用图片，先把它传上来，我就接着做；不用的话，我按文字直接出方案。"
 	noOriginal      = "还没有原视频：先上传要改的那段（MP4），我就接着做。"
 )
 
@@ -80,7 +82,11 @@ func WayOn(reason, request string, pictures, videos []string, picks bool) string
 			continue
 		}
 		var each []string
-		for _, name := range may.names[:min(len(may.names), 2)] {
+		if at := strings.LastIndex(one, "｜"); at >= 0 {
+			each, one = append(each, one[:at]), one[at+len("｜"):]
+		}
+		names := slices.DeleteFunc(slices.Clone(may.names), func(name string) bool { return strings.HasPrefix(reason, "@"+name+" ") })
+		for _, name := range names[:min(len(names), 2)] {
 			each = append(each, one+"@"+name)
 		}
 		if picks {
@@ -90,7 +96,7 @@ func WayOn(reason, request string, pictures, videos []string, picks bool) string
 			return reason // it asks for a file, which no button of this client can pick
 		}
 	}
-	if picks && strings.Contains(reason, "必须带一张参考图") {
+	if picks && (reason == noPictureYet || strings.Contains(reason, "必须带一张参考图")) {
 		next = "上传一张参考图｜" + next
 	}
 	return strings.TrimSpace(reason) + "\n\n接下来：" + next

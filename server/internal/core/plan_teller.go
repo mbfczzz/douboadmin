@@ -3,6 +3,7 @@ package core
 import (
 	"cmp"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -17,6 +18,8 @@ type teller struct {
 	role   string // the one who says all
 	unseen map[string]bool
 	given  []GivenLine
+	voices map[int]bool // the shots told one by one: see shotVoices
+	over   bool         // this shot has a voice over it
 }
 
 func newTeller(plan facePlan, prompt, request string, given []GivenLine) teller {
@@ -28,8 +31,11 @@ func newTeller(plan facePlan, prompt, request string, given []GivenLine) teller 
 		}
 	}
 	t := teller{prompt: prompt, asks: asked, given: given, role: cmp.Or(sceneSpeaker(asked), sceneSpeaker(film))}
-	t.unseen = unseenOnes(plan, prompt)
+	t.unseen, t.voices = unseenOnes(plan, prompt), shotVoices(prompt, len(plan.Shots))
 	t.off = len(t.unseen) == 0 && (speaksOff(film) || filmVoice.MatchString(noVoiceOver.ReplaceAllString(prompt, "")))
+	if len(t.unseen) == 0 && restIsOff.MatchString(noVoiceOver.ReplaceAllString(instructions(prompt), "")) { // "第一镜由店长开口，后面两镜用女声旁白"
+		t.role, t.off = "", true
+	}
 	if asked = noVoiceOver.ReplaceAllString(asked, ""); lettersIn(asked) > 120 {
 		t.asked = wholeOff.MatchString(asked)
 	} else {
@@ -50,6 +56,13 @@ func speakerHint(shot planShot) (who string) {
 	return who
 }
 
+// restOfThem is before what is said of all the other shots, restIsOff has a
+// voice-over in those.
+var (
+	restOfThem = regexp.MustCompile(`其[余他它]|剩下|别的`)
+	restIsOff  = regexp.MustCompile(`(?:其[余他它]|剩下|后面|[后另]外?[一二两三四五六]个?(?:镜|段))[^。；;\n“”]{0,14}` + otherVoice)
+)
+
 // unseenOnes is those of the rows' speakers of whom the prompt only has the
 // voice ("男方只以画外音出现", "画外男方问").
 func unseenOnes(plan facePlan, prompt string) map[string]bool {
@@ -61,6 +74,9 @@ func unseenOnes(plan facePlan, prompt string) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, sentence := range aSentence.FindAllString(noVoiceOver.ReplaceAllString(instructions(prompt), ""), -1) {
+		if rest := restOfThem.FindAllStringIndex(sentence, -1); rest != nil { // "店长开口说话，其余为画外音" is of the others
+			sentence = sentence[rest[len(rest)-1][1]:]
+		}
 		for _, at := range outOfSight.FindAllStringIndex(sentence, -1) {
 			last, name := -1, ""
 			for _, who := range names {
@@ -100,6 +116,9 @@ func (t teller) says(shot planShot, body string, cue *mouth) []rowSaid {
 		}
 		return out
 	}
+	if tag := rowTag.FindStringSubmatch(line); tag != nil && offVoice.MatchString(tag[1]) {
+		return []rowSaid{{GivenLine: GivenLine{memoryClause.Split(tag[1], 2)[0], strings.Trim(line[len(tag[0]):], quoteMarks)}}}
+	}
 	said := rowSaid{GivenLine: GivenLine{Words: strings.Trim(line, quoteMarks)}}
 	if m := rowLabel.FindStringSubmatch(line); m != nil {
 		switch who := m[1]; {
@@ -120,6 +139,9 @@ func (t teller) says(shot planShot, body string, cue *mouth) []rowSaid {
 		}
 	}
 	hint, seen := speakerHint(shot), cue != nil && cue.by != "" && !narrators.MatchString(cue.by)
+	if t.over { // whoever the row has in view is only heard
+		hint = ""
+	}
 	off := said.By == "旁白" || len(t.unseen) == 0 && speaksOff(tale)
 	switch {
 	case t.asked && !seen, (off || t.off) && hint != "" && !seen: // told both ways, or not to be
@@ -139,7 +161,7 @@ func (t teller) says(shot planShot, body string, cue *mouth) []rowSaid {
 		}
 	case t.role != "":
 		said.By = t.role
-	case t.off && !talking.MatchString(instructions(body)), !aPerson.MatchString(t.prompt):
+	case t.over, t.off && !talking.MatchString(instructions(body)), !aPerson.MatchString(t.prompt):
 		said.By = "旁白"
 	default:
 		said.By = cmp.Or(soleOne(tale), soleOne(t.prompt), shotIsOn(tale))

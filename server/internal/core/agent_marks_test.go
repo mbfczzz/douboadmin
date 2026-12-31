@@ -51,3 +51,22 @@ func TestASizeOrALengthIsNoName(t *testing.T) {
 		}
 	}
 }
+
+// "图3" is 图片3 in a plan that calls its pictures so all through, if its rows do.
+func TestAShortNameIsWrittenOut(t *testing.T) {
+	have := map[string]bool{"图片2": true, "图片3": true, "图片4": true}
+	plan := func(prompt, asset string) string {
+		return "```plan\n{\"prompt\":\"" + prompt + "\",\"shots\":[{\"asset\":\"" + asset + "\"}]}\n```"
+	}
+	for _, c := range []struct{ in, asset, want string }{
+		{"产品外观与图3、图4一致，主理人从图2站姿开始", "@图片2、@图片3、@图片4", "产品外观与@图片3、@图片4一致，主理人从@图片2站姿开始"},
+		{"产品外观与图3一致", "", "产品外观与图3一致"},              // no row has it so
+		{"产品外观与图9一致", "@图片9", "产品外观与图9一致"},          // there is none
+		{"图3女子以@图片4为准", "@图片3、@图片4", "图3女子以@图片4为准"}, // it knows how to name them
+		{"墙上挂着地图3张", "@图片3", "墙上挂着地图3张"},
+	} {
+		if got := MarkMaterials(plan(c.in, c.asset), have); got != plan(c.want, c.asset) {
+			t.Errorf("%s: %s", c.in, got)
+		}
+	}
+}

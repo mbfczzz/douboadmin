@@ -98,6 +98,22 @@ func (a *Server) joinMade(ctx context.Context, user string, in *core.JobInput, i
 	return ""
 }
 
+// joinProject has a file of the user's among the project's materials, if there
+// is room.
+func (a *Server) joinProject(ctx context.Context, user, project, id string) {
+	for range 4 {
+		row, session, err := a.projectOf(ctx, user, project)
+		if err != nil || slices.Contains(session.Assets, id) || len(session.Assets) >= core.MaxAgentAssets {
+			return
+		}
+		session.Assets = append(session.Assets, id)
+		row.Data = core.Data(session)
+		if _, err = a.Store.Put(ctx, "agent_sessions", row, row.Version); !errors.Is(err, core.ErrConflict) {
+			return
+		}
+	}
+}
+
 func (a *Server) projectOf(ctx context.Context, user, id string) (row core.Record, s core.AgentSession, err error) {
 	if row, err = a.Store.Get(ctx, "agent_sessions", id); err == nil && (row.Owner != user || json.Unmarshal(row.Data, &s) != nil || s.Deleted) {
 		err = core.ErrNotFound

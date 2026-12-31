@@ -129,8 +129,14 @@ func asIs(part string) bool {
 	part = strings.ReplaceAll(part, "分别", "") // which is no 别
 	short := len([]rune(part)) < 4 && !voiceNamed.MatchString(part) && !containsAny(part, "声音", "配音", "原声", "音色", "音频", "变声")
 	theirs := saidAsOriginal.MatchString(part) || namesOriginal.MatchString(part) && !reworks.MatchString(part) && !voiceNamed.MatchString(part) && len(pictureRefs(part)) == 0
-	return short || theirs || tellsOfIt.MatchString(part) || speaksWell.MatchString(part) || complains(part) || missed.MatchString(part) || keptLine(part) || restKeep.MatchString(strings.ReplaceAll(part, "不要原", ""))
+	meant := part
+	if containsAny(part, "声音", "配音", "嗓音", "音色") { // "声音按我的来" wants another voice, "台词按我的来" not
+		meant = byMine.ReplaceAllString(part, "")
+	}
+	return short || theirs || tellsOfIt.MatchString(part) || speaksWell.MatchString(part) || complains(part) || missed.MatchString(meant) || keptLine(part) || restKeep.MatchString(strings.ReplaceAll(part, "不要原", ""))
 }
+
+var byMine = regexp.MustCompile(`[按照用]照?我(?:自己)?的(?:声音?)?(?:来|$)`)
 
 // voiceKind is which voice a wish names last: 男, 女 or 童, "" for none.
 func voiceKind(wish string) string {
@@ -156,14 +162,15 @@ type soundRead struct {
 	wish  soundWish
 }
 
-var soundReads = &readCache{kept: map[string]soundRead{}}
+var soundReads = &readCache[soundRead]{kept: map[string]soundRead{}}
 
-type readCache struct {
+// readCache keeps what the last few texts read as: many rules ask, one after another.
+type readCache[T any] struct {
 	sync.Mutex
-	kept map[string]soundRead
+	kept map[string]T
 }
 
-func (c *readCache) of(key string, read func() soundRead) soundRead {
+func (c *readCache[T]) of(key string, read func() T) T {
 	c.Lock()
 	got, ok := c.kept[key]
 	c.Unlock()

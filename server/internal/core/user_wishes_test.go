@@ -85,8 +85,8 @@ func TestThingsTheUserWillNotSee(t *testing.T) {
 }
 
 func TestHowSomebodyIsToFeel(t *testing.T) {
-	for line, want := range map[string]bool{"表情一定要真实": true, "有萌萌的感觉": true, "让人看的很可爱": true, "眼神更温柔": true, "表情不变": false, "表情没变": false, "表情跟原片一样": false, "为什么表情这么假": false, "感觉不对": false, "台词要自然": false, "背景换成海边": false} {
-		if got := feelWish(line); got != want {
+	for line, want := range map[string]bool{"表情一定要真实": true, "有萌萌的感觉": true, "让人看的很可爱": true, "眼神更温柔": true, "表情不变": false, "表情没变": false, "表情跟原片一样": false, "为什么表情这么假": false, "感觉不对": false, "台词要自然": false, "背景换成海边": false, "要真实一点": true, "再搞笑一点": true, "震撼": false, "真实": false} {
+		if got := (feelWish(line) || qualityWish(line)); got != want {
 			t.Errorf("%q: %v", line, got)
 		}
 	}

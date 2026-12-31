@@ -56,3 +56,14 @@ func TestABrokenReadingIsStillRead(t *testing.T) {
 		t.Errorf("%+v %v", r, err)
 	}
 }
+
+// The log tells where an answer broke, not only how it begins and ends.
+func TestTheLogTellsWhereAnAnswerBroke(t *testing.T) {
+	text := "好的：{\"summary\":\"一条狗\",\"shots\":[{\"scene\":\"广场\" \"action\":\"跳舞\"}]}"
+	if got := brokenAt(text); !strings.Contains(got, "\"广场\" \"action\"") {
+		t.Error(got)
+	}
+	if got := brokenAt(`{"summary":"一条狗"}`); got != "" {
+		t.Error(got)
+	}
+}

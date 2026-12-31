@@ -11,7 +11,8 @@ import (
 
 // What a user (not an administrator) sees of a failed job: only the relay's
 // own codes for what the user can act on (content review 5002, copyright
-// 5009, a parameter or material the model cannot take 5003 / 5101–5104),
+// 5009, a parameter or material the model cannot take 5003 / 5101–5105, a
+// model that is out of service 5006 / 5201 or gave nothing in time 5007),
 // each in fixed words. Anything else, and any failure without such a code,
 // is a system error. Upstream text, codes and operator guidance (task ids,
 // idempotency keys, channels) stay in the admin console.
@@ -24,15 +25,20 @@ var (
 	failSystem    = userFailure{"系统异常，生成失败，请稍后重试", ""}
 	failRoute     = userFailure{"当前模型不支持这组参数或素材", "请更换模型或调整规格后再试。"}
 	failInput     = userFailure{"当前模型不支持这组参数或素材", "请调整参数或参考素材后再试。"}
-	failChat      = userFailure{"回复失败，请稍后重试；多次失败可以换一个对话模型", ""}
+	// Told to try later, users sent the same job to a model without credit three and four times over.
+	failModel = userFailure{"这个模型暂时用不了", "请换一个模型再试，或过一会儿再来。"}
+	failLate  = userFailure{"生成超时，没有出结果", "可以再试一次，或换一个模型。"}
+	failMade  = userFailure{failSystem.message, "再试还不行，就换一个模型。"}
+	failChat  = userFailure{"回复失败，请稍后重试；多次失败可以换一个对话模型", ""}
 )
 
-// Reference material problems the user can fix (relay codes 5101–5104).
+// Reference material problems the user can fix (relay codes 5101–5104, and 5105 for a picture too large).
 var failReference = map[int]userFailure{
 	5101: {"参考素材时长超出模型限制", "请缩短参考素材后重新上传。"},
 	5102: {"参考素材格式不受支持", "请按模型要求的格式重新上传。"},
 	5103: {"参考音视频无法解析", "请重新导出或更换文件后再试。"},
 	5104: {"参考图片的宽高比超出限制", "请裁剪或更换图片后再试。"},
+	5105: {"这个尺寸超出当前模型的上限", "请把清晰度降一档（如 4K 改成 2K）后再试。"},
 }
 
 // Kept as written: our own outcome notes, not upstream detail.
@@ -54,8 +60,16 @@ func failureFor(code int, action, kind string) userFailure {
 	if f, ok := failReference[code]; ok {
 		return f
 	}
-	if kind == "chat" {
+	switch {
+	case kind == "chat":
 		return failChat
+	case kind == "mix":
+	case code == 5006 || code == 5201:
+		return failModel
+	case code == 5007:
+		return failLate
+	case kind == "video" || kind == "image":
+		return failMade
 	}
 	return failSystem
 }
@@ -78,8 +92,9 @@ func publicFailure(j *core.Job, hinted bool) {
 		}
 	}()
 	if hinted { // keep the operator's wording; guidance by category, not upstream's
-		if j.ErrorAction = failureFor(j.ErrorCode, j.ErrorAction, j.Input.Kind).action; j.Input.Kind == "mix" {
-			j.ErrorAction = "" // its reasons say what to do (provider.Mix.fail)
+		f := failureFor(j.ErrorCode, j.ErrorAction, j.Input.Kind)
+		if j.ErrorAction = f.action; j.Input.Kind == "mix" || f == failModel || f == failLate || f == failMade {
+			j.ErrorAction = "" // such reasons say what to do (provider.Mix.fail)
 		}
 		j.ErrorCode, j.ErrorType = 0, ""
 		return

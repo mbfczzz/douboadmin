@@ -83,8 +83,8 @@ func toldWith(found []string, note string) bool {
 	})
 }
 
-// unused tells of the pictures of a message that its plan leaves out, which
-// one would only find in the video. Not of those the user says not to use.
+// unused tells of the pictures of a message, sent or named in it, that its plan leaves
+// out, which one would only find in the video. Not of those the user says not to use.
 func (m AgentMemory) unused(prompt, question string) string {
 	named, asked := materialsIn(prompt), clauses(m.labelled(question))
 	left := slices.DeleteFunc(slices.Concat(m.Pictures, m.Sounds), func(name string) bool {
@@ -92,10 +92,19 @@ func (m AgentMemory) unused(prompt, question string) string {
 			return refuses(line) && slices.Contains(materialsIn(line), name)
 		})
 	})
+	who := "你这次附带的"
+	if len(left) == 0 { // or sent before, and asked for now
+		who = "你说要用的"
+		for _, ref := range sourceRequests(currentAssignments(m.labelled(question))) {
+			if ref.kind == "图片" && ref.require && !ref.exclude && !slices.Contains(named, ref.name) && !slices.Contains(left, ref.name) {
+				left = append(left, ref.name)
+			}
+		}
+	}
 	if len(left) == 0 {
 		return ""
 	}
-	return "你这次附带的" + strings.Join(left, "、") + "没有写进方案，生成时不会用到。要用的话，请告诉我用在哪里。"
+	return who + strings.Join(left, "、") + "没有写进方案，生成时不会用到。要用的话，请告诉我用在哪里。"
 }
 
 // SayUnused has a reply with any plan tell of them, above its card.
@@ -109,7 +118,7 @@ func (m AgentMemory) SayUnused(reply, question string) string {
 	if json.Unmarshal([]byte(reply[b[4]:b[5]]), &plan) != nil || plan.Prompt == "" {
 		return reply
 	}
-	note := m.unused(plan.Prompt+"\n"+shotText(plan), unmarked(question)) // an older client sends what a shot shows
+	note := cmp.Or(m.unused(plan.Prompt+"\n"+shotText(plan), unmarked(question)), m.unplaced(plan, unmarked(question))) // an older client sends what a shot shows
 	if note == "" || strings.Contains(reply, note) {
 		return reply
 	}

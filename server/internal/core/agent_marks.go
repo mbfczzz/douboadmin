@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -37,8 +38,41 @@ func MarkMaterials(reply string, have map[string]bool) string {
 		if parts[1] != "plan" && !strings.Contains(parts[2], `"prompt"`) {
 			return block
 		}
-		return markedFiles(block, func(name string) bool { return have[name] })
+		return shortNames(markedFiles(block, func(name string) bool { return have[name] }), have)
 	})
+}
+
+var (
+	shortName = regexp.MustCompile(`([^@＠片照截插地草蓝配])图\s*([0-9]{1,2})([^0-9张幅种]|$)`)
+	rowAsset  = regexp.MustCompile(`"asset"\s*:\s*"([^"]*)"`)
+	oneRow    = regexp.MustCompile(`"shots"\s*:`)
+)
+
+// shortNames writes "图3" out where a plan calls its pictures so all through ("产品外观与图3、
+// 图4一致"), and its rows have the same numbers: they went to nobody, or as others.
+func shortNames(block string, have map[string]bool) string {
+	text := block
+	if at := oneRow.FindStringIndex(block); at != nil {
+		text = block[:at[0]]
+	}
+	if len(pictureRefs(text)) > 0 || !shortName.MatchString(text) {
+		return block
+	}
+	shown := ""
+	for _, row := range rowAsset.FindAllStringSubmatch(block, -1) {
+		shown += row[1] + " "
+	}
+	rows := pictureRefs(shown)
+	name := func(text string) string {
+		return shortName.ReplaceAllStringFunc(text, func(m string) string {
+			g := shortName.FindStringSubmatch(m)
+			if name := "图片" + strconv.Itoa(materialNumber(g[2], "")); have[name] && slices.Contains(rows, name) {
+				return g[1] + "@" + name + g[3]
+			}
+			return m
+		})
+	}
+	return name(name(block)) // each takes the mark behind it along: "图3、图4"
 }
 
 // markedFiles writes each file that a text names as @图片1, if there is one of that name.

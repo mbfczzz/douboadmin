@@ -90,7 +90,7 @@ func (s *Service) validateRelayInputs(ctx context.Context, job core.Job) error {
 		if assets[i].file.Width < 1 || assets[i].file.Height < 1 {
 			return fmt.Errorf("参考视频无法读取画面尺寸，请重新上传 MP4 视频")
 		}
-		if !RelayAspectValid(assets[i].file.Width, assets[i].file.Height) {
+		if !s.TakesVideo(assets[i].file.Width, assets[i].file.Height) {
 			return fmt.Errorf("参考视频画面比例不符合模型要求，请补边或重新导出后上传")
 		}
 	}
@@ -193,15 +193,14 @@ func relayImageCanvas(width, height int) (int, int, bool) {
 	return int(tw), int(th), true
 }
 
+// TakesVideo: a video of this size can go to the relay, fitted if need be.
+func (s *Service) TakesVideo(width, height int) bool {
+	return core.FrameTaken(width, height) || s != nil && s.FitsVideos && core.FrameFits(width, height)
+}
+
 // RelayAspectValid is the common acceptance band reported by the managed
 // relay for reference images and videos.
-func RelayAspectValid(width, height int) bool {
-	if width < 1 || height < 1 {
-		return false
-	}
-	w, h := int64(width), int64(height)
-	return 5*w >= 2*h && 2*w <= 5*h
-}
+func RelayAspectValid(width, height int) bool { return core.FrameTaken(width, height) }
 
 func (s *Service) relayImage(ctx context.Context, asset Asset, original string) (string, error) {
 	width, height := asset.Width, asset.Height

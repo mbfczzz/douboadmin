@@ -20,7 +20,8 @@ func (m AgentMemory) spoken(plan facePlan, question string) (visual, note string
 			plan.Shots[i].Line = line
 		}
 	}
-	visual = onceEach(completeNumberedScenes(plan))
+	visual = quoteWithin.ReplaceAllString(setAside.ReplaceAllString(onceEach(completeNumberedScenes(plan)), "${who}"), "${1}「${2}」${3}")
+	visual = quotesPut(plan, visual)
 	set(noLines(plan, visual))
 	set(asTold(plan, visual, request))
 	visual, note, corrected = bindSceneDialogue(plan, visual, request)
@@ -28,13 +29,25 @@ func (m AgentMemory) spoken(plan facePlan, question string) (visual, note string
 	bound := visual
 	given = given.owned(visual)
 	visual = sayRows(plan, visual, request, given.Lines)
-	if fitted := fitLines(visual, request, given); fitted != visual {
+	own := request
+	if findsFault(request) { // who is upset retells the story, and gives no other lines by that but for one put right
+		if own = ""; len(m.Given.withoutReworded(request).Lines) < len(m.Given.Lines) {
+			own = anewIn(request)
+		}
+	}
+	if fitted := fitLines(visual, own, given); fitted != visual {
+		set(unsaidRows(plan, fitted, visual, given.All && !given.Within))
 		visual = fitted
-		set(unsaidRows(plan, visual))
 	}
 	set(asTold(plan, visual, request))
-	if note == "" && visual != bound {
+	if note == "" && (visual != bound || hurried(plan, visual)) {
 		note = dialogueTimingNote(plan, hanIn(visual))
+	}
+	if note == "" {
+		note = shotTimingNote(plan, visual)
+	}
+	if m.toldTight(note) {
+		note = ""
 	}
 	corrected = map[int]string{}
 	for i, shot := range plan.Shots {
@@ -48,10 +61,15 @@ func (m AgentMemory) spoken(plan facePlan, question string) (visual, note string
 // hanIn is how many characters the people of a prompt say.
 func hanIn(prompt string) (n int) {
 	for _, m := range mouths(prompt) {
-		for _, r := range m.words {
-			if unicode.Is(unicode.Han, r) {
-				n++
-			}
+		n += m.han()
+	}
+	return n
+}
+
+func (m mouth) han() (n int) {
+	for _, r := range m.words {
+		if unicode.Is(unicode.Han, r) {
+			n++
 		}
 	}
 	return n

@@ -90,3 +90,18 @@ func TestAnEarlierReplyLosesOnlyItsOutline(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// A script called 第1段 has a 第2段 that its writer holds: it is asked for, not
+// made up.
+func TestTheWritersOwnNextPartIsAskedFor(t *testing.T) {
+	const ask = "请他把第 2 段的脚本发来"
+	for brief, asked := range map[string]bool{"第1段｜0:00—0:30｜报喜\n李姐扶着半开的门报喜": true, "《春茶》上篇｜竖屏9:16\n她推门进来": true, "她推门进来，本段结尾停在门口，供下一段衔接": true, "做一条卖茶的视频": false, "镜头1：她推门进来": false} {
+		m, s := AgentMemory{Brief: brief, Confirmed: MemoryWork{JobID: "v", Kind: "video", Prompt: "她推门进来。"}}, partTwo()
+		if note := m.filmNote(s, filmInput("接着这条视频往下拍", s), nil); strings.Contains(note, ask) != asked {
+			t.Errorf("%s:\n%s", brief, note)
+		}
+		if note := m.filmNote(s, filmInput("接着往下拍，第2段：李姐坐到桌前，叹了口气说孩子以前偏科，宋老师把茶杯推过去让她慢慢说", s), nil); strings.Contains(note, ask) {
+			t.Error("the next part is there:", note)
+		}
+	}
+}

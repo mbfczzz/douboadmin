@@ -55,7 +55,7 @@ func filmAnswer(ctx context.Context, s store.Store, j core.Job, reply string) (c
 	}
 	f := openFilm(ctx, s, j, core.PlansPart(reply))
 	if f == nil {
-		return (&filmProject{job: j}).turn(nil, false), core.OffDrama(reply, j.Input.Prompt, false)
+		return (&filmProject{job: j}).turn(nil, false), core.OffDrama(reply, j.Input.Prompt, core.WholeInOne(reply, j.Input.Prompt))
 	}
 	if f.memory.OwnWork(j.Input, f.files.names) { // a video of this picture, though it was planned as the next part
 		return f.turn(nil, false), core.OffDrama(reply, j.Input.Prompt, true)
@@ -98,7 +98,7 @@ func (f *filmProject) answered(ctx context.Context, reply string) core.Job {
 }
 
 // filmShown is the turn with the picture the next part starts from, or a cover
-// is drawn over, among what the chat model is sent. Everything else still goes
+// is drawn over, and what it is shown again, among what the chat model is sent. Everything else still goes
 // by what the user sent.
 func filmShown(j core.Job) core.Job {
 	picture := ""
@@ -110,7 +110,7 @@ func filmShown(j core.Job) core.Job {
 	if picture != "" && !slices.Contains(j.Input.Assets, picture) {
 		j.Input.Assets = append(slices.Clone(j.Input.Assets), picture)
 	}
-	return j
+	return withAgain(j)
 }
 
 func (f *filmProject) turn(step *core.FilmStep, sees bool) core.Job {

@@ -61,10 +61,13 @@ func (m AgentMemory) NewBrief(in JobInput, names map[string]string) bool {
 // no work yet, all that was said is of the one to come.
 func (m AgentMemory) begins(in JobInput, names map[string]string) bool {
 	q := strings.TrimSpace(in.Prompt)
-	if len(in.Assets) == 0 || m.Film != nil && !m.Aside() || in.filmTurn() && GoesOn(q, false) {
-		return false // a picture for the next part of a drama
+	if len(in.Assets) == 0 || m.Film != nil && !m.Aside() || in.filmTurn() && GoesOn(q, false) || GoesBack(q) {
+		return false // a picture for the next part of a drama, or for a plan from before
 	}
 	video := len(TurnFiles(in, names, "视频")) > 0
+	if video && m.otherOriginalOf(in, names) != "" {
+		return false
+	}
 	if in.AgentTurn != nil && in.AgentTurn.Made != "" && !video {
 		return false // a picture made here: what was said of it still holds
 	}

@@ -18,22 +18,38 @@ var (
 	endsWell = regexp.MustCompile(`[，,。！？!?；;：:、…~～\s]$`)
 )
 
+// spokenCell is a row of a table.
+var spokenCell = regexp.MustCompile(`(?m)\t[^\t\n]*\t|^\s*\|[^|\n]*\|[^|\n]*\|`)
+
 // AsGiven is a message as its user meant it: the lines that it gives for the film
-// in quotes, by who says them, what it asks for as a question told as a wish, and
-// what is to come off a video in a clause for each thing.
+// in quotes, by who says them, each picture of a list by its name, what it asks
+// for as a question told as a wish, and what is not wanted in a clause for each
+// thing.
 // What reads it after takes words that stand in no quotes for a wish of the
 // user's ("以上是图一的台词").
 func AsGiven(message string) string {
 	if rest, marked := strings.CutSuffix(message, editMark); marked {
 		return AsGiven(rest) + editMark
 	}
-	return apiece(asWish(noPart(linesQuoted(underHeads(message)))))
+	if len(message) < 600 {
+		return asGiven(message)
+	}
+	return givenReads.of(message, func() string { return asGiven(message) })
 }
+
+func asGiven(message string) string {
+	return apiece(asWish(noPart(eachPicture(linesQuoted(underHeads(numbersOff(wellTyped(message))))))))
+}
+
+// givenReads is of long scripts, which take a while to read.
+var givenReads = &readCache[string]{kept: map[string]string{}}
 
 func linesQuoted(message string) string {
 	r := readsLines(message)
-	inBlock := !r.many && lettersIn(r.block.Words) >= 8
+	inBlock := !r.many && r.block.enough()
 	switch {
+	case len(r.lines) > 0 && !inBlock && !slices.ContainsFunc(r.rows, func(row standing) bool { return !row.exact }) && spokenCell.MatchString(message):
+		return r.text // a table, whose cells it has in quotes
 	case len(r.lines) == 0, inBlock && (r.block.exact || r.block.inOneClause(r.text)),
 		!inBlock && !slices.ContainsFunc(r.rows, func(row standing) bool { return !row.exact }):
 		return message // in quotes already
@@ -57,7 +73,9 @@ func rowsQuoted(text string, rows []standing) string {
 			who = "台词"
 		}
 		who += doing.FindString(text[row.head:row.from])
-		if doing := mannerOf(text[row.head:row.from]); doing != "" {
+		if row.how != "" { // "啪一个耳光，说，"
+			who += strings.TrimRight(row.how, "，,：: ")
+		} else if doing := mannerOf(text[row.head:row.from]); doing != "" {
 			if who = doing; !speaksOut.MatchString(who) {
 				who += "，说"
 			}
@@ -113,6 +131,9 @@ func inOneRow(words string) string {
 	for _, row := range strings.Split(words, "\n") {
 		if row = strings.TrimSpace(row); row == "" {
 			continue
+		}
+		if head, ok := strings.CutSuffix(row, "."); ok && !strings.HasSuffix(head, ".") {
+			row = head + "。"
 		}
 		if out != "" && !endsWell.MatchString(out) {
 			out += "，"

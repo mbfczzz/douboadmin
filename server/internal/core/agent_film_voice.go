@@ -143,8 +143,8 @@ func (s *FilmStep) withVoice(prompt string) string {
 		return strings.Replace(prompt, told, strings.TrimRight(told, " \t\n")+said+"\n", 1)
 	}
 	row := voiceRow + said
-	if at := filmBody.FindStringIndex(prompt); at != nil {
-		return prompt[:at[1]] + "\n" + row + prompt[at[1]:]
+	if _, end, found := rowIn(prompt, bodyRow); found {
+		return prompt[:end] + "\n" + row + prompt[end:]
 	}
 	return strings.TrimRight(prompt, "\n") + "\n" + row
 }

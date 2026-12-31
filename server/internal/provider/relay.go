@@ -77,10 +77,13 @@ func (p *Relay) Generate(ctx context.Context, j core.Job) (string, error) {
 			return "", refsError(ctx, shown, err)
 		}
 		in := j.Input
-		if in.Kind == "video" && p.Ready != nil {
+		if (in.Kind == "video" || in.Kind == "audio" && len(in.Assets) > 0) && p.Ready != nil {
 			if in.Prompt, assets, err = p.Ready(ctx, shown, m, assets); err != nil {
 				return "", err // nothing was sent: it asks again
 			}
+		}
+		if in.Kind == "video" {
+			in.Prompt = core.SentPrompt(in.Prompt, assets)
 		}
 		path, body, err := Request(in, m.Key, assets)
 		if err != nil {

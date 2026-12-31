@@ -1,6 +1,7 @@
 package core
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -8,6 +9,11 @@ import (
 // Mark an eligible source for the two-mode card. The user chooses the
 // generation mode. The recommendation must not remove either option.
 const editMark = "（编辑原片）"
+
+// sizesOnly is a request on no more than how long, how large or of what shape a
+// plan is ("改成15秒", "比例换成9:16，1080p").
+var sizesOnly = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+)?(?:秒钟?|[sS]|分钟?|[pPkK])|[0-9]+(?:[:：]|比)[0-9]+|[横竖][屏版]|视频|成片|全片|整[体个条段]|时长|长度|总时长|比例|画幅|尺寸|清晰度|分辨率|画质|` +
+	`[换改调缩延拉加变弄做][成为到短长整至]?|至|控制在|以内|左右|[长短]一?[点些]|一下|请|帮我|把|将|的|到|在|为|要|就|再|都|也|吧|了|即可|[就可]以|[就还]?[行好是]|[，,。.、！!\s])+$`)
 
 // EditTurn marks a turn eligible for 编辑模式: a request to
 // replace someone (or something, by a picture) in one editable video, or a
@@ -42,7 +48,7 @@ func (m AgentMemory) EditTurn(question, text string, editors, videos []string, c
 	if !follow && !swap && !m.replaces {
 		return question
 	}
-	target, known := videoMentions(question), m.ofKind("视频")
+	target, known := requestedVideos(question), m.ofKind("视频")
 	switch {
 	case len(target) > 0:
 	case len(attached) == 1:
@@ -101,10 +107,13 @@ func (m AgentMemory) PreferReference(text string) bool {
 	if m.replaces || AgentFaceIntent(q, true) || (containsAny(q, "换人") && !containsAny(q, "换人物", "换人脸")) {
 		return true
 	}
+	w := m.Active()
+	if w.EditMode && w.Prefer != "" && sizesOnly.MatchString(q) {
+		return w.Prefer != "edit" // "改成15秒" is no reason for another way, and 复刻模式 has the original's length
+	}
 	if visualChange.MatchString(q) || !m.revises(q) {
 		return false
 	}
-	w := m.Active()
 	return w.Kind == "video" && containsAny(w.Prompt, PersonTimeline, GroupTimeline, legacyPersonTimeline, legacyGroupTimeline, PictureBody, "整个人按", "整人替换") && !containsAny(m.Brief, "编辑模式", "只换脸")
 }
 

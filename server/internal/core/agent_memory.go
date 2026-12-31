@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"encoding/json"
 	"maps"
 	"math"
@@ -23,12 +24,13 @@ type AgentMemory struct {
 	Looks                      map[string]string // project label -> what a person's photo was seen to show
 	Pictures, Videos, Sounds   []string          // those this message carries, in order
 	revised, replaces          bool              // see Answered
-	fresh, back                bool              // the drama was just put by, or taken up again: see hold
+	fresh, back, moved         bool              // the drama was just put by, or taken up again: see hold; the last work just got another original: see rebase
 	recasts                    []RecastModel     // see OnRecasts
 	Analysis, Direction, Brief string
 	Pending                    bool // a turn since the last draft gave none
 	Subtitle                   int
 	Given                      Given                   // the user's own lines for its film, see given_keep.go
+	Earlier                    Given                   `json:",omitzero"`  // those of the script before that one
 	Sound                      string                  `json:",omitempty"` // the voice asked for, while the user is asked for its lines (sound_wish.go)
 	AskedSound                 bool                    `json:",omitempty"` // the last reply asked whether the original's sound stays
 	SwapBefore                 string                  `json:",omitempty"` // a swap that has no plan yet: its words (swap_waits.go)
@@ -46,9 +48,9 @@ type AgentMemory struct {
 type MemoryWork struct {
 	JobID, Title, Kind, Prompt, Ratio, Resolution string
 	Duration                                      int
-	Edit                                          string
+	Edit, Hurried                                 string    // the original it changes; what was said of its lines for its seconds (lines_fit.go)
 	EditMode                                      bool      // draft offers native editing
-	Recast                                        string    // …made for 复刻模式, this way of it (agent_recast.go)
+	Recast, Prefer                                string    // …made for 复刻模式, this way of it (agent_recast.go); the way its card opens on
 	SubmittedMode                                 string    // only a generation job establishes the actual choice
 	Part                                          int       // of the project's long drama
 	Role                                          string    // whom of its cast a picture draws
@@ -62,7 +64,7 @@ func planWork(j Job) MemoryWork {
 	for i := len(blocks) - 1; i >= 0; i-- {
 		var p struct {
 			Title, Kind, Prompt, Ratio, Resolution, EditVideo string
-			Recast                                            string
+			Recast, Prefer                                    string
 			Duration, Part, From, FromAt, Role, Shots         json.RawMessage
 			EditMode                                          bool
 		}
@@ -85,8 +87,8 @@ func planWork(j Job) MemoryWork {
 		if vids := videoMentions(p.Prompt); edit == "" && len(vids) == 1 && containsAny(p.Prompt, "编辑@视频", "编辑 @视频") {
 			edit = vids[0]
 		}
-		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "", Recast: planRecast(p.Recast, p.EditMode && edit != ""),
-			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12), Rows: planRows(p.Shots), Told: told}
+		return MemoryWork{JobID: j.ID, Title: p.Title, Kind: p.Kind, Prompt: p.Prompt, Ratio: p.Ratio, Resolution: p.Resolution, Duration: seconds, Edit: edit, EditMode: p.EditMode && edit != "", Recast: planRecast(p.Recast, p.EditMode && edit != ""), Prefer: p.Prefer,
+			Part: readPart(p.Part), FilmStart: FilmStart{readText(readRaw(p.From), 64), readSeconds(readRaw(p.FromAt))}, Role: readText(readRaw(p.Role), 12), Rows: planRows(p.Shots), Told: told, Hurried: tightNote.FindString(j.Result)}
 	}
 	return MemoryWork{}
 }
@@ -139,14 +141,6 @@ func GeneratedWork(j Job, names map[string]string) MemoryWork {
 	return MemoryWork{JobID: j.ID, Kind: j.Input.Kind, Ratio: j.Input.Ratio, Resolution: j.Input.Resolution, Duration: j.Input.Duration, Part: j.Input.Part}
 }
 
-func shortMemory(s string, n int) string {
-	r := []rune(strings.TrimSpace(s))
-	if len(r) <= n {
-		return string(r)
-	}
-	return string(r[:n*2/3]) + "…" + string(r[len(r)-n/3:])
-}
-
 func (m AgentMemory) Active() MemoryWork {
 	if m.Draft.JobID != "" {
 		return m.Draft
@@ -164,14 +158,15 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 	}
 	sent.Last = sent.Last && j.Input.Kind != "image"
 	*m = m.followed(j, names)
-	film, draft := m.FilmState, m.Draft
+	film, draft, was, had, earlier := m.FilmState, m.Draft, m.Active().Prompt, m.Given, m.Earlier
 	m.observe(j, names)
-	m.Sent = sent
+	m.Sent, m.Given.Made = sent, m.Given.Made || j.Input.Kind == "video" && len(m.Given.Lines) > 0
 	if j.Input.Kind == "chat" && (j.Input.Purpose == "" || j.Input.Purpose == "agent") {
-		m.keepLines(message, planWork(j).Prompt)
+		m.keepLines(message, planWork(j).Prompt, was)
 	}
+	m.Earlier = m.Given.after(had, earlier)
 	m.observeFilm(film, draft, j)
-	m.fresh, m.back = false, false
+	m.fresh, m.back, m.moved = false, false, false
 }
 
 func (m *AgentMemory) observe(j Job, names map[string]string) {
@@ -199,7 +194,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 			m.allow(label)
 		}
 		m.ConfirmedUse = m.MaterialUse
-		m.Subtitle = subtitlePreference(w.Prompt)
+		m.Subtitle = captionsIn(w.Prompt)
 		if strings.Contains(w.Prompt, noSubtitlePrefix) {
 			m.Subtitle = -1
 		}
@@ -223,10 +218,11 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 	*m = m.forTurn(in, names)
 	m.Since = since
 	plan, follows := planWork(j), m.Answered(j.Result).follows(q)
+	plan.Hurried = cmp.Or(plan.Hurried, last.Hurried) // said once is enough
 	// A request for a copyable prompt can be followed by "按这个生成"
 	// long after the original text has left the ordinary context window.
-	if plan.JobID == "" && (strings.Contains(q, "提示词") || in.AgentTurn != nil && slices.Contains(in.AgentTurn.Skills, "optimize")) &&
-		!containsAny(q, "诊断", "为什么", "只检查", "只分析", "只要文案") && !containsAny(j.Result, "```plan", "回复达到长度上限") &&
+	if plan.JobID == "" && (toldAnew(q, j.Result) || (strings.Contains(q, "提示词") || in.AgentTurn != nil && slices.Contains(in.AgentTurn.Skills, "optimize")) &&
+		!containsAny(q, "诊断", "为什么", "只检查", "只分析", "只要文案")) && !containsAny(j.Result, "```plan", "回复达到长度上限") &&
 		len([]rune(j.Result)) >= 50 {
 		kind := m.Active().Kind
 		if kind == "" && isStill(briefSubject(q)) {
@@ -257,7 +253,7 @@ func (m *AgentMemory) observe(j Job, names map[string]string) {
 	}
 	m.rulesWith(q, plan, !part && len(in.Assets) > 0)
 	revises := last.JobID != "" && m.Active().JobID == last.JobID // 台词短一点 is no brief
-	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows && !revises || materialDetail(q) != "") {
+	if (plan.JobID != "" || len(in.Assets) > 0) && (m.Brief == "" || !follows && !revises || materialDetail(q) != "" && !(revises && outfitWords.MatchString(q))) {
 		m.Brief = shortMemory(q, 480)
 	}
 	if plan.JobID != "" {

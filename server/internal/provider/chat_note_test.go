@@ -52,3 +52,24 @@ func TestTheAccountNoteGoesWithThisTurnOnly(t *testing.T) {
 		}
 	}
 }
+
+// The lines of a film that was made are not to be kept in the next one.
+func TestTheNextFilmIsNotToldOfTheLastLines(t *testing.T) {
+	for _, q := range []string{"再做一条，讲过年礼盒的，还是这个人", "下一条做羊肉卷礼盒，过年卖", "大家看，今天的茶园可真热闹！跑步的朋友们早早就到了，精神头十足，咱们备好了热茶，跑完来一杯。"} {
+		s := story(t)
+		turn := func(q string, assets ...string) core.Job {
+			j := s.turn(q, assets...)
+			j.Input.AgentTurn = &core.AgentTurn{Card: true, Post: &core.PostTools{}}
+			return j
+		}
+		const plan = "主角参考@图片2。\n镜头1：女士开口说：“一杯热茶，窗外飘雪。”\n镜头2：女士开口说：“人忙了一年，也该坐下来歇一歇。”"
+		s.save(turn("口播文案：一杯热茶，窗外飘雪。人忙了一年，也该坐下来歇一歇。", "actor"), memoryPlan(plan))
+		film := s.turn(strings.Replace(plan, "@图片2", "@图片1", 1), "actor") // a job numbers its files by itself
+		film.Input.Kind, film.Input.Purpose, film.Input.Duration = "video", "", 15
+		film.Input.Mode, film.Input.Model = "omni_ref", "m"
+		s.save(film, "https://x/y.mp4")
+		if note := s.request(projectTurn(t.Context(), s, turn(q), true)); strings.Contains(note, "用户前面给过的台词仍要") {
+			t.Errorf("%s: the model is told to keep the last film's lines", q)
+		}
+	}
+}

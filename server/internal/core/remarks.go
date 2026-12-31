@@ -105,12 +105,15 @@ func asWishes(text string) string {
 	}))
 }
 
+var merry = regexp.MustCompile(`[轻欢明愉爽畅]快`)
+
 // remarkIn is the parts of a remark, nil for none. "色调偏暖" is a wish, unless
 // the next clause wants less of that.
 func remarkIn(line, next string) map[string]string {
 	if !remarks(line) {
 		return nil
 	}
+	next = merry.ReplaceAllString(next, "") // "语速偏快；女生：轻快的女声"
 	line = notToo.ReplaceAllStringFunc(line, func(word string) string { return hidden.Replace(word[:len("太")]) + word[len("太"):] })
 	it := named(remark, line)
 	if bit := named(bitMuch, line); it == nil && bit != nil {

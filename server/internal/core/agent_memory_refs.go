@@ -30,7 +30,11 @@ var (
 func (m AgentMemory) keepPictures(p *facePlan, q string, asks bool) string {
 	used, last := pictureRefs(p.Prompt), m.Active().Prompt
 	lost := slices.DeleteFunc(m.ofKind("图片"), func(name string) bool { return slices.Contains(used, name) })
-	if len(lost) == 0 || len(p.FaceReplacement) > 0 || m.WithoutImage || len(pictureRefs(q)) > 0 ||
+	if of := pictureRefs(last); len(slices.Compact(slices.Sorted(slices.Values(used)))) > 1 && len(of) > 0 && !slices.ContainsFunc(used, func(name string) bool { return slices.Contains(of, name) || m.Files[name] == "" }) {
+		// All of them were sent since: a film with a set of its own, of which none is to be missing.
+		lost = slices.DeleteFunc(lost, func(name string) bool { return slices.Contains(of, name) })
+	}
+	if len(lost) == 0 || len(p.FaceReplacement) > 0 || m.WithoutImage || len(pictureRefs(q)) > 0 || numberedPicture.MatchString(q) || m.wantsScene(q) ||
 		len(lost) == 1 && len(used) > 0 && slices.ContainsFunc(clauses(q), func(line string) bool { return picksOther.MatchString(Compact(line)) }) ||
 		slices.ContainsFunc(clauses(q), func(line string) bool {
 			return drops.MatchString(line) && !notPictured.MatchString(line) && !setsOnly(line)
@@ -51,7 +55,25 @@ func (m AgentMemory) keepPictures(p *facePlan, q string, asks bool) string {
 		return cmp.Or(changedRoles(last, p.Prompt), "这版换掉了上一版用的图片。要沿用上一版的，还是用新的？")
 	}
 	for _, name := range slices.DeleteFunc(lost, replaced) {
-		line := referenceClause(last, name)
+		if slices.Contains(pictureRefs(p.Prompt), name) {
+			continue // back with another one of its row
+		}
+		if shots := shotsWith(last, name); len(shots) > 0 { // of the scenes there: in its place again, or gone with them
+			placed := false
+			for _, shot := range shots {
+				if again := inItsShot(p.Prompt, last, shot, name); again != "" {
+					p.Prompt, placed = again, true
+				}
+			}
+			if !placed && lettersIn(q) < 60 && len(GivenLines(q)) == 0 {
+				p.Prompt += "\n" + shownBy(last, name)
+			}
+			continue
+		}
+		line := markedFiles(itemMark.ReplaceAllString(referenceClause(last, name), ""), func(name string) bool { return m.Files[name] != "" })
+		if toTheUser.MatchString(line) {
+			line = ""
+		}
 		for _, role := range slices.Sorted(maps.Keys(roles)) {
 			if line == "" && slices.Contains(roles[role], name) {
 				line = role + "参考@" + name + "。"
@@ -60,7 +82,7 @@ func (m AgentMemory) keepPictures(p *facePlan, q string, asks bool) string {
 		if line == "" && len(lost)+len(used) == 1 {
 			line = "主体外观参考@" + name + "。"
 		} else if line == "" {
-			line = "画面里对应的人或物以@" + name + "为准。"
+			line = cmp.Or(whoseIn(last, name), listedWith(last, name), m.takenFor(name), "画面里对应的人或物以@"+name+"为准。")
 		}
 		p.Prompt += "\n" + line
 	}
@@ -137,6 +159,9 @@ func sameReferences(want, got []string) bool {
 	return true
 }
 
+// tellsAShot is what happens in a shot, not what a picture is for ("硬切@图片5的漏盆").
+var tellsAShot = regexp.MustCompile(`^(?:硬切|切换?[到至回]?|镜头[^` + clauseEnd + `@]{0,8}|画面[^` + clauseEnd + `@]{0,4}|推[近进到]|拉[远近]|摇[到向至]|跟拍|转场|定格|随后|然后|接着|最后|她|他)[^` + clauseEnd + `]{0,6}@图片`)
+
 func referenceClause(prompt, name string) string {
 	for _, clause := range strings.FieldsFunc(prompt, func(r rune) bool { return strings.ContainsRune("，,。；;\n", r) }) {
 		clause = untagged(strings.TrimSpace(clause)) // a 【修改】 or 【声音】 row of ours
@@ -144,7 +169,8 @@ func referenceClause(prompt, name string) string {
 			clause = strings.TrimPrefix(clause, "【约束】") // what a picture is for often comes first of what stays the same
 		}
 		refs := AgentReferencedNames(clause, "")
-		if len(refs) == 1 && refs[0] == name && len([]rune(clause)) <= 90 && !strings.HasPrefix(strings.TrimSpace(clause), "【") {
+		if len(refs) == 1 && refs[0] == name && len([]rune(clause)) <= 90 && !strings.HasPrefix(strings.TrimSpace(clause), "【") &&
+			strings.Count(clause, "（") == strings.Count(clause, "）") && !tellsAShot.MatchString(clause) {
 			return clause + "。"
 		}
 	}

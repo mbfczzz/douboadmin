@@ -122,13 +122,13 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 	}
 	own := &film.Parts[s.Part-1]
 
-	prompt, shots := m.sameRows(p.Prompt, s, film, in.Prompt), string(fields["shots"])
+	prompt, shots := m.goBy(film, m.sameRows(p.Prompt, s, film, in.Prompt), string(fields["shots"]), in.Prompt)
 	if len(MaterialRoles(in.Prompt)["首帧"]) == 0 { // else the user's own choice for this part
 		if s.Frame != "" {
 			stale := s.stale(in.Prompt)
 			prompt, shots = swapPictures(prompt, stale, s.Frame), swapPictures(shots, stale, s.Frame)
 		}
-		prompt = s.join(prompt, own.Story)
+		prompt = s.join(prompt, own.Story, m.leftInFrame(s, in.Prompt)...)
 	}
 	if !m.WithoutImage {
 		prompt = film.show(prompt)

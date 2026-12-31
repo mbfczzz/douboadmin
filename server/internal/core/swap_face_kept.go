@@ -19,6 +19,8 @@ var (
 		`|(?:保留|沿用)[^、]{0,6}?` + faceWord + `$`)
 	// ofFace is what else a face has: "保留原来的面部表情" says nothing of whose it is.
 	ofFace = regexp.MustCompile(faceWord + `的?(?:型|形|轮廓|特征|比例|细节|表情|神态|情绪|状态|动作|肌肉|朝向|方向|角度|位置|光|妆|[上下])`)
+	// itsLook keeps what the face does, not whose it is ("女主面部要保留原有表情").
+	itsLook = regexp.MustCompile(faceWord + `[都也就还要一定上的]*(?:保留|保持|沿用|跟随|[用是])[^、]{0,8}?(?:微?表情|神[态情]|情绪|微?笑容?|口型|动作|状态|眼神)`)
 	// newFace is of the one from the photo, which is to be the same all the time
 	// ("全程不换脸", "不换脸、不换装"), or of the old one that may not come back.
 	newFace   = regexp.MustCompile(`图|全程|全片|始终|一直|中途|前后|从头|每[个一]|各|同一|这张|[换成完]后|、不|禁|(?:不[要能可得许准]|别|避免|勿)(?:再?[只仅光]|[^换动改变]{0,8}(?:保留|保持|沿用))`)
@@ -28,7 +30,7 @@ var (
 // faceKept: the prompt wants this one's face as it is, whatever else it swaps.
 func faceKept(prompt, who string) bool {
 	return slices.ContainsFunc(clauses(prompt), func(line string) bool {
-		line = ofFace.ReplaceAllString(line, "神态")
+		line = itsLook.ReplaceAllString(ofFace.ReplaceAllString(line, "神态"), "神态")
 		if !faceStays.MatchString(line) || newFace.MatchString(line) {
 			return false
 		}

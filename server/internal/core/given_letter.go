@@ -26,7 +26,8 @@ func slips(said, given []letter) bool {
 		for at != nobody && at+1 < len(said) && said[at+1].mine == nobody && said[at+1].piece == said[at].piece {
 			at, instead = at+1, instead+1
 		}
-		if instead != to-from && (instead > 0 || to-from > 1) { // other words
+		twice := from > 0 && given[from-1].r == given[from].r || to < len(given) && given[to].r == given[from].r
+		if instead != to-from && (instead > 0 || to-from > 1 || !twice) { // other words, or one less that was not typed twice
 			return false
 		}
 		wrong, right = wrong+to-from, right+instead

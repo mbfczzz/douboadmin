@@ -28,7 +28,7 @@ const (
 // sees: the chat model is shown pictures.
 func projectTurn(ctx context.Context, s store.Store, j core.Job, sees bool) core.Job {
 	j = coverAgain(ctx, s, knownVideo(ctx, s, j))
-	return coverTurn(ctx, s, stillTurn(ctx, s, reelTurn(ctx, s, filmTurn(ctx, s, j, sees))), sees)
+	return picturesAgain(ctx, s, coverTurn(ctx, s, stillTurn(ctx, s, reelTurn(ctx, s, filmTurn(ctx, s, j, sees))), sees), sees)
 }
 
 // reelTurn adds the project's videos to a turn of a client that takes 后期.

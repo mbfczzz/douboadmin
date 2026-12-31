@@ -29,7 +29,7 @@ var (
 	shotMark  = regexp.MustCompile(`(?:分镜|镜头?|场景|段落)\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*(?:[（(][^）)\n]{1,20}[）)]|[｜|·\-—][^：:。\n]{1,24})?\s*[：:，,、｜|】\n]|第\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*[镜段幕场][^：:，。\n]{0,12}[：:，,｜|】\n]`)
 	moreShots = regexp.MustCompile(`^\s*(?:镜|分镜|场景|第|(?:[0-9]+|[一二三四五六七八九十]+)(?:[、，,：:和及与到至都均]|镜))`)
 	// shotsEnd is where the shots do: a row on the whole film.
-	shotsEnd = regexp.MustCompile(`【(?:约束|声音|音色|音效|台词|重申|画面文字限制|文字限制|全片|风格|人物|主体|素材分工)[^】]*】|(?:^|[\n。！？”」])\s*(?:声音|音效|配乐|背景音乐|约束|全片|整体|风格|统一要求|画面无字幕)(?:[：:]|[^` + clauseEnd + `]{0,8}(?:一致|统一|保持))`)
+	shotsEnd = regexp.MustCompile(`【(?:约束|声音|音色|音效|台词|重申|画面文字限制|文字限制|全片|风格|人物|主体|素材分工)[^】]*】|(?:^|[\n。！？”」])\s*(?:声音|音效|配乐|背景音乐|约束|全片|整体|风格|统一要求|画面无字幕)(?:[：:]|[^` + clauseEnd + `]{0,8}(?:一致|统一|保持))|\n\s*整体(?:情绪|氛围|节奏|色调|基调|画面|风格)`)
 	// blankCue is on somebody who speaks, without the words.
 	blankCue = regexp.MustCompile(`(?:把|将)?(?:这|那|最后|剩余|剩下|第)的?(?:[一二两三四五六七八九十几0-9]*[句段]话?|台词|内容)(?:缓缓|慢慢|轻声|稳稳)?地?(?:说|讲|念)(?:完|出来?)|` +
 		`(?P<verb>[追反回]问|回答|[说讲问答念唱喊])(?:出口?|完|起|着|道|话|了)?(?:这|那|第|最后的?|剩余的?|剩下的?|下|上|开头的?|结尾的?|核心)*(?:[一二两三四五六七八九十几0-9]+)?(?:个?字|句|段|番|台词|对白|口播|文案|内容|开场白?|结语|收尾|话)*$|` +
@@ -38,14 +38,15 @@ var (
 )
 
 // sentencesOf is the user's lines by sentence, those of a word or two with the
-// next of their row. A row that ends in a comma goes on in the next.
+// next of their row. A row that ends in a comma goes on in the next, and so does one
+// before a row that begins with a mark.
 func sentencesOf(lines []GivenLine) (units []unit) {
 	row := 0
 	for _, line := range lines {
-		for _, words := range strings.Split(wrapped.ReplaceAllString(line.Words, "$1"), "\n") {
+		for _, words := range strings.Split(wrapped.ReplaceAllString(line.Words, "$1$2"), "\n") {
 			held, first := "", len(units)
 			for _, words := range aSentence.FindAllString(words, -1) {
-				if words = strings.TrimSpace(words); lettersIn(words) == 0 || animalSound.MatchString(bareText(words)) {
+				if words = strings.TrimSpace(words); lettersIn(words) == 0 || animalSound.MatchString(bareText(words)) && !(line.By != "" && laughing.MatchString(bareText(words))) {
 					continue
 				}
 				if held += words; lettersIn(held) < 4 {
@@ -65,7 +66,8 @@ func sentencesOf(lines []GivenLine) (units []unit) {
 }
 
 var (
-	wrapped     = regexp.MustCompile(`([，,、])\s*\n\s*`)
+	wrapped     = regexp.MustCompile(`([，,、])\s*\n\s*|\s*\n\s*([，,、。])`)
+	laughing    = regexp.MustCompile(`^[哼哈嘿呵唉哎]+$`) // which somebody says
 	animalSound = regexp.MustCompile(`^[咕啾咯哒咚叮当喵汪嗷呜哗啦滴嘀嗒轰砰啪嘭叽喳嘎哼哈嘿呵啵咔嗡]+$`)
 )
 

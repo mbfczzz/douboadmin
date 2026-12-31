@@ -22,14 +22,14 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 		}
 	}()
 	plain, card := turnShows(j)
-	reply = core.WithoutTimes(core.OnePlan(core.RepairPlan(reply))) // a plan the model broke (straight quotes …) still makes a card
+	reply = core.WithoutTimes(core.OnePlan(core.RepairPlan(core.FencedPlan(reply)))) // a plan the model broke (straight quotes …) still makes a card
 	if j.Input.SessionID != "" && filmStep(j) == nil && !postOnly(j) {
 		reply = core.PlanCard(reply, j.Input.Prompt) // …and so does one it only wrote out
 	}
 	if !plain && filmStep(j) == nil {
 		reply = core.FirstClip(reply)
 	}
-	reply = core.HonestNext(reply, card)
+	reply = core.HonestNext(core.MissesPlan(reply), card)
 	if j.Input.SessionID == "" {
 		return core.Written(j.Input, reply)
 	}
@@ -42,9 +42,9 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	}
 	// What the user reads beside it is added last: when each shot runs, and
 	// the rows for its light, colours and camera work (core.WithTimes).
-	told := core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
+	told := core.SayRest(core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
 		return promptRoom(planModels(ctx, s, "video"), "video", size)
-	})
+	}))
 	return saidInstead(j, reelOf(j).Say(told))
 }
 
@@ -74,7 +74,7 @@ func nameAttachments(ctx context.Context, s store.Store, j core.Job, body map[st
 	}
 	note := ""
 	if len(list) > 0 {
-		note += "\n\n（这条消息附带的素材依次是：" + strings.Join(list, "、") + "）"
+		note += "\n\n（这条消息附带的素材依次是：" + strings.Join(list, "、") + "）" + notSentNow(j, func(id string) string { return names[id] })
 	}
 	if len(sounds) > 0 { // as direct chat says it
 		note += "\n\n（这条消息附带的音频：" + strings.Join(sounds, "、") + "；你听不到内容，方案里按名字引用）"

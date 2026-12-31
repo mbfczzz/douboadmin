@@ -53,6 +53,34 @@ func TestASignInElsewhereEndsTheSessionBefore(t *testing.T) {
 	}
 }
 
+// Who signed out, or whose session ran out, signs in again at the first try.
+func TestSigningInAfterSigningOut(t *testing.T) {
+	mr := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { client.Close() })
+	for name, s := range map[string]*Sessions{"redis": NewSessions(client), "memory": NewSessions(nil)} {
+		ctx := t.Context()
+		first, err := s.Create(ctx, "u1", "user")
+		if err != nil || s.Delete(ctx, first) != nil {
+			t.Fatal(name, err)
+		}
+		second, err := s.Create(ctx, "u1", "user")
+		if err != nil {
+			t.Fatal(name, "refused after a sign-out:", err)
+		}
+		if name == "redis" {
+			mr.Del(tokenKey(second)) // it ran out a moment before what points to it
+		}
+		third, err := s.Create(ctx, "u1", "user")
+		if err != nil {
+			t.Fatal(name, "refused after the last one ran out:", err)
+		}
+		if _, err = s.Get(ctx, third); err != nil {
+			t.Fatal(name, err)
+		}
+	}
+}
+
 // The device signed in before is told why, in words, and can sign in again;
 // pages that only ask whether someone is signed in see no one (not an error).
 func TestTheDeviceBeforeIsToldWhy(t *testing.T) {

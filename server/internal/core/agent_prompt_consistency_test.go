@@ -15,10 +15,14 @@ func TestFaceBindingConsistencyAcrossDrafts(t *testing.T) {
 	}
 	q := "把@视频4里的女生换成@图片5，男生换成@图片6"
 	good := "编辑@视频4。女生换成@图片5，男生换成@图片6。"
-	for _, got := range []string{run(q, "女生替换为@图片6，男生换成@图片5。", ""), run(q, good, "女生的脸参考@图片6"), run("女生换成@图片6，男生换成@图片5", good, "")} {
+	for _, got := range []string{run(q, "女生替换为@图片6，男生换成@图片5。", ""), run(q, good, "女生的脸参考@图片6")} {
 		if strings.Contains(got, "```plan") {
 			t.Error("accepted conflicting face binding")
 		}
+	}
+	// the two the wrong way round are put right
+	if got := run("女生换成@图片6，男生换成@图片5", good, ""); !strings.Contains(got, "女生主体替换为@图片6") || !strings.Contains(got, "男生主体替换为@图片5") || strings.Contains(got, "女生主体替换为@图片5") {
+		t.Error(got)
 	}
 	got := run(q, good+"台词“女生换成@图片6”。", "女生走进咖啡馆，男生跟上。")
 	m := planFence.FindStringSubmatch(got)

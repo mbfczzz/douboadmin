@@ -37,7 +37,7 @@ func (t Tools) drawn(ctx context.Context, src, dir string, frame SubtitleFrame, 
 	a = s.lines
 	x, y := min(a.X, box.X), min(a.Y, box.Y)
 	s.lines.X, s.lines.Y, s.lines.Width, s.lines.Height = x, y, max(a.X+a.Width, box.X+box.Width)-x, max(a.Y+a.Height, box.Y+box.Height)-y
-	if s.lines.Start, s.lines.End = box.Start, box.End; t.cleared(ctx, src, frame, l, s) {
+	if s.lines.Start, s.lines.End = box.Start, box.End; t.leaves(ctx, src, frame, l, s, s.lines) <= clean {
 		return s.lines
 	}
 	return held()

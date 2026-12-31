@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"doubo/server/internal/core"
 	"strings"
 	"testing"
 )
@@ -94,5 +95,22 @@ func TestAPictureUseAlreadyShownIsNotAskedAboutAgain(t *testing.T) {
 	}
 	if issue := pictureMisuse(again, "口播不行没有钩子", seen, "", "上一版没有方案。"); issue == "" {
 		t.Error("nothing was shown before")
+	}
+}
+
+// Somebody with a name, or the one who leads the film, is a person as well: four
+// users were asked for "凯拉的图片" when the photo was hers.
+func TestANameIsNoProduct(t *testing.T) {
+	seen := map[string]pictureNote{"图片1": {Status: "done", Kind: "人物照", Note: "年轻女性，金色长发，运动套装"}}
+	plan := func(text string) string {
+		return "```plan\n" + string(core.Data(map[string]string{"kind": "video", "prompt": text})) + "\n```"
+	}
+	for text, asked := range map[string]bool{
+		"凯拉外观以@图片1为准。凯拉走进更衣室，抬头看向镜子。": false, "主播造型以@图片1为准，口播。": false, "主体外观以@图片1为准。": false, "凯拉：十八岁，凯拉造型以@图片1为准。": false,
+		"香薰蜡烛外观以@图片1为准，蜡烛立在桌上。": true, "奶茶外观以@图片1为准，奶茶放在吧台。": true, "小猫外观以@图片1为准，小猫跑过来。": true,
+	} {
+		if got := pictureMisuse(plan(text), "做一条短片", seen); (got != "") != asked {
+			t.Errorf("%s: %q", text, got)
+		}
 	}
 }

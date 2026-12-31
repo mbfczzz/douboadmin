@@ -56,26 +56,40 @@ func lastPostPlan(reply string) (at []int, fields map[string]any) {
 // brokenPost is a 后期 plan that cannot be read.
 var brokenPost = regexp.MustCompile(`"kind"\s*:\s*"(?:post|后期)"`)
 
+// restOfBroken is what is left of such a plan behind its fence.
+var restOfBroken = regexp.MustCompile("^[^\n]*\"(?:scene|asset|line|onCamera|time)\"\\s*:[^\n]*(?:\n```)?")
+
 // OnePlan leaves a reply its last plan. A 后期 plan before it, or one that
-// cannot be read, would be shown as code.
+// cannot be read, would be shown as code, and the same one twice as two cards.
 func OnePlan(reply string) string {
 	blocks, last := planFence.FindAllStringSubmatchIndex(reply, -1), -1
-	post := make([]bool, len(blocks))
+	post, broken, prompts := make([]bool, len(blocks)), make([]bool, len(blocks)), make([]string, len(blocks))
 	for i, b := range blocks {
 		body := reply[b[4]:b[5]]
 		var v map[string]any
 		if json.Unmarshal([]byte(body), &v) != nil {
+			broken[i] = strings.Contains(body, `"prompt"`)
 			post[i] = brokenPost.MatchString(body)
 			continue
 		}
 		_, generation := v["prompt"]
-		if post[i] = PostPlan(v["kind"]); post[i] || generation {
+		prompts[i] = strings.TrimSpace(readText(v["prompt"], MaxPlanPromptChars))
+		post[i] = PostPlan(v["kind"])
+		if generation && prompts[i] == "" && last >= 0 { // nothing in it: the one before is the plan
+			prompts[i] = prompts[last]
+			continue
+		}
+		if post[i] || generation {
 			last = i
 		}
 	}
 	for i := len(blocks) - 1; i >= 0 && last >= 0; i-- {
-		if i != last && post[i] {
-			reply = strings.TrimSpace(strings.TrimRight(reply[:blocks[i][0]], " \t\n") + "\n\n" + strings.TrimLeft(reply[blocks[i][1]:], " \t\n"))
+		if i != last && (post[i] || broken[i] || prompts[i] != "" && prompts[i] == prompts[last]) {
+			behind := strings.TrimLeft(reply[blocks[i][1]:], " \t\n")
+			if broken[i] {
+				behind = restOfBroken.ReplaceAllString(behind, "")
+			}
+			reply = strings.TrimSpace(strings.TrimRight(reply[:blocks[i][0]], " \t\n") + "\n\n" + behind)
 		}
 	}
 	return reply

@@ -112,6 +112,9 @@ type soundPlan struct {
 // and the plan's notes without what the row says already, and has "恢复原声"
 // where the user takes it back.
 func (m AgentMemory) soundPlan(question *string, plan *facePlan) soundPlan {
+	if plan.request = *question; m.moved {
+		*question = onceMoved(*question)
+	}
 	if m.keepsSound {
 		return soundPlan{idle: true}
 	}

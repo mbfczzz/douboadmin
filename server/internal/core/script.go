@@ -48,6 +48,8 @@ func (s *script) read(line string) bool {
 	nothingElse := fillers.ReplaceAllString(bare, "") == ""
 	switch {
 	case exact:
+	case justTalks.MatchString(bare):
+		return s.more(line, nil, name)
 	case newScript.MatchString(bare):
 		s.drop(s.of(everyone))
 		return true

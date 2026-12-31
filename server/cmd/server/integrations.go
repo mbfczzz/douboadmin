@@ -73,6 +73,7 @@ func integrations(ctx context.Context, app *api.Server, values settings.Values) 
 	mix := localMix(ctx, app, values, ai, chat)
 	if app.MixTools.FFmpeg != "" && app.MixTools.FFprobe != "" {
 		ai.Ready = provider.NewSourceVideos(values["SWAP_FACE_COVER"], app.MixTools, app.Media, app.Vision).Ready
+		app.Media.FitsVideos = app.Objects != nil
 	}
 	seedance := &provider.ArkVideo{Client: app.ArkVideo, Store: app.Store, Assets: app.Media.Inputs, SaveResult: app.Media.Save}
 	seedream := &provider.ArkImage{ArkVideo: seedance} // the same key, records and saving

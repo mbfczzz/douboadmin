@@ -37,7 +37,7 @@ var (
 
 func (m *MaterialUse) materialRules(q string) {
 	// Keep “分别用图片” positive in the material preference scan.
-	q = strings.ReplaceAll(currentAssignments(q), "分别", "各自")
+	q = strings.ReplaceAll(calledVideos(currentAssignments(q)), "分别", "各自")
 	// A request may select one picture and exclude a different picture.
 	// Count references by type so mentioning a picture cannot undo a video exclusion.
 	counts := map[string]int{}
@@ -173,6 +173,9 @@ func (m AgentMemory) CheckPlanSources(reply string, in JobInput, have map[string
 	}
 	for _, ref := range planSources(p) {
 		if !have[ref] {
+			if strings.HasPrefix(ref, "图片") && len(picturesOf(have)) == 0 {
+				return noPictureYet
+			}
 			return "项目里没有" + ref + "，需要换成现有的素材重新出一版。"
 		}
 		if m.excluded(ref) {

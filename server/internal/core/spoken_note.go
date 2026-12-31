@@ -172,13 +172,18 @@ var (
 	banned     = regexp.MustCompile(`[@＠]|不(?:[要用许能准必会]|[说念喊加])|(?:^|[^特分区个级告])别[^的墅]|没(?:有|说|念|讲)`)
 )
 
+// justTalks has somebody say something more, whatever that is ("说两句祝福的话").
+var justTalks = regexp.MustCompile(`^[^` + clauseEnd + `：:“「『"不别没只仅勿]*(?:(?:说|讲)(?:上|了|出)?(?:(?:一|两|几|三)[句段点些个]?|[句点些个])(?:[^` + clauseEnd + `“「『"：:这那的]{0,4}的)?(?:俏皮|祝福|心里|吉祥|搞笑|感谢)?话|(?:最后|结尾|开头|也|再)[^` + clauseEnd + `：:]{0,8}开口说话)[吧呀啊]?$`)
+
 // givesWords: a clause has the words to be said, and neither bans them nor
 // tells what the original says.
 func givesWords(line string) bool {
 	lead := subjectOf(line)
-	if !strings.ContainsAny(lead, "：:…") && (onVoice.MatchString(lead) || turned.MatchString(lead) || aboutLines.MatchString(lead)) {
+	if justTalks.MatchString(unquoted(line)) {
+		return false // "最后让女生说一句话"
+	} else if !strings.ContainsAny(lead, "：:…") && (onVoice.MatchString(lead) || turned.MatchString(lead) || aboutLines.MatchString(lead)) {
 		return false // "女主说慢一点", "女主说你好改成早安", "让女主说这句话"
-	} else if voiceOnly.MatchString(line) {
+	} else if voiceOnly.MatchString(line) || tellsManner(line) {
 		return false // "配音：温柔女声"
 	}
 	return saidLine.MatchString(line) && words(line) != "" && !exchanged.MatchString(line) && !inTongue.MatchString(unquoted(line)) && !banned.MatchString(lead) &&

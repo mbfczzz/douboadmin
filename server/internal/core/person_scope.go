@@ -115,7 +115,7 @@ func (e EditInstructions) withoutOldAppearance(notes, question string) string {
 }
 
 func outfitPreference(s string) int {
-	if !strings.ContainsAny(s, "衣服装穿脸面官像") { // most have no word on it
+	if !strings.ContainsAny(s, "衣服装穿脸面官像型扮") { // most have no word on it
 		return 0
 	}
 	s = directions(s)

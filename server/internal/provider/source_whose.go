@@ -17,6 +17,8 @@ import (
 type swap struct {
 	people []string
 	video  int
+	plain  bool // and its captions go (source_words.go)
+	asks   bool // whether they are captions a model may be asked: somebody is replaced
 	sure   bool // our 【主体】 row says so, not only the user's own words
 }
 

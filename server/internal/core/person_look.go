@@ -10,7 +10,7 @@ type look struct{ word, keep, take, turn, wear *regexp.Regexp }
 
 const (
 	lookClothes = `(?:衣服|衣着|服装|穿搭|穿着|着装|服饰|原衣)`
-	lookGarment = `(?:[上大毛卫风雨睡皮棉]衣|外套|[西泳套正古唐军洋]装|[西制礼校工汉戏警]服|(?:工作|运动|休闲|职业)[服装]|羽绒服|旗袍|婚纱|针织衫|夹克|马甲|背心|衬衫|[Tt]恤|裙[子装]?|裤[子装]?)`
+	lookGarment = `(?:[上大毛卫风雨睡皮棉]衣|外套|[西泳套正古唐军洋]装|[西制礼校工汉戏警]服|(?:工作|运动|休闲|职业|生活|日常|居家|家居|商务)[服装]|羽绒服|旗袍|婚纱|针织衫|夹克|马甲|背心|衬衫|[Tt]恤|裙[子装]?|裤[子装]?)`
 	lookHair    = `(?:发型|头发)`
 	lookBuild   = `(?:身形|身材|体型)`
 	lookWords   = `(?:` + lookClothes + `|` + lookGarment + `|` + lookHair + `|` + lookBuild + `)`
@@ -28,8 +28,11 @@ const (
 	// the clause, the photo or another change; nor, after the thing itself,
 	// a complaint ("衣服还是没换") or a longer word ("服装店", "发型师").
 	clauseEnd = `，,。；;！!？?\n…`
-	lookOwner = `[^` + clauseEnd + `图照换改变]{0,10}?`
-	lookGap   = `[^` + clauseEnd + `图照换改变不别勿没怎还总店师]{0,8}?`
+	// clauseMarks are the same for looking them up one by one: a pattern has its new line as
+	// two characters.
+	clauseMarks = "，,。；;！!？?\n…"
+	lookOwner   = `[^` + clauseEnd + `图照换改变]{0,10}?`
+	lookGap     = `[^` + clauseEnd + `图照换改变不别勿没怎还总店师]{0,8}?`
 )
 
 func newLook(words, extra string) look {
@@ -40,9 +43,10 @@ func newLook(words, extra string) look {
 	const next = `(?:$|[^以之换改按跟用穿店师摆])`
 	const original = `原(?:片|视频|来)`
 	const theirs = `(?:[她他我]们?|` + castActor + `)?的?` + original // "用她原来的衣服"
+	const inVideo = `(?:` + original + `|@?视频\s*[0-9]*)[里中上]?的?(?:那个)?(?:` + castActor + `)?`
 	return look{
 		word: regexp.MustCompile(words + extra),
-		keep: regexp.MustCompile(words + lookGap + `(?:` + lookNever + `(?:` + lookChange + done + `|` + lookPhoto + `)|原样|照旧|留着(?:$|[吧呢])|保留(?:$|[^图照])|沿用原|[用按照以]` + original + `|[跟和与同]` + original + `的?(?:一样|一致|相同|保持一致)|(?:还是)?[用穿要]` + theirs + `|还是` + theirs + `的?` + better + `)` +
+		keep: regexp.MustCompile(words + lookGap + `(?:` + lookNever + `(?:` + lookChange + done + `|` + lookPhoto + `)|原样|照旧|留着(?:$|[吧呢])|保留(?:$|[^图照])|沿用原|[用按照以](?:` + original + `|视频[里中上]面?(?:$|的(?:$|[^剧场情故环])|[^的剧场情故环]))|[跟和与同]` + inVideo + `的?(?:一样|一致|相同|保持一致)|(?:还是)?[用穿要]` + theirs + `|还是` + theirs + `的?` + better + `)` +
 			`|` + lookNever + lookChange + `(?:(?:` + other + `|[^` + clauseEnd + `图照换改变作成为])` + lookOwner + `)?` + words + next +
 			`|` + lookNever + `[把将]` + lookOwner + words + lookGap + lookChange + done +
 			`|(?:保留|沿用|延续|保持原|(?:^|[^还仍是着])穿` + original + `)[^` + clauseEnd + `图照换改变物]{0,10}?` + words + next +
@@ -56,9 +60,9 @@ func newLook(words, extra string) look {
 }
 
 var (
-	clothesLook = newLook(lookClothes, `|`+lookNever+`换装`)
+	clothesLook = newLook(`(?:`+lookClothes+`|造型|打扮|装扮|穿得)`, `|`+lookNever+`换装`)
 	garmentLook = newLook(lookGarment, "") // "保留西装": read only to keep, the user's own words stay
-	hairLook    = newLook(lookHair, "")
+	hairLook    = newLook(`(?:`+lookHair+`|造型)`, "")
 	buildLook   = newLook(lookBuild, "")
 
 	// noLookOrder says nothing on the original's look: a question, a wish for
@@ -111,6 +115,9 @@ func (e EditInstructions) wholly(q string) string {
 	})
 }
 
+// styleStays has somebody look as they do in the plan, not as in the original ("造型不变").
+var styleStays = regexp.MustCompile(`^(?:人物|人|整体|整个|女主|男主|[她他]|的|现在|这个)*(?:造型|打扮|装扮)(?:还是|都|也|就|全部|一直|千万)*(?:(?:不|别|勿)(?:要|用|能|许|再)*[变改动换]|保[留持](?:不变|原样|现状)?|照旧|[跟和](?:上一?版|之前|刚才)一样)(?:了|吧|啊|就行|就好|即可)*$`)
+
 // midway is a change of clothes on screen ("中途换身衣服"), not by the swap.
 var midway = regexp.MustCompile(`(?:中途|途中|半路|中间|最后|结尾|末尾|[前后]半|开头|片[头尾]|时候?|[之以随]后|[完过了]后|后来|然后|接着|第[^` + clauseEnd + `]{1,3}[秒段幕]|[0-9]秒|一半|转[身圈场])[^` + clauseEnd + `不别]{0,6}(?:换|变装)`)
 
@@ -119,6 +126,6 @@ var hairLike = regexp.MustCompile(`夸张|清爽|整齐|[凌别要]乱|飘逸|�
 
 // lookNote is a direction the template's own rule on the look says already.
 func lookNote(s string) bool {
-	return !restyles(s) && !midway.MatchString(s) && (faceOnlyRequest(s) || containsAny(s, "发型", "发际线", "保留原片身形") && !hairLike.MatchString(s) ||
+	return !restyles(s) && !midway.MatchString(s) && (faceOnlyRequest(s) || asInPhoto.MatchString(s) || containsAny(s, "发型", "发际线", "保留原片身形") && !hairLike.MatchString(s) ||
 		outfitPreference(s) != 0 || hairLook.says(s) != 0 || buildLook.says(s) != 0)
 }

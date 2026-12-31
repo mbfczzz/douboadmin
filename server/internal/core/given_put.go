@@ -147,15 +147,19 @@ func (f *fit) newSaying(m mouth, by, words string) edit {
 	if last, _ := utf8.DecodeLastRuneInString(f.prompt[:m.from]); m.from > 0 && !strings.ContainsRune("。！？；：”」】\n", last) {
 		lead = "。"
 	}
+	end := "。"
+	if startsWithAny(f.prompt[m.from:], "，", ",", "；", "。", "、") { // in the middle of a sentence
+		end = ""
+	}
 	switch {
 	case by == "" && m.shot == nobody, narrators.MatchString(by):
 		return edit{m.from, m.from, lead + cmp.Or(by, "台词") + "：“" + words + "”"}
 	case by == "":
-		return edit{m.from, m.from, lead + "台词：“" + words + "”。"}
+		return edit{m.from, m.from, lead + "台词：“" + words + "”" + end}
 	case by == inChorus:
-		return edit{m.from, m.from, lead + "众人齐声说：“" + words + "”（嘴部可见，口型同步）。"}
+		return edit{m.from, m.from, lead + "众人齐声说：“" + words + "”（嘴部可见，口型同步）" + end}
 	}
-	return edit{m.from, m.from, lead + f.nameOf(by) + "开口" + cmp.Or(m.verb, "说") + "：“" + words + "”（嘴部可见，口型同步）。"}
+	return edit{m.from, m.from, lead + f.nameOf(by) + "开口" + cmp.Or(m.verb, "说") + "：“" + words + "”（嘴部可见，口型同步）" + end}
 }
 
 // lipSync is what goes with a line of one who is in the picture.

@@ -70,3 +70,28 @@ func TestASilentVideoIsNotSentToAI(t *testing.T) {
 		}
 	}
 }
+
+// A video is listened to once, also where its turn to be made ready is long in coming.
+func TestAWaitingVideoIsListenedToOnce(t *testing.T) {
+	s := store.NewMemory()
+	j := claimMix(t, s, core.JobInput{Kind: "mix", Model: core.MixModelID, Duration: 20, Assets: []string{"v"}, Prompt: "翻译",
+		Mix: &core.MixInput{Style: "sound", SoundModel: "seed", Sound: &core.SoundTrack{Action: "translate", Language: "英语"}}})
+	waits, files := 12, &fakeMixMedia{}
+	p := &Mix{Store: s, Renderer: &soundTestRenderer{}, Media: files, Narrate: func(context.Context, core.Job) (string, error) {
+		if waits--; waits > 0 {
+			return "", ErrPending
+		}
+		return "asset:voice", nil
+	}}
+	for range 11 {
+		if _, err := p.Generate(t.Context(), j); !errors.Is(err, ErrPending) {
+			t.Fatal(err)
+		}
+	}
+	if len(files.fetched) != 1 {
+		t.Error("fetched", len(files.fetched), "times")
+	}
+	if _, err := p.Generate(t.Context(), j); err != nil || files.saved != 1 {
+		t.Error(err, files.saved)
+	}
+}

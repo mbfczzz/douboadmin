@@ -12,7 +12,9 @@ var (
 	flexibleLength = regexp.MustCompile(`(?:时长|长度|秒数|片长)(?:就|由|交给|让|都|还是|你来|你|自己|重新|灵活|自行|帮我|按内容|看情况)*(?:定|决定|选|安排|调整|不限|随意|自动|看着办|自由发挥|按需|看内容)|(?:整条|整体|视频|成片|片子|时长|再|^)(?:再|稍微|更)?(?:短一点|短点|长点|长一点|缩短|加长|延长)`)
 	// exactCopy is "1:1" for a true copy, which is no frame ("1:1复刻", "动作跟
 	// 原片1:1").
-	exactCopy     = regexp.MustCompile(`1:1(?:[的地来去]|直接|完整|完全|高度|精准|全部)*(?:还原|复刻|复制|复原|重现|照[搬抄着做拍]|模仿|仿|翻拍|同款|一样|一致|跟拍)|(?:原[片视]频?|动作|表情|镜头|运镜|场景|完全|严格|高度)[^` + clauseEnd + `]{0,3}1:1[来做拍]?$`)
+	exactCopy = regexp.MustCompile(`1:1(?:[的地来去]|直接|完整|完全|高度|精准|全部)*(?:还原|复刻|复制|复原|重现|照[搬抄着做拍]|模仿|仿|翻拍|同款|一样|一致|跟拍)|(?:原[片视]频?|动作|表情|镜头|运镜|场景|完全|严格|高度)[^` + clauseEnd + `]{0,3}1:1[来做拍]?$`)
+	// bareLength is one without its unit ("时长45").
+	bareLength    = regexp.MustCompile(`((?:时长|片长|总长度?)[：:为是到要改成调整控制在大约\s]*)([0-9]{1,3})(\s*(?:$|[，,。；;！!\n]))`)
 	rejectSetting = regexp.MustCompile(`(?:不要|不想|不用|别|不再|不做|取消|放弃|去掉)(?:再|用|做|设为|做成|改成|设置为|选|拍成|原来的|之前的|这个|这次|按)*$`)
 )
 
@@ -25,11 +27,16 @@ func digitAt(s string, i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' 
 
 // adjust also tells what it found of the length.
 func (s *MemorySpec) adjust(q string) (wish lengthWish) {
-	lead, more, _ := strings.Cut(instructions(q), "\n")
+	lead, more, _ := strings.Cut(bareLength.ReplaceAllString(aLongShot.ReplaceAllString(instructions(q), ""), "${1}${2}秒${3}"), "\n")
 	for _, part := range memoryClause.Split(unspoken(more), -1) {
 		if n := int(countIn(named(wholeLength, part)["n"])); cutsPart(part) {
 			s.Duration, wish = 0, lengthOpen
 		} else if n > 0 && n <= MaxVideoSeconds && !sceneTiming.MatchString(part) && !memoryPart.MatchString(part) {
+			s.Duration, wish = n, lengthNamed
+		}
+	}
+	if rows := strings.Split(strings.TrimSpace(more), "\n"); wish == lengthUnsaid && more != "" {
+		if n := int(countIn(named(lastLength, rows[len(rows)-1])["n"])); n >= 5 && n <= MaxVideoSeconds {
 			s.Duration, wish = n, lengthNamed
 		}
 	}
@@ -84,6 +91,9 @@ func (s *MemorySpec) adjust(q string) (wish lengthWish) {
 				s.Resolution = res
 			}
 		}
+	}
+	if s.Duration > 0 && wish != lengthNamed && timelineSaid(q) > float64(s.Duration) { // a script of its own, longer than the film before
+		s.Duration, wish = 0, lengthOpen
 	}
 	return wish
 }

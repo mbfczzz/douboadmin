@@ -50,9 +50,12 @@ func (m Model) MakesSound(mode string) bool {
 
 func IsSoundMode(mode string) bool { return slices.Contains(SoundModes, mode) }
 
+// SoundVideoBytes is the most of a video that a sound model takes.
+const SoundVideoBytes = 200 << 20
+
 // SoundVideo: a sound model takes videos of 4–360 seconds, 200 MB at most.
 func SoundVideo(seconds float64, size int64) bool {
-	return seconds >= 4 && seconds <= 360 && size <= 200<<20
+	return seconds >= 4 && seconds <= 360 && size <= SoundVideoBytes
 }
 
 // ByPicture: effects that name no sound but leave them to the picture

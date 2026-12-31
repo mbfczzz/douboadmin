@@ -49,8 +49,11 @@ func (t Tools) FindSubtitles(ctx context.Context, src string, top, foot float64)
 		return nil, err
 	}
 	s := l.subtitles(top, foot, true)
-	if len(s.spans) > 0 && t.cleared(ctx, src, frame, l, s) {
-		return []core.SubtitleRemoval{s.lines}, nil // all the time: a word or two between the lines found goes with them
+	if foot <= top && l.onFaces(s) { // the model saw no subtitles, nor are eyes and teeth any
+		s = seen{}
+	}
+	if len(s.spans) > 0 && t.leaves(ctx, src, frame, l, s, s.lines) <= clean {
+		return t.elsewhere(ctx, src, frame, s.lines, s.in), nil // all the time: a word or two between the lines found goes with them
 	}
 	if box, ok := t.heldIn(l, filepath.Dir(src), top, foot); ok {
 		return []core.SubtitleRemoval{box}, nil
@@ -58,6 +61,11 @@ func (t Tools) FindSubtitles(ctx context.Context, src string, top, foot float64)
 	if len(s.spans) == 0 || s.across() { // the model was far off, or took them for a title
 		if box, ok := t.heldIn(l, filepath.Dir(src), 0, 100); ok {
 			return []core.SubtitleRemoval{box}, nil
+		}
+	}
+	if len(s.spans) > 0 && !s.across() && s.area.Height > mirrored {
+		if box, ok := t.anyLetters(ctx, src, frame, l, s, better); ok {
+			return t.elsewhere(ctx, src, frame, box, s.in), nil
 		}
 	}
 	switch {
@@ -77,38 +85,6 @@ func (t Tools) FindSubtitles(ctx context.Context, src string, top, foot float64)
 		out = append(out, area)
 	}
 	return out, nil
-}
-
-// cleared: with only the letters taken out, little is left of the strokes
-// where the lines were, at some of the moments they were seen. (Letters much
-// larger than usual, dark ones on a light plate: such are not found picture
-// by picture.) What the picture has of its own there, the edge of a plate
-// the words lay across, is no line of letters, and is not held against it.
-func (t Tools) cleared(ctx context.Context, src string, frame SubtitleFrame, l looks, s seen) bool {
-	chain := frame.letters(s.lines, "", "")
-	if chain == "" || len(s.in) == 0 {
-		return false
-	}
-	top, foot := s.lines.Y*l.height/100, (s.lines.Y+s.lines.Height)*l.height/100
-	for i := range min(checks, len(s.in)) {
-		at := s.in[(2*i+1)*len(s.in)/(2*min(checks, len(s.in)))]
-		after, err := t.look(ctx, src, frame, l.second(at), chain+",")
-		if err != nil || after.frames == 0 {
-			return false
-		}
-		was, left := 0, 0
-		for _, b := range l.bands(at, top, foot, s.dark) {
-			for y := b.top; y <= b.foot; y++ {
-				before, _, _ := l.strokes(at, y, b.left-2, b.side+3, s.dark)
-				now, _, _ := after.strokes(0, y, b.left-2, b.side+3, s.dark)
-				was, left = was+before, left+now
-			}
-		}
-		if left*3 > was {
-			return false
-		}
-	}
-	return true
 }
 
 // subtitles finds them between top and foot, and (wide) wherever else in the

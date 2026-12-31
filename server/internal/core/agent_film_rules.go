@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,17 +60,20 @@ func (s *FilmStep) Rules() string {
 	return "\n【连续剧情】用户在做一部一段一段生成、前后相连的片子。\n" +
 		"1. 先定整部：总时长按用户说的，没说就按剧情定；" + length + "，各段相加等于总时长，不要把整部压缩进一条。第一版方案的 JSON 多写两个字段：" +
 		`"part":第几段,"film":{"title":"片名","cast":[{"name":"称呼","look":"长相、发型、服装","voice":"音色和语速","image":"人物参考图，如 图片1，没有则留空"}],"parts":[{"title":"不超过 10 字","seconds":秒数,"story":"这段发生什么"}]}` +
-		"。用户给了剧本就按原顺序分段，原台词逐字放进对应段的 story；没给就自己编，每段 story 不超过 60 字，全剧有起因、推进、转折和收尾，每段结尾留一个引向下一段的动作。正文用简短列表写清每段几秒、讲什么。\n" +
-		"2. 每条回复只出一段的方案，part 写段号，duration 是这一段的秒数。以后不再写 film；剧情、人物或分段要变时才写新的 film，没变的段 story 写「不变」，并在正文说明改了哪里。\n" +
+		"。用户给了剧本就按原顺序分段，原台词逐字放进对应段的 story；没给就自己编，每段 story 不超过 60 字，全剧有起因、推进、转折和收尾，每段结尾留一个引向下一段的动作。正文用简短列表写清每段几秒、讲什么，用大白话。\n" +
+		"2. 每条回复只出一段的方案，part 写段号，duration 是这一段的秒数。以后剧情、人物或分段要变时才写新的 film，没变的段 story 写「不变」，并在正文说明改了哪里。\n" +
 		"3. 每段 prompt 单独交给生成模型，它看不到别的段。先写三行：【约束】整部一致的要求；【规格】比例和这段的秒数；【主体】出场人物的长相、发型、服装和标志特征，有参考图的写「林晚（@图片1）」。除秒数外和上一段一字不差，有人新出场、离场或换装才改【主体】。再写这段的动作、镜头、环境、光线、画风和声音，说话人的音色每段写全。\n" +
-		"4. 每段结尾停在看得清人物的稳定画面，不黑场、不虚化、不转场，好接下一段。上一段从哪里接，系统看完整条后已选好；剧情更适合从它更早的一秒接（结尾演过头、穿帮，或用户指定）时，方案多写 \"startAt\":上一段的秒数，画面会自动换成那一秒，它后面的内容拼接时剪掉。\n" +
-		"5. 主要人物没有参考图时，可以提醒用户先出定妆照（图片方案，多写 \"role\":\"人物称呼\"），之后每段都会引用；用户没要就直接出第 1 段。\n" +
-		"6. 和这部片子无关的要求按普通方案做，不写 part 和 film。"
+		"4. 每段结尾停在看得清人物的稳定画面，不黑场、不虚化、不转场，好接下一段。用户要说完就结束时，最后一句后半秒内收住。从上一段哪里接，系统已选好；更适合从更早一秒接（演过头、穿帮或用户指定）时，方案多写 \"startAt\":上一段的秒数，那一秒之后的内容拼接时剪掉。\n" +
+		"5. 主要人物没有参考图时，可以提醒用户先出定妆照（图片方案，多写 \"role\":\"人物称呼\"），之后每段都会引用；没要就直接出第 1 段。\n" +
+		"6. 和这部片子无关的按普通方案做，不写 part 和 film。"
 }
 
 // FilmGuide is how the user is told of it when they ask what can be done.
 const FilmGuide = "\n- 长剧：说「3分钟短剧」就分段出方案；做好一段说「接着拍」，加「声音和上一段一样」可保持音色。" +
 	"\n- 做好的作品直接用：「把刚才那张图做成视频」「给视频做封面」。"
+
+// partOfTheirs is a script that its writer calls the first of several.
+var partOfTheirs = regexp.MustCompile(`第\s*[一1]\s*(?:段|集|幕|部分|篇)|上[篇集部]\s*(?:[｜|：:】）)]|$)|供下一?段(?:衔接|接)`)
 
 // filmNote tells this turn how far the drama is and what to go on from. The
 // outline and the last prompt are data, like the rest of the memory.
@@ -95,6 +99,9 @@ func (m AgentMemory) filmNote(s *FilmStep, in JobInput, history []Job) string {
 		b.WriteString("用户要接着 @" + s.Source + " 往下拍，把它算作第 1 段。方案写 part 和 film（第 1 段简述原视频）。\n")
 	} else {
 		b.WriteString("用户要接着刚才生成的视频往下拍，把它算作第 1 段。方案写 part 和 film（第 1 段简述已生成的内容）。\n")
+		if partOfTheirs.MatchString(m.Brief) && lettersIn(in.Prompt) < 30 {
+			b.WriteString("那一段的脚本是用户自己写的，写明了是第 1 段，后面几段多半也写好了：本轮先用一句话请他把第 2 段的脚本发来，没有的话说「你来编」；不出方案，不自己编剧情。\n")
+		}
 	}
 	if s.Part == 1 {
 		b.WriteString("本轮是第 1 段。" + m.redone(s.Part) + "\n")
@@ -102,6 +109,9 @@ func (m AgentMemory) filmNote(s *FilmStep, in JobInput, history []Job) string {
 		b.WriteString(m.onward(s, in.Prompt) + s.before() + s.voiceNote() + "\n")
 	} else {
 		b.WriteString("本轮是第 " + part + " 段。" + m.redone(s.Part) + s.before() + s.voiceNote() + "\n")
+	}
+	if left := m.leftInFrame(s, in.Prompt); len(left) > 0 && s.Frame != "" {
+		b.WriteString("用户不要的" + strings.Join(left, "、") + "还在上一段的画面里：这一段不从那一帧接着演，第一行改写「【衔接】人物的长相、发型、服装和所在场景沿用@" + s.Frame + "，图里的" + strings.Join(left, "、") + "不带入」，重新开场，正文用一句话说明。不要叫用户先花积分重拍上一段。\n")
 	}
 	b.WriteString("用户要改别的段、重拍、另做别的作品或只是提问时，按用户说的做。")
 	if last := s.Last.Prompt; last != "" && !slices.ContainsFunc(history, func(j Job) bool { p := planWork(j).Prompt; return p != "" && strings.Contains(last, p) }) {

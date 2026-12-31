@@ -53,6 +53,7 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 		put("assets", id, "user-a", media.Asset{Type: "video/mp4", Key: id + ".mp4", Duration: 9.02, Width: 720, Height: 1280, Size: 2048})
 	}
 	put("assets", "girl", "user-a", media.Asset{Type: "image/jpeg", Key: "girl.jpg", Width: 720, Height: 720, Size: 1024})
+	put("assets", "strangers", "user-b", media.Asset{Type: "video/mp4", Key: "strangers.mp4", Duration: 9.02, Width: 720, Height: 1280, Size: 2048})
 	put("agent_sessions", "project", "user-a", core.AgentSession{Title: "换人", Assets: []string{"girl", "source"}})
 	put("agent_sessions", "theirs", "user-b", core.AgentSession{Title: "别人的", Assets: []string{"source"}})
 
@@ -95,7 +96,7 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 	for reason, mutate := range map[string]func(*core.JobInput){
 		"ordinary reference on edit card": func(i *core.JobInput) { i.Mode = "omni_ref" },
 		"implicit edit":                   func(i *core.JobInput) { i.Mode = "" },
-		"video outside the project":       func(i *core.JobInput) { i.Assets[0] = "outside" },
+		"another user's video":            func(i *core.JobInput) { i.Assets[0] = "strangers" },
 		"another user's project":          func(i *core.JobInput) { i.SessionID = "theirs" },
 		"no project":                      func(i *core.JobInput) { i.SessionID = "" },
 		"another length":                  func(i *core.JobInput) { i.Duration = 9 },
@@ -125,6 +126,16 @@ func TestTheAgentEditsAProjectVideo(t *testing.T) {
 	put("assets", "unmeasured", "user-a", media.Asset{Type: "video/mp4", Key: "u.mp4", Width: 720, Height: 1280, Size: 2048})
 	if names, videos, _ := a.agentEditors(ctx, "user-a", core.AgentSession{Assets: []string{"unmeasured", "girl", "source"}}); !slices.Equal(videos, []string{"视频2"}) || len(names) != 1 {
 		t.Fatal(names, videos)
+	}
+	// Another original of the user's own, picked on the card, is taken, and is one
+	// of the project's from then on.
+	in.Assets = []string{"outside", "girl"}
+	if w := call(a, "POST", "/api/jobs/quote", user, "", in); w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	row, _ = a.Store.Get(ctx, "agent_sessions", "project")
+	if _ = json.Unmarshal(row.Data, &s); !slices.Equal(s.Assets, []string{"girl", "source", "outside"}) {
+		t.Fatal(s.Assets)
 	}
 }
 

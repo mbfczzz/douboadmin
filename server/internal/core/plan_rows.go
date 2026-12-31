@@ -4,7 +4,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 // The app adds to a prompt every line of its shots that is not in it word for
@@ -18,10 +17,23 @@ var eachLabel = regexp.MustCompile(`[\p{Han}]{1,6}[A-Za-z]?(?:[（(][^）)\n]{1,
 // form: with other marks, in several quotes, by who says them.
 func asTold(plan facePlan, prompt, request string) map[int]string {
 	told := map[int]string{}
-	places := shotTexts(plan, prompt)
+	places, listed := shotTexts(plan, prompt), listedLines(prompt, len(plan.Shots))
 	for i, shot := range plan.Shots {
 		line := strings.TrimSpace(shot.Line)
-		if line == "" || strings.Contains(prompt, line) {
+		if words := listed[i+1]; words != "" && bareText(words) != bareText(line) {
+			told[i] = words
+			continue
+		}
+		if line == "" {
+			if words := plan.unshown(places[i]); words != "" {
+				told[i] = words
+			}
+			continue
+		}
+		if strings.Contains(prompt, line) {
+			if whole := plan.toItsEnd(i, places[i], line); whole != line {
+				told[i] = whole
+			}
 			continue
 		}
 		piece, whole := toldAs(places[i], line)
@@ -29,10 +41,38 @@ func asTold(plan facePlan, prompt, request string) map[int]string {
 			piece, whole = toldAs(prompt, line)
 		}
 		if piece != "" && (whole || !says(request, line) || says(request, piece)) { // else the shot has the user's own
-			told[i] = piece
+			told[i] = plan.toItsEnd(i, places[i], piece)
 		}
 	}
 	return told
+}
+
+// listedLine is a line beside the shots, by the number of its own ("【声音】镜头2旁白
+// “来老王炒鸡”；镜头3旁白“…”").
+var listedLine = regexp.MustCompile(`镜头\s*([0-9]+|[一二三四五六七八九十]+)\s*[^“”「」\n；;。！？]{0,14}[：:]?\s*[“「]([^”」\n]+)[”」]`)
+
+// listedLines is those lines, none unless there is one for most of the shots.
+func listedLines(prompt string, shots int) map[int]string {
+	listed := map[int]string{}
+	for _, row := range strings.Split(prompt, "\n") {
+		if !startsWithAny(strings.TrimSpace(row), "【声音】", "声音：", "声音:", "【口播】", "口播：", "【旁白】", "旁白：", "【台词】", "台词：") {
+			continue
+		}
+		for _, g := range listedLine.FindAllStringSubmatch(row, -1) {
+			n := materialNumber(g[1], "")
+			if n == 0 {
+				n = materialNumber("", g[1])
+			}
+			if n < 1 || n > shots || listed[n] != "" { // of another film, or two in one shot
+				return nil
+			}
+			listed[n] = g[2]
+		}
+	}
+	if len(listed)*2 <= shots {
+		return nil
+	}
+	return listed
 }
 
 // shotTexts is what the prompt tells of each shot: in its turn, else where most
@@ -106,54 +146,11 @@ func otherNumber() func(string) bool {
 	}
 }
 
-// toldAs is the piece of a text that says a line: its words, or its quotes with
-// who says each; "" if they are not all there. whole: not a word is another.
-func toldAs(text, line string) (piece string, whole bool) {
-	quotes := saidQuotes(text)
-	if at := pieceAt(text, line); at != nil && shotMark.FindString(text[at[0]:at[1]]) == "" && !written(text, at, quotes) {
-		return evenQuotes(text, at), true
-	}
-	var at [][]int
-	said, bare := "", ""
-	for _, q := range quotes {
-		if quote := text[q[0]:q[1]]; says(line, quote) || pairsIn(quote, line) >= 0.6 {
-			at, said = append(at, q), said+quote
-		}
-	}
-	if bare = unlabelled(line); len(at) == 1 { // "男子：放那儿吧。"
-		if _, words, ok := strings.Cut(bare, "："); ok {
-			bare = words
-		}
-	}
-	if len(at) == 0 || pairsIn(bare, said) < 0.5 || len(at) == 1 && pairsIn(bare, said) < 0.75 {
-		return "", false
-	}
-	whole = bareText(bare) == bareText(said)
-	return fromQuotes(text, at), whole
-}
-
-// fromQuotes is the piece of a text with these quotes of it: the words of one,
-// or of the longest where that is more than the app takes.
-func fromQuotes(text string, at [][]int) string {
-	longest := ""
-	for _, q := range at {
-		if q[1]-q[0] > len(longest) {
-			longest = text[q[0]:q[1]]
-		}
-	}
-	if len(at) > 1 {
-		for _, from := range []int{cueStart(text, at[0][0]), at[0][0]} {
-			if piece := text[from:at[len(at)-1][1]]; utf8.RuneCountInString(piece) <= 300 && shotMark.FindString(piece) == "" {
-				return piece
-			}
-		}
-	}
-	return strings.Trim(longest, quoteMarks)
-}
-
 // unsaidRows is the rows whose line nobody says any more: with what their shot
-// says instead, unless another row has it.
-func unsaidRows(plan facePlan, prompt string) map[int]string {
+// says instead, unless another row has it. before is the prompt as it was: a line
+// that only its row had stays there, for the app to add, unless all of them are
+// the user's own.
+func unsaidRows(plan facePlan, prompt, before string, own bool) map[int]string {
 	now, all := map[int]string{}, ""
 	for _, shot := range plan.Shots {
 		all += shot.Line + "\n"
@@ -167,49 +164,13 @@ func unsaidRows(plan facePlan, prompt string) map[int]string {
 		if piece, _ := toldAs(prompt, line); piece != "" {
 			continue
 		}
+		if had, _ := toldAs(before, line); !own && had == "" && !strings.Contains(before, line) {
+			continue
+		}
 		now[i] = ""
 		if at := saidQuotes(places[i]); len(at) > 0 && !strings.Contains(all, fromQuotes(places[i], at)) {
 			now[i] = fromQuotes(places[i], at)
 		}
 	}
 	return now
-}
-
-// unlabelled is a line without who says each part of it.
-func unlabelled(line string) string {
-	return eachLabel.ReplaceAllStringFunc(line, func(label string) string {
-		if who := strings.TrimRight(label, "：: "); narrators.MatchString(who) || aPerson.FindString(who) == strings.TrimRight(who, "ABCDabcd甲乙丙丁") {
-			return ""
-		}
-		return label
-	})
-}
-
-// written: a piece stands in quotes that nobody says ("门上写着“欢迎回来”").
-func written(text string, at []int, said [][]int) bool {
-	return slices.ContainsFunc(dialogueQuote.FindAllStringIndex(text, -1), func(q []int) bool {
-		return q[0] <= at[0] && at[1] <= q[1] && !slices.ContainsFunc(said, func(s []int) bool { return s[0] == q[0] })
-	})
-}
-
-// evenQuotes is a piece of a text, with the mark that closes a quote in it.
-func evenQuotes(text string, at []int) string {
-	piece := text[at[0]:at[1]]
-	if strings.Count(piece, "“") > strings.Count(piece, "”") && strings.HasPrefix(text[at[1]:], "”") {
-		return piece + "”"
-	}
-	return piece
-}
-
-// cueStart is where the words before a quote begin that tell who says it.
-func cueStart(text string, quote int) int {
-	from := 0
-	if at := strings.LastIndexAny(text[:quote], "。；！？\n”」』】"); at >= 0 {
-		_, size := utf8.DecodeRuneInString(text[at:])
-		from = at + size
-	}
-	if at := shotMark.FindStringIndex(text[from:quote]); at != nil {
-		from += at[1]
-	}
-	return from + len(text[from:quote]) - len(strings.TrimLeft(text[from:quote], " ，,"))
 }

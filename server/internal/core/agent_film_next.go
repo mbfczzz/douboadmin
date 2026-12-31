@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 const filmNth = `第\s*([0-9０-９]+|[一二三四五六七八九十]+)\s*集`
@@ -15,9 +16,12 @@ var (
 	filmJudged  = regexp.MustCompile(`太|不够|有点|不[好行对]|难看|一般|奇怪|别扭|问题|不错|好看`)
 	// A part held up beside another (像第2段那样, 和第3段), or left as it is
 	// (第3段不用动), is not the one asked for.
-	filmLike   = regexp.MustCompile(`(?:像|参考|参照|按照?|仿照|模仿|跟|和|同|与|比)\s*$`)
-	filmKept   = regexp.MustCompile(`^[^，,。；;！!？?\n]{0,6}(?:不用动|别动|不动|不变|不用改|不要改|不改|保留|不错|很好|挺好|满意|没问题|可以了|就这样)`)
-	filmActs   = regexp.MustCompile(`重拍|重做|重来|重新|再拍|再来|再做|拍|做|生成|改|换|修|调|加|删|去掉`)
+	filmLike = regexp.MustCompile(`(?:像|参考|参照|按照?|仿照|模仿|跟|和|同|与|比)\s*$`)
+	filmKept = regexp.MustCompile(`^[^，,。；;！!？?\n]{0,6}(?:不用动|别动|不动|不变|不用改|不要改|不改|保留|不错|很好|挺好|满意|没问题|可以了|就这样)`)
+	filmActs = regexp.MustCompile(`重拍|重做|重来|重新|再拍|再来|再做|拍|做|生成|改|换|修|调|加|删|去掉`)
+	// filmWrong is said of a video that is there, filmFine that it is no such thing.
+	filmWrong  = regexp.MustCompile(`不(?:对|自然|像|行|清[楚晰]|激烈|连贯|真实|逼真|同步|一致|流畅|协调|合理|符合|好看)|太[^` + clauseEnd + `]{1,4}(?:了|$)|错(?:了|$)|[乱糊崩歪]了|变(?:形|样|了$)|没(?:说|念|讲|拍|演)[完全]|(?:效果|画面|表情|声音|动作|拍得|演得)[^` + clauseEnd + `]{0,3}(?:不好|一般|很差)|僵硬|拖沓|穿帮|漏了|少了|多了|跑偏|哪[里儿]?来的|没按|没有(?:表情|感情|声音|台词|说话|对上|动作)`)
+	filmFine   = regexp.MustCompile(`太[好棒赞牛美绝]|没有?(?:不对|错|变形|穿帮|漏)|不(?:要|能|许|准)|别`)
 	filmClause = regexp.MustCompile(`[^，,。；;！!？?\n]+`)
 )
 
@@ -74,11 +78,33 @@ func (m AgentMemory) NextPart(q string) int {
 		return draft + 1 // that plan goes on from the part before it as it is now
 	case draft > 0:
 		return draft
-	case (filmRedo.MatchString(q) || voiceChanged(q)) && !GoesOn(q, false):
+	case (filmRedo.MatchString(q) || voiceChanged(q) || m.faultsLast(q)) && !GoesOn(q, false):
 		return max(m.made(), 1)
 	}
 	return m.made() + 1
 }
+
+// faultsLast: something is wrong with the video just made ("太假了，不自然", "结尾
+// 那张卡哪来的"), which is to be put right before the drama goes on. What is wished
+// for without that is for the part to come, and so is what happens in it ("男主知道自
+// 己错了，追出去道歉"); of a script only what stands before it is looked at.
+func (m AgentMemory) faultsLast(q string) bool {
+	if lettersIn(q) > 120 {
+		q, _, _ = strings.Cut(requestLead(q), "\n")
+	}
+	if filmNext.MatchString(q) || filmOnward.MatchString(q) {
+		return false
+	}
+	acts := aPerson.MatchString(q) || severalAct.MatchString(q) || m.Film != nil && slices.ContainsFunc(m.Film.Cast, func(r FilmRole) bool { return r.Name != "" && strings.Contains(q, r.Name) })
+	return findsFault(q) || slices.ContainsFunc(clauses(q), func(clause string) bool {
+		return !filmFine.MatchString(clause) && (filmWrong.MatchString(clause) || remarkIn(clause, "") != nil) && (!acts || ofTheVideo.MatchString(clause))
+	})
+}
+
+var severalAct = regexp.MustCompile(`[一两三四几]个?人|俩人?|众人|大家|人群|夫妻|情侣|母女|父子`)
+
+// ofTheVideo is what a remark on a video is on, or how somebody looks in it.
+var ofTheVideo = regexp.MustCompile(`声音|嗓音|口音|语[气速]|说话|画[面质]|清晰|模糊|脸|五官|长相|表情|眼神|动作|手指|口型|嘴|[效特]果|特效|镜头|视频|片子|[这那]一?段|刚[才刚]|字幕|台词|口播|旁白|衣服|服装|穿|头发|发型|背景|光线|颜色|色调|节奏|转场|剪辑|音乐|配乐|人物|角色|演|拍|生成|做[得的]|(?i:ai)|变形|[糊崩歪]|僵硬|假|太[丑老胖瘦矮高黑白土]|[丑老胖瘦]了|显[老胖黑]|年轻|难看|像|哪[里儿]?来|断了|结束`)
 
 // PlanWaits: a plan that is no part of a drama is on the screen, not yet
 // generated: 继续生成 or 下一个镜头 is said of it, not of a video made before.

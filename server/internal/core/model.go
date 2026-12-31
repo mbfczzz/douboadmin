@@ -49,8 +49,9 @@ func (m Model) EditOnly() bool {
 }
 
 type Reference struct {
-	URL  string
-	Type string
+	URL   string
+	Type  string
+	Unfit bool // a video that the relay does not take in its shape (core.FrameTaken)
 }
 
 type GenerationOptions struct {

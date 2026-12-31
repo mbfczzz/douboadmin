@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"doubo/server/internal/core"
+	"doubo/server/internal/media"
 	"strings"
 	"testing"
 )
@@ -21,9 +22,20 @@ func TestReferenceVideoAspectIsRefusedBeforeSubmission(t *testing.T) {
 		w := call(a, "POST", "/api/jobs/quote", user, "", input)
 		return w.Code, w.Body.String()
 	}
-	if code, body := quote(); code != 400 || !strings.Contains(body, "参考视频1 画面比例为 0.367") {
+	if code, body := quote(); code != 400 || !strings.Contains(body, "参考视频1 的画面太窄长（352×960）") {
 		t.Fatal(code, body)
 	}
+	a.Media = &media.Service{Store: a.Store, Objects: a.Objects, FitsVideos: true} // this server cuts the bars off, or adds some
+	if code, body := quote(); code != 200 {
+		t.Fatal("one that can be fitted is refused", code, body)
+	}
+	asset["width"] = 100
+	row.Data = core.Data(asset)
+	row, _ = a.Store.Put(ctx, "assets", row, row.Version)
+	if code, body := quote(); code != 400 || !strings.Contains(body, "太窄长") {
+		t.Fatal("nothing would be left to see", code, body)
+	}
+	a.Media.FitsVideos = false
 	asset["width"], asset["height"] = 540, 960
 	row.Data = core.Data(asset)
 	_, _ = a.Store.Put(ctx, "assets", row, row.Version)

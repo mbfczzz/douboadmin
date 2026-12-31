@@ -31,23 +31,45 @@ var (
 // newScript: a message brings the picture and the lines of another film than
 // the one at hand, and asks for it.
 func (m AgentMemory) newScript(in JobInput, names map[string]string) bool {
-	q := filmText(in.Prompt)
-	if len(TurnFiles(in, names, "图片")) == 0 || len(TurnFiles(in, names, "视频")) > 0 || !asksWhole.MatchString(unspoken(q)) ||
-		ofTheLast.MatchString(unspoken(q)) || GoesOn(q, false) || filmNamed.MatchString(unspoken(q)) || filmBack.MatchString(unspoken(q)) || filmAsked(in.Prompt) || m.asksOfCast(unspoken(q)) || m.Film != nil && len([]rune(m.Film.Title)) > 2 && strings.Contains(unspoken(q), strings.ToLower(m.Film.Title)) {
+	if len(TurnFiles(in, names, "图片")) == 0 {
 		return false
 	}
-	now := Given{Lines: GivenLines(in.Prompt)}
-	if len(now.Lines) < 2 || !slices.ContainsFunc(now.Lines, func(l GivenLine) bool { return l.By != "" }) {
+	now := m.scriptIn(in, names)
+	if len(now.Lines) == 0 {
 		return false
 	}
-	had := ""
-	for _, line := range m.Given.Lines {
-		had += line.Words + "\n"
-	}
-	if had == "" { // nothing was said to go by: the last film is over once it is made
+	if len(m.Given.Lines) == 0 { // nothing was said to go by: the last film is over once it is made
 		return m.Draft.JobID == "" && m.Confirmed.JobID != "" && now.partIn(facePlan{Prompt: m.Confirmed.Prompt}) < 0.3
 	}
-	return now.partIn(facePlan{Prompt: had + m.Active().Prompt}) < 0.3
+	return now.partIn(facePlan{Prompt: m.Given.text() + m.Active().Prompt}) < 0.3
+}
+
+// scriptAgain: it brings the lines of the one at hand once more, all of them.
+func (m AgentMemory) scriptAgain(in JobInput, names map[string]string) bool {
+	now := m.scriptIn(in, names)
+	return len(now.Lines) > 0 && len(m.Given.Lines) > 0 && now.partIn(facePlan{Prompt: m.Given.text()}) >= 0.6 && now.letters()*10 >= m.Given.letters()*7
+}
+
+// scriptIn is the lines of a script that a message asks for a film of, none where
+// it is on the film that is there.
+func (m AgentMemory) scriptIn(in JobInput, names map[string]string) (now Given) {
+	q := filmText(in.Prompt)
+	if len(TurnFiles(in, names, "视频")) > 0 || !asksWhole.MatchString(unspoken(q)) ||
+		ofTheLast.MatchString(unspoken(q)) || GoesOn(q, false) || filmNamed.MatchString(unspoken(q)) || filmBack.MatchString(unspoken(q)) || filmAsked(in.Prompt) || m.asksOfCast(unspoken(q)) || m.Film != nil && len([]rune(m.Film.Title)) > 2 && strings.Contains(unspoken(q), strings.ToLower(m.Film.Title)) {
+		return now
+	}
+	if now.Lines = GivenLines(in.Prompt); len(now.Lines) < 2 || !slices.ContainsFunc(now.Lines, func(l GivenLine) bool { return l.By != "" }) {
+		return Given{}
+	}
+	return now
+}
+
+// text is these lines, a row for each.
+func (g Given) text() (all string) {
+	for _, line := range g.Lines {
+		all += line.Words + "\n"
+	}
+	return all
 }
 
 // keptApart: a message says that its film is none of the others, and goes on

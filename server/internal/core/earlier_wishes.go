@@ -40,7 +40,7 @@ func (t *turnReading) overturns(line string, asked []string) bool {
 	now := *t
 	now.left, now.but = maps.Clone(t.left), maps.Clone(t.but)
 	now.read(line, line)
-	return !maps.Equal(now.left, t.left) || len(now.wanted) > len(t.wanted) || slices.ContainsFunc(asked, func(ask string) bool { return t.replaces(ask, line) })
+	return !maps.Equal(now.left, t.left) || len(now.wanted) > len(t.wanted) || slices.ContainsFunc(asked, func(ask string) bool { return t.replaces(ask, line) || sameMood(ask, line) })
 }
 
 // withoutEarlierLines is the notes without words to be said that the request

@@ -17,8 +17,12 @@ var (
 	// goesOnSo opens a second clause that is still on the same person.
 	goesOnSo = regexp.MustCompile(`^(?:$|[说喊吼]|一|然后|又|再|接着|并|才|就|便|随后|突然|忽然|冷|轻|低|大声|小声|笑|哭|对着?|冲|朝|指|拍|瞪|盯|摇|转|抬|边)`)
 	// ofShots is told of a shot, talks what is said to somebody.
-	ofShots   = regexp.MustCompile(`^\s*(?:近景|特写|中景|全景|远景|镜头|画面|跟拍|推近|拉远|俯拍|仰拍|慢动作)|[她他](?:[^，。！？]{0,4})了(?:$|[，。])|跟拍|特写|一点[吧，。]`)
-	talks     = regexp.MustCompile(`[我你您咱]|[？?！!]`)
+	ofShots = regexp.MustCompile(`^\s*(?:近景|特写|中景|全景|远景|镜头|画面|跟拍|推近|拉远|俯拍|仰拍|慢动作)|[她他](?:[^，。！？]{0,4})了(?:$|[，。])|跟拍|特写|一点[吧，。]`)
+	talks   = regexp.MustCompile(`[我你您咱]|[？?！!]`)
+	// withFace ends a manner on the face or the voice that a line is said with
+	// ("男阴森森又得意的表情：").
+	withFace  = regexp.MustCompile(`([\p{Han}]{2,})的(?:表情|神情|神态|眼神|样子|语气|口气|口吻|语调|腔调|声音)$`)
+	speaksTo  = regexp.MustCompile(`[我你您咱]|[吗呢吧]\s*[？?！!。]?\s*$`)
 	speaksOut = regexp.MustCompile(`[说问喊吼道叫骂答怼]的?$`)
 )
 
@@ -38,6 +42,9 @@ func mannerRows(text string, known [][]int) (heads [][]int) {
 		doing := text[at[2*how]:at[2*how+1]]
 		if strings.HasSuffix(strings.TrimRight(text[at[0]:at[1]], " \t"), "，") || strings.HasSuffix(text[at[0]:at[1]], ",") {
 			doing += "说"
+		}
+		if face := withFace.FindStringSubmatch(doing); face != nil && speaksTo.MatchString(words) && !ofShots.MatchString(words) {
+			doing = face[1] + "地说"
 		}
 		if slices.ContainsFunc(known, func(h []int) bool { return h[0] < at[1] && at[0] < h[1] }) || noManner.MatchString(doing) || strings.HasPrefix(doing, "说") && len([]rune(doing)) < 2 || lettersIn(words) < 2 ||
 			!goesOnSo.MatchString(lastClause(doing)) || !spoken(doing) && (at[2*d] >= 0 || !sure || ofShots.MatchString(words) || !talks.MatchString(words)) {

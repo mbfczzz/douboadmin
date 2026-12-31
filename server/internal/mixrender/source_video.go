@@ -24,7 +24,8 @@ type SourceVideo struct {
 	Rate          float64 // pictures a second, on average
 	Seconds       float64 // how long they go on
 	colours       []string
-	stretched     bool // its points are no squares
+	stretched     bool   // its points are no squares
+	Look          string // how one out of shape is fitted, "" for no change (source_fit.go)
 }
 
 // SourceVideo reads it from the file.
@@ -73,6 +74,7 @@ func (t Tools) SourceVideo(ctx context.Context, path string) (v SourceVideo, err
 			v.colours = append(v.colours, option, value)
 		}
 	}
+	t.fit(ctx, path, &v)
 	return v, nil
 }
 
@@ -102,7 +104,7 @@ func (v SourceVideo) pictures() string {
 // sourcePictures is the command that hands over a source's pictures, raw.
 func (t Tools) sourcePictures(ctx context.Context, path string, v SourceVideo, width, height int, format string) *exec.Cmd {
 	return exec.CommandContext(ctx, t.FFmpeg, "-nostdin", "-v", "error", "-threads", threads, "-i", path, "-map", "0:v:0", "-an", "-sn",
-		"-vf", fmt.Sprintf("fps=%d:start_time=0,scale=%d:%d,format=%s", v.even(), width, height, format), "-frames:v", v.pictures(), "-f", "rawvideo", "-")
+		"-vf", fmt.Sprintf("fps=%d:start_time=0,%sscale=%d:%d,format=%s", v.even(), v.shown(), width, height, format), "-frames:v", v.pictures(), "-f", "rawvideo", "-")
 }
 
 // eachPicture calls do with every picture that a command hands over.
@@ -175,7 +177,7 @@ func (t Tools) ReadyCopy(ctx context.Context, path, out string, v SourceVideo, h
 		return []string{"-map", input + ":a:0?", "-c:a", "copy"}
 	}
 	if len(hide.Tracks) == 0 {
-		args := append([]string{"-i", path, "-map", "0:v:0", "-vf", fmt.Sprintf("fps=%d:start_time=0,scale=%d:%d,format=yuv420p", v.even(), v.Width, v.Height), "-frames:v", v.pictures()}, sound("0")...)
+		args := append([]string{"-i", path, "-map", "0:v:0", "-vf", fmt.Sprintf("fps=%d:start_time=0,%sscale=%d:%d,format=yuv420p", v.even(), v.shown(), v.Width, v.Height), "-frames:v", v.pictures()}, sound("0")...)
 		return t.run(ctx, append(args, encode...)...)
 	}
 	args := append([]string{"-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", fmt.Sprintf("%dx%d", v.Width, v.Height), "-r", strconv.Itoa(v.even()), "-i", "pipe:0",

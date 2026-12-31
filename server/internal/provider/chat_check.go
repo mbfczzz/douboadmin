@@ -25,6 +25,7 @@ type planCheck struct {
 
 func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
 	j, reply = filmAnswer(ctx, s, j, reply)
+	reply = pickedPlan(ctx, s, j, reply)
 	message := j.Input.Prompt
 	j.Input.Prompt = core.AsGiven(message) // the lines of a script are no wishes
 	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
@@ -61,6 +62,9 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		c.memory.Looks, c.memory.Pictures, c.memory.Videos = personLooks(c.seen), core.TurnFiles(j.Input, names, materialWords["image"]), c.attached
 		c.memory.Sounds = core.TurnFiles(j.Input, names, materialWords["audio"])
 	}
+	if t := j.Input.AgentTurn; t != nil && !t.Plain && !planned {
+		reply = core.OfferFilm(reply, message)
+	}
 	calls := c.memory.Sent.Calls(names) // as the user does
 	// The original's sound can go only from a video that a model takes by
 	// reference: else it stays, and the plan says why (core/source_sound.go).
@@ -74,6 +78,8 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 	if filmStep(c.j) == nil { // whose pictures are kept for its cast
 		checked = c.memory.SayUnused(checked, c.question)
 	}
+	checked = c.memory.SayChanged(c.memory.SaySilent(c.memory.UsualResolution(message, checked), message), message)
+	checked = c.memory.SayCast(c.memory.InItsTime(message, c.memory.InItsFrame(message, checked, c.files.original), c.files.original))
 	return core.CallPictures(c.advise(ctx, checked, drafted), calls)
 }
 
@@ -102,7 +108,7 @@ func (c *planCheck) run(ctx context.Context, reply string, ask reviewCall) (chec
 	if !strings.Contains(reply, "```") || core.AgentTextOnly(c.question) {
 		return memory.PrepareVideoPlan(reply, c.question, c.have, c.attached...), false
 	}
-	reply = memory.WithoutRefused(reply, c.j.Input.Prompt)
+	reply = memory.WithoutInvented(memory.WithoutRefused(reply, c.j.Input.Prompt), c.j.Input.Prompt, c.have)
 	draft := ""
 	if filmStep(c.j) != nil {
 		draft = memory.BindFilm(reply, c.j.Input, c.have)

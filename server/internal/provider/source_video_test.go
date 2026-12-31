@@ -27,9 +27,14 @@ type sourceStudio struct {
 	portrait      bool          // the photos give one
 	portraits     int           // and how often they were asked for it
 	rate          float64       // at which faces were looked for
+	words         bool          // it has captions that can be taken out
+	asked         int           // how often they were looked for
+	wordless      bool          // they were taken out of the copy
+	late, stops   bool          // no copy is done in time, or it is said to be stopped
+	copies        int           // and how many were begun
 	silent        bool
 	fetched       bool
-	within        time.Duration // what is left of the time for the last file
+	first, within time.Duration // the time there was for the first file, and for the last
 	bytes         int
 	fails, breaks string
 	keys          []string         // of the copies that were made
@@ -51,6 +56,20 @@ func (s *sourceStudio) SourceVideo(_ context.Context, path string) (mixrender.So
 		return s.made, s.step("read the copy")
 	}
 	return s.source, s.step("read")
+}
+
+func (s *sourceStudio) Unworded(ctx context.Context, _ string, v *mixrender.SourceVideo, ask mixrender.Captions) bool {
+	s.asked++
+	words := s.words
+	if words && ask != nil {
+		if are, err := ask(ctx, []int{12, 40}, 70, 82); err == nil {
+			words = are
+		}
+	}
+	if words {
+		v.Look = "letters"
+	}
+	return words
 }
 
 func (s *sourceStudio) Faces(_ context.Context, _ string, v mixrender.SourceVideo) (faces.Film, error) {
@@ -80,8 +99,8 @@ func (s *sourceStudio) Portrait(_ context.Context, _, out string) error {
 	return s.step("portrait")
 }
 
-func (s *sourceStudio) ReadyCopy(_ context.Context, _, out string, _ mixrender.SourceVideo, hide faces.Film, silent bool) error {
-	s.hidden, s.left, s.silent = hide.Tracks, hide.Opening, silent
+func (s *sourceStudio) ReadyCopy(_ context.Context, _, out string, v mixrender.SourceVideo, hide faces.Film, silent bool) error {
+	s.hidden, s.left, s.silent, s.wordless = hide.Tracks, hide.Opening, silent, v.Look == "letters"
 	_ = os.WriteFile(out, make([]byte, s.bytes), 0o600)
 	return s.step("copy")
 }
@@ -91,9 +110,17 @@ func (s *sourceStudio) KeptCopy(_ context.Context, key string) (string, int64) {
 }
 
 func (s *sourceStudio) SourceCopy(ctx context.Context, owner, id, key string, write func(context.Context, string, string) error) (string, error) {
-	s.fetched = true
+	s.fetched, s.copies = true, s.copies+1
 	if until, ok := ctx.Deadline(); ok {
-		s.within = time.Until(until)
+		if s.within = time.Until(until); s.first == 0 {
+			s.first = s.within
+		}
+	}
+	if s.stops {
+		return "", errors.New("ffmpeg signal: killed")
+	}
+	if s.late {
+		return "", fmt.Errorf("ffmpeg: %w", context.DeadlineExceeded)
 	}
 	if err := s.step("fetch"); err != nil {
 		return "", err

@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // A picture spoken of in any way gets its label in the project; what only
 // sounds like one, or may be another, stays as it was typed.
@@ -15,6 +18,7 @@ func TestLabelledPictures(t *testing.T) {
 		{none, "女主换成 图片 1 这张图 衣服不变", "女主换成 @图片1 衣服不变"},
 		{two, "女主换成图片1，穿图片12的衣服", "女主换成@图片1，穿@图片12的衣服"},
 		{none, "女主换成＠图片1", "女主换成@图片1"},
+		{none, "用我发的图一图二图三，图四没有", "用我发的@图片1@图片2@图片3，@图片4没有"},
 		// by its place among those attached, or in the project
 		{two, "女主用第一张，背景用第二张图的", "女主用@图片2，背景用@图片4的"},
 		{none, "女主用第一张图，背景用第２张照片", "女主用@图片1，背景用@图片2"},
@@ -43,5 +47,18 @@ func TestLabelledPictures(t *testing.T) {
 	names := map[string]string{"a": "图片7", "b": "视频1", "c": "图片2", "d": "音频1"}
 	if got := TurnFiles(JobInput{Assets: []string{"a", "b", "c", "d", "gone"}}, names, "图片"); len(got) != 2 || got[0] != "图片7" || got[1] != "图片2" {
 		t.Error(got)
+	}
+}
+
+// Which pictures a message says it means, and which of them by their place.
+func TestPicturesCalled(t *testing.T) {
+	for q, want := range map[string]string{
+		"用我发的图1": "[图片1] []", "图一图二图三都用": "[图片1 图片2 图片3] []", "图5图6的为长直发": "[图片5 图片6] []", "第二张照片里的人是我": "[图片2] [2]", "第2张不要了": "[图片2] [2]",
+		"我刚发的图你没看吧": "[] []", "图一样的风格": "[] []", "第一张桌子": "[] []", "截图2": "[] []", "图片2张": "[] []", "最后一张图": "[] []", "招牌写“图1”": "[] []",
+	} {
+		names, places := PicturesCalled(q)
+		if got := fmt.Sprint(names, " ", places); got != want {
+			t.Errorf("%s: %s", q, got)
+		}
 	}
 }

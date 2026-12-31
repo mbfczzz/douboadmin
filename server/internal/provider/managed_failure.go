@@ -74,7 +74,7 @@ func managedPollTerminal(err error) bool {
 		return false
 	}
 	switch managed.Code {
-	case 4004, 5001, 5002, 5003, 5004, 5007, 5009, 5010, 5013, 5101, 5102, 5103, 5104:
+	case 4004, 5001, 5002, 5003, 5004, 5007, 5009, 5010, 5013, 5101, 5102, 5103, 5104, 5105:
 		return true
 	}
 	return false

@@ -90,48 +90,6 @@ func (s *script) own(line, bare string, mine []int) bool {
 	return s.giveAt(len(s.lines), nil, []string{line}, "")
 }
 
-// more adds to the lines there are, beside one that it quotes ("“你好”后面加
-// 一句“嗨”"). If it names nobody, the plan may tell who says it, or that is the
-// only one who speaks, or at least it is told when ("结尾加一句“拜拜”").
-func (s *script) more(line string, quotes []string, name string) bool {
-	was, at, when := s.of(everyone), -1, spot.FindString(unquoted(line))
-	if quotes = slices.Clone(quotes); name == "" {
-		for i, quote := range quotes {
-			if k := slices.IndexFunc(s.plan, func(said string) bool { return saidLine.MatchString(said) && words(said) == words(quote) }); k >= 0 {
-				quotes[i] = s.plan[k]
-			}
-		}
-		if s.oneSays(was) {
-			name = s.speaker(s.lines[was[0]])
-		} else if slices.ContainsFunc(was, func(i int) bool { return saidLine.MatchString(s.lines[i]) }) {
-			name = when
-		}
-	}
-	if beside, _ := s.place(line, name); beside >= 0 && len(quotes) > 1 {
-		at, name, quotes = beside, s.speaker(s.lines[beside]), quotes[1:]
-		if !strings.Contains(unquoted(line), "前") {
-			at++
-		}
-	} else if len(quotes) == 0 {
-		quotes = slices.DeleteFunc(slices.Clone(s.plan), func(line string) bool { return inLines(s.lines, line) })
-		defer func(mine []string) { s.given = mine }(s.given) // the user may tell them yet
-	}
-	switch last := strings.Join(quotes, ""); {
-	case last == "":
-		return s.ask(line)
-	case s.plans(last) && !inLines(s.plan, last): // in one of the plan's
-		return s.leave(line, quotes, "", was)
-	}
-	if first := s.of(name); at < 0 && when == "" && len(first) > 0 && atFront.MatchString(unquoted(line)) {
-		at = first[0]
-	} else if at < 0 && when == "开头" {
-		at = 0
-	} else if at < 0 {
-		return s.give(nil, quotes, name)
-	}
-	return s.giveAt(at, nil, quotes, name)
-}
-
 // leave takes the plan's lines for those a request wants otherwise. Without
 // any, or if they have not what it quotes, the video model is to do it.
 func (s *script) leave(line string, quotes []string, name string, mine []int) bool {
@@ -265,13 +223,19 @@ func (s *script) onlyBy(name string) {
 	}
 }
 
+// speaksSelf is on who says the lines ("全程女主自己口播").
+var speaksSelf = regexp.MustCompile(`自己|本人|亲自|亲口`)
+
 // ask leaves a direction to the video model, for an earlier one of its kind,
 // but no remark on the last result.
 func (s *script) ask(line string) bool {
+	other := func(ask string) bool { return speaksSelf.MatchString(ask) && !speaksSelf.MatchString(line) } // "口播发音标准" says nothing of who speaks
 	if !onResult(line, "", s.again) && !vague.MatchString(line) {
 		s.outdates(line)
 		s.met, s.told = true, append(s.told, line)
-		s.asks = append(slices.DeleteFunc(s.asks, func(ask string) bool { return s.speaker(line) == s.speaker(ask) && s.replaces(line, ask) }), line)
+		s.asks = append(slices.DeleteFunc(s.asks, func(ask string) bool {
+			return s.speaker(line) == s.speaker(ask) && s.replaces(line, ask) && !other(ask)
+		}), line)
 	}
 	return true
 }

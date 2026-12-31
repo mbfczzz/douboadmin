@@ -100,9 +100,11 @@ func (p timedPlan) aligned(prompt string) (timedPlan, bool) {
 	p.Shots = slices.Clone(was[:0:0])
 	for i, text := range texts {
 		shot := was[0]
-		shot.Time, shot.Scene, shot.Line, shot.Asset = trimNumber(cuts[i])+"-"+trimNumber(cuts[i+1])+"秒", clipPhrase(inOneLine(text), 60), "", ""
-		if said := spokenLine.FindString(text); said != "" { // not what a sign says
-			shot.Line = strings.Trim(dialogueQuote.FindString(said), "“”「」『』\"")
+		shot.Time, shot.Scene, shot.Line, shot.Asset = trimNumber(cuts[i])+"-"+trimNumber(cuts[i+1])+"秒", glimpse(text, 120), "", ""
+		if said := saidQuotes(text); len(said) > 0 { // not what a sign says
+			shot.Line = fromQuotes(text, said)
+		} else if one := spokenLine.FindString(text); one != "" {
+			shot.Line = strings.Trim(dialogueQuote.FindString(one), quoteMarks)
 		}
 		if refs := pictureRefs(text); len(refs) > 0 {
 			shot.Asset = refs[0]

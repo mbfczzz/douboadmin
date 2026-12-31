@@ -87,6 +87,23 @@ func (c *Client) Uncovered(ctx context.Context, sheetURL string, people []string
 	return spots, nil
 }
 
+// Captioned says whether there are captions put on a video between two heights, in
+// hundredths from the top, of so many of its pictures put together in one.
+func (c *Client) Captioned(ctx context.Context, sheetURL string, moments, top, foot int) (bool, error) {
+	text, err := c.Picture(ctx, sheetURL, fmt.Sprintf(`这张图由同一段视频里的 %d 张截图拼成，每格左上角有编号。
+看每格从上往下 %d%% 到 %d%% 的位置：那里有没有后期加在画面上的字幕，也就是跟着说话或歌声出现的台词、歌词、解说文字？
+这些都不算：招牌、门头、包装、标签、衣服、海报、屏幕上本来就有的字；人脸、头发、栏杆、花纹这类没有字的画面。
+只输出一个 JSON 对象，不要其他文字：有就写 {"captions":true}，没有就写 {"captions":false}。`, moments, top, foot), 100)
+	if err != nil {
+		return false, err
+	}
+	var said struct{ Captions *bool }
+	if data := core.LooseJSON(text); data == nil || json.Unmarshal(data, &said) != nil || said.Captions == nil {
+		return false, errors.New("看不出有没有字幕：" + clip(text, 120))
+	}
+	return *said.Captions, nil
+}
+
 // number is what a model wrote as one, -1 for what is none.
 func number(n json.Number) float64 {
 	if v, err := n.Float64(); err == nil && !math.IsNaN(v) {

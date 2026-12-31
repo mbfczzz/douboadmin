@@ -40,6 +40,23 @@ func WithNext(reply, say string) string {
 	return said + "\n\n接下来：" + say
 }
 
+// makesFilm is an option that has a film made.
+var makesFilm = regexp.MustCompile(`生成|出方案|出片|做成|拍成|做一?条`)
+
+// OfferFilm has the script that a message asked for made into a film by one tap,
+// where the reply does not offer that itself.
+func OfferFilm(reply, message string) string {
+	lead := requestLead(message)
+	if !AgentTextOnly(message) || stopsCreation(lead) || !containsAny(lead, "文案", "脚本", "剧本", "剧情", "口播稿") || containsAny(lead, "只要文案", "发布", "标题", "朋友圈", "话题") ||
+		planFence.MatchString(reply) && strings.Contains(reply, `"prompt"`) || lettersIn(reply) < 100 || lettersIn(reply) < 300 && strings.Count(reply, "？") > 2 { // it only asks
+		return reply
+	}
+	if _, next := CutNext(reply); makesFilm.MatchString(next) {
+		return reply
+	}
+	return WithNext(reply, "按这个文案生成视频")
+}
+
 // HonestNext leaves out of that line what a tap cannot do; the line itself
 // goes when nothing is left on it. picks: a tap can pick a file.
 func HonestNext(reply string, picks bool) string {

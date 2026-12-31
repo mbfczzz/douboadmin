@@ -141,6 +141,15 @@ func (a *Server) agentSession(w http.ResponseWriter, r *http.Request) {
 	reply(w, 200, map[string]any{"id": row.ID, "version": row.Version, "data": s, "assets": assets})
 }
 
+// titledByPlan: a project's new name is that of a plan in it, which the page
+// takes by itself.
+func (a *Server) titledByPlan(ctx context.Context, user, session, title string) bool {
+	page, err := a.Store.JobPage(ctx, core.JobQuery{User: user, Session: session, Deleted: "active", Page: 1, Size: 12})
+	return err == nil && slices.ContainsFunc(page.Items, func(j core.Job) bool {
+		return j.Input.Kind == "chat" && strings.Contains(j.Result, strings.Trim(string(core.Data(title)), `"`)) && strings.Contains(j.Result, `"title"`)
+	})
+}
+
 // Rename, replace the materials, or delete (data.deleted) with a version check.
 func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -167,8 +176,11 @@ func (a *Server) updateAgentSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if a.textRisky(r, wechat.SceneForum, s.Title) {
-			fail(w, 400, unsafeText)
-			return
+			if !a.titledByPlan(r.Context(), row.Owner, row.ID, s.Title) {
+				fail(w, 400, unsafeText)
+				return
+			}
+			s.Title = "创作 " + time.Now().In(statsZone).Format("1月2日 15:04") // a name the user did not give, and the page asks for again and again
 		}
 	}
 	if in.Skills != nil {

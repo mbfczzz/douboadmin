@@ -95,6 +95,7 @@ func (t castTurn) retaken(cast []faceReference) []faceReference {
 // castOf is the whole cast of a plan, which is rewritten to the photos that
 // were taken for others, and what is to be asked of it.
 func (m AgentMemory) castOf(plan *facePlan, cast []faceReference, request string, have map[string]bool) (whole []faceReference, issue string) {
+	cast = m.uncross(plan, cast, request)
 	whole = m.wholeCast(*plan, cast, request, have)
 	for _, was := range cast {
 		i := slices.IndexFunc(whole, func(p faceReference) bool { return p.Role == portraitRole(was.Role) || p.Role == was.Role })

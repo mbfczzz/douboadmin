@@ -15,7 +15,7 @@ const theirOwn = `(?P<who>[男女]主(?:角|人公|播)?|[男女][人子生士�
 var (
 	aboutScript = regexp.MustCompile(`[这那]些?[词话]|台词|文案|口播|对白|对话|原话|原文|原稿|[这那每]?[一几]?句|[^数]字|的话|内容|讲完|念|唱词|剧本|稿子`)
 	// literally wants not a word of them changed.
-	literally = regexp.MustCompile(`篡改|(?:不要|不用|别|不准|不能|不许|不得|不可以?|禁止|勿)[^` + clauseEnd + `]{0,8}(?:改|删|减|加|漏|少|变|编)|一[个字]*[字句][^` + clauseEnd + `]{0,3}(?:不|别|没)|一字不|逐字|原封不动|(?:一定要|必须|要|严格|全部)[^` + clauseEnd + `]{0,4}(?:按照?|照着?|依照)|照[着读念]|不变|(?:必须|一定|全部|都)[^` + clauseEnd + `]{0,6}(?:讲|说|念)完`)
+	literally = regexp.MustCompile(`篡改|(?:不要|不用|别|不准|不能|不许|不得|不可以?|禁止|勿)[^` + clauseEnd + `]{0,8}(?:改|删|减|加|漏|少|变|编)|一[个字]*[字句][^` + clauseEnd + `：:]{0,3}(?:不|别|没)|一字不|逐字|原封不动|(?:一定要|必须|要|严格|全部)[^` + clauseEnd + `]{0,4}(?:按照?|照着?|依照)|照[着读念]|不变|(?:必须|一定|全部|都)[^` + clauseEnd + `]{0,6}(?:讲|说|念)完`)
 	// freely lets them be written anew, or on.
 	freely  = regexp.MustCompile(`补[充全]|扩[写展]|续写|丰富|完善|润色|优化|改写|仿[写照]|参考|类似|[你帮][我来]?写|重[新]?写|自由发挥|精简|缩短|压缩|提炼|口语化|(?:可以?|适当|适度|稍微)[^` + clauseEnd + `]{0,4}(?:改|调整|加|删|变)|太长`)
 	onWords = regexp.MustCompile(`篡改|删减|原封不动|逐字`)
@@ -32,12 +32,16 @@ var (
 
 // Given is the lines a user gave a film, and what they want done with them.
 type Given struct {
-	Lines  []GivenLine `json:",omitempty"`
-	Exact  bool        `json:",omitempty"` // not a word of them may change
-	Within bool        `json:",omitempty"` // told among the shots of a whole film
-	All    bool        `json:",omitempty"` // nothing else is to be said in these voices
-	Of     string      `json:",omitempty"` // whose they are, by a role, as those of 图一 or 他 are of the 主角
-	free   bool        // there are some, free to be written anew
+	Lines  []GivenLine   `json:",omitempty"`
+	Exact  bool          `json:",omitempty"` // not a word of them may change
+	Within bool          `json:",omitempty"` // told among the shots of a whole film
+	All    bool          `json:",omitempty"` // nothing else is to be said in these voices
+	Of     string        `json:",omitempty"` // whose they are, by a role, as those of 图一 or 他 are of the 主角
+	Whole  []GivenLine   `json:",omitempty"` // as they were before the user had some of the film cut out
+	Was    [][]GivenLine `json:",omitempty"` // as they were before each of the user's changes (given_back.go)
+	Made   bool          `json:",omitempty"` // a film was made with them
+	free   bool          // there are some, free to be written anew
+	seen   string        // what else the last plan has them say, which is to stay as well
 }
 
 // ReadLines is the lines a message gives for its film; none if they are free to
@@ -61,7 +65,7 @@ func ReadLines(message string) (g Given) {
 	}
 	around := lettersIn(message) - letters
 	g.Within = letters*3 < around*2 && (around > 100 || len(timeLabel.FindAllString(message, 2))+len(storyboard.FindAllString(message, 2)) > 1)
-	g.All = len(g.Lines) > 2 || len(g.Lines) > 0 && (saidAbove.MatchString(message) || saidBelow.MatchString(message) || saidInside.MatchString(message))
+	g.All = len(g.Lines) > 2 || len(g.Lines) > 0 && (linesAbove(message) != nil || saidBelow.MatchString(message) || saidInside.MatchString(message) || scriptAnew(message) != nil)
 	return g
 }
 

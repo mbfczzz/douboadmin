@@ -16,11 +16,16 @@ func TestOlderPlansAreNotResent(t *testing.T) {
 		return "方案：\n```plan\n{\"title\":\"" + title + "\",\"prompt\":\"" + strings.Repeat("镜", 500) + "\"}\n```"
 	}
 	out := trimTurns([]core.Job{turn("做", plan("初稿")), turn("这是什么", "一段说明"), turn("改开场", plan("第二版")), turn("问", "好的")}, 4000)
-	if !strings.Contains(out[0].Result, "《初稿》，已被后面的版本取代") || strings.Contains(out[0].Result, "镜镜") {
-		t.Fatal(out[0].Result)
+	// The model is told of it by the message after, never in its own words: it wrote those in the place of a plan.
+	if out[0].Result != "方案：" || !strings.HasPrefix(out[1].Input.Prompt, "（系统注：上条回复的旧方案《初稿》已省略）") || !strings.HasSuffix(out[1].Input.Prompt, "\n这是什么") {
+		t.Fatal(out[0].Result, out[1].Input.Prompt)
 	}
-	if out[2].Result != plan("第二版") || out[1].Result != "一段说明" {
+	if out[2].Result != plan("第二版") || out[1].Result != "一段说明" || out[2].Input.Prompt != "改开场" || out[3].Input.Prompt != "问" {
 		t.Fatal("the newest plan or plain replies changed")
+	}
+	copied := turn("改", "改好了。\n\n（这里给出过方案《初稿》，已被后面的版本取代）")
+	if got := trimTurns([]core.Job{copied, turn("问", "好的")}, 4000)[0].Result; got != "改好了。" {
+		t.Fatal(got)
 	}
 	other := "```json\n{\"a\":1}\n```"
 	if trimTurns([]core.Job{turn("a", other), turn("b", plan("x"))}, 4000)[0].Result != other {
@@ -67,5 +72,14 @@ func TestSummaryInputKeepsEveryTurnWithALongPlan(t *testing.T) {
 	turns := []core.Job{turn("一", strings.Repeat("说", 3000)), turn("二", strings.Repeat("说", 3000)), turn("出方案", long), turn("三", "好")}
 	if out := trim(turns, 2000, 0); len(out) != 4 {
 		t.Fatal("turns dropped from a summary's input:", len(out))
+	}
+}
+
+// A reply that was a plan alone leaves no empty message when a newer one stands.
+func TestAPlanAloneLeavesNoEmptyReply(t *testing.T) {
+	bare := "```plan\n{\"title\":\"面馆\",\"prompt\":\"镜头1：老板掀帘。\"}\n```"
+	got := trim([]core.Job{{Input: core.JobInput{Prompt: "做一条"}, Result: bare}, {Input: core.JobInput{Prompt: "亮一点"}, Result: "好的。\n" + bare}}, 4000, 0)
+	if got[0].Result == "" || !strings.Contains(got[1].Input.Prompt, "《面馆》") {
+		t.Errorf("%+v", got)
 	}
 }

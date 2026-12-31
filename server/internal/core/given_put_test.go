@@ -57,6 +57,14 @@ func TestThePlanSaysTheGivenLines(t *testing.T) {
 	}
 }
 
+// A short cry of others is no line of the user's told once more.
+func TestACryLikeALineStays(t *testing.T) {
+	const prompt = "镜头1：雪地里，一名观众举着手机喊：“瞧，快看，还有这么飒的摩托车，快拍！”\n镜头2：摩托车驶过，路边观众齐声喊：“快拍快拍！”"
+	if got := fitLines(prompt, "所有分镜都要口播", Given{Lines: []GivenLine{{Words: "瞧，快看，还有这么飒的摩托车，快拍"}}}); got != prompt {
+		t.Error(got)
+	}
+}
+
 // The rows of the card and a list of the lines go with what is said.
 func TestRowsFollowTheGivenLines(t *testing.T) {
 	const message = "真正的好日子是：\n敢睡，敢吃，敢笑\n日子是自己的！\n这些词一个都不要变，由男主说出来，女主只是配合！"

@@ -49,13 +49,14 @@ var managedRules = map[int]managedRule{
 	5102: {"reference_format_unsupported", "参考素材格式不受支持，请按模型要求上传。", "按模型要求转换格式。", false, true},
 	5103: {"reference_stream_invalid", "参考音视频无法解析，请重新编码或更换文件。", "重新编码或更换文件。", false, true},
 	5104: {"reference_aspect_invalid", "参考图片或视频宽高比超出限制。", "请补边、裁剪或重新导出素材后上传。", false, true},
+	5105: {"image_size_exceeded", "图片尺寸超出当前模型的上限。", "把清晰度降一档（如 4K 改 2K）后再提交。", false, true}, // ours: the relay says 5003
 	5201: {"upstream_quota_insufficient", "上游生成渠道额度不足，请联系管理员。", "联系管理员补充上游渠道额度，无需自行充值。", false, true},
 	5202: {"upstream_network_error", "上游网络异常，请先查询原任务结果，避免重复提交。", "先查询原任务，保留任务号和幂等键，勿重复提交。", false, false},
 }
 
 var managedEditable = map[int]bool{
 	4013: true, 5001: true, 5002: true, 5003: true, 5005: true, 5006: true,
-	5008: true, 5009: true, 5013: true, 5101: true, 5102: true, 5103: true, 5104: true,
+	5008: true, 5009: true, 5013: true, 5101: true, 5102: true, 5103: true, 5104: true, 5105: true,
 }
 
 func scalar(raw json.RawMessage) string {
@@ -130,10 +131,13 @@ func ParseManagedError(raw []byte) ManagedError {
 // 秒，要求大于 0 且不超过 30 秒") is that cause too, so the user is told what
 // to change instead of 系统异常 — in our own fixed words, never the text.
 func settledCode(code int, message string) int {
+	m := strings.ToLower(message)
+	if code == 5003 && (strings.Contains(m, "total pixels must not exceed") || strings.Contains(m, "总像素")) {
+		return 5105 // "invalid image size: …": a 4K picture of a tall shape
+	}
 	if code != 5001 && code != 5006 && code != 5012 && code != 5202 {
 		return code
 	}
-	m := strings.ToLower(message)
 	has := func(words ...string) bool {
 		for _, w := range words {
 			if strings.Contains(m, w) {
@@ -142,15 +146,15 @@ func settledCode(code int, message string) int {
 		}
 		return false
 	}
-	reference := has("reference video", "reference audio", "reference image", "input video", "input audio", "input image", "参考视频", "参考音频", "参考图", "素材")
+	reference := has("reference video", "reference audio", "reference image", "input video", "input audio", "input image", "video references", "audio references", "image references", "参考视频", "参考音频", "参考图", "素材")
 	switch {
-	case has("safety review", "content safety", "sensitive", "安全审核"):
+	case has("safety review", "content safety", "content moderation", "sensitive", "安全审核", "内容审核", "内容违规"):
 		return 5002
 	// Only words naming a reference material count: an outage can say "video"
 	// and "took too long" without anything having been refused.
-	case reference && has("must last", "lasts", "duration", "时长"):
+	case reference && has("must last", "lasts", "duration", "maximum allowed total", "时长"):
 		return 5101 // a reference's length is outside what the model takes
-	case reference && has("unsupported format", "format is not supported", "not supported format", "invalid format", "格式"):
+	case reference && has("unsupported format", "format is not supported", "not supported format", "invalid format", "frame rate", "格式", "帧率"):
 		return 5102
 	case reference && has("decode", "cannot be parsed", "unable to parse", "corrupt", "无法解析"):
 		return 5103

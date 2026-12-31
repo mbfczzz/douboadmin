@@ -68,7 +68,8 @@ func (c *planCheck) wayOn(ctx context.Context, reply, reason string) string {
 		return reason // shown as text
 	}
 	pictures := c.likely("image")
-	if people := slices.DeleteFunc(slices.Clone(pictures), func(name string) bool { return c.memory.Looks[name] == "" }); len(people) > 0 {
+	people := slices.DeleteFunc(slices.Clone(pictures), func(name string) bool { return c.memory.Looks[name] == "" })
+	if len(people) > 0 || strings.Contains(reason, "是一张商品图") { // and no other product for a person
 		pictures = people
 	}
 	return core.WayOn(reason, in.Prompt, pictures, c.likely("video"), in.AgentTurn.Card)

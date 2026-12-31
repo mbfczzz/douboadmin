@@ -37,7 +37,7 @@ func AgentTextOnly(question string) bool {
 	if stopsCreation(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") || waitsToMake(question) {
 		return true
 	}
-	if nextAction.MatchString(lead) && wantsCard(lead) {
+	if nextAction.MatchString(lead) && wantsCard(lead) || intoVideo.MatchString(lead) && !asksPrompt(lead) {
 		return false
 	}
 	if textRequest.MatchString(lead) || ((asksWords(lead) || asksPrompt(lead)) && !wantsCard(lead)) {

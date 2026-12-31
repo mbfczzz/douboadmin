@@ -121,3 +121,31 @@ func TestRelayCanvasKeepsBoundaryRatios(t *testing.T) {
 		}
 	}
 }
+
+// A video out of shape is refused where nobody can fit it, else marked for it.
+func TestRelayInputsMarkAVideoOutOfShape(t *testing.T) {
+	ctx, records := context.Background(), store.NewMemory()
+	model := core.Model{ID: "model", Kind: "video", Available: true, Published: true, Modes: []string{"omni_ref"}, ReferenceTypes: []string{"video"}}
+	_, _ = records.Put(ctx, "models", core.Record{ID: model.ID, Data: core.Data(model)}, 0)
+	for id, size := range map[string][2]int{"narrow": {352, 960}, "tall": {720, 1280}, "thread": {100, 960}} {
+		_, _ = records.Put(ctx, "assets", core.Record{ID: id, Owner: "u", Data: core.Data(Asset{Key: "uploads/u/" + id + ".mp4", Type: "video/mp4", Duration: 5, Width: size[0], Height: size[1]})}, 0)
+	}
+	service := &Service{Store: records, Objects: &relayObjects{size: 1000}}
+	job := func(ids ...string) core.Job {
+		return core.Job{UserID: "u", Input: core.JobInput{Kind: "video", Model: model.ID, Mode: "omni_ref", Assets: ids}}
+	}
+	if _, err := service.RelayInputs(ctx, job("narrow")); err == nil {
+		t.Fatal("nobody fits it here")
+	}
+	service.FitsVideos = true
+	refs, err := service.RelayInputs(ctx, job("narrow", "tall"))
+	if err != nil || len(refs) != 2 || !refs[0].Unfit || refs[1].Unfit {
+		t.Fatal(refs, err)
+	}
+	if _, err = service.RelayInputs(ctx, job("thread")); err == nil {
+		t.Fatal("too narrow to be fitted")
+	}
+	if refs, err = service.Inputs(ctx, job("narrow")); err != nil || refs[0].Unfit {
+		t.Fatal("others than the relay have rules of their own", refs, err)
+	}
+}

@@ -53,7 +53,11 @@ func (s *Sessions) createUser(ctx context.Context, token string, v Identity) err
 			return err
 		}
 		if before != "" && before != key {
-			return s.Redis.SetArgs(ctx, before, gone, redis.SetArgs{Mode: "XX", TTL: day}).Err()
+			// Signed out of, or expired: nothing is left to end, and Redis says so
+			// with Nil. Every sign-in after a sign-out failed on it once.
+			if err := s.Redis.SetArgs(ctx, before, gone, redis.SetArgs{Mode: "XX", TTL: day}).Err(); err != nil && !errors.Is(err, redis.Nil) {
+				return err
+			}
 		}
 		return nil
 	}

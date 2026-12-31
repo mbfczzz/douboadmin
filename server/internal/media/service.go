@@ -59,6 +59,9 @@ type Service struct {
 	UIArt      *BuiltinIcons
 	// Mute copies a video without its sound track (FFmpeg); nil without it.
 	Mute func(ctx context.Context, video, out string) error
+	// FitsVideos: a reference video too narrow or too wide for the relay is
+	// fitted on this server before it goes there (provider.SourceVideos).
+	FitsVideos bool
 }
 
 func (s *Service) Inputs(ctx context.Context, j core.Job) ([]core.Reference, error) {
@@ -114,7 +117,8 @@ func (s *Service) inputs(ctx context.Context, j core.Job, chat, relay bool) ([]c
 				return nil, err
 			}
 		}
-		out = append(out, core.Reference{URL: u, Type: kind})
+		unfit := relay && kind == "video" && a.Width > 0 && !core.FrameTaken(a.Width, a.Height)
+		out = append(out, core.Reference{URL: u, Type: kind, Unfit: unfit})
 	}
 	return out, nil
 }

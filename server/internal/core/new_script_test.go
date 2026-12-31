@@ -37,7 +37,7 @@ func TestANewScriptIsAFilmOfItsOwn(t *testing.T) {
 		"这是一个新的视频，不要跟其他的弄混了":      {nil, true},
 		"第2段用这个\n" + newLines:     {[]string{"p2"}, false},
 		"接着拍\n" + newLines:        {[]string{"p2"}, false},
-		oldScript:                 {[]string{"p1"}, false}, // the same lines once more
+		oldScript:                 {[]string{"p1"}, true}, // all of its lines once more, and the video of them
 		"不要接上一段的尾帧，重新开场":          {nil, false},
 		"女主换这件衣服":                 {[]string{"p2"}, false},
 		"男：你好\n女：你好呀\n台词改成这个":     {nil, false},

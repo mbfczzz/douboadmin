@@ -19,7 +19,7 @@ const (
 	// original names the video that was sent, or what it came with; aVideo is
 	// only a video, which may be the one to be made.
 	within    = `(?:里面?|中|里边|上)?`
-	original  = `(?:(?:原片|原视频|[@＠]?视频\s*[0-9一二三四五]+|我?(?:原来|原始|参考|上传|[发传]|源)的?(?:视频|片子))` + within + `|(?:(?:视频|片子)` + within + `)?的?(?:原来|原本|原先|原有|本来|本身|自带|之前|以前))的?`
+	original  = `(?:(?:原片(?:视频\s*[0-9]+)?|原视频\s*[0-9]*|[@＠]?视频\s*[0-9一二三四五]+|我?(?:原来|原始|参考|上传|[发传]|源)的?(?:视频|片子))` + within + `|(?:(?:视频|片子)` + within + `)?的?(?:原来|原本|原先|原有|本来|本身|自带|之前|以前))的?`
 	aVideo    = `(?:(?:(?:这|那|整)[个条段]|我的?)?(?:视频|片子)` + within + `|里面|里边)的?`
 	whoseBody = `(?:(?:让|给|叫)?(?:` + castActor + `(?:[和与跟及、]` + castActor + `)*|[她他]们?[俩两]?个?|[两几]个?人|大家|所有人|每个人|人物?|主角|主体|角色|主讲人?)的?|` + ofGender + `的?)?`
 	whose     = `[连给]?(?:` + original + `|` + aVideo + `|成片` + within + `的?)?` + whoseBody

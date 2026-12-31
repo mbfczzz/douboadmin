@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"doubo/server/internal/core"
 	"doubo/server/internal/provider"
 	"encoding/json"
@@ -79,7 +80,8 @@ func TestManagedFailureControlsRetryAndEditActions(t *testing.T) {
 		_, _ = a.Store.Put(t.Context(), "executions", core.Record{ID: job.ID, Data: core.Data(execution)}, 0)
 		a.presentJob(t.Context(), &job)
 		// Retry and edit follow the code; the code itself is not shown to users.
-		if job.Retryable != tc.retry || job.ErrorEditable != tc.edit || job.ErrorCode != 0 || job.Error != "系统异常，生成失败，请稍后重试" {
+		want := map[int]string{5006: "这个模型暂时用不了"}[tc.code]
+		if job.Retryable != tc.retry || job.ErrorEditable != tc.edit || job.ErrorCode != 0 || job.Error != cmp.Or(want, "系统异常，生成失败，请稍后重试") {
 			t.Fatal(tc, job)
 		}
 		if strings.Contains(string(core.Data(job)), "operator-only") {

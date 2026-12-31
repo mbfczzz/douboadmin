@@ -68,3 +68,9 @@ func lengthMade(text string) int {
 	}
 	return n
 }
+
+// toldAnew: a reply to why something is in the plan has a whole prompt without
+// it, but no card: "可以" is said of that, not of the plan before.
+func toldAnew(question, reply string) bool {
+	return (adviceOnly(question) || findsFault(question)) && !strings.Contains(reply, "```") && strings.Contains(reply, "【约束】") && shotMark.MatchString(reply)
+}

@@ -16,6 +16,9 @@ import (
 // looseKey is a key of a plan that lost the quote before it ("…。" shots":[).
 var looseKey = regexp.MustCompile(`^\s*(?:kind|title|duration|ratio|resolution|prompt|shots|time|scene|asset|line|onCamera|editVideo|faceReplacement)"\s*:`)
 
+// strayKey is one of the model's own, behind a sentence.
+var strayKey = regexp.MustCompile(`^\s*[A-Za-z][A-Za-z_]{2,30}"\s*:\s*["\[{0-9tfn]`)
+
 // looseWord is a value written without its quotes (720p, 9:16).
 var looseWord = regexp.MustCompile(`^[\p{Han}A-Za-z0-9.:%@-]{1,16}$`)
 

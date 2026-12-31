@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 // Only for comparing directions. Never rewrite a user's spoken copy or
@@ -202,4 +203,22 @@ func otherUse(actual map[string][]string, role, ref string) string {
 		}
 	}
 	return ""
+}
+
+// looksOf is what a picture lends of a person besides the clothes.
+var looksOf = regexp.MustCompile(`长相|外[形貌]|样貌|脸|面部|五官|发型|毛色|身份|形象|人物`)
+
+// shownAsPerson: a prompt has somebody look as in this picture, whatever else it
+// takes of it ("外形、发型与整套服装使用@图片1", "@图片1的女生").
+func shownAsPerson(prompt, ref string) bool {
+	return slices.ContainsFunc(partsOf(prompt, "。；;\n"), func(part string) bool {
+		before, after, ok := strings.Cut(part, "@"+ref)
+		if !ok || strings.IndexFunc(after, unicode.IsDigit) == 0 {
+			return false
+		}
+		last := before[strings.LastIndex(before, "@")+1:]
+		next, _, _ := strings.Cut(after, "@")
+		who := aPerson.FindStringIndex(next)
+		return looksOf.MatchString(last) || who != nil && len([]rune(next[:who[0]])) <= 8 && !strings.ContainsAny(next[:who[0]], "，,：:")
+	})
 }

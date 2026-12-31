@@ -3,7 +3,6 @@ package core
 import (
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 	"unicode"
 )
@@ -142,11 +141,13 @@ func dialogueTimingNote(plan facePlan, chars int) string {
 	}
 	seconds := memoryTimeline(plan)
 	if seconds == 0 {
-		seconds, _ = strconv.Atoi(strings.Trim(string(plan.Duration), "\"秒 s"))
+		seconds = planSeconds(plan)
 	}
-	need := (chars*2 + 6) / 7 // ~3.5 Chinese characters per second
-	if seconds <= 0 || need <= seconds {
+	// A finished film says about 4.4 characters a second with no haste; half of
+	// the warnings at 3.5 were of lines that were all said in time.
+	if seconds <= 0 || chars*2 <= seconds*9 {
 		return ""
 	}
+	need := (chars + 3) / 4
 	return fmt.Sprintf("这段现场对白约%d字，正常语速约需%d秒，还要留出动作和停顿。当前%d秒可能说不完，建议加长或分段生成。", chars, need, seconds)
 }

@@ -66,11 +66,13 @@ func RefVideoSeconds(m Model) int {
 func happyWanEdit(m Model) bool { return m.Key == "happywan-edit" || m.Key == "happywan-prime-edit" }
 
 // ChecksRate: the model takes only videos of some numbers of pictures a second.
-func ChecksRate(m Model) bool { return happyWanEdit(m) || len(m.RecastModes()) > 0 }
+func ChecksRate(m Model) bool { return happyWanEdit(m) || len(m.RecastModes()) > 0 || m.Sounds() }
 
 // TakesRate: this is one of them. HappyWan's edits failed every video of 23.98
 // or 23.9995 ("Reference video frame rate does not meet model requirements") and
-// none of 23, 24, 25 or 30; 原片复刻 is said to take 24 to 60.
+// none of 23, 24, 25 or 30; 原片复刻 is said to take 24 to 60, and Seed Audio
+// refuses the rest ("帧率须在 24 至 60 fps 之间"): a film of HappyWan's own, at
+// 23.9998, could never be translated.
 func TakesRate(m Model, rate float64) bool {
 	if happyWanEdit(m) {
 		return rate == math.Trunc(rate)

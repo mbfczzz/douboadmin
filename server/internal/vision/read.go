@@ -85,7 +85,7 @@ func (c *Client) Read(ctx context.Context, v Video) (Reading, error) {
 	}
 	r, err := parseReading(text, v.Seconds)
 	if err != nil {
-		slog.Warn("video reading unreadable", "model", c.ModelID(), "error", err.Error(), "characters", len([]rune(text)), "answer", ends(text))
+		slog.Warn("video reading unreadable", "model", c.ModelID(), "error", err.Error(), "characters", len([]rune(text)), "at", brokenAt(text), "answer", ends(text))
 	}
 	return r, err
 }

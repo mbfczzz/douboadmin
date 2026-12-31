@@ -20,7 +20,11 @@ const (
 var (
 	leadName = regexp.MustCompile(`^[（(【]?(?:` + narrators.String() + `|` + fullName + `)`)
 	leadTail = regexp.MustCompile(`^[）)】]?(?:[（(【][^）)】]*[）)】]|[^` + clauseEnd + `]{0,4}[说问答喊道讲念])?$`)
-	inner    = strings.NewReplacer("“", "「", "”", "」")
+	calledIt = regexp.MustCompile(`^[\p{Han}A-Za-z0-9]{1,8}$`)
+	// noSpeaker is what a shot shows, no one in it.
+	noSpeaker = regexp.MustCompile(`^无|^空|空镜|空景|产品|商品|画面|镜|特写|[全近中远]景|手|背影|字幕|屏幕|(?i:true|false|none)|是|否|视频|图片`)
+	leadSays  = regexp.MustCompile(`(?:开口|大声|小声|轻声|笑着)*[说喊道答]$`)
+	inner     = strings.NewReplacer("“", "「", "”", "」")
 
 	// scripted is a line as in a script ("女主：“你好”"), after a heading or not.
 	scripted    = regexp.MustCompile(scriptedBy + `[：:]?\s*(?P<words>` + dialogueQuote.String() + `)`)
@@ -55,15 +59,17 @@ func (e EditInstructions) linesOf(plan facePlan) (lines []string) {
 			continue
 		}
 		_ = json.Unmarshal(shot.OnCamera, &actor)
-		if label, who := name(actor); label != actor {
-			actor = ""
-		} else {
+		if label, who := name(actor); label == actor {
 			actor = who
+		} else if !calledIt.MatchString(actor) || noSpeaker.MatchString(actor) { // "佛像" says its line by that name
+			actor = ""
 		}
 		if at := strings.IndexAny(line, "：:"); at > 0 {
 			lead := strings.TrimSpace(line[:at])
 			if label, who := name(lead); label != "" && leadTail.MatchString(lead[len(label):]) {
 				actor, line = who, strings.TrimLeft(line[at:], "：: ")
+			} else if own := leadSays.ReplaceAllString(lead, ""); calledIt.MatchString(own) && !noSpeaker.MatchString(own) && nameable(own) && (own != lead || strings.Contains(shot.Scene, own) || aBeing.MatchString(own) || isSomebody(own)) { // "佛像：来来来"
+				actor, line = own, strings.TrimLeft(line[at:], "：: ")
 			}
 		}
 		if quotes := dialogueQuote.FindAllString(line, -1); quotes != nil && unworded.ReplaceAllString(dialogueQuote.ReplaceAllString(line, ""), "") == "" {
@@ -83,6 +89,7 @@ func (e EditInstructions) linesOf(plan facePlan) (lines []string) {
 // from, as the request and the plan's new ones change them. It returns the
 // request without what it says of them, and the plan's notes are left without.
 func (e EditInstructions) say(plan *facePlan, draft, question string) string {
+	plan.EditNotes, draft = voicePlain(plan.EditNotes), voicePlain(draft)
 	s := script{EditInstructions: e, voiced: plan.sound.gone || !plan.sound.keeps && slices.Contains(rowNotes(draft), noSource)}
 	if s.voiced {
 		s.listed = slices.DeleteFunc(e.linesOf(*plan), e.pointsAtOriginal)
@@ -127,7 +134,9 @@ func (e EditInstructions) say(plan *facePlan, draft, question string) string {
 			done = append(done, asked[i])
 		}
 	}
-	met := s.met
+	met, asksWords := s.met, slices.ContainsFunc(clauses(told), func(line string) bool {
+		return asksSpeech.MatchString(line) || e.asksOtherwise(line) || onLines(line) && !keptLine(line) && !asBefore.MatchString(unquoted(line)) && subtitlePreference(line) == 0
+	})
 	plan.EditNotes = strings.Join(slices.DeleteFunc(noted, func(own string) bool {
 		note := names.hidden(own)
 		bare, exact := unquoted(note), givesWords(note)
@@ -140,11 +149,13 @@ func (e EditInstructions) say(plan *facePlan, draft, question string) string {
 			return false
 		case met: // the request in the plan's words
 			return true
+		case exact && !s.voiced && len(s.lines) == 0 && s.speaker(note) == "" && !asksWords && !says(told, strings.Join(dialogueQuote.FindAllString(note, -1), "")):
+			return true // what the original has to hear or to read ("台词：“某某舞蹈”"), which stays
 		}
 		// Without lines of the last draft, "人物对话自然" asks for no other ones.
 		return (exact || inTongue.MatchString(bare) || handed.MatchString(bare) || len(s.of(everyone)) > 0) && s.read(names.hidden(e.inRoles(own, told)))
 	}), "。")
-	plan.lines, plan.asks = s.finish(), s.asks
+	plan.lines, plan.asks = s.finish(), slices.DeleteFunc(s.asks, forAgent)
 	names.showAll(plan.lines, plan.asks)
 	return question
 }
@@ -232,9 +243,11 @@ func (s *script) cutShort(note string, notes []string) bool {
 // them.
 func linesIn(draft string) (lines, asks []string) {
 	for _, note := range rowNotes(draft) {
-		if givesWords(note) || onLines(note) && moreLines.MatchString(unquoted(note)) && dialogueQuote.MatchString(note) { // "加一句“关注我”"
+		if so := named(voicedSo, note); so != nil && tellsManner("配音："+clauses(so["how"])[0]) {
+			asks = append(asks, so["lead"]+so["how"])
+		} else if givesWords(note) || onLines(note) && moreLines.MatchString(unquoted(note)) && dialogueQuote.MatchString(note) { // "加一句“关注我”"
 			lines = append(lines, note)
-		} else if onLines(note) {
+		} else if onLines(note) && !forAgent(note) {
 			asks = append(asks, note)
 		}
 	}

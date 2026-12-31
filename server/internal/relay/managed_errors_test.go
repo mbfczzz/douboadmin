@@ -11,7 +11,7 @@ import (
 )
 
 func TestManagedErrorCatalogIsCompleteAndStable(t *testing.T) {
-	codes := []int{4001, 4003, 4004, 4009, 4013, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009, 5010, 5011, 5012, 5013, 5101, 5102, 5103, 5104, 5201, 5202}
+	codes := []int{4001, 4003, 4004, 4009, 4013, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009, 5010, 5011, 5012, 5013, 5101, 5102, 5103, 5104, 5105, 5201, 5202}
 	if len(managedRules) != len(codes) {
 		t.Fatalf("catalog has %d entries", len(managedRules))
 	}
@@ -93,13 +93,25 @@ func TestManagedErrorSettlesAFinishedFailureLabelledUnavailable(t *testing.T) {
 	}
 	// A plain 5001 that names the cause is that cause.
 	for message, want := range map[string]int{
-		"video_generation_failed: 本次生成失败：第1个视频素材：素材时长 30.067 秒，要求大于 0 且不超过 30 秒。已释放原预留款项。": 5101,
-		"video_generation_failed: 第2个图片素材格式不受支持":                                           5102,
-		"video_generation_failed: the output did not pass the content safety review":       5002,
-		"video_generation_failed: upstream internal error":                                 5001,
+		"video_generation_failed: 本次生成失败：第1个视频素材：素材时长 30.067 秒，要求大于 0 且不超过 30 秒。已释放原预留款项。":                                          5101,
+		"video_generation_failed: 第2个图片素材格式不受支持":                                                                                    5102,
+		"video_generation_failed: the output did not pass the content safety review":                                                5002,
+		"video_generation_failed: upstream internal error":                                                                          5001,
+		"generation_failed: 内容违规，任务生成失败":                                                                                            5002,
+		"generation_failed: 视频未通过内容审核，请修改或更换视频后重试。":                                                                                 5002,
+		"The request parameters are invalid. The submitted video references total 59118 ms; the maximum allowed total is 30200 ms.": 5101,
+		"Reference video frame rate does not meet model requirements.":                                                              5102,
+		"provider failed to generate the video":                                                                                     5001,
+		"Generation failed. Please try again later.":                                                                                5001,
 	} {
 		if got := ParseManagedError([]byte(`{"error":{"code":5001,"type":"task_failed","message":` + strconv.Quote(message) + `}}`)); got.Code != want {
 			t.Fatalf("5001 %q: %+v", message, got)
+		}
+	}
+	// A picture too large is told from other parameters, by what it says.
+	for message, want := range map[string]int{"invalid image size: total pixels must not exceed 8294400 (got 11059200)": 5105, "no provider route supports the requested parameters/input for model=kling-4.5": 5003} {
+		if got := ParseManagedError([]byte(`{"error":{"code":5003,"type":"invalid_input","message":` + strconv.Quote(message) + `}}`)); got.Code != want || got.Retryable {
+			t.Fatalf("5003 %q: %+v", message, got)
 		}
 	}
 	for _, outage := range []string{"provider unavailable: HTTP 401 MEDIA_TOKEN_DENIED", "upstream timeout after 60s", "rate limited, try later",

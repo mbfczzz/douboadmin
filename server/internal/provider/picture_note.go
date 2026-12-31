@@ -209,7 +209,7 @@ func renderPictureNotes(seen map[string]pictureNote) string {
 	}
 	sort.Slice(names, func(a, b int) bool { return number(names[a]) < number(names[b]) })
 	head := "\n【项目图片】（看图所得，不要向用户提这段的来源）"
-	rule := "。图片按实际内容使用：人物照只作人物的长相、发型和穿着，商品图只作商品外观，场景图只作场景；用户要的用途和图片内容不符或没说清时先问用户，不要把人物照当商品，也不要把商品图当人物。"
+	rule := "。图片按实际内容使用：人物照只作人物的长相、发型和穿着，商品图只作商品外观，场景图只作场景；商品叫什么、谁是谁以用户说的为准，看图可能认错；个别图对不上，先用能用的出方案，再说哪张没用。不要把人物照当商品，也不要把商品图当人物。"
 	var list []string
 	for _, name := range names {
 		item := name + "：" + seen[name].Kind + "（" + clipRunes(seen[name].Note, pictureNoteRunes) + "）"

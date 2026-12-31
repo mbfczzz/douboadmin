@@ -19,6 +19,7 @@ const (
 
 var (
 	joinRow    = regexp.MustCompile(`(?m)^[ \t]*【(?:衔接|首帧)】[ \t]*([^\n]*)\n?`)
+	startsFrom = regexp.MustCompile(`(?:从|以|用)?@图片[0-9]+(?:这一帧)?(?:作为?|为|当作?|做)?(?:首帧|起始帧|第一帧)(?:里|中|开始|起)?[，,]?`)
 	firstWords = regexp.MustCompile(`首帧|起始帧|第一帧`)
 	jumpScene  = regexp.MustCompile(`第二天|次日|翌日|(?:几|两|三|数|多|[0-9]+)个?(?:小时|天|周|月|年)[后前]|与此同时|另一边|转场|切换到|切到|场景(?:切换|变为|换)|闪回|回忆(?:里|中|画面)`)
 )
@@ -32,10 +33,17 @@ func (f *Film) castWith(s *FilmStep, have map[string]bool, told bool, last *Film
 		if !have[r.Image] || slices.Contains(s.Tails, r.Image) {
 			r.Image = ""
 		}
-		if drawn := s.Portraits[r.Name]; have[drawn] && (r.Image == "" || !told) && (last == nil || last.samePerson(*r)) {
+		if drawn := s.Portraits[r.Name]; have[drawn] && (r.Image == "" || !told && later(drawn, r.Image)) && (last == nil || last.samePerson(*r)) {
 			r.Image = drawn
 		}
 	}
+}
+
+// later: one picture came to the project after another, as the user's own of
+// someone may after the one drawn of them.
+func later(picture, other string) bool {
+	number := func(name string) int { return materialNumber(strings.TrimLeft(name, "@图片"), "") }
+	return number(picture) > number(other)
 }
 
 // stale is the ends of other parts, which this one must not start from,
@@ -60,7 +68,7 @@ func swapPictures(text string, wrong map[string]bool, to string) string {
 
 // join puts the row that ties the part to the one before on top, with the
 // right picture in it.
-func (s *FilmStep) join(prompt, story string) string {
+func (s *FilmStep) join(prompt, story string, unwanted ...string) string {
 	how, rest := "", prompt
 	if row := joinRow.FindStringSubmatch(prompt); row != nil {
 		how, rest = strings.TrimSpace(row[1]), strings.TrimSpace(joinRow.ReplaceAllString(prompt, ""))
@@ -73,6 +81,9 @@ func (s *FilmStep) join(prompt, story string) string {
 		return prompt
 	}
 	frame := "@" + s.Frame
+	if len(unwanted) > 0 { // it shows what the user will not see
+		return filmJoinRow + "人物的长相、发型、服装和所在场景沿用" + frame + "，图里的" + strings.Join(unwanted, "、") + "不带入：这一段重新开场，人物手里和身边都没有它。\n" + startsFrom.ReplaceAllString(rest, "")
+	}
 	switch {
 	case slices.Contains(refs, s.Frame):
 	case len(refs) > 0: // another picture, e.g. the lead's portrait

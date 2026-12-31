@@ -41,7 +41,26 @@ func staleUnpaid(o core.Order) bool {
 	return o.Status == "created" && time.Now().After(o.ExpiresAt)
 }
 
+// Refresh brings an order up to date with WeChat. The payment notice and the
+// page that waits for it come at the same moment, and one of them may find the
+// order changed under it. Nothing is lost then, every step may be done again:
+// it looks once more, instead of telling somebody who just paid that the
+// payment service failed.
 func (s *Service) Refresh(ctx context.Context, id string) error {
+	for wait := 100 * time.Millisecond; ; wait *= 3 {
+		e := s.refresh(ctx, id)
+		if !errors.Is(e, core.ErrConflict) || wait > time.Second {
+			return e
+		}
+		select {
+		case <-ctx.Done():
+			return e
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (s *Service) refresh(ctx context.Context, id string) error {
 	if !s.Ready() {
 		return fmt.Errorf("虚拟支付尚未配置")
 	}

@@ -21,7 +21,8 @@ func TestUsersSeeOnlyActionableFailures(t *testing.T) {
 		code            int
 		want, wantAct   string
 	}{
-		{"timeout", "生成超时，请先查询原任务结果，避免重复提交。", "保留任务号和幂等键，先查询原任务，勿重复提交。", 5007, "系统异常，生成失败，请稍后重试", ""},
+		{"timeout", "生成超时，请先查询原任务结果，避免重复提交。", "保留任务号和幂等键，先查询原任务，勿重复提交。", 5007, "生成超时，没有出结果", "换一个模型"},
+		{"no-credit", "当前模型暂不可用，请稍后再试。", "稍后重试；已有任务号时只查询原任务。", 5006, "这个模型暂时用不了", "请换一个模型再试"},
 		{"vendor", upstream, "", 0, "系统异常，生成失败，请稍后重试", ""},
 		{"safety", "内容未通过安全审核，请调整提示词或参考素材。", "调整提示词或参考素材，不要原样重试。", 5002, "内容未通过安全审核", "请调整提示词"},
 		{"copyright", "内容涉及版权限制", "更换为有权使用的素材。", 5009, "内容涉及版权限制", "有权使用"},
@@ -97,8 +98,8 @@ func TestHeldFailureSaysThePointsAreFrozen(t *testing.T) {
 	}
 	released := core.Job{Status: "failed", BillingState: "released", Error: "x", Input: core.JobInput{Kind: "video"}}
 	publicFailure(&released, false)
-	if released.ErrorAction != "" {
-		t.Fatal(released.ErrorAction)
+	if released.Error != failSystem.message || released.ErrorAction != "再试还不行，就换一个模型。" {
+		t.Fatal(released.Error, released.ErrorAction)
 	}
 }
 
@@ -113,5 +114,18 @@ func TestAMixSaysItsOwnReasonOnly(t *testing.T) {
 	held := core.Job{Status: "failed", BillingState: "reserved", Error: why, ErrorCode: 5003, Input: core.JobInput{Kind: "mix"}}
 	if publicFailure(&held, true); held.ErrorAction != heldNote {
 		t.Fatal(held.ErrorAction)
+	}
+}
+
+// The operator's own words for a model that is out of service stand alone, and
+// of a mix it is the voice or the music that has such a model: it says so itself.
+func TestAModelOutOfServiceIsSaidOnce(t *testing.T) {
+	own := core.Job{Status: "failed", BillingState: "released", Error: "可灵今天维护，请用其他模型", ErrorCode: 5006, Input: core.JobInput{Kind: "video"}}
+	if publicFailure(&own, true); own.Error != "可灵今天维护，请用其他模型" || own.ErrorAction != "" {
+		t.Error(own.Error, own.ErrorAction)
+	}
+	mix := core.Job{Status: "failed", BillingState: "released", Error: "x", ErrorCode: 5006, Input: core.JobInput{Kind: "mix"}}
+	if publicFailure(&mix, false); mix.Error != failSystem.message || mix.ErrorAction != "" {
+		t.Error(mix.Error, mix.ErrorAction)
 	}
 }
