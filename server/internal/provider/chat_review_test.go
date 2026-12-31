@@ -55,7 +55,7 @@ func TestAgentReviewFailuresLeaveValidatedReplyAlone(t *testing.T) {
 	if got := finishAgentPlan(fast, s, job, draftForReview, never); got != baseline {
 		t.Fatal(got)
 	}
-	for _, text := range []string{"你好！", memoryPlan("一朵花"), strings.Replace(draftForReview, "两人落座。", "参考@图片9。", 1)} {
+	for _, text := range []string{"你好！", memoryPlan("一朵花")} { // one with a file that is not there: chat_mend_test.go
 		if got := finishAgentPlan(t.Context(), s, job, text, never); got != markedPlan(t.Context(), s, job, text) {
 			t.Fatal(got)
 		}

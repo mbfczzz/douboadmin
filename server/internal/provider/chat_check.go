@@ -25,8 +25,8 @@ type planCheck struct {
 
 func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, ask reviewCall) string {
 	j, reply = filmAnswer(ctx, s, j, reply)
-	reply = pickedPlan(ctx, s, j, reply)
 	message := j.Input.Prompt
+	reply = core.AsTyped(pickedPlan(ctx, s, j, reply), message)
 	j.Input.Prompt = core.AsGiven(message) // the lines of a script are no wishes
 	const unavailable = "项目素材暂时无法核对，请刷新项目后重试。"
 	planned := planBlock.MatchString(reply)
@@ -73,7 +73,14 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 	})
 	checked, drafted := c.run(ctx, reply, ask)
 	if planned && !planBlock.MatchString(checked) && !core.AgentTextOnly(c.question) {
-		return core.CallPictures(c.wayOn(ctx, reply, checked), calls)
+		way, again := c.wayOn(ctx, reply, checked), ""
+		if !planBlock.MatchString(way) {
+			again = c.mend(ctx, reply, checked, ask)
+		}
+		if again == "" {
+			return core.CallPictures(way, calls)
+		}
+		checked, drafted = again, true
 	}
 	if filmStep(c.j) == nil { // whose pictures are kept for its cast
 		checked = c.memory.SayUnused(checked, c.question)

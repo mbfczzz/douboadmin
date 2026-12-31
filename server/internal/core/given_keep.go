@@ -199,7 +199,7 @@ func (m AgentMemory) given(plan facePlan, question string) Given {
 		g, _ := m.ofPart(*m.now, plan, true)
 		return g
 	case had && !changes:
-		m.Given = m.Given.following(question, m.Active().Prompt)
+		m.Given = m.Given.following(question, m.Active().Prompt).givesWay(unmarked(question), plan.Prompt, m.Active().Prompt)
 		if again, ok := m.Given.againIn(unmarked(question), plan); ok && !misses {
 			return again
 		}

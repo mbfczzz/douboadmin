@@ -68,6 +68,21 @@ func TestTheNextPlanIsAsLongAsItsStory(t *testing.T) {
 	}
 }
 
+// "变成" is what a user wants of the film, or what they found it to be.
+func TestAFilmIsToBecomeAsLongAsAsked(t *testing.T) {
+	for want, messages := range map[int]string{
+		30: "台词不变整体变成30秒视频|台词不变，整体变成30秒|变成30秒|把视频变成30秒|把它变成30秒的|帮我变成30秒|整体变成30秒左右|时长变成30秒，台词不变|整个视频变成30秒|能不能变成30秒|我想让它变成30秒|将整条视频变成三十秒|其他不变，变成半分钟|请把这个方案变成30秒的视频",
+		20: "怎么变成30秒|怎么视频变成30秒了|为什么时长变成30秒|变成30秒了|时长变成30秒了|整体变成30秒了吧|视频变成了30秒|结果变成30秒|又变成30秒|生成出来变成30秒|视频自己变成30秒|是不是变成30秒|别把视频变成30秒|明明选的20秒，时长变成30秒了|我要的是20秒，整体变成30秒|第3镜变成30秒太长|0-5秒的画面变成夜景|人物变成30岁|开头变成5秒的特写|第二段变成15秒|把第3镜变成5秒|把这个镜头的时长变成5秒|最后一段时长变成8秒|让开头变成5秒|把0-4秒变成8秒",
+	} {
+		for _, message := range strings.Split(messages, "|") {
+			m := AgentMemory{Settings: MemorySpec{Duration: 20}}
+			if m.updateRules(message); m.Settings.Duration != want {
+				t.Errorf("%q: %d seconds, want %d", message, m.Settings.Duration, want)
+			}
+		}
+	}
+}
+
 // How long a shot may be is not how long the film is.
 func TestTheLengthOfAShotIsNotTheFilms(t *testing.T) {
 	for q, want := range map[string]int{

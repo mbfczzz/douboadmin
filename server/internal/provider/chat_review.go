@@ -32,25 +32,10 @@ func reviewAgentPlan(ctx context.Context, s store.Store, j core.Job, memory core
 	if r == nil || ctx.Err() != nil {
 		return "", "", ""
 	}
-	wait := 12 * time.Second
-	if deadline, ok := ctx.Deadline(); ok {
-		wait = min(wait, time.Until(deadline)-4*time.Second)
-	}
-	if wait < 2*time.Second {
-		return "", "", ""
-	}
-	check, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	if !reviewAllowed(check, s, j.ID) {
-		return "", "", ""
-	}
-	input := reviewInput(check, s, j, r, files, seen)
-	if input == "" || !reviewAllowed(check, s, j.ID) {
-		return "", "", ""
-	}
-	go Turns.watchReview(check, s, j.ID, cancel)
-	answer, err := ask(check, core.PlanReviewGuide, input)
-	if err != nil || !reviewAllowed(check, s, j.ID) {
+	answer, ok := askBeside(ctx, s, j, ask, core.PlanReviewGuide, func(check context.Context) string {
+		return reviewInput(check, s, j, r, files, seen)
+	})
+	if !ok {
 		return "", "", ""
 	}
 	patch, hint, conflict := r.Assess(answer)
@@ -61,6 +46,30 @@ func reviewAgentPlan(ctx context.Context, s store.Store, j core.Job, memory core
 		return "", "", reviewQuestion(conflict, core.MaterialQuestion(j.Input, files.names)+"\n"+memory.Heard(), seen)
 	}
 	return patch, hint, ""
+}
+
+// askBeside is the one call that may follow a reply, for its plan to be looked over or
+// mended: ok only if there was time for it, something to send, and nobody stopped the turn.
+func askBeside(ctx context.Context, s store.Store, j core.Job, ask reviewCall, guide string, input func(context.Context) string) (answer string, ok bool) {
+	wait := 12 * time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		wait = min(wait, time.Until(deadline)-4*time.Second)
+	}
+	if wait < 2*time.Second {
+		return "", false
+	}
+	check, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	if !reviewAllowed(check, s, j.ID) {
+		return "", false
+	}
+	data := input(check)
+	if data == "" || !reviewAllowed(check, s, j.ID) {
+		return "", false
+	}
+	go Turns.watchReview(check, s, j.ID, cancel)
+	answer, err := ask(check, guide, data)
+	return answer, err == nil && reviewAllowed(check, s, j.ID)
 }
 
 // Also catch protocol-relative links and inline media pasted in the brief.
@@ -117,7 +126,11 @@ func reviewInput(ctx context.Context, s store.Store, j core.Job, r *core.PlanRev
 			}
 		}
 	}
-	data := string(core.Data(input))
+	return sendable(string(core.Data(input)))
+}
+
+// sendable is what may be sent so, "" if it is too long or has a link in it.
+func sendable(data string) string {
 	if utf8.RuneCountInString(data) > 12000 || reviewMedia.MatchString(data) {
 		return ""
 	}

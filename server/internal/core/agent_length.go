@@ -25,8 +25,8 @@ var (
 	wholeLength = regexp.MustCompile(`(?:(?:制作|生成|做|拍|输出)(?:(?:一|1)?[条个段支部])?|(?:^|[总频片：:【\s])(?:时长|长度|片长)(?:[与和及、/][^\n：:】，。]{1,6})?(?:控制在|大?约|为|是|[】:：\s])*)\s*(?P<n>[0-9]{1,3})\s*(?:秒|s\b)`)
 	// lastLength ends a brief below its script ("…给我出一个完整的视频，40秒").
 	lastLength = regexp.MustCompile(`(?:^|[` + clauseEnd + `])\s*(?:我?想?要|做成?|制作|生成|[出来弄搞拍剪]成?|按(?:照?这个|此|以上)|就|请|给我|帮我|只?保?留|取中间|[一1]?[个条]|大概|大约|总共|一共|全长|总长|时长|时间|控制在)*[：:]?\s*(?P<n>[0-9]{1,3})\s*秒(?:钟|左右|以内|的|就行|就可以|即可|[短长]?视频|短?片子?)*[。.！!\s]*$`)
-	// asItIs speaks of the length there is ("怎么还是24秒"), usedFor of what takes
-	// so long ("吹风机吹个20秒").
+	// asItIs speaks of the length there is ("怎么还是24秒", "变成15秒了"), usedFor of what
+	// takes so long ("吹风机吹个20秒").
 	asItIs  = regexp.MustCompile(`(?:怎么|为[什啥]么?|咋|明明|才|只有|变成了?|成了|是不是)[^` + clauseEnd + `]{0,6}$`)
 	usedFor = regexp.MustCompile(`(?:[长轻紧重]按|指腹?按|吹|敷|等|泡|煮|蒸|烤|炒|揉|按[摩压住了上]|涂|抹|摇|搅拌?|静置|加热|微波|洗|冲|擦|晾|坚持|停[顿留]?|不到|每隔?)[了上个着它]*(?:大?约|差不多)?$`)
 	// orNot asks whether that is a good length, and wantsIt says it is.
@@ -64,7 +64,7 @@ func (s *MemorySpec) length(part string, before lengthWish) (wish lengthWish) {
 		}
 		if digitAt(part, ix[0]-1) || endsWithAny(prefix, ".", "．", "第", "前", "后", "减少", "增加", "缩短", "延长", "加长") ||
 			startsWithAny(tail, "内", "开", "充", "后", "前", "钟后") || memoryPart.MatchString(part[:ix[1]]) ||
-			asItIs.MatchString(prefix) || usedFor.MatchString(prefix) || cuts && !startsWithAny(tail, "往后", "之后", "以后", "开始") ||
+			asItIs.MatchString(prefix) && !(before == lengthUnsaid && turnedInto(prefix, tail)) || usedFor.MatchString(prefix) || cuts && !startsWithAny(tail, "往后", "之后", "以后", "开始") ||
 			shotBefore.MatchString(prefix) && (n <= 8 || before == lengthNamed) && !keepsOf.MatchString(prefix) || n <= 8 && perShot.MatchString(tail) ||
 			n < 4 && digitless(at["n"]) || endsWithAny(prefix, "不按") || endsWithAny(prefix, "按", "按着", "按照") && eachShot.MatchString(tail) { // 停一秒
 			continue
@@ -86,6 +86,18 @@ func (s *MemorySpec) length(part string, before lengthWish) (wish lengthWish) {
 		}
 	}
 	return cmp.Or(wish, before)
+}
+
+// intoLength asks for a length in the words of what came of it ("整体变成30秒视频", "把它
+// 变成15秒"), cameOut tells what did ("怎么变成15秒", "结果视频变成15秒").
+var (
+	intoLength = regexp.MustCompile(`(?:^|不[变动改]|一样|[把将请让要想][^` + clauseEnd + `]{0,12}?|帮我|给我|可以|能不能|能否|直接|统一|重新|整[体个条段]|全[部片]|总?时长|总?长度|片长)(?:的|都|全部|直接|再|也|就|给我|帮我|视频|片子|成片|方案|时长|长度|整[体个条段])*变成$`)
+	cameOut    = regexp.MustCompile(`怎么|为[什啥]|咋|明明|才|只有|是不是|又|却|结果|自己|自动|突然|莫名|出来|还是|老是|总是|每次|不要|不想|别|第[^` + clauseEnd + `]{1,3}[镜段个]|镜头|分镜|最后一|[这那]一?[镜段]`)
+)
+
+// turnedInto: the length between these is one to make the film, not what became of it.
+func turnedInto(prefix, tail string) bool {
+	return intoLength.MatchString(prefix) && !cameOut.MatchString(prefix) && !startsWithAny(tail, "了", "钟了", "的话") && !strings.HasSuffix(tail, "了")
 }
 
 // timelineSaid is where the timeline of a script in a message ends ("0–5s …",
