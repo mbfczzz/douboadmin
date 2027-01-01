@@ -132,14 +132,20 @@ func filmNumber(text string) int {
 // WantsFilm: more than one video is asked for, one after another, where a
 // single one can last longest seconds.
 func WantsFilm(q string, longest int) bool {
+	if splitWriting(q) {
+		return false
+	}
 	seconds, named := filmLengths(q)
 	still := outputFormat(q) == "image"
-	q = filmText(q)
+	q = declinedSeries.ReplaceAllString(rejectedSeries.ReplaceAllString(filmText(q), ""), "")
 	still = (still || filmStillOne.MatchString(q)) && !strings.Contains(q, "视频")
 	if !filmOne.MatchString(q) && (still || filmBound.MatchString(q)) {
 		return false // 一张海报，分三段文字; 1分钟以内
 	}
 	if longest > 0 && seconds > longest {
+		return true
+	}
+	if separateClips(q) {
 		return true
 	}
 	if each := filmEach.FindStringSubmatch(q); each != nil && filmPieces.FindString(q) == "" {

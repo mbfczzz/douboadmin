@@ -10,7 +10,7 @@ import (
 
 const (
 	// rowName is who says a row of a script, rowHow in what way.
-	rowName = `(?:` + castActor + `|[男女](?:[方士声孩]|[12一二]号?)?|众人|大家|所有人|旁白|画外音|老板娘?|` + inRole + `[A-Za-z甲乙丙丁]?)`
+	rowName = `(?:` + togetherRole + `|` + castActor + `|[男女](?:[方士声孩]|[12一二]号?)?|众人|大家|所有人|旁白|画外音|老板娘?|` + inRole + `[A-Za-z甲乙丙丁]?)`
 	inRole  = `(?:员工|[顾客食乘游]客|客[人户]|路人|嘉宾|记者|[店房]主|掌柜|经理|主管|助理|秘书|总裁|保安|警察|司机|医生|护士|老师|学生|同[学事桌]|朋友|闺蜜|邻居|房东|师[父傅]|徒弟|新[娘郎]|丈夫|妻子|老[公婆]|婆婆|公公|孩子|姑娘|[爷奶哥姐弟妹叔]{2}|阿姨|大[哥姐爷妈叔婶])`
 	rowHow  = `(?:[（(][^）)\n]{1,16}[）)])?`
 )
@@ -86,7 +86,14 @@ func rowsIn(text string) (rows []standing) {
 			words = words[len(how):]
 		}
 		raw := words
-		if words = strings.Trim(doing.ReplaceAllString(words, ""), quoteMarks+" \n"); lettersIn(words) == 0 || !exact && describes.MatchString(words) || noRow(text[h[0]:h[1]], raw) {
+		words = strings.Trim(doing.ReplaceAllString(words, ""), quoteMarks+" \n")
+		head := text[h[0]:h[1]]
+		if lettersIn(words) == 0 || noRow(head, raw) {
+			continue
+		}
+		// A speaker can describe another person or state a height, age or
+		// outfit in dialogue. A cast sheet and a visual brief still aren't lines.
+		if !exact && describes.MatchString(words) && !spokenDescription(text[:h[0]], head, by, words, len(heads)) {
 			continue
 		}
 		if quoted = quoted || exact; by != "" {

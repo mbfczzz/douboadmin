@@ -168,7 +168,7 @@ func (m *AgentMemory) Observe(j Job, names map[string]string) {
 		m.keepLines(message, planWork(j).Prompt, was)
 	}
 	m.Earlier = m.Given.after(had, earlier)
-	m.observeFilm(film, draft, j)
+	m.observeFilm(film, draft, filmTurnLabels(j, names))
 	m.fresh, m.back, m.moved = false, false, false
 	m.wholeDraft = nil
 }

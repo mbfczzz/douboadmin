@@ -10,11 +10,14 @@ import (
 // FilmState is what a project remembers of its long drama. It outlasts the
 // other works of the project (a picture of the lead between two parts).
 type FilmState struct {
-	Film      *Film             `json:",omitempty"`
-	Takes     []FilmTake        `json:",omitempty"` // each part's newest video, in the order they were made
-	Portraits map[string]string `json:",omitempty"` // a cast member -> the job that drew them
-	Began     time.Time         `json:",omitzero"`  // when its outline was first written
-	Held      *AgentMemory      `json:",omitempty"` // all else known of it, while another work is talked of (agent_aside.go)
+	CastPictures rolePhotos        `json:",omitempty"` // explicit groups from the user's latest role assignments
+	Film         *Film             `json:",omitempty"`
+	Takes        []FilmTake        `json:",omitempty"` // each part's newest video, in the order they were made
+	Portraits    map[string]string `json:",omitempty"` // a cast member -> the job that drew them
+	Began        time.Time         `json:",omitzero"`  // when its outline was first written
+	Held         *AgentMemory      `json:",omitempty"` // all else known of it, while another work is talked of (agent_aside.go)
+	SplitClock   bool              `json:",omitempty"` // a single requested run time is shared across the parts
+	ScriptCuts   []float64         `json:",omitempty"` // original boundaries, before splitting into clips
 }
 
 type FilmTake struct {
@@ -202,6 +205,18 @@ func (m *AgentMemory) observeFilm(before FilmState, draft MemoryWork, j Job) {
 		}
 		m.pastEpisode(film, part, j.Input.Prompt)
 		film.after(m.Film)
+		m.rememberCast(film, j.Input.Prompt)
+		if part == 1 && len(film.Parts) > 1 && (separateClips(filmText(j.Input.Prompt)) || clockEnd(scriptCuts(j.Input.Prompt)) == sumParts(film.Parts)) {
+			order := requestedClips(filmText(j.Input.Prompt))
+			m.SplitClock = !eachClipNamed(j.Input.Prompt) || order.specified() && order.matches(film.Parts)
+			if cuts := scriptCuts(j.Input.Prompt); clockEnd(cuts) == sumParts(film.Parts) {
+				m.ScriptCuts = cuts
+			} else if clockEnd(draft.Cuts) == sumParts(film.Parts) {
+				m.ScriptCuts = draft.Cuts
+			} else if clockEnd(m.ScriptCuts) != sumParts(film.Parts) {
+				m.ScriptCuts = nil
+			}
+		}
 		m.Film = film
 		if part > 1 && from != "" && m.Video(part-1) == "" {
 			m.take(part-1, from, FilmStart{})

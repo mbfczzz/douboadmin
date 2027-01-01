@@ -27,7 +27,7 @@ func (m AgentMemory) sameRows(prompt string, s *FilmStep, film *Film, q string) 
 	if m.Draft.Part == s.Part && m.Draft.Prompt != "" {
 		base = m.Draft.Prompt
 	}
-	off, pictures := thingsOff(q), len(m.Pictures) > 0
+	off, pictures := thingsOff(q), len(m.Pictures) > 0 || len(film.photoChange(q)) > 0
 	q = filmText(q)
 	if row := withoutThings(theRow(base, ruledRow), off); worded(row) && !filmStyle.MatchString(q) {
 		if row = mergedRow(row, theRow(prompt, ruledRow), q, pictures); theRow(prompt, ruledRow) == "" {

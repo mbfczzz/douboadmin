@@ -74,6 +74,7 @@ func lastClause(doing string) string {
 // otherRows is those by names and with manners: "女怒骂：" is no name.
 func otherRows(text string, known [][]int) [][]int {
 	manner := mannerRows(text, known)
+	manner = append(manner, informalRows(text, known, manner)...)
 	return append(manner, slices.DeleteFunc(namedRows(text), func(h []int) bool {
 		return slices.ContainsFunc(manner, func(m []int) bool { return h[0] < m[1] && m[0] < h[1] })
 	})...)

@@ -23,20 +23,25 @@ func FoldShots(reply string) string {
 			json.Unmarshal(fields["shots"], &rows) != nil || len(rows) <= shownShots {
 			continue
 		}
-		for len(rows) > shownShots {
-			at, least := 0, 0.0
-			for k := range rows[1:] {
-				if long := bothTake(rows[k], rows[k+1], plan.Prompt); k == 0 || long < least {
-					at, least = k, long
-				}
-			}
-			rows[at] = inOneShot(rows[at], rows[at+1], plan.Prompt)
-			rows = append(rows[:at+1], rows[at+2:]...)
-		}
+		rows = foldRows(rows, shownShots, plan.Prompt)
 		fields["shots"], fields["folded"] = Data(rows), Data(true) // foldedMark
 		reply = reply[:b[4]] + string(Data(fields)) + reply[b[5]:]
 	}
 	return reply
+}
+
+func foldRows(rows []map[string]any, limit int, prompt string) []map[string]any {
+	for len(rows) > limit {
+		at, least := 0, 0.0
+		for k := range rows[1:] {
+			if long := bothTake(rows[k], rows[k+1], prompt); k == 0 || long < least {
+				at, least = k, long
+			}
+		}
+		rows[at] = inOneShot(rows[at], rows[at+1], prompt)
+		rows = append(rows[:at+1], rows[at+2:]...)
+	}
+	return rows
 }
 
 // foldedMark tells that the rows of a plan are no longer the shots that its

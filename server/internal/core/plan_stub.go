@@ -23,6 +23,20 @@ func WithoutStub(reply string) string {
 	return strings.TrimSpace(planStub.ReplaceAllString(reply, "\n\n"))
 }
 
+// A copyable plain-text appendix is not a second card. Don't look
+// past a broken plan block to an earlier, superseded plan.
+func lastPlanBlock(reply string) []int {
+	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
+	for i := len(blocks) - 1; i >= 0; i-- {
+		last := blocks[i]
+		body := reply[last[4]:last[5]]
+		if last[2] >= 0 || !startsWithAny(body, "plain\n", "plain\r\n") {
+			return last
+		}
+	}
+	return nil
+}
+
 // MissesPlan has a reply with such a stub and no plan say so, and how to get it.
 func MissesPlan(reply string) string {
 	bare := WithoutStub(reply)

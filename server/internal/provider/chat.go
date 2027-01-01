@@ -175,7 +175,7 @@ func projectInstructions(j core.Job, session core.AgentSession, files projectFil
 	}
 	// Pinned skills: the general contract and theirs; a project from before
 	// pinning keeps its one skill's instruction.
-	pinned, adapt := core.TurnSkill(core.AgentPinned(session), j.Input.Prompt)
+	pinned, adapt := memory.CreativeSkill(core.AgentPinned(session), j.Input.Prompt)
 	if session.Skills != nil || adapt != "" {
 		skill = core.AgentSkill{}
 		if len(pinned) == 0 {

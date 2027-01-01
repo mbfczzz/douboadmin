@@ -25,6 +25,7 @@ type filmProject struct {
 	made    map[string]madeFrom
 	start   float64 // the second the user, or the reply, goes on from
 	lengths []int   // of the models that take a picture
+	sample  string  // a visual sample carried over from the plan being split
 	heard   []int   // of those that take a sound beside it
 	longest int     // that any model makes
 	chosen  bool    // 长剧 is the skill of this turn
@@ -116,6 +117,7 @@ func filmShown(j core.Job) core.Job {
 func (f *filmProject) turn(step *core.FilmStep, sees bool) core.Job {
 	j, turn := f.job, *f.job.Input.AgentTurn
 	if turn.Step = step; step != nil {
+		step.VisualRef = f.sample
 		step.Seen = sees && step.Picture != ""
 	}
 	j.Input.AgentTurn = &turn
@@ -138,6 +140,9 @@ func openFilm(ctx context.Context, s store.Store, j core.Job, planned bool) *fil
 		return nil
 	}
 	f.memory = projectMemory(ctx, s, j, f.files.names)
+	if f.memory.SceneRevision(j.Input) {
+		return nil
+	}
 	if planned {
 		f.memory = f.memory.Resumed()
 	}
@@ -152,7 +157,8 @@ func openFilm(ctx context.Context, s store.Store, j core.Job, planned bool) *fil
 	if f.memory.Film == nil && (!f.chosen && !core.GoesOn(q, true) && !core.WantsFilm(q, 1) || f.edits(pinned)) {
 		return nil
 	}
-	for _, m := range videoModels(ctx, s) {
+	models := videoModels(ctx, s)
+	for _, m := range models {
 		lengths := slices.DeleteFunc(slices.Clone(m.Durations), func(d int) bool { return d < 1 || d > core.MaxVideoSeconds })
 		f.longest = max(f.longest, slices.Max(append(lengths, 0)))
 		refs := references(m)
@@ -163,6 +169,9 @@ func openFilm(ctx context.Context, s store.Store, j core.Job, planned bool) *fil
 		if slices.Contains(refs, materialWords["audio"]) && float64(core.RefAudioSeconds(m)) > voiceMost {
 			f.heard = append(f.heard, lengths...)
 		}
+	}
+	if name, lengths := f.memory.FilmSample(j.Input, models, f.files.original); len(lengths) > 0 {
+		f.sample, f.lengths, f.longest = name, lengths, slices.Max(lengths)
 	}
 	page, err := s.JobPage(ctx, core.JobQuery{User: j.UserID, Session: j.Input.SessionID, Kind: "video", CreatedBefore: j.CreatedAt, Deleted: "active", Page: 1, Size: 100})
 	if err != nil {

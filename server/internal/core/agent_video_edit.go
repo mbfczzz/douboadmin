@@ -34,13 +34,13 @@ func requestLead(question string) string {
 
 func AgentTextOnly(question string) bool {
 	lead := requestLead(question)
-	if stopsCreation(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") || waitsToMake(question) {
+	if stopsCreation(lead) || justReview.MatchString(lead) || containsAny(lead, "不要出方案", "不出方案", "不用出方案", "不要生成方案") || waitsToMake(question) {
 		return true
 	}
 	if nextAction.MatchString(lead) && wantsCard(lead) || intoVideo.MatchString(lead) && !asksPrompt(lead) {
 		return false
 	}
-	if textRequest.MatchString(lead) || ((asksWords(lead) || asksPrompt(lead)) && !wantsCard(lead)) {
+	if textRequest.MatchString(lead) || ((asksWords(lead) || asksPrompt(lead) || splitWriting(lead) && strings.Contains(lead, "写")) && !wantsCard(lead)) {
 		return true
 	}
 	// “生成一段视频提示词” asks for copy. “优化提示词，再出方案” also

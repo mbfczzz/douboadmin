@@ -82,21 +82,10 @@ func PlannedStart(reply string) float64 {
 }
 
 func lastFilmPlan(reply string) (p facePlan, said filmPlan, at []int) {
-	blocks := planFence.FindAllStringSubmatchIndex(reply, -1)
-	// A copyable plain-text appendix is not a second card. Don't look
-	// past a broken plan block to an earlier, superseded plan.
-	for len(blocks) > 0 {
-		last := blocks[len(blocks)-1]
-		body := reply[last[4]:last[5]]
-		if last[2] >= 0 || !startsWithAny(body, "plain\n", "plain\r\n") {
-			break
-		}
-		blocks = blocks[:len(blocks)-1]
-	}
-	if len(blocks) == 0 {
+	at = lastPlanBlock(reply)
+	if at == nil {
 		return p, said, nil
 	}
-	at = blocks[len(blocks)-1]
 	body := []byte(reply[at[4]:at[5]])
 	if json.Unmarshal(body, &p) != nil || json.Unmarshal(body, &said) != nil {
 		return facePlan{}, filmPlan{}, nil
@@ -117,8 +106,14 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 	if s.Moved {
 		return "写这一段时项目素材有变动，编号对不上了。再说一次「接着拍」，我按现在的素材重新出方案。"
 	}
+	named, absent := numberedTurnPhotos(in.Prompt, TurnFiles(in, s.Files, "图片"))
+	if absent != "" {
+		return "这次没有找到" + absent + "，请按本次上传顺序或项目图片编号指定。"
+	}
+	in.Prompt = named
 	plan := planWork(Job{ID: "plan", Result: reply})
-	if most := s.longest(); most > 0 && plan.Duration > most {
+	total := m.requestedRun(s, in)
+	if most := s.longest(); most > 0 && plan.Duration > most && total == 0 && !m.SplitClock {
 		return "一条视频最长 " + strconv.Itoa(most) + " 秒，这版把 " + strconv.Itoa(plan.Duration) + " 秒的内容写进了一条。回复「分段做」，我按每段最长 " + strconv.Itoa(most) + " 秒重新出第 " + strconv.Itoa(s.Part) + " 段。"
 	}
 	m.updateRules(in.Prompt)
@@ -128,6 +123,18 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 		last, m.Film = m.Film, nil
 	}
 	film := m.outlineFor(told, s, plan, in.Prompt)
+	if changes, unclear := film.directPhotos(in.Prompt); unclear {
+		return "角色和图片的对应有冲突，请按角色写清各自使用的图片编号。"
+	} else if missing := changes.unavailable(s, have); missing != "" {
+		return missing + " 不能用于这次角色参考，请核对图片编号。"
+	}
+	summary, problem := m.fitFilm(film, s, in, total, &p, fields)
+	if problem != "" {
+		return problem
+	}
+	if most := s.longest(); most > 0 && planSeconds(p) > most {
+		return "本段时长超过可用模型的上限，请按原总时长重新分段。"
+	}
 	film.castWith(s, have, told != nil, last)
 	for i, r := range film.Cast {
 		if m.RefusesPicture(in.Prompt, r.Image) {
@@ -136,7 +143,13 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 	}
 	own := &film.Parts[s.Part-1]
 
-	prompt, shots := m.goBy(film, m.sameRows(p.Prompt, s, film, in.Prompt), string(fields["shots"]), in.Prompt)
+	prompt, shots := m.sameRows(p.Prompt, s, film, in.Prompt), string(fields["shots"])
+	pics := m.castPhotos(film, s, in.Prompt, have)
+	if len(pics) > 0 {
+		prompt, shots = pics.apply(film, prompt, shots)
+	} else {
+		prompt, shots = m.goBy(film, prompt, shots, in.Prompt)
+	}
 	if len(MaterialRoles(in.Prompt)["首帧"]) == 0 { // else the user's own choice for this part
 		if s.Frame != "" {
 			stale := s.stale(in.Prompt)
@@ -145,7 +158,13 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 		prompt = s.join(prompt, own.Story, m.leftInFrame(s, in.Prompt)...)
 	}
 	if !m.WithoutImage {
-		prompt = film.show(prompt)
+		prompt, problem = film.showCast(prompt, pics)
+		if problem != "" {
+			return problem
+		}
+	}
+	if sample := s.VisualRef; sample != "" && !m.WithoutVideo && have[sample] && len(videoMentions(prompt)) == 0 && s.Source != sample {
+		prompt = "仅参考@" + sample + "的场景与画面质感，动作和时长按本段分镜。\n" + prompt
 	}
 	prompt, shots = s.speakAlike(prompt, shots, in.Prompt)
 	switch {
@@ -155,7 +174,7 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 		prompt = videoPrompt(prompt, "保留字幕")
 	}
 	m.filmSpec(fields, s, in.Prompt)
-	if again := m.Draft; again.Part == s.Part && again.Duration > 0 && !settingsRevision(in.Prompt) {
+	if again := m.Draft; total == 0 && summary == "" && again.Part == s.Part && again.Duration > 0 && !settingsRevision(in.Prompt) {
 		if end := memoryTimeline(p); end == 0 || end == again.Duration { // only its words were to change
 			fields["duration"], own.Seconds = Data(again.Duration), again.Duration
 		}
@@ -177,6 +196,9 @@ func (m AgentMemory) BindFilm(reply string, in JobInput, have map[string]bool) s
 		}
 	}
 	head := reply[:at[0]]
+	if summary != "" {
+		head = summary + "\n\n"
+	}
 	if note := s.unjoined(); note != "" && !containsAny(head, "接着拍", "截帧") {
 		head = strings.TrimSpace(head) + "\n\n" + note + "\n\n"
 	}

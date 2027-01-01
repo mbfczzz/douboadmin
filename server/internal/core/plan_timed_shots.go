@@ -107,7 +107,7 @@ func beginsShot(prompt string, from, to int) bool {
 }
 
 // shotNamed goes on with what the shot shows, and not with the next number.
-var shotNamed = regexp.MustCompile(`^、\s*[^0-9０-９一二三四五六七八九十镜\s]`)
+var shotNamed = regexp.MustCompile(`^、\s*(?:[^0-9０-９一二三四五六七八九十镜\s]|镜头[^0-9０-９一二三四五六七八九十\s])`)
 
 // sub is a group of a match, "" where it took no part.
 func sub(text string, at []int, group int) string {

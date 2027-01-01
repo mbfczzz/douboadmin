@@ -21,7 +21,8 @@ var (
 	promptObject = regexp.MustCompile(`(?:写|改写|优化|生成|出|给|做)[^，。；,]{0,15}提示词(?:[，,。！!？?\s]|$)|提示词[^，。；,]{0,3}(?:(?:发|写|贴|列)(?:给我|出来|我)|给我(?:看|[，,。！!？?\s]|$))`)
 	// givenPrompt is one that the user has given, to go by.
 	givenPrompt = regexp.MustCompile(`(?:按|照着?|根据|依照?|参[照考]|就?用|还是)[^，。；,]{0,8}(?:给|发|写)[^，。；,]{0,4}的(?:那[个段条份])?提示词`)
-	noCard      = regexp.MustCompile(`(?:先不|暂不|先别|别|不要|不用|无需|只讨论)[再直接帮我]*(?:生成|制作|做|出)(?:图片|视频|图|片|成片|方案|作品|创作方案)?(?:[，,。！!？?\s]|$)`)
+	noCard      = regexp.MustCompile(`(?:(?:先不|暂不|暂停|暂时不|先别|别|不要|不用|无需|只讨论)(?:再|直接|帮我|给我)*(?:给我?(?:方案|卡片)|(?:生成|制作|做|出)(?:图片|视频|图|片|成片|方案卡片?|卡片?|方案|作品|创作方案)?)|(?:^|[，,。；;])(?:请|你|我|暂时)*(?:先别|先不|暂不|暂停)拍摄?)(?:[，,。；;！!？?\s]|$)`)
+	justReview  = regexp.MustCompile(`^(?:你|请|我想|我|就|先|想|只|再|能不能|可以)*(?:听听你?[^。；！？\n]{0,18}(?:建议|意见|看法|分析)|(?:能|可以)?[看听]得?懂我(?:的意思|(?:发的|说的)?这(?:段话|个要求|段脚本|段台词|个意思))吗)[呢啊吗？?。!！\s]*$`)
 	// waitsWord: the user will say when to make it: 我说生成你再生成, 等我把大纲
 	// 发完, 不着急出方案. It is said to the Agent, at the head of a clause: 节奏
 	// 不急不慢 and 男主说完再说下一句 are of the film.
@@ -73,6 +74,9 @@ func stopsCreation(lead string) bool {
 		end = max(end, at[1])
 	}
 	tail := strings.TrimSpace(lead[min(end, len(lead)):])
+	if containsAny(lead[:min(end, len(lead))], "出图", "图片", "视频", "出片") && chosenDelivery(tail) != "" {
+		return false
+	}
 	return !createMedia.MatchString(tail) && outputFormat(tail) == ""
 }
 
@@ -124,7 +128,7 @@ func adviceOnly(q string) bool {
 	if at := adviceEnd.FindStringIndex(lead); at != nil && !saidThere.MatchString(lead[:at[0]]) {
 		return true
 	}
-	return adviceStart.MatchString(lead) || conditionalQuestion.MatchString(lead)
+	return adviceStart.MatchString(lead) || conditionalQuestion.MatchString(lead) || justReview.MatchString(lead)
 }
 
 // A title or an exploratory question can be about a completely different
@@ -140,7 +144,7 @@ func sideRequest(q string) bool {
 
 // Prefer the requested output over the medium supplied as a reference.
 // A source description alone ("上传了一张图") does not select a medium.
-var mediumAction = regexp.MustCompile(`(?:做成|改成|换成|改为|改做|只要|只做|生成|制作|画|拍|做|设计|出)(?:一[个张条幅段支部组套版])?[^，。！？；：、\n]{0,12}?(视频封面|主图|套图|海报|写真|证件照|插画|图片|静物图|广告图|短视频|视频|短片|宣传片|广告片|短剧|动画)`)
+var mediumAction = regexp.MustCompile(`(?:做成|改成|换成|改为|改做|只要|只做|生成|制作|画|拍|做|设计|出)(?:一[个张条幅段支部组套版])?[^，。！？；：、\n]{0,12}?(视频的?封面|主图|套图|海报|写真|证件照|插画|图片|静物图|广告图|短视频|视频|短片|宣传片|广告片|短剧|动画)`)
 
 func outputFormat(q string) string {
 	q = requestLead(q)
@@ -175,6 +179,10 @@ func endsWithAny(s string, terms ...string) bool {
 // Only a conflicting primary skill is set aside for this turn. Helpers
 // (review, copy, savings, variants...) still apply across both media.
 func TurnSkill(pinned []string, q string) ([]string, string) {
+	return AgentMemory{}.CreativeSkill(pinned, q)
+}
+
+func (m AgentMemory) CreativeSkill(pinned []string, q string) ([]string, string) {
 	if len(pinned) != 1 || adviceOnly(q) {
 		return pinned, ""
 	}
@@ -183,7 +191,7 @@ func TurnSkill(pinned []string, q string) ([]string, string) {
 	if !ok || skill.Kind == "" || id == "general" || id == "teardown" || id == "douyin" {
 		return pinned, ""
 	}
-	format := outputFormat(q)
+	format := m.shootingFormat(q)
 	if format == "" || skill.Kind == format {
 		return pinned, ""
 	}
@@ -198,7 +206,7 @@ func TurnSkill(pinned []string, q string) ([]string, string) {
 		hint = "只做单幅图。把最重要的观点变成一眼能看懂的视觉对照，文字只用用户给出的原文。"
 	}
 	if format == "video" {
-		target = briefSubject("视频 " + q)
+		target = shootingSubject("视频 " + productionCues(q))
 		if target == "" || isStill(target) {
 			target = "general"
 		}
@@ -225,7 +233,9 @@ func AgentResponseGuide(pinned []string, question string) string {
 		b.WriteString("本轮是咨询。先回答具体问题，结合当前素材或上一版指出一处依据和可执行的下一步。用户只想讨论就停在建议，不替他生成、重写全文或要求先上传素材。")
 	case containsAny(lead, "只改", "仅改", "其他不动", "其余不变", "别的不要动", "只换", "仅换"):
 		b.WriteString("这是局部修改。先定位改动和连带影响，保留其余镜头的顺序、原话、人物身份、引用分工及规格。用户只要改动片段就只给该片段；要求可生成方案时把修改合回完整正文与对应分镜。")
-	case wantsNewConcept(lead) || containsAny(lead, "不满意", "不够好", "太假", "没感觉", "不对劲"):
+	case strings.Contains(lead, "提示词") && AgentTextOnly(question) && !isStill(briefSubject(lead)) && (outputFormat(lead) == "video" || containsAny(lead, "运镜", "视频提示词", "分镜")):
+		b.WriteString("只交付能直接复制的视频提示词。把光落在实物上的变化、机位与动作的关系写入画面。沿用原片的镜头不另行设计。")
+	case wantsNewConcept(lead) || critiquesVisuals(lead) || containsAny(lead, "不满意", "不够好", "太假", "没感觉", "不对劲"):
 		b.WriteString("这是对上一版的反馈。找出与用户目标最冲突的具体镜头，保留用户认可的部分，改变事件、视角或节奏中的关键一点，让新旧版的区别能被看见。")
 	case containsAny(lead, "选第二", "就第二", "第二个", "选第一个", "第三个", "选方案", "用第一", "用第二", "用第三"):
 		b.WriteString("回看紧邻的候选列表，沿用用户选中那一项的独有细节，不重新列选项。只有多个候选列表无法区分时才问。")

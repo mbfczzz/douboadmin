@@ -84,7 +84,7 @@ func speechWords(s string) string {
 	return strings.TrimRight(strings.Trim(s, "“”「」『』\""), "。！？.!?…")
 }
 
-func syncDialoguePreview(fields map[string]json.RawMessage, corrected map[int]string) {
+func syncDialoguePreview(fields map[string]json.RawMessage, corrected map[int]string, prompt string) {
 	if len(corrected) == 0 {
 		return
 	}
@@ -97,6 +97,21 @@ func syncDialoguePreview(fields map[string]json.RawMessage, corrected map[int]st
 			return
 		}
 		shots[i]["line"] = Data(line)
+	}
+	if len(shotHeads(prompt)) != len(shots) {
+		fields["shots"] = Data(shots)
+		return
+	}
+	for _, m := range mouths(prompt) {
+		i := m.shot
+		if i < 0 || i >= len(shots) || m.blank || corrected[i] == "" || !strings.Contains(corrected[i], m.words) {
+			continue
+		}
+		var old string
+		if json.Unmarshal(shots[i]["onCamera"], &old) == nil && !narrators.MatchString(old) && notTheirs(m.by, old) {
+			shots[i]["onCamera"] = Data(m.by)
+		}
+		delete(corrected, i)
 	}
 	fields["shots"] = Data(shots)
 }

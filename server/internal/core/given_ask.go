@@ -32,23 +32,24 @@ var (
 
 // Given is the lines a user gave a film, and what they want done with them.
 type Given struct {
-	Lines  []GivenLine   `json:",omitempty"`
-	Exact  bool          `json:",omitempty"` // not a word of them may change
-	Within bool          `json:",omitempty"` // told among the shots of a whole film
-	All    bool          `json:",omitempty"` // nothing else is to be said in these voices
-	Of     string        `json:",omitempty"` // whose they are, by a role, as those of 图一 or 他 are of the 主角
-	Whole  []GivenLine   `json:",omitempty"` // as they were before the user had some of the film cut out
-	Was    [][]GivenLine `json:",omitempty"` // as they were before each of the user's changes (given_back.go)
-	Made   bool          `json:",omitempty"` // a film was made with them
-	free   bool          // there are some, free to be written anew
-	seen   string        // what else the last plan has them say, which is to stay as well
+	Lines   []GivenLine   `json:",omitempty"`
+	Exact   bool          `json:",omitempty"` // not a word of them may change
+	Within  bool          `json:",omitempty"` // told among the shots of a whole film
+	All     bool          `json:",omitempty"` // nothing else is to be said in these voices
+	Recital bool          `json:",omitempty"` // a complete single-voice text sent on its own
+	Of      string        `json:",omitempty"` // whose they are, by a role, as those of 图一 or 他 are of the 主角
+	Whole   []GivenLine   `json:",omitempty"` // as they were before the user had some of the film cut out
+	Was     [][]GivenLine `json:",omitempty"` // as they were before each of the user's changes (given_back.go)
+	Made    bool          `json:",omitempty"` // a film was made with them
+	free    bool          // there are some, free to be written anew
+	seen    string        // what else the last plan has them say, which is to stay as well
 }
 
 // ReadLines is the lines a message gives for its film; none if they are free to
 // be written anew.
 func ReadLines(message string) (g Given) {
 	if g.Lines = GivenLines(message); len(g.Lines) == 0 {
-		return g
+		return standaloneCopy(message)
 	}
 	if g.Exact = asksExactly(message); !g.Exact && asksFreely(message) {
 		return Given{free: true}

@@ -15,6 +15,11 @@ func (m AgentMemory) spoken(plan facePlan, question string) (visual, note string
 	for i, shot := range plan.Shots {
 		was[i] = shot.Line
 	}
+	stageInScene(&plan, given, request)
+	placePreviousDialogue(&plan, given, request)
+	if given.Recital {
+		plan.Prompt = recitalHeadings(plan)
+	}
 	set := func(lines map[int]string) {
 		for i, line := range lines {
 			plan.Shots[i].Line = line
@@ -35,11 +40,21 @@ func (m AgentMemory) spoken(plan facePlan, question string) (visual, note string
 			own = anewIn(request)
 		}
 	}
-	if fitted := fitLines(visual, own, given); fitted != visual {
+	var read map[int]string
+	if given.Recital && readPart(plan.Part) == 0 {
+		visual, read = given.recital(visual, plan.Shots)
+	}
+	if read != nil {
+		set(read)
+	} else if fitted := fitLines(visual, own, given); fitted != visual {
 		set(unsaidRows(plan, fitted, visual, given.All && !given.Within))
 		visual = fitted
 	}
 	set(asTold(plan, visual, request))
+	if ordered := inScriptOrder(visual, request, given); ordered != visual || visual != bound && given.dialogueScript() {
+		visual = ordered
+		set(dialoguePreview(plan, visual))
+	}
 	if note == "" && (visual != bound || hurried(plan, visual)) {
 		note = dialogueTimingNote(plan, hanIn(visual))
 	}

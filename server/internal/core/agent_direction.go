@@ -18,16 +18,21 @@ func changesSubject(q string) bool {
 }
 
 func revisionBrief(question string, history []Job) string {
-	if len(history) == 0 || changesSubject(question) || !(directionRevision.MatchString(question) || wantsNewConcept(question)) {
+	if len(history) == 0 || changesSubject(question) || !directionFollowup(question) {
 		return ""
 	}
 	for i := len(history) - 1; i >= 0 && i >= len(history)-6; i-- {
 		prev := strings.ToLower(history[i].Input.Prompt)
-		if changesSubject(prev) || materialDetail(prev) != "" || !(directionRevision.MatchString(prev) || wantsNewConcept(prev)) {
+		if changesSubject(prev) || materialDetail(prev) != "" || !directionFollowup(prev) {
 			return prev
 		}
 	}
 	return ""
+}
+
+func directionFollowup(q string) bool {
+	return directionRevision.MatchString(q) || wantsNewConcept(q) || visualFeedback.MatchString(q) ||
+		startsWithAny(q, "运镜", "灯光", "光线", "打光", "机位", "换个角度", "构图", "只调整", "色调")
 }
 
 // A method supplies craft, never a second selected skill. For example,
@@ -45,18 +50,26 @@ func (m AgentMemory) DirectionFor(pinned []string, question string, history []Jo
 	}
 	q := strings.ToLower(question)
 	prev := revisionBrief(q, history)
-	format := outputFormat(q)
+	format := m.shootingFormat(q)
+	var draft MemoryWork
 	if m.revises(q) && !m.empty() {
-		if m.Brief != "" {
-			prev = strings.ToLower(m.Brief)
+		if !changesSubject(q) {
+			draft = m.Active()
+			if m.Brief != "" {
+				prev = strings.ToLower(m.Brief)
+			}
 		}
 		if format == "" && briefSubject(q) == "" {
 			format = m.Active().Kind
 		}
 	}
-	out := creativeDirection(id, q, prev, format)
+	out := draft.creativeDirection(id, q, prev, format)
 	if (m.empty() || !m.revises(q)) && speaksUp(id, q, format) {
-		out += speechAll
+		if narrationOnly(q) {
+			out += "\n全片只按要求保留旁白或画外音，画内人物不开口、不对口型。镜头按语意落点展示动作与反应，不给人物追加台词。"
+		} else {
+			out += speechAll
+		}
 	}
 	return out
 }
@@ -64,15 +77,21 @@ func (m AgentMemory) DirectionFor(pinned []string, question string, history []Jo
 // A dedicated editor knows the output format. A phrase such as "用这张
 // 海报拍视频" must not turn a video edit into a still (or vice versa).
 func creativeDirection(id, q, prev, format string) string {
+	return MemoryWork{}.creativeDirection(id, q, prev, format)
+}
+
+func (draft MemoryWork) creativeDirection(id, q, prev, format string) string {
 	method := skillMethods[id]
 	if method == "" {
 		return ""
 	}
-	topic := briefSubject(q)
+	raw := q
+	q, prev = productionCues(q), productionCues(prev)
+	topic := shootingSubject(q)
 	if format == "image" {
 		topic = stillSubject(q)
 	} else if format == "video" && isStill(topic) {
-		topic = briefSubject("视频 " + strings.NewReplacer("视频封面", "", "图片提示词", "", "生图提示词", "").Replace(q))
+		topic = shootingSubject("视频 " + strings.NewReplacer("视频封面", "", "图片提示词", "", "生图提示词", "").Replace(q))
 		if isStill(topic) {
 			topic = "general"
 		}
@@ -82,7 +101,10 @@ func creativeDirection(id, q, prev, format string) string {
 	case "general", "optimize", "review", "thrifty", "hook", "variants":
 		subject = topic
 		if subject == "" && prev != "" {
-			subject = briefSubject(prev)
+			subject = shootingSubject(prev)
+			if format == "video" && isStill(subject) {
+				subject = ""
+			}
 		}
 		if (id == "optimize" || id == "general") && subject == "" {
 			subject = "general"
@@ -91,7 +113,7 @@ func creativeDirection(id, q, prev, format string) string {
 	// A still or a local change to an existing clip takes priority over a
 	// new commercial shoot, even when the project still has adfilm selected.
 	if subject == "adfilm" && (isStill(topic) ||
-		topic == "remake" || topic == "remix" || declinesAd(q)) {
+		topic == "remake" || topic == "remix" || declinesAd(raw)) {
 		if topic == "" || topic == "adfilm" {
 			topic = "general"
 		}
@@ -105,10 +127,10 @@ func creativeDirection(id, q, prev, format string) string {
 		id, method = subject, skillMethods[subject]
 	}
 	var b strings.Builder
-	b.WriteString("\n【本轮写法】只用于与当前任务相符的部分，用户原话、素材和明确限制优先。例子只演示写法，禁止把示例的物件、剧情和卖点带入无关题目。不要输出内部规则。\n")
+	b.WriteString("\n【本轮写法】用户原话、素材和限制优先。只借鉴相关手法，不照搬示例物件、情节或卖点，不输出规则。\n")
 	b.WriteString(method)
 	if subject != "" && subject != id {
-		b.WriteString("\n【题材参考】只借用与题目相符的表现手法，不改变用户要的输出类型。\n")
+		b.WriteString("\n【题材参考】保持交付类型。\n")
 		b.WriteString(skillMethods[subject])
 	}
 	b.WriteString(craftPass(id, subject, q))
@@ -117,17 +139,14 @@ func creativeDirection(id, q, prev, format string) string {
 		b.WriteString(stillDetail(q))
 		return b.String()
 	}
-	if id == "teardown" || id == "douyin" || id == "copy" {
+	if id == "teardown" || id == "douyin" || id == "copy" || subject == "remake" || subject == "remix" {
 		return b.String()
 	}
 	detail := materialDetail(q)
-	if detail == "" && prev != "" && (topic == "" || topic == briefSubject(prev)) {
+	if detail == "" && prev != "" && (topic == "" || topic == shootingSubject(prev)) {
 		detail = materialDetail(prev)
 	}
-	continuous := singleTake(q)
-	if !containsAny(q, "镜", "快切", "剪辑", "蒙太奇") && singleTake(prev) {
-		continuous = true
-	}
+	continuous := sameTake(q, prev)
 	if subject == "adfilm" {
 		b.WriteString(commercialNotes(q, prev, continuous, detail))
 	} else if continuous {
@@ -140,16 +159,18 @@ func creativeDirection(id, q, prev, format string) string {
 		}
 	}
 	if containsAny(q, "首尾帧", "尾帧", "最后一帧图") {
-		b.WriteString("\n若指定了起止两张图，按实际编号区分起点和终点。找两帧中共同的空间参照，分清物体在动还是相机在动，补齐中间的运动轨迹，让速度在终点收住。只绑定用户指定的帧，不把人物照当尾帧。")
+		b.WriteString("\n首尾帧按指定编号，以共同的空间参照区分相机与物体的运动，轨迹连续，终点减速。人物照不擅自作尾帧。")
 	}
 	if containsAny(q, "卡点", "踩点", "踩鼓点", "跟着节拍") {
-		b.WriteString("\n若要求音乐同步，指定哪些画面动作落在重拍、哪些动作在拍前开始，弱拍留给动作余势。未提供节拍信息时只写相对节奏，不能声称听出了音频内容、速度或精确时间。")
+		b.WriteString("\n卡点写动作提前量、重拍落点和弱拍余势，未知节拍只写相对节奏，不编音频内容、速度或时间。")
 	}
+	b.WriteString(photographyGuide(draft.studyFor(subject, raw, q), q, prev, continuous))
 	return b.String()
 }
 
 func singleTake(q string) bool {
-	return containsAny(q, "一镜到底", "不切镜", "连续长镜头") && !containsAny(q, "不要一镜到底", "不用一镜到底", "取消一镜到底")
+	return containsAny(q, "一镜到底", "不切镜", "连续长镜头", "一镜拍完", "全程不停机", "不要切镜", "一镜拍到底") &&
+		!containsAny(q, "不要一镜到底", "不用一镜到底", "取消一镜到底", "不要连续长镜头", "不要一镜拍完", "别一镜到底")
 }
 
 // Specific objectives precede general words like 广告 or 口播. For an

@@ -40,16 +40,17 @@ func fixedAudio(prompt string) bool {
 
 var fixedPace = regexp.MustCompile(`(?:镜头|分镜|时间轴|时间点|卡点|节拍|节奏|语速)(?:的|秒数|时长|时间|快慢|绝对|保持|都)*(?:不[变动改]|固定|锁定)|逐秒|逐帧|一镜到底|快嘴|说唱|唱歌|[0-9]+秒(?:停留|空镜|定格)|(?:开头|结尾|停顿|空镜|定格|特写|镜头)\D{0,4}[0-9]+秒`)
 
-// PacePlan redistributes time only in a new, ordinary plan with a coherent
-// timeline. A user's own timing, an original, a song or a local correction
-// to an existing plan takes precedence.
+// Rebalance an ordinary draft or a dialogue repaired after a missing line.
+// Keep an explicit time sheet, an original and synchronised audio intact.
 func (m AgentMemory) PacePlan(reply string, in JobInput) string {
 	if fixed, ok := m.onClock(reply, in); ok {
 		return fixed
 	}
 	q := in.Prompt
 	pair := KeepsPair(q)
-	if in.filmStep() != nil || m.Active().JobID != "" && !pair && m.OnlyDuration(in) == 0 ||
+	repair := len(m.Given.Lines) > 1 && (useEarlierLines(q) || wantsWhole.MatchString(unspoken(q)) || containsAny(unspoken(q), "漏", "台词不全", "台词不完整", "少了一句", "少了几句")) &&
+		!containsAny(q, "其余不变", "其他不变", "不要漏", "不能漏")
+	if in.filmStep() != nil || m.Active().JobID != "" && !pair && !repair && m.OnlyDuration(in) == 0 ||
 		!strings.Contains(reply, "秒") || memoryRange.MatchString(q) || timeLabel.MatchString(q) || fixedPace.MatchString(q) {
 		return reply
 	}

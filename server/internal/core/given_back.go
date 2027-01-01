@@ -3,6 +3,7 @@ package core
 import (
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Second thoughts: a user had some of their lines changed and goes back to how they were
@@ -53,6 +54,14 @@ func (m *AgentMemory) keepLines(message, prompt string, before ...string) {
 		m.Given = had.as(prompt)
 	} else {
 		m.hearLines(message, prompt, before...)
+		if len(before) == 1 {
+			if updated, ok := had.revisedLine(message, before[0], prompt); ok {
+				m.Given = updated
+			}
+		}
+		if len(before) == 1 && len(had.Lines) > 0 && len(m.Given.Lines) > len(had.Lines) {
+			m.Given = m.Given.expandedReply(message, before[0], prompt)
+		}
 	}
 	switch m.Given.Was = had.Was; {
 	case len(had.Lines) == 0 || len(m.Given.Lines) == 0 || had.partIn(facePlan{Prompt: m.Given.inOne()}) < 0.4: // others altogether
@@ -62,6 +71,58 @@ func (m *AgentMemory) keepLines(message, prompt string, before ...string) {
 			m.Given.Was = slices.Delete(m.Given.Was, 1, 2)
 		}
 	}
+}
+
+// A customer asks a question, the owner gives a longer version of the
+// same answer. The short answer is part of that turn, not an extra line
+// to bring back on the next edit. Require the same speaker and position
+// and direct evidence that the longer wording came from the user.
+func (g Given) expandedReply(request, before, after string) Given {
+	if before == "" || after == "" || containsAny(request, "再说一遍", "重复一遍", "说两次", "连说", "再来一遍", "说两遍") {
+		return g
+	}
+	old, now := mouths(before), mouths(after)
+	if len(old) != len(now) {
+		return g
+	}
+	changed := -1
+	for i, v := range old {
+		if bareText(v.words) == bareText(now[i].words) {
+			continue
+		}
+		if changed >= 0 || v.shot != now[i].shot || v.by == "" || v.by != now[i].by {
+			return g
+		}
+		changed = i
+	}
+	if changed < 0 {
+		return g
+	}
+	short, long := bareText(old[changed].words), bareText(now[changed].words)
+	if short == "" || !strings.Contains(bareText(request), long) || (!strings.HasPrefix(long, short) && !strings.HasSuffix(long, short)) {
+		return g
+	}
+	for i, v := range now {
+		if i != changed && bareText(v.words) == short {
+			return g
+		}
+	}
+	remove, hasLong := -1, false
+	for i, line := range g.Lines {
+		switch bareText(line.Words) {
+		case short:
+			if remove >= 0 {
+				return g
+			}
+			remove = i
+		case long:
+			hasLong = true
+		}
+	}
+	if remove >= 0 && hasLong {
+		g.Lines = slices.Delete(slices.Clone(g.Lines), remove, remove+1)
+	}
+	return g
 }
 
 func (g Given) inOne() (words string) {

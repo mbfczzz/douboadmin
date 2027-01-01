@@ -28,11 +28,10 @@ import (
 // a light by its source, side, warmth and shadow, colours by what they lie
 // on, a camera move from its first framing to where it stops. It is
 // short: what a turn is held for leaves little room (billing.ChatSystemChars).
-const TimedGuide = "\n【时间与三行】视频方案的 JSON 另加三个字段，各一两句，写看得见的东西，与 prompt 一致、不添新内容，不写秒数和素材编号：" +
-	"light（光线：主光从哪来、什么光、冷暖和明暗对比、影子落在哪，同一场景不变）、" +
-	"color（色彩：主色、辅色、点缀色各在什么东西上，肤色和商品颜色不偏）、" +
-	"camera（运镜：每镜的起始景别，怎么动、快慢、停在哪，不动就写固定，一镜一种）。" +
-	"系统会把它们和各镜头的起止秒数加进 prompt，prompt 里照旧不写。换人、编辑原片和图片方案不填。"
+const TimedGuide = "\n【时间与三行】新拍视频的 JSON 同时填三项，取自正文，不另加剧情、秒数或编号素材。系统把三项和起止秒数写进 prompt。换人、编辑原片和图片方案不填。" +
+	"light：现场主光来源、方向和软硬，光擦过哪处、阴影留在哪里、明暗变化由什么触发。同场不跳光。" +
+	"color：主辅色各落在哪，点色把视线引向何处，保护肤色和商品本色。" +
+	"camera：逐镜从何景别和角度开始，因哪个动作以什么速度跟到哪里、何时停稳。每镜一种，固定就只写构图与焦点，不能同时推拉。三项与正文逐镜对齐。"
 
 // timedRows are the rows added, and the plan's field each comes from.
 var timedRows = []struct{ tag, field string }{{"【光线】", "light"}, {"【色彩】", "color"}, {"【运镜】", "camera"}}
@@ -103,6 +102,9 @@ func eachTimedPlan(reply string, room func(size int) int) string {
 			continue
 		}
 		prompt := untimedPrompt(plan, fields)
+		if room == nil {
+			prompt = plan.restoreClockLines(prompt)
+		}
 		same := true // the card is as it was
 		if card, other := plan.aligned(prompt); room != nil && other {
 			if told, _ := card.withSeconds(prompt); told != prompt {

@@ -2,7 +2,6 @@ package core
 
 import (
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -35,10 +34,6 @@ const spokenHow = `[读念说]错|错别?字|串|错位|分工|谁说|清[晰楚
 // noNewLines: what a user says of the story in a complaint is no script.
 const noNewLines = "用户着急时把剧情大概复述一遍，那不是新台词，不照着改。"
 
-func cutsPart(clause string) bool {
-	return cutsAway.MatchString(clause) && !notSoLong.MatchString(clause)
-}
-
 // onItsLines tells what a message does with the lines of the film so far:
 // changes them, or misses them as they were given.
 func onItsLines(message string) (changes, misses bool) {
@@ -68,7 +63,14 @@ func onItsLines(message string) (changes, misses bool) {
 // hearLines follows the user's lines through a message and the plan that it was
 // answered with, "" for none. before is the prompt of the plan before that.
 func (m *AgentMemory) hearLines(message, prompt string, before ...string) {
+	if len(m.Given.Lines) > 0 && useEarlierLines(message) {
+		return
+	}
 	now, was := ReadLines(message), len(m.Given.Lines)
+	if now.Recital {
+		m.Given = now
+		return
+	}
 	changes, misses := onItsLines(message)
 	if m.Given = m.Given.following(message, strings.Join(before, "\n")); len(m.Given.Lines) == 0 && was > 0 {
 		m.Given = Given{}
@@ -181,12 +183,20 @@ func (m AgentMemory) given(plan facePlan, question string) Given {
 	if m.now == nil {
 		m = m.Hearing(unmarked(question))
 	}
+	if g, ok := m.Given.revisedLine(unmarked(question), m.Draft.Prompt, plan.Prompt); ok {
+		return g
+	}
 	changes, misses := onItsLines(unmarked(question))
 	if len(m.Given.Was) > 0 && len(m.now.Lines) == 0 && hasSecondThoughts(unmarked(question)) {
 		m.Given, changes, misses = m.Given.as(plan.Prompt), false, false
 	}
 	m.Given = m.Given.again(unmarked(question))
+	if len(m.Given.Lines) > 0 && len(m.now.Lines) == 0 && useEarlierLines(unmarked(question)) {
+		return m.Given
+	}
 	switch had := len(m.Given.Lines) > 0; {
+	case m.now.Recital:
+		return *m.now
 	case m.now.free:
 		return *m.now
 	case !had && misses && len(m.now.Lines) == 0 && byTheirs.MatchString(question): // the model has made them another film's
@@ -224,7 +234,8 @@ func (m AgentMemory) given(plan facePlan, question string) Given {
 			return g
 		}
 		ofFilm := m.Film == nil && readPart(plan.Part) == 0 // "台词怎么给我变了": all of them are to come back
-		if parted || told >= 0.4 || misses && (ofFilm || max(told, m.Given.partIn(before)) >= 0.15) || wordless(plan) && m.Given.partIn(before) >= 0.4 {
+		if parted || told >= 0.4 || ofFilm && told > 0 && asksAboutPace(question) ||
+			misses && (ofFilm || max(told, m.Given.partIn(before)) >= 0.15) || wordless(plan) && m.Given.partIn(before) >= 0.4 {
 			return g
 		}
 	}
@@ -233,60 +244,3 @@ func (m AgentMemory) given(plan facePlan, question string) Given {
 
 // asksTheRest: a user finds that a film ends before their lines do.
 var asksTheRest = regexp.MustCompile(`(?:后[面边]|还有|剩下)[^` + clauseEnd + `]{0,6}句[^` + clauseEnd + `]{0,3}(?:台词|话|没|呢|呀|$)|(?:台词|话)[^` + clauseEnd + `]{0,4}(?:不完整|不全|没说完|没讲完|说不完)`)
-
-// LinesNote has the model keep to the lines that a user gave, in this message
-// or before it: it likes to polish them, leave some out and add its own.
-func (m AgentMemory) LinesNote(message string, history []Job) string {
-	const keep = "一字不改、一句不漏，不另编对白、旁白或画外音"
-	given := ReadLines(message)
-	changes, misses := onItsLines(message)
-	m.Given = m.Given.following(message, m.Active().Prompt).again(message) // some are said another way from now on, or missed
-	if m.Given.Made && m.Draft.JobID == "" && len(given.Lines) == 0 && !misses && !complains(message) && (nextFilm.MatchString(message) && ownSubject(message) || lettersIn(message) > 30) {
-		return "" // of the film to come nobody has said that it has these lines
-	}
-	switch {
-	case given.free, len(given.Lines) > 0 && len(m.Given.Lines) > 0 && changes, len(given.Lines) == 0 && (len(m.Given.Lines) == 0 || changes || !m.revises(message)):
-		return ""
-	case given.Within:
-		return "【台词照用】用户分镜里写好的台词，照原话写进对应镜头，不改写、不漏、不重复。"
-	case len(given.Lines) > 0:
-		return "【台词照用】用户这次给了台词，" + given.size() + "。全片只说这些：" + keep + "，顺序不变；明显打错的字写对，真改了哪个字才告诉用户，没改就不提错字。写进 prompt 的对应镜头，写成「谁开口说：“原话”」，不写「说完这句」代替；shots 的 line 与它一致。"
-	}
-	note := "【台词照用】用户前面给过的台词仍要" + keep + "，" + m.Given.size() + "。" + noNewLines
-	if m.Given.Within { // the rest are the plan's own
-		note = "【台词照用】用户自己定过的台词，照原话留在对应镜头，不改写、不漏、不重复。"
-	}
-	if !m.Given.toldBefore(history) {
-		note += "原话："
-		for _, line := range m.Given.Lines {
-			if line.By != "" {
-				note += line.By + "："
-			}
-			note += "“" + inOneRow(line.Words) + "”"
-		}
-	}
-	return note
-}
-
-// toldBefore: the messages the model is shown have all of these lines.
-func (g Given) toldBefore(history []Job) bool {
-	all := ""
-	for _, j := range history {
-		all += bareText(plainText(j.Input.Prompt))
-	}
-	for _, line := range g.Lines {
-		if !strings.Contains(all, bareText(line.Words)) {
-			return false
-		}
-	}
-	return true
-}
-
-// size is how much there is to say ("共 6 句，正常语速约 32 秒说完").
-func (g Given) size() string {
-	letters := 0
-	for _, line := range g.Lines {
-		letters += lettersIn(line.Words)
-	}
-	return "共 " + strconv.Itoa(len(sentencesOf(g.Lines))) + " 句，正常语速约 " + strconv.Itoa(max((letters*2+6)/7, 1)) + " 秒说完"
-}

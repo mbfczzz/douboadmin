@@ -23,6 +23,8 @@ var (
 	secondsSaid = regexp.MustCompile(`(?P<n>[0-9]{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:秒|s\b)|(?P<half>半)分钟|(?P<min>[0-9]{1,2}|[一二两三四五六七八九十]{1,2})个?分(?:钟(?P<and>半)?|(?P<more>半))`)
 	// wholeLength is how a longer brief names that of the film, below its first line.
 	wholeLength = regexp.MustCompile(`(?:(?:制作|生成|做|拍|输出)(?:(?:一|1)?[条个段支部])?|(?:^|[总频片：:【\s])(?:时长|长度|片长)(?:[与和及、/][^\n：:】，。]{1,6})?(?:控制在|大?约|为|是|[】:：\s])*)\s*(?P<n>[0-9]{1,3})\s*(?:秒|s\b)`)
+	// A total behind styling or camera notes ("多镜头的50秒完整视频").
+	completeLength = regexp.MustCompile(`(?:^|的|做|出|拍|生成|要|为|一条|一个|\s)(?P<n>[0-9]{1,3})\s*秒(?:钟)?的?完整的?(?:视频|短片|成片|短剧)(?:$|[！。\s])`)
 	// lastLength ends a brief below its script ("…给我出一个完整的视频，40秒").
 	lastLength = regexp.MustCompile(`(?:^|[` + clauseEnd + `])\s*(?:我?想?要|做成?|制作|生成|[出来弄搞拍剪]成?|按(?:照?这个|此|以上)|就|请|给我|帮我|只?保?留|取中间|[一1]?[个条]|大概|大约|总共|一共|全长|总长|时长|时间|控制在)*[：:]?\s*(?P<n>[0-9]{1,3})\s*秒(?:钟|左右|以内|的|就行|就可以|即可|[短长]?视频|短?片子?)*[。.！!\s]*$`)
 	// asItIs speaks of the length there is ("怎么还是24秒", "变成15秒了"), usedFor of what
@@ -32,6 +34,9 @@ var (
 	// orNot asks whether that is a good length, and wantsIt says it is.
 	orNot   = regexp.MustCompile(`^(?:的|左右)?(?:够(?:$|不|[了用]?[吗么啊呀？?])|不够|太[短长少赶]|行不行|可不可以|好不好|会不会|会[^` + clauseEnd + `]{0,6}[吗么]|呢[？?]*$|[行可以合适]*[吗么嘛][？?]*$)`)
 	wantsIt = regexp.MustCompile(`不是[要说做成改让是拍]*$`)
+	// “不是说要做26秒” corrects the plan. “不是要做26秒吗”
+	// confirms the request. Don't let the rejected number lock later turns.
+	refusedTime = regexp.MustCompile(`(?:不是|并非|没说|没让|没要求|不是说|不要|不用|不想|别)(?:我|要|说|让|你|它|把|按|照着?|跟随|沿用|用|整条|全片|成片|参考片|参考素材|参考视频|原片|原视频|视频|时长|每一?段|做|拍|生成|改|设|压缩|缩短|成|为|到|是|的|\s)*$`)
 	// aLongShot is what no shot of it may be ("无超4秒固定镜头", "不要1秒以上的空镜"),
 	// shotBefore and perShot how long one is ("特写2秒", "2秒一个镜头").
 	aLongShot  = regexp.MustCompile(`(?:超过?|大于|长达|多于)\s*[0-9一二两三四五六七八九十]+\s*秒钟?的?[^` + clauseEnd + `]{0,6}(?:镜头?|画面|空镜|特写|定格|静止)|[0-9一二两三四五六七八九十]+\s*秒钟?以上的?[^` + clauseEnd + `]{0,6}(?:镜头?|画面|空镜|特写|定格|静止)`)
@@ -71,9 +76,9 @@ func (s *MemorySpec) length(part string, before lengthWish) (wish lengthWish) {
 		}
 		switch {
 		case n < 1:
-		case rejectSetting.MatchString(prefix):
+		case rejectSetting.MatchString(prefix) || rejectsTime(prefix, tail):
 			if s.Duration == n {
-				s.Duration = 0
+				s.Duration, wish = 0, lengthOpen
 			}
 		case orNot.MatchString(tail) && !wantsIt.MatchString(prefix):
 			if before != lengthNamed && wish != lengthNamed {
@@ -86,6 +91,10 @@ func (s *MemorySpec) length(part string, before lengthWish) (wish lengthWish) {
 		}
 	}
 	return cmp.Or(wish, before)
+}
+
+func rejectsTime(before, after string) bool {
+	return refusedTime.MatchString(before) && !startsWithAny(strings.TrimSpace(after), "吗", "么", "嘛", "的吗", "了么", "的吧", "吧", "？", "?")
 }
 
 // intoLength asks for a length in the words of what came of it ("整体变成30秒视频", "把它
@@ -182,3 +191,13 @@ func (w MemoryWork) allAbout(of string) bool {
 	}
 	return with*2 > len(bodies)
 }
+
+func cutsPart(clause string) bool {
+	if !cutsAway.MatchString(clause) || notSoLong.MatchString(clause) {
+		return false
+	}
+	return cutsAway.MatchString(rejectClipClock.ReplaceAllString(clause, ""))
+}
+
+// Rejecting the duration of a sample does not remove any of its scenes.
+var rejectClipClock = regexp.MustCompile(`(?:不要|不用|别|不必)(?:再|直接|按|照着?|用|跟随|沿用)*(?:参考片|原片|参考素材|参考视频|原视频|视频[0-9]+|它)(?:的|时长|长度)*[0-9]+\s*(?:秒|s)`)

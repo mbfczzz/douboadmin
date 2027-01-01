@@ -27,11 +27,17 @@ func digitAt(s string, i int) bool { return i >= 0 && i < len(s) && s[i] >= '0' 
 
 // adjust also tells what it found of the length.
 func (s *MemorySpec) adjust(q string) (wish lengthWish) {
+	q = outputSettings(q)
 	lead, more, _ := strings.Cut(bareLength.ReplaceAllString(aLongShot.ReplaceAllString(instructions(q), ""), "${1}${2}秒${3}"), "\n")
 	for _, part := range memoryClause.Split(unspoken(more), -1) {
-		if n := int(countIn(named(wholeLength, part)["n"])); cutsPart(part) {
+		n := int(countIn(named(completeLength, part)["n"]))
+		whole := n > 0
+		if !whole {
+			n = int(countIn(named(wholeLength, part)["n"]))
+		}
+		if cutsPart(part) {
 			s.Duration, wish = 0, lengthOpen
-		} else if n > 0 && n <= MaxVideoSeconds && !sceneTiming.MatchString(part) && !memoryPart.MatchString(part) {
+		} else if n > 0 && n <= MaxVideoSeconds && !sceneTiming.MatchString(part) && (whole || !memoryPart.MatchString(part)) {
 			s.Duration, wish = n, lengthNamed
 		}
 	}

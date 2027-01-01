@@ -15,6 +15,9 @@ var anOriginal = regexp.MustCompile(`原[片视]|复刻|同款|翻拍|成片|(?:
 // NewScene: a revision is of a video planned from nothing: "人物换成她" has
 // another person in its scenes, and changes no video of the project.
 func (m AgentMemory) NewScene(text string) bool {
+	if len(m.Videos) == 0 && castVideo(text) {
+		return true
+	}
 	w := m.Active()
 	return w.JobID != "" && w.Kind == "video" && w.Edit == "" && len(videoMentions(w.Prompt)) == 0 && len(m.lastCast()) == 0 &&
 		len(m.Videos) == 0 && len(videoMentions(text)) == 0 && !anOriginal.MatchString(text) && m.revises(text)

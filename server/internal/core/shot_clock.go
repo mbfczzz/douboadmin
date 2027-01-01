@@ -19,8 +19,12 @@ func scriptCuts(text string) []float64 {
 	if !strings.ContainsAny(text, "-–—~～至到") {
 		return nil
 	}
-	labels := clockHeading.FindAllString(scriptOnly(plainText(text)), shownShots+1)
-	if len(labels) < 2 || len(labels) > shownShots {
+	text = scriptOnly(plainText(text))
+	labels := clockHeading.FindAllString(text, MaxVideoSeconds+1)
+	if titled := titledRanges(text); len(titled) > len(labels) {
+		labels = titled
+	}
+	if len(labels) < 2 || len(labels) > MaxVideoSeconds {
 		return nil
 	}
 	ends := []float64{0}
@@ -87,6 +91,12 @@ func changesBoundary(q string, cuts []float64) bool {
 
 func (m AgentMemory) timedDraft(w MemoryWork, q string) MemoryWork {
 	w.Cuts = m.shotClock(q, w)
+	if len(w.Cuts) == 0 && w.Part == 0 && w.Kind == "video" && w.Edit == "" && !w.EditMode && w.Recast == "" {
+		p := facePlan{Prompt: w.Prompt, Kind: w.Kind}
+		if visualSource(p, q) != "" {
+			w.Cuts = m.requestedClock(q, p)
+		}
+	}
 	return w
 }
 
@@ -103,10 +113,15 @@ func (m AgentMemory) onClock(reply string, in JobInput) (string, bool) {
 		return reply, false
 	}
 	p, _, at := lastFilmPlan(reply)
-	if at == nil || p.Prompt == "" || len(p.FaceReplacement) > 0 || len(videoMentions(p.Prompt)) > 0 && !KeepsPair(in.Prompt) {
+	if at == nil || p.Prompt == "" || len(p.FaceReplacement) > 0 || len(videoMentions(p.Prompt)) > 0 && !KeepsPair(in.Prompt) && visualSource(p, in.Prompt) == "" {
 		return reply, false
 	}
 	ends := m.planClock(p, in.Prompt, reply)
+	retime := false
+	if len(ends) == 0 {
+		ends = m.requestedClock(in.Prompt, p)
+		retime = len(ends) > 0 && planSeconds(p) != clockEnd(ends)
+	}
 	n := len(ends) - 1
 	if n < 2 {
 		return reply, false
@@ -140,7 +155,7 @@ func (m AgentMemory) onClock(reply string, in JobInput) (string, bool) {
 			if i+1 < n {
 				end = heads[i+1][0]
 			}
-			body := strings.TrimLeft(p.Prompt[h[1]:end], "：: \t")
+			body := strings.TrimLeft(p.Prompt[h[1]:end], "：:、，, \t")
 			body, _, _ = strings.Cut(body, "\n【")
 			if body == "" {
 				return reply, true
@@ -184,12 +199,15 @@ func (m AgentMemory) onClock(reply string, in JobInput) (string, bool) {
 			}
 		}
 	}
-	if !changed && len(edits) == 0 {
+	if !changed && !retime && len(edits) == 0 {
 		return reply, true
 	}
 	fields["shots"] = Data(rows)
 	if len(edits) > 0 {
 		fields["prompt"] = Data(withEdits(p.Prompt, edits))
+	}
+	if retime {
+		return withClockTotal(reply, at, fields, clockEnd(ends)), true
 	}
 	return reply[:at[4]] + planText(fields) + reply[at[5]:], true
 }

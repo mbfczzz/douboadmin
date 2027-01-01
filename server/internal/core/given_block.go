@@ -81,6 +81,9 @@ func tellsHowToSay(words string) bool {
 }
 
 func blockIn(text string) (b block) {
+	if useEarlierLines(text) {
+		return b
+	}
 	cut := func(from, to int, words string) { // where these words are
 		if words = strings.TrimSpace(words); words != "" {
 			b.from = from + strings.Index(text[from:to], words)

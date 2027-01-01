@@ -37,7 +37,7 @@ func spokenRows(text string, rows []standing, from int) []standing {
 		case saysNone.MatchString(words):
 			return true
 		case l.exact || l.By == "" || narrators.MatchString(l.By):
-		case doesOnly.MatchString(words):
+		case doesOnly.MatchString(words), stageAction(words):
 			return true
 		case !talking && !chats.MatchString(words) && (l.to <= from && from < len(text) || justLabel.MatchString(l.By) || someTrait.MatchString(words) && !announced || amongPeople(text[:l.head])):
 			return true

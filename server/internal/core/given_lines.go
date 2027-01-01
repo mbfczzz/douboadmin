@@ -87,6 +87,7 @@ func readsLines(message string) (r lineReading) {
 		from = quotes[0].from
 	}
 	r.rows = spokenRows(r.text, r.rows, from)
+	r.rows = closingSpeech(r.text, r.rows)
 	if b := blockIn(r.text); len(quotes) > 1 && b.enough() && b.tellsOf(quotes, r.rows) {
 		r.block, r.lines = b, []GivenLine{b.GivenLine}
 		return r

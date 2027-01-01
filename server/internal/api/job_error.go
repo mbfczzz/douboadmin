@@ -83,6 +83,10 @@ const heldNote = "积分将在平台核实后退回，无需重复提交。"
 // publicFailure rewrites a failed job for its owner's eyes; hinted: the
 // message is the operator's own (模型配置 → 错误提示), kept as written.
 func publicFailure(j *core.Job, hinted bool) {
+	publicFailureDetail(j, hinted, "")
+}
+
+func publicFailureDetail(j *core.Job, hinted bool, cause string) {
 	if j.Status != "failed" {
 		return
 	}
@@ -110,8 +114,27 @@ func publicFailure(j *core.Job, hinted bool) {
 		}
 	}
 	f := failureFor(j.ErrorCode, j.ErrorAction, j.Input.Kind)
+	if f == failSafety && (j.Input.Kind == "image" || j.Input.Kind == "video") {
+		f = reviewFailure(cause)
+	}
 	j.Error, j.ErrorAction = f.message, f.action
 	j.ErrorCode, j.ErrorType = 0, ""
+}
+
+// Only the relay's safety code and an explicit input category together
+// can narrow this notice. Never display any part of a provider response.
+func reviewFailure(cause string) userFailure {
+	f := failSafety
+	for _, kind := range []string{"参考图片", "参考视频", "参考音频", "提示词"} {
+		if !strings.Contains(cause, kind+"未通过内容安全审核") && !strings.Contains(cause, kind+"未通过安全审核") {
+			continue
+		}
+		if f != failSafety {
+			return failSafety
+		}
+		f = userFailure{kind + "未通过安全审核", "请检查" + kind + "，改用符合要求的内容后再试。"}
+	}
+	return f
 }
 
 // publicMessage is the user's text for a failed job read from the store,
@@ -121,16 +144,18 @@ func (a *Server) publicMessage(ctx context.Context, j core.Job) string {
 		return reason // 主动失败: the administrator's own words
 	}
 	j.Status = "failed"
+	var cause string
 	if row, err := a.Store.Get(ctx, "executions", j.ID); err == nil {
 		var e provider.Execution
 		if json.Unmarshal(row.Data, &e) == nil {
 			j.ErrorCode, j.ErrorAction = e.ErrorCode, e.ErrorAction
+			cause = e.ErrorCause
 			if rule, ok := a.matchErrorRule(ctx, e.ErrorCause, j.Error); ok && e.ErrorCause != "" {
 				return rule.Message // 错误归档 (error_rules.go)
 			}
 		}
 	}
-	publicFailure(&j, false)
+	publicFailureDetail(&j, false, cause)
 	return j.Error
 }
 

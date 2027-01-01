@@ -67,7 +67,7 @@ func plainOf(body, prompt string) (plain string, told []string) {
 	if json.Unmarshal([]byte(body), &fields) != nil || json.Unmarshal([]byte(body), &plan) != nil || !plan.plain() {
 		return prompt, nil
 	}
-	plain = untimedPrompt(plan, fields)
+	plain = plan.restoreClockLines(untimedPrompt(plan, fields))
 	for _, line := range strings.Split(WithoutShotTimes(plan.Prompt), "\n")[strings.Count(plain, "\n")+1:] {
 		if line = strings.TrimSpace(line); line != "" {
 			told = append(told, line)

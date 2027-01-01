@@ -45,10 +45,11 @@ func finishAgentPlan(ctx context.Context, s store.Store, j core.Job, reply strin
 	}
 	// What the user reads beside it is added last: when each shot runs, and
 	// the rows for its light, colours and camera work (core.WithTimes).
-	told := core.SayRest(core.WithTimes(core.FoldShots(checkedPlan(ctx, s, j, reply, ask)), func(size int) int {
+	plan := core.FoldShots(checkedPlan(ctx, s, j, reply, ask))
+	told := core.SayRest(core.WithTimes(core.SpokenClock(plan), func(size int) int {
 		return promptRoom(planModels(ctx, s, "video"), "video", size)
 	}))
-	told = core.ExplainCard(told)
+	told = core.SpeechAdvice(core.ExplainCard(told))
 	told = core.SayResolution(told, j.Input.Prompt, func() []core.Model { return videoModels(ctx, s) })
 	return saidInstead(j, reelOf(j).Say(told))
 }

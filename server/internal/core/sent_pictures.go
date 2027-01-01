@@ -51,7 +51,9 @@ func eachCall(text string, name func(pictureCall) string) string {
 		return besideWords(part, func(s string) string {
 			return rename(byNumber, s, func(found []string, before, after string) string {
 				c := pictureCall{materialNumber(found[3], found[4]), Compact(found[2] + found[3] + found[4]), found[2] == "图片" && found[3] != ""}
-				if found[1] != "" || found[2] == "音频" || c.n < 1 || c.n > MaxAgentAssets || otherWord.MatchString(after) || found[2] == "图" && endsWithAny(before, compound...) {
+				// “图一分别用作” names a picture, unlike “图一分半”.
+				if found[1] != "" || found[2] == "音频" || c.n < 1 || c.n > MaxAgentAssets ||
+					otherWord.MatchString(after) && !strings.HasPrefix(strings.TrimSpace(after), "分别") || found[2] == "图" && endsWithAny(before, compound...) {
 					return ""
 				}
 				return name(c)

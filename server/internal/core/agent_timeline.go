@@ -28,9 +28,12 @@ type timeline struct {
 	to    map[float64]float64
 }
 
-func timelineOf(p facePlan) (t timeline) {
-	text := unquoted(p.Prompt)
-	for _, shot := range p.Shots {
+func timelineOf(p facePlan) timeline {
+	return readTimeline(unquoted(p.Prompt), p.Shots)
+}
+
+func readTimeline(text string, shots []planShot) (t timeline) {
+	for _, shot := range shots {
 		text += "\n" + shot.Time
 	}
 	for _, r := range memoryRange.FindAllStringSubmatchIndex(text, -1) {

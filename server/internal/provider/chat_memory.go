@@ -20,7 +20,7 @@ const memoryTable = "agent_memories"
 // analysis-only exclusions, long dramas with the works made between their
 // parts, and which way of generating the user named. Never downgrade a newer
 // cache.
-const memorySchema = 11
+const memorySchema = 13
 
 type projectCheckpoint struct {
 	State struct {

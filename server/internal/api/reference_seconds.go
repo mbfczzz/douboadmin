@@ -151,6 +151,9 @@ func (a *Server) checkReferenceLengths(ctx context.Context, m core.Model, in cor
 			return fmt.Errorf("参考视频%d 时长 %s 秒，%s 最长只能参考 %d 秒，请剪短后再提交", i+1, strconv.FormatFloat(math.Ceil(n*10)/10, 'f', -1, 64), m.Name, limit)
 		}
 	}
+	if len(seconds) == 1 {
+		return core.CheckSwapDuration(in, seconds[0], m.Durations)
+	}
 	return nil
 }
 

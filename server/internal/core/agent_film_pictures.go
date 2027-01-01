@@ -129,11 +129,38 @@ func firstFrame(prompt, frame string) string {
 // show refers to the picture of each cast member the prompt speaks of
 // without it.
 func (f *Film) show(prompt string) string {
+	text, _ := f.showCast(prompt, nil)
+	return text
+}
+
+var groupedPictures = regexp.MustCompile(castFiles)
+
+// The single image stored on the cast card is only its primary view.
+// If the model omitted a binding entirely, still send all chosen angles
+// for an actor in this scene, in the user's order.
+func (f *Film) showCast(prompt string, chosen rolePhotos) (string, string) {
 	used := pictureRefs(prompt)
 	slices.Sort(used)
 	used = slices.Compact(used)
+	visible := unquoted(prompt)
+	groups := groupedPictures.FindAllString(visible, -1)
 	var said []string
 	for _, r := range f.Cast {
+		if group := chosen[r.Name]; len(group) > 1 && strings.Contains(visible, r.Name) {
+			refs := "@" + strings.Join(group, "、@")
+			if !slices.ContainsFunc(groups, func(s string) bool { return slices.Equal(pictureRefs(s), group) }) {
+				for _, name := range group {
+					if !slices.Contains(used, name) {
+						used = append(used, name)
+					}
+				}
+				if len(used) > filmRefs {
+					return "", "这一段引用的图片超过上限，请减少参考图片再出方案。"
+				}
+				said = append(said, r.Name+"的形象以"+refs+"为准")
+			}
+			continue
+		}
 		if r.Image == "" || slices.Contains(used, r.Image) || !strings.Contains(prompt, r.Name) || len(used) >= filmRefs {
 			continue
 		}
@@ -141,12 +168,12 @@ func (f *Film) show(prompt string) string {
 		said = append(said, r.Name+"的长相和发型以@"+r.Image+"为准")
 	}
 	if len(said) == 0 {
-		return prompt
+		return prompt, ""
 	}
 	row := filmCastRow + strings.Join(said, "，") + "。\n"
 	if strings.HasPrefix(prompt, filmJoinRow) {
 		first, rest, _ := strings.Cut(prompt, "\n")
-		return first + "\n" + row + rest
+		return first + "\n" + row + rest, ""
 	}
-	return row + prompt
+	return row + prompt, ""
 }

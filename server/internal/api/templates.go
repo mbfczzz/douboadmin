@@ -72,8 +72,38 @@ func (a *Server) template(w http.ResponseWriter, r *http.Request) {
 	if len(t.ImageSlots) > 0 {
 		t.Prompt = ""
 	}
+	if a.Config.RequireActivation {
+		w.Header().Add("Vary", "Authorization, Cookie")
+		if a.waitingForAccess(r) {
+			w.Header().Set("Cache-Control", "private, no-store")
+			t.Description = strings.TrimSpace("账号待管理员开通，开通后才能上传素材和生成视频。\n" + t.Description)
+		}
+	}
 	row.Data = core.Data(t)
 	reply(w, 200, row)
+}
+
+// The public detail page already displays the description above its
+// photo picker. Personalize only this response, never the stored template.
+func (a *Server) waitingForAccess(r *http.Request) bool {
+	token := tokenFrom(r)
+	if token == "" {
+		return false
+	}
+	ctx := r.Context()
+	id, err := a.Sessions.Get(ctx, token)
+	if err != nil || id.Role != "user" {
+		return false
+	}
+	if current, err := a.passwordSessionCurrent(ctx, id); err != nil || !current {
+		return false
+	}
+	state, err := a.userState(ctx, id.ID)
+	if err != nil || !state.Registered || state.Disabled {
+		return false
+	}
+	access, err := a.Partners.Access(ctx, id.ID)
+	return err == nil && !access.Active && access.Status == "review"
 }
 
 func (a *Server) saveTemplate(w http.ResponseWriter, r *http.Request) {

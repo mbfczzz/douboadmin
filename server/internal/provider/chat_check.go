@@ -42,6 +42,17 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		return unavailable
 	}
 	names := c.files.names
+	if planned && filmStep(j) == nil {
+		if !postOnly(j) && coverOf(j) == nil {
+			reply = core.MatchDelivery(reply, j.Input, names)
+			if !planBlock.MatchString(reply) {
+				return reply
+			}
+		}
+		if standalone := core.StandaloneScript(reply, j.Input, names); standalone != reply {
+			return standalone
+		}
+	}
 	for _, name := range names {
 		c.have[name] = true
 	}
@@ -49,8 +60,20 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 	if editors, _ := turnEdit(j); len(editors) > 0 || strings.Contains(reply, "```") || strings.Contains(reply, "图片") {
 		c.memory = projectMemory(ctx, s, j, names)
 		if filmStep(j) == nil { // whose cast has pictures of its own
+			if !postOnly(j) {
+				reply = c.memory.ReviseDetail(reply, j.Input, c.lastShown)
+				reply = c.memory.KeepSingleCard(reply, j.Input, c.lastShown)
+			}
 			if seconds := c.memory.OnlyDuration(j.Input); seconds > 0 && !postOnly(j) {
 				reply = c.memory.RetimeCard(c.lastShown(), reply, seconds)
+			}
+			if !postOnly(j) && c.memory.TruncatedRevision(reply, j.Input) {
+				return "这版只写了开头几秒，后面的镜头不完整。上一版仍可使用，请回复「保留全部镜头，按刚才的要求改」。"
+			}
+			if !postOnly(j) && coverOf(j) == nil {
+				if issue := c.memory.SeriesConflict(reply, j.Input); issue != "" {
+					return issue
+				}
 			}
 			reply = c.memory.InPlace(reply, j.Input.Prompt, names)
 			if c.memory.WantsWhole(message) {
@@ -61,12 +84,19 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		c.j, c.memory = j, c.memory.Planned(reply, j.Input)
 	}
 	c.memory = c.memory.Hearing(message)
-	pinned, _ := core.TurnSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
+	pinned, _ := c.memory.CreativeSkill(core.AgentPinned(session.ForTurn(j.Input)), j.Input.Prompt)
 	c.question, _ = turnQuestion(j, c.memory, pinned, videosIn(c.have), c.attached...)
 	if strings.Contains(reply, "```") {
 		c.seen = seenPictures(ctx, s, j.UserID, names)
 		c.memory.Looks, c.memory.Pictures, c.memory.Videos = personLooks(c.seen), core.TurnFiles(j.Input, names, materialWords["image"]), c.attached
 		c.memory.Sounds = core.TurnFiles(j.Input, names, materialWords["audio"])
+		if planned && filmStep(j) == nil && !postOnly(j) && coverOf(j) == nil {
+			aligned, issue := c.memory.AlignSceneCast(reply, j.Input, c.have)
+			if issue != "" {
+				return issue
+			}
+			reply = aligned
+		}
 	}
 	if t := j.Input.AgentTurn; t != nil && !t.Plain && !planned {
 		reply = core.OfferFilm(reply, message)
@@ -92,11 +122,17 @@ func checkedPlan(ctx context.Context, s store.Store, j core.Job, reply string, a
 		if drafted {
 			in := j.Input
 			in.Prompt = message
+			models := videoModels(ctx, s)
+			if len(models) > 0 && !postOnly(c.j) {
+				checked = c.memory.DesignPlan(checked, in, pinned, c.lastShown)
+			}
+			checked = c.memory.CardDuration(checked, in, models)
 			checked = c.memory.PacePlan(checked, in)
 			checked = c.memory.KeepTimedLines(checked, in, func(n int) int {
-				return promptRoom(videoModels(ctx, s), "video", n)
+				return promptRoom(models, "video", n)
 			})
 			checked = c.memory.KeepPair(checked, in, c.have)
+			checked = c.memory.FitStoryReference(checked, in, models, c.files.original)
 		}
 		checked = c.memory.SayUnused(checked, c.question)
 	}

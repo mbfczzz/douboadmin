@@ -63,6 +63,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 		j.ReviewStatus = "approved"
 	}
 	verifiedRefund, hinted, ruleAction := false, false, ""
+	var failureCause string
 	if row, e := a.Store.Get(ctx, "job_billing", j.ID); e == nil {
 		var bill core.JobBilling
 		if json.Unmarshal(row.Data, &bill) == nil {
@@ -115,6 +116,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 		if err == nil && json.Unmarshal(r.Data, &e) == nil {
 			j.Retryable = e.Phase == "failed" || e.Phase == "admin_failed"
 			j.ErrorCode, j.ErrorType, j.ErrorAction = e.ErrorCode, e.ErrorType, e.ErrorAction
+			failureCause = e.ErrorCause
 			if e.ErrorCode == 5003 && strings.Contains(strings.ToLower(e.ErrorCause), "no provider route supports the requested parameters/input") {
 				j.ErrorAction = "当前模型没有能处理这组参数和素材的通道，请更换模型或调整规格。"
 			}
@@ -151,7 +153,7 @@ func (a *Server) presentJob(ctx context.Context, j *core.Job) {
 		j.Error, hinted = adminReason, true
 	}
 	if !isAdmin(ctx) {
-		publicFailure(j, hinted) // users see only what they can act on (job_error.go)
+		publicFailureDetail(j, hinted, failureCause) // users see only what they can act on (job_error.go)
 		if ruleAction != "" && j.BillingState != "reserved" {
 			j.ErrorAction = ruleAction
 		}

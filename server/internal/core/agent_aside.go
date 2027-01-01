@@ -54,6 +54,8 @@ func (m AgentMemory) turned(in JobInput, names map[string]string) AgentMemory {
 	q := instructions(strings.TrimSpace(in.Prompt))
 	fresh := freshBrief(q)
 	switch {
+	case m.Film != nil && newStoryboard(in, names):
+		m.FilmState, m.fresh = FilmState{}, true
 	case filmGone.MatchString(q) || fresh && (m.Film == nil || filmAsked(q)): // nothing of it is left, or another one is to be made
 		m.FilmState = FilmState{}
 	case m.Film == nil:

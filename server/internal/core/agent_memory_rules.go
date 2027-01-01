@@ -51,11 +51,16 @@ func (m *AgentMemory) rulesWith(q string, plan MemoryWork, brought bool) {
 }
 
 func (m *AgentMemory) updateRules(q string) {
+	if m.secondsReply(q) > 0 {
+		q = strings.TrimSpace(q) + "秒"
+	}
 	if choice := subtitlePreference(instructions(q)); choice > 0 || choice < 0 && !(lettersOnly(q) && (m.Subtitle > 0 || hasCaptions(m.Active().Prompt))) {
 		m.Subtitle = choice
 	}
 	m.materialRules(q)
-	if wish := m.Settings.adjust(q); wish != lengthUnsaid {
+	if seconds := m.referenceDuration(q); seconds > 0 {
+		m.Settings.Duration, m.Timed = seconds, true
+	} else if wish := m.Settings.adjust(q); wish != lengthUnsaid {
 		m.Timed = wish == lengthNamed
 	} else if m.wantsScene(q) {
 		m.Settings.Duration, m.Timed = 0, false
@@ -91,7 +96,14 @@ func (m AgentMemory) Note(in JobInput, history []Job) string {
 	if s := in.filmStep(); s != nil {
 		return m.filmNote(s, in, history)
 	}
-	if note := m.workNote(in, history); !m.Aside() || !in.filmTurn() {
+	note := m.workNote(in, history)
+	if m.SceneRevision(in) {
+		note = strings.TrimSpace(sceneChangeGuide(in.Prompt) + "\n" + note)
+	}
+	if guide := timeSheetGuide(in.Prompt); guide != "" && !AgentTextOnly(in.Prompt) && !AgentEditing(in.Prompt) {
+		note = strings.TrimSpace(guide + "\n" + note)
+	}
+	if !m.Aside() || !in.filmTurn() {
 		return note
 	} else {
 		return strings.TrimSpace(note + "\n" + m.heldNote())

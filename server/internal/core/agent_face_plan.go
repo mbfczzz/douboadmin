@@ -235,7 +235,7 @@ func (m AgentMemory) PrepareVideoPlan(reply, question string, have map[string]bo
 		var fields map[string]json.RawMessage
 		_ = json.Unmarshal([]byte(body), &fields)
 		fields["prompt"], _ = json.Marshal(prompt)
-		syncDialoguePreview(fields, corrected)
+		syncDialoguePreview(fields, corrected, prompt)
 		delete(fields, "editPrompt")
 		delete(fields, "editNotes")
 		if edit && face {

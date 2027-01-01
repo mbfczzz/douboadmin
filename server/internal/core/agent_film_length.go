@@ -51,9 +51,14 @@ func FilmSeconds(q string) int {
 
 // filmLengths is the longest length asked for, and the longest time named at all.
 func filmLengths(q string) (most, named int) {
-	q = filmHas.ReplaceAllString(filmText(q), "")
+	q = rejectedSeries.ReplaceAllString(outputSettings(filmText(q)), "")
+	order := requestedClips(q)
+	q = filmHas.ReplaceAllString(q, "")
 	likely := 0
 	see := func(at []int, seconds int) {
+		if rejectsTime(q[:at[0]], q[at[1]:]) {
+			return
+		}
 		named = max(named, seconds)
 		switch may, says := ofTheFilm(q[:at[0]], q[at[1]:]); {
 		case says:
@@ -87,7 +92,10 @@ func filmLengths(q string) (most, named int) {
 	if from, to := scriptRun(q); to > 0 {
 		most = max(most, int(to-from+0.5))
 	}
-	if each, pieces := filmEach.FindStringSubmatch(q), filmPieces.FindStringSubmatch(q); each != nil && pieces != nil {
+	if order.total > 0 && (order.specified() || separateClips(q)) {
+		return order.total, max(order.total, named)
+	}
+	if each, pieces := filmEach.FindStringSubmatch(q), filmPieces.FindStringSubmatch(q); each != nil && pieces != nil && eachClipNamed(q) {
 		most = max(most, filmNumber(each[2])*filmNumber(pieces[1]))
 	}
 	if most == 0 && lettersIn(q) <= filmBrief {

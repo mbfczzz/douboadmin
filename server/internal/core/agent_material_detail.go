@@ -10,7 +10,7 @@ import (
 var productPhrase = regexp.MustCompile(`([^，,。；;\n]{1,18}?)(?:的)?(?:广告|宣传片|品牌片|带货|种草|tvc|推广片|产品展示)`)
 
 func materialDetail(q string) string {
-	for _, verb := range []string{"产品换成", "商品改成", "改拍", "产品是", "商品是", "主推"} {
+	for _, verb := range []string{"产品换成", "商品改成", "改拍", "产品是", "商品是", "主推", "卖的是", "今天卖", "这次卖"} {
 		if _, target, found := strings.Cut(q, verb); found {
 			product, _, _ := strings.Cut(target, "，")
 			cue := categoryCue(product, target)
@@ -40,6 +40,10 @@ func materialDetail(q string) string {
 // useful on its own; camera motion and sync sound are for video only.
 func categoryCue(q, context string) string {
 	switch {
+	case containsAny(q, "卖书", "荐书", "这本书", "图书", "书籍", "绘本", "新书", "书封", "翻书", "书页"):
+		return "书要拍出读者为什么在这一页停住。让一次翻页、指尖停顿或视线回到听众承担转折。封面正对读者时书脊朝侧面，内页展示和封面展示分开。侧上方宽光显纸纹，亮斑避开书名。只拍给出的封面和可见内页，不编原文、作者或效果。"
+	case containsAny(q, "鲜果", "水果", "果园", "果肉", "果瓣", "果粒", "柚子", "蜜柚", "红柚", "橙子", "脐橙", "砂糖橘", "沃柑", "荔枝", "葡萄", "草莓", "猕猴桃", "西瓜", "水蜜桃", "榴莲", "芒果", "车厘子", "樱桃"):
+		return "鲜果先选皮与肉、完整与破开、受压与回弹中的一种反差。果皮用掠射光看纹路，切面用偏后方透光看纤维和汁液。让真实接触带出变化，保留手指或果皮作尺度，不凭空喷汁、不改果肉颜色。"
 	case containsAny(q, "猫粮", "狗粮", "犬粮", "宠物粮", "宠物食品", "宠物零食", "猫吃粮", "猫吃猫食", "狗吃粮", "猫条", "猫罐头", "狗罐头", "猫饭", "犬食", "湿粮", "猫干粮", "狗干粮", "猫咪冻干", "猫咪零食", "cat food", "dog food"):
 		return petFoodDetail(context)
 	case containsAny(q, "猫砂", "猫爬架", "猫窝", "猫玩具", "逗猫", "狗窝", "牵引绳", "宠物用品", "宠物玩具", "宠物饮水"):
