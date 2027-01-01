@@ -6,6 +6,9 @@ import (
 	"unicode"
 )
 
+// NoSubtitleLine opens the prompt of a video that is to show no words.
+const NoSubtitleLine = noSubtitlePrefix
+
 const noSubtitlePrefix = "【画面文字限制】全程保持纯净的实拍画面。所有人物对白、旁白、解说及口播仅通过音频呈现，人物自然对口型。画面中不显示任何对白字幕、语音转写文字、解说字幕、动态花字或文字贴纸。参考视频中已有的字幕和文字叠层必须移除，不继承、不复刻。保留真实场景及商品包装本身的文字。"
 
 // RemakeCleanFrame is the existing automatic remake boilerplate. It is

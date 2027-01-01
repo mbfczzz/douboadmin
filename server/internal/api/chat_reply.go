@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -65,8 +66,9 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 		}
 		return rc.Flush() == nil
 	}
-	status, sent, first := j.Status, 0, true
-	var ending time.Time // when the reply's text went away: the turn is ending
+	status, sent, first, has := j.Status, 0, true, ""
+	anew := j.Input.AgentTurn != nil && j.Input.AgentTurn.Director // only its turns go from one call to another
+	var ending time.Time                                           // when the reply's text went away: the turn is ending
 	checked, end, ping := time.Now(), time.Now().Add(streamFor), time.Now()
 	for {
 		if time.Since(checked) > time.Second {
@@ -86,6 +88,12 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 		}
 		runes, pause := []rune(text), 200*time.Millisecond
 		switch {
+		case anew && !first && text != "" && !strings.HasPrefix(text, has) && !strings.HasPrefix(has, text):
+			// Another call of the same turn began its words anew.
+			if !send(map[string]string{"text": text}) {
+				return
+			}
+			sent, has, ping = len(runes), text, time.Now()
 		case len(runes) < sent && !first:
 			// The turn just ended (its partial is cleared before the job's
 			// status flips): keep what was shown; "done" follows at once, not
@@ -104,12 +112,12 @@ func (a *Server) jobStream(w http.ResponseWriter, r *http.Request) {
 			if !send(map[string]string{"text": text}) {
 				return
 			}
-			sent, first, ping = len(runes), false, time.Now()
+			sent, has, first, ping = len(runes), text, false, time.Now()
 		case len(runes) > sent:
 			if !send(map[string]string{"delta": string(runes[sent:])}) {
 				return
 			}
-			sent, ping = len(runes), time.Now()
+			sent, has, ping = len(runes), text, time.Now()
 		case time.Since(ping) > 10*time.Second: // keep proxies from closing a quiet stream
 			if !send(map[string]bool{"ping": true}) {
 				return

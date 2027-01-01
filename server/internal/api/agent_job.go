@@ -37,6 +37,7 @@ func (a *Server) checkSession(ctx context.Context, user string, in *core.JobInpu
 		}
 		in.Purpose = "agent"
 		in.AgentTurn = &core.AgentTurn{Skills: a.activeAgentSkills(s.Skills)}
+		a.directs(ctx, user, in)
 	}
 	if len(in.Revises) > 64 || in.Revises != "" && in.Kind != "chat" {
 		return fmt.Errorf("要修改的消息无效")

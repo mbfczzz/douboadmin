@@ -62,6 +62,14 @@ type AgentTurn struct {
 	// Made: which materials of the turn are works of this project, attached for
 	// the user (agent_made.go), as the Agent is told.
 	Made string `json:"made,omitempty"`
+	// Director: the turn is answered by the loop of package director, as the
+	// operator has it (服务接入配置 → 对话模型); DirectorThinks: how much its model
+	// reasons first, low or high ("": not at all).
+	Director       bool   `json:"director,omitempty"`
+	DirectorThinks string `json:"directorThinks,omitempty"`
+	// DirectorReads: the model reads its plan over against the user's words
+	// before they get it.
+	DirectorReads bool `json:"directorReads,omitempty"`
 	// Step: where the drama stands, and Reel: the project's videos, worked out
 	// as the turn is run.
 	Step *FilmStep `json:"-"`

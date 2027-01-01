@@ -212,6 +212,7 @@ func (a *Server) quoteJob(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, e.Error())
 		return
 	}
+	directedFor(r, in.AgentTurn) // the price is that of the way it will be answered
 	p, e := a.priceInput(r, in)
 	if e != nil {
 		quoteError(w, e)

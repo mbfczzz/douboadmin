@@ -8,6 +8,7 @@
 - 小程序保持微信原生 + TypeScript + TDesign；TDesign 组件按页面声明，使用现有 SDK，发布时排除测试、文档、开发工具和未使用文件。
 - Go 优先使用标准库与小型专用依赖。接口按业务域拆文件，保持数据库幂等、版本校验和租约保护。
 - Agent 的文字回复、素材理解和创作方案可使用直连的 DeepSeek / 火山方舟对话模型。所有图片、视频及其他媒体生成必须调用豆播 `/api/jobs/quote` 与 `/api/jobs`；除下面的例外，都走「视频站点配置」的中转创作链路，不得从 Agent、小程序或豆播服务器直接调用任何第三方图片/视频生成接口。仅有的例外：模型管理里固定的火山方舟 Seedance 视频模型（`arkvideo:` 开头，见 `server/internal/arkvideo`）和 Seedream 图片模型（`arkimage:` 开头，见 `server/internal/arkimage`），由 Worker 用「火山方舟官方生成」的独立 Key 调用方舟官方接口；它们同样只能经由 `/api/jobs` 提交（Agent 只能出方案，经「确认生成」走创作接口），不得新增其他直连生成模型。AI混剪不属于生成：Worker 在本站服务器上用 FFmpeg 剪辑用户自己的素材（`local:mix`，见 `server/internal/mixplan`、`server/internal/mixrender`），不调用任何第三方剪辑或生成接口，同样只能经由 `/api/jobs`（kind `mix`）提交；它的配音走中转站的 tts 模型，AI 配乐、AI 音效、AI 整段翻译和 AI 分离走中转站的 Seed Audio 模型；「语音转文字」用火山引擎豆包语音的录音文件识别听出用户视频里说的话（素材理解，见 `server/internal/speech`），不属于生成。
+- 智能体不得再新增用正则或关键词猜用户意思的规则，也不得用规则改写模型的回答：用户要什么由模型判断，代码只核对能数、能查的事实（素材、时长、台词原话、模型能力），不对就告诉模型让它自己改。正则只用来读机器写的格式（`@图片1`、`9:16`）、剧本排版和模型自己写的方案。遇到新问题先加一道考题（`server/internal/provider/testdata/agent_exam.json`），再改通用的原因，不为某一句话打补丁；旧流程里已有的这类规则只减不增。做法和例外见 `docs/agent-director.md`。
 - 新依赖先确认必要性、维护状态和兼容性；不为“最新”引入预览版或不必要的库。锁文件必须保留，构建工具放 devDependencies。
 - 运行 `node scripts/check-structure.mjs`、相关工程构建及对应回归测试。Web 按 `docs/web-performance-budget.md` 检查真实首屏、按需模块与基线增量；总体积用于趋势提醒。禁止自动刷新基线、跳过性能检查或仅提高上限掩盖回归；有意增长须说明原因并提交基线差异。小程序源码估算与微信最终上传包分开验证。
 - 包体积报告明确区分：首屏静态依赖、全部异步块、源码依赖估算、微信最终上传包。不得以 node_modules 大小冒充线上包体积。

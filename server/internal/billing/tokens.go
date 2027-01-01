@@ -29,9 +29,23 @@ const (
 	SummaryInputChars = 12000
 	SummaryOutput     = 600
 	tokensPerImage    = 1500
+	// A turn of the Agent's loop (package director) brings the whole talk
+	// (provider.directorHistory), how things stand and its tools, and may take
+	// a second call to put a plan right. Later calls are nearly all served from
+	// the provider's cache; what a rare turn costs beyond the hold is borne.
+	DirectorInputChars = 60000
+	directorCalls      = 2
 	// TokensPerVideo bounds a video a model watches itself (frames at 1 fps).
 	TokensPerVideo = 20000
 )
+
+// DirectorThinking is how many tokens its model may reason for besides the reply.
+func DirectorThinking(effort string) int { return map[string]int{"low": 8192, "high": 24576}[effort] }
+
+// DirectorOutput is how many tokens all calls of such a turn may write.
+func DirectorOutput(s core.ModelSettings, effort string) int {
+	return s.OutputTokens()*directorCalls + DirectorThinking(effort)
+}
 
 // Tokens is one turn's usage; Cached is the part of Input the provider read
 // from its cache (charged at the cache price).
@@ -44,6 +58,9 @@ func ChatInputCap(in core.JobInput) int { return chatInputCap(in, tokensPerImage
 // model watches videos itself).
 func chatInputCap(in core.JobInput, perAsset int) int {
 	n := len([]rune(in.Prompt)) + perAsset*len(in.Assets)
+	if t := in.AgentTurn; t != nil && t.Director {
+		return n + DirectorInputChars
+	}
 	if in.Purpose == "" || in.Purpose == "agent" {
 		n += chatHistoryChars
 	} else {
@@ -102,6 +119,9 @@ func tokenHold(m core.Model, in core.JobInput) (int64, error) {
 	out := s.OutputTokens()
 	if in.SessionID != "" {
 		out += SummaryOutput
+	}
+	if t := in.AgentTurn; t != nil && t.Director {
+		out = DirectorOutput(s, t.DirectorThinks)
 	}
 	perAsset := tokensPerImage
 	if slices.Contains(m.ReferenceTypes, "video") {

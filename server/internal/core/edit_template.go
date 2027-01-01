@@ -168,6 +168,7 @@ func (e EditInstructions) sortedNotes() (kept, sound, changes []string) {
 			changes = append(changes, n)
 		}
 	}
+	kept = append(kept, e.stays...)
 	// "背景不变" gives way to "背景换成海边".
 	kept = slices.DeleteFunc(kept, func(n string) bool {
 		return restNote(n) && slices.ContainsFunc(changes, func(change string) bool { return speaksOf(change, n) })

@@ -97,6 +97,10 @@ var definitions = []Group{
 		{Key: "CHAT_ARK_BASE_URL", Label: "火山方舟 API 地址", Kind: "url", Default: "https://ark.cn-beijing.volces.com/api/v3"},
 		{Key: "CHAT_ARK_API_KEY", Label: "火山方舟 API Key", Kind: "secret", Hint: "留空时使用「视频理解」的 API Key。"},
 		{Key: "CHAT_ARK_MODELS", Label: "豆包模型", Kind: "text", Default: DefaultArkChatModels, Hint: "只能填豆包 Seed 对话模型 ID 或 ep- 接入点，多个用逗号分隔；不能填 Seedance / Seedream / multi- 生成接入点。"},
+		{Key: "AGENT_DIRECTOR", Label: "新版智能体", Kind: "select", Default: "off", Options: []Option{{"off", "关闭"}, {"some", "只对下面填写的用户开启"}, {"all", "对所有人开启"}}, Hint: "由模型自己理解需求、交方案，服务器只核对台词原文、时长和素材编号，不对就让模型自己改。关闭时和以前完全一样。只用于新版小程序的 Agent 对话；连续剧第 2 段起和成片后期仍走原来的流程。保存后重启服务生效。"},
+		{Key: "AGENT_DIRECTOR_USERS", Label: "开启新版智能体的用户", Kind: "text", Hint: "选「只对下面填写的用户开启」时生效，填用户登录的手机号或用户 ID，多个用逗号分隔。保存后重启服务生效。"},
+		{Key: "AGENT_DIRECTOR_THINK", Label: "新版智能体先思考再回答", Kind: "select", Default: "low", Options: []Option{{"off", "不思考，最快"}, {"low", "简单思考"}, {"high", "深入思考，最慢"}}, Hint: "想得越多理解越准，回复也越慢；思考的字数按输出计费，计入用户这次对话的积分。豆包填的是 ep- 接入点时，以方舟控制台的设置为准，这里不起作用。保存后重启服务生效。"},
+		{Key: "AGENT_DIRECTOR_READ", Label: "新版智能体交稿前通读一遍", Kind: "select", Default: "on", Options: []Option{{"on", "通读"}, {"off", "不通读，更快"}}, Hint: "方案写好后，让模型对着用户的话自己再看一遍，改掉漏做的要求和前后打架的地方。每次出方案多等几秒、多用一点积分；只改时长、比例、标题时不通读。保存后重启服务生效。"},
 	}},
 	{ID: "seedance", Name: "火山方舟官方生成", Hint: "模型管理里固定的 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5 / 2.5 Flash 视频模型和 Seedream 5.5 图片模型直接调用火山方舟官方接口，均为后付费：提交时按最高额预扣，完成后按实际用量结算（视频按视频 token，图片按生成张数、每张参考图另计），默认官方价（1 元 = 10 积分），不随中转站同步变化。只用于创作提交的任务；需单独填写火山方舟 API Key（方舟控制台需开通对应模型）。保存后重启服务生效。", Fields: []Field{
 		{Key: "ARK_VIDEO_BASE_URL", Label: "API 地址", Kind: "url", Default: "https://ark.cn-beijing.volces.com/api/v3"},

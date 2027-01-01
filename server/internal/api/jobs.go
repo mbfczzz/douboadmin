@@ -77,6 +77,7 @@ func (a *Server) submit(w http.ResponseWriter, r *http.Request, in core.JobInput
 	if in.AgentTurn != nil && !clientCapability(r, capabilityAgentSkills) {
 		in.AgentTurn.Plain = true // its reply is shown as text: no 「已使用」「接下来」 lines
 	}
+	directedFor(r, in.AgentTurn)
 	if in.AgentTurn != nil {
 		in.AgentTurn.Film = clientCapability(r, capabilityAgentFilm)
 		in.AgentTurn.Card = clientCapability(r, capabilityAgentCard)

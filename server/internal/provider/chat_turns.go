@@ -49,7 +49,7 @@ func recentTurns(ctx context.Context, s store.Store, j core.Job) ([]core.Job, er
 
 // asWritten is a reply with its plan as the model wrote it.
 func asWritten(reply string) string {
-	return core.WithoutFold(core.WithoutTimes(core.WithoutPostInput(reply)))
+	return core.WithoutFold(core.WithoutTimes(core.WithoutPostInput(withoutDraft(reply))))
 }
 
 var planBlock = regexp.MustCompile("(?s)```(plan|json)?\\s*\\n?(.*?)```")

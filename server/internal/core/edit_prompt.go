@@ -32,6 +32,7 @@ type EditInstructions struct {
 	several                        bool              // pictures in the message: "照片里的包" may be in any
 	alias                          castAlias
 	alone                          bool      // nobody else is in the breakdown
+	stays                          []string  // what the user wants to stay, see Stay
 	anew                           bool      // a plan of the Agent's (source_sound.go)…
 	sound                          soundPlan // …and how it has the original's sound
 }

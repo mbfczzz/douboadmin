@@ -126,6 +126,11 @@ func (p *DirectChat) Generate(ctx context.Context, j core.Job) (string, error) {
 		spent.Input, spent.Cached, spent.Output = spent.Input+u.Input, spent.Cached+u.Cached, spent.Output+u.Output
 		return out, err
 	}
+	if answer, done, err := p.directed(ctx, j, m, client, key, &row, &e, &spent); done || errors.Is(err, ErrPending) {
+		return answer, err
+	} else if err != nil {
+		return fail(err)
+	}
 	j = projectTurn(ctx, p.Store, j, slices.Contains(m.ReferenceTypes, "image"))
 	messages, err := p.messages(ctx, j, m, summarize)
 	if err != nil {

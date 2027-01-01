@@ -150,6 +150,7 @@ func chatModels(ctx context.Context, app *api.Server, values settings.Values) *p
 			app.Vision.Fallback = &vision.Client{BaseURL: p.Client.BaseURL, Key: p.Client.Key, Model: p.Models[0]}
 		}
 	}
+	app.Director = settings.DirectorOf(values)
 	provider.AgentNote = app.AgentNote // points and the project's generations, as the user sees them
 	provider.FrameOf = app.FrameOf     // where the next part of a long drama starts
 	provider.SoundOf = app.SoundOf     // and whose voices it keeps

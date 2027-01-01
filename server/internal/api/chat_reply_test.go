@@ -11,9 +11,12 @@ import (
 	"time"
 )
 
-func runningChat(t *testing.T, a *Server) core.Job {
+func runningChat(t *testing.T, a *Server, turn ...*core.AgentTurn) core.Job {
 	t.Helper()
 	j := core.NewJob("user-a", core.NewID(), core.JobInput{Kind: "chat", Model: "ds", Prompt: "写脚本", Assets: []string{}})
+	if len(turn) > 0 {
+		j.Input.AgentTurn = turn[0]
+	}
 	if _, err := a.Store.CreateJob(t.Context(), j); err != nil {
 		t.Fatal(err)
 	}
@@ -134,6 +137,44 @@ func TestChatStreamNeverSendsAShorterText(t *testing.T) {
 	}()
 	body := call(a, "GET", "/api/jobs/"+j.ID+"/stream", one, "", nil).Body.String()
 	if strings.Contains(body, `{"text":""}`) || !strings.Contains(body, `"done":true`) {
+		t.Fatal(body)
+	}
+}
+
+// A turn that is handed from one call to another begins its words anew: they are
+// sent from their beginning, not from where the first had come to.
+func TestChatStreamFollowsATextThatBeginsAnew(t *testing.T) {
+	a, one, _ := setup(t)
+	j := runningChat(t, a, &core.AgentTurn{Director: true})
+	v := partial(t, a, j.ID, "好的，我把它交给后期去处理，马上就好。", 0)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		for _, text := range []string{"配乐换成钢琴。\n```plan\n{\"kind\"", "配乐换成钢琴。\n```plan\n{\"kind\":\"post\"}\n```\n还有别的要改的，直接跟我说就行。"} {
+			v = partial(t, a, j.ID, text, v)
+			time.Sleep(300 * time.Millisecond)
+		}
+		_ = a.Store.Finish(t.Context(), j, "配乐换成钢琴。", "")
+	}()
+	body := call(a, "GET", "/api/jobs/"+j.ID+"/stream", one, "", nil).Body.String()
+	if !strings.Contains(body, `data: {"text":"配乐换成钢琴。\n`+"```"+`plan\n{\"kind\""}`) || !strings.Contains(body, `data: {"delta":":\"post\"}`) {
+		t.Fatal(body)
+	}
+}
+
+// Every other turn shows what it has shown: a text in other words that comes for
+// the same reply, as where a recording is asked about again, is not typed anew.
+func TestChatStreamOfOtherTurnsNeverGoesBack(t *testing.T) {
+	a, one, _ := setup(t)
+	j := runningChat(t, a, &core.AgentTurn{})
+	v := partial(t, a, j.ID, "录音1我已经听完了，按它的节奏来。", 0)
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		partial(t, a, j.ID, "我听不到录音。", v)
+		time.Sleep(300 * time.Millisecond)
+		_ = a.Store.Finish(t.Context(), j, "我听不到录音。", "")
+	}()
+	body := call(a, "GET", "/api/jobs/"+j.ID+"/stream", one, "", nil).Body.String()
+	if strings.Contains(body, "我听不到录音") || strings.Count(body, `"text"`) != 1 {
 		t.Fatal(body)
 	}
 }
